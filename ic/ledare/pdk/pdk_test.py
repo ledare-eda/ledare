@@ -140,5 +140,43 @@ class LookupTest(unittest.TestCase):
             sky130.check_on_grid("width", 421)
 
 
+class SignoffTest(unittest.TestCase):
+    """A PDK's answers to what sign-off checks, its descriptor's and its
+    sign-off file's (`pdk.signoff`, `pdk.whole`)."""
+
+    def test_the_catalogue_is_both_files(self) -> None:
+        sky130 = pdk.load("sky130A")
+        answers = pdk.signoff(sky130)
+        self.assertEqual(answers.tap_distance, sky130.descriptor.signoff.tap_distance)
+        self.assertTrue(answers.HasField("antenna"))
+        self.assertFalse(sky130.descriptor.signoff.HasField("antenna"))
+
+    def test_a_hazard_in_the_wrong_file_is_refused(self) -> None:
+        """Each hazard in one file, as its readers load it: a hazard that
+        programs which draw or simulate read in the descriptor, and every
+        other in the sign-off file."""
+        descriptor = pdk_pb2.Pdk(name="toy")
+        descriptor.signoff.aging.unchecked.reason = "toy's"
+        with self.assertRaisesRegex(
+            pdk.PdkError, "toy.textproto answers aging, which only checks read"
+        ):
+            pdk.whole(descriptor, pdk_pb2.Signoff())
+        answers = pdk_pb2.Signoff()
+        answers.voltages.unchecked.reason = "toy's"
+        with self.assertRaisesRegex(
+            pdk.PdkError, "toy_signoff.textproto answers voltages, which programs"
+        ):
+            pdk.whole(pdk_pb2.Pdk(name="toy"), answers)
+        descriptor.signoff.ClearField("aging")
+        descriptor.signoff.voltages.unchecked.reason = "toy's"
+        answers = pdk_pb2.Signoff()
+        answers.aging.unchecked.reason = "toy's"
+        whole = pdk.whole(descriptor, answers)
+        self.assertEqual(
+            sorted(field.name for field, _ in whole.ListFields()),
+            ["aging", "voltages"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

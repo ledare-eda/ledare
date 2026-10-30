@@ -31,8 +31,10 @@ the routing picture draws the replica's rows (see "Layout").
 
 The selected input devices are 64/0.15 µm with 16 fingers each. The
 reference device is 4.8/0.3 µm with two fingers, the tail ratio is eight,
-and the reference current is 50 µA. Each load has two parallel 0.35 µm-wide,
-3.4 µm-long strips. Longer parallel strips reduce both body and contact
+and the reference current is 50 µA. Each load has three parallel
+0.35 µm-wide, 5.38 µm-long strips, so that the whole tail through one
+load stays within SKY130's current density ("Resistor current"). Longer
+parallel strips reduce both body and contact
 mismatch at similar effective resistance: the SKY130 model scales mismatch
 with `mult`, while the netlister's `m` scales conductance. This improves
 random offset; it does not reduce thermal noise at unchanged resistance.
@@ -89,45 +91,50 @@ budget.
 
 The selected parameters pass all 45 deterministic PVT conditions and all
 15 mismatch conditions, before and after extraction. Each mismatch condition
-has 50 samples. Worst values over those conditions, before layout, after
-it, and after the rows engine's layout, which the picture replaced:
+has 50 samples. Worst values over those conditions, before layout and
+after it, with three strips a load, and after the rows engine's layout,
+which the picture replaced, with two strips a load of 3.4 µm and the
+supply's 1.1 rather than its cap ("Resistor current"); the spec's reports
+keep each expectation's worst, so the outputs' common mode gives its
+highest:
 
 | Measure | Schematic | Extracted | The rows engine's, extracted | Limit |
 |---|---:|---:|---:|---:|
-| Differential gain | 13.76 dB | 13.67 dB | 13.73 dB | ≥ 10 dB |
-| Bandwidth | 996.6 MHz | 792.1 MHz | 797.9 MHz | ≥ 732.1 MHz |
-| Output common mode / supply | 0.704–0.778 | 0.706–0.780 | 0.702–0.775 | 0.5–0.8 |
-| Supply current | 475.54 µA | 465.11 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
-| Random offset, three sigma (its 95 % bound) | 11.56 mV (13.89) | 11.54 mV (13.87) | 11.54 mV (13.87) | ≤ 15 mV |
-| Absolute mean offset (its 95 % bound) | 0.040 mV (0.95) | 0.063 mV (0.96) | 0.067 mV (0.96) | ≤ 3 mV |
-| Output after the large-input step | 22.32 mV | 14.73 mV | 14.51 mV | ≥ 5 mV |
+| Differential gain | 13.80 dB | 13.70 dB | 13.73 dB | ≥ 10 dB |
+| Bandwidth | 980.1 MHz | 779.4 MHz | 797.9 MHz | ≥ 732.1 MHz |
+| Output common mode / supply | up to 0.776 | up to 0.778 | 0.702–0.775 | 0.5–0.8 |
+| Supply current | 475.82 µA | 465.42 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
+| Random offset, three sigma (its 95 % bound) | 10.78 mV (12.96) | 10.73 mV (12.90) | 11.54 mV (13.87) | ≤ 15 mV |
+| Absolute mean offset (its 95 % bound) | 0.116 mV (0.93) | 0.138 mV (0.95) | 0.067 mV (0.96) | ≤ 3 mV |
+| Output after the large-input step | 22.11 mV | 14.10 mV | 14.51 mV | ≥ 5 mV |
 | Offset without mismatch, largest | 0 | 0.039 µV | 2.8 µV | ≤ 1 mV |
-| Offset per threshold gradient | 0 | 2.18 nm | 1.48 nm | ≤ 150 µm |
+| Offset per threshold gradient | 0 | 2.17 nm | 1.48 nm | ≤ 150 µm |
 | Offset per current-factor gradient | 0 | 1.11 nV per %/mm | 0.722 nV per %/mm | ≤ 1.5 mV per %/mm |
 | Width | 13.82 µm | 13.82 µm | 12.29 µm | ≤ 37.575 µm |
-| Area | 625.98 µm² | 625.98 µm² | 586.60 µm² | ≤ 1000 µm² |
+| Area | 653.34 µm² | 653.34 µm² | 586.60 µm² | ≤ 1000 µm² |
 
 The extracted bandwidth and recovery minima occur at sf, 125 °C, and
 0.9 supply. Systematic offset, DC and transient bias compliance, and MOS
 gradients also pass. DRC, LVS, electrical symmetry and matching pass, and
-the layout golden covers the selected cell; the resistor checks that the
-framework doesn't have yet are below.
+the layout golden covers the selected cell. The loads' current density is
+the resistor current check's ("Resistor current"); the resistors'
+matching, which the framework doesn't check yet, is below.
 
 After layout, the symmetry test (`:resistor_preamp_sky130A_symmetry`)
 compares the pairs' parasitics, and the input pair's members by the
 parasitic rules of their level, at the typical DC state that the spec
-declares (the inputs equal, at half the supply): none of the 808
+declares (the inputs equal, at half the supply): none of the 849
 capacitances and resistances that it compares differs from its mirror
-image's by more than 0.12 of the tolerance (0.01 fF plus 1 %, 1 ohm
-plus 2 %), the largest the outputs' capacitance to `vss`, 3.359 against
-3.354 fF, as the crossings are the only shapes that aren't mirror
+image's by more than 0.15 of the tolerance (0.01 fF plus 1 %, 1 ohm
+plus 2 %), the largest the outputs' capacitance to `vss`, 3.619 against
+3.612 fF, as the crossings are the only shapes that aren't mirror
 images. In
 the rows engine's layout the largest was the outputs' resistance to
 their pins, 0.14 of the tolerance (43.97 against 44.24 ohms). The input
 pair's drops on `tail` are alike to well within their limit (298 µV).
 
 Each output's capacitance to the other nets, extracted (`outp`'s are
-`outn`'s images):
+`outn`'s images), with two strips a load, before step 6c widened them:
 
 | `outn` to | Picture | Rows engine |
 |---|---:|---:|
@@ -149,9 +156,10 @@ over the loads crosses their pins, and to the input whose column stands
 beside each output's pin: 16.25 fF in all, against 14.96 fF.
 
 Against the rows engine's layout, the picture is worse in its size and
-its speed: its cell is 6.7 % larger, 1.53 µm wider, its bandwidth after
-layout 0.7 % lower (792.1 against 797.9 MHz at the worst condition) and
-its gain 0.06 dB lower. It is better in its matching, the input pair
+its speed: with two strips a load, as the rows engine drew them, its cell
+is 6.7 % larger, 1.53 µm wider, its bandwidth after layout 0.7 % lower
+(792.1 against 797.9 MHz at the worst condition) and its gain 0.06 dB
+lower ("Layout"). It is better in its matching, the input pair
 meeting its precise level ("Matching"), and a little in its recovery
 (14.73 against 14.51 mV) and its offset without mismatch.
 
@@ -189,7 +197,7 @@ every block's default layout is where pictures can draw it
 blocks"). They are the rows that the rows engine drew for the parameter
 file's circuit, each row of transistors with a dummy at each end as
 before, and the loads as a row of their own above them: one drawing of
-their four strips, centred on the axis, with one substrate tap for both,
+their six strips, centred on the axis, with one substrate tap for both,
 as matched resistors are drawn, rather than an array over each output's
 column ([composition.md](../../ledare/docs/proposals/done/composition.md),
 section 3 and decision 4). The input pair is a cross-coupled quad: M1 and
@@ -260,13 +268,15 @@ reference's sources; and 0.5 µm each below the reference, for one track
 or one access. Its framework test pins them
 (`:resistor_preamp_picture_test` in ic/framework_tests).
 
-The cell is 13.82 × 45.30 µm (625.98 µm²), and passes DRC and LVS. It
-is 1.53 µm wider than the rows engine's layout, 12.29 × 47.73 µm
-(586.60 µm²), whose inputs' and outputs' columns crossed the quad, by the
-four columns each side beside it, and 2.43 µm shorter, as the lowering
-derives each gap's least and the loads are one row: 6.7 % larger. Its
-bandwidth after layout is 0.7 % lower, 792.1 against 797.9 MHz at its
-worst condition ("Verification").
+The cell is 13.82 × 47.28 µm (653.34 µm²), and passes DRC and LVS. With
+two strips of 3.4 µm a load, before step 6c widened them ("Resistor
+current"), it was 13.82 × 45.30 µm (625.98 µm²): 1.53 µm wider than the
+rows engine's layout, 12.29 × 47.73 µm (586.60 µm²), whose inputs' and
+outputs' columns crossed the quad, by the four columns each side beside
+it, and 2.43 µm shorter, as the lowering derives each gap's least and
+the loads are one row: 6.7 % larger. Its bandwidth after layout was
+0.7 % lower then, 792.1 against 797.9 MHz at its worst condition
+("Verification").
 
 The picture is drawn for the parameter file's tail ratio, eight, and
 finger counts: sixteen of each input transistor, two of the reference's
@@ -397,35 +407,55 @@ the spec didn't yet declare; a `width` sizes wires from `m2` up and
 leaves an `m1` run, and a via that one meets, as they are. The worst
 over the three states, against SKY130's limits at 90 °C:
 
-| | The `m1` runs, 0.14 µm | Now | Limit |
+| | The `m1` runs, 0.14 µm, two strips a load | Now | Limit |
 |---|---:|---:|---:|
-| `vdd`'s run | 3.01 mA per µm, 1.08 | 1.41 mA per µm, 0.50: `m2`, 0.3 µm | 2.8 mA per µm |
-| `vdd`'s `via1` | 0.422 mA, 1.45: one cut at a strap | 0.206 mA, 0.71: two cuts a terminal | 0.29 mA a cut |
-| `vdd`'s `via2` at a strap | 0.422 mA, 0.88 | 0.422 mA, 0.88 | 0.48 mA a cut |
-| Each output's run | 2.90 mA per µm, 1.04 | 1.56 mA per µm, 0.56: two `m2` runs | 2.8 mA per µm |
-| Each output's `via1` | 0.406 mA, 1.40: one cut at its column | 0.219 mA, 0.75: two cuts a terminal | 0.29 mA a cut |
+| `vdd`'s run | 3.01 mA per µm, 1.08 | 1.40 mA per µm, 0.50: `m2`, 0.3 µm | 2.8 mA per µm |
+| `vdd`'s `via1` | 0.422 mA, 1.45: one cut at a strap | 0.207 mA, 0.71: two cuts a terminal | 0.29 mA a cut |
+| `vdd`'s `via2` at a strap | 0.422 mA, 0.88 | 0.421 mA, 0.88 | 0.48 mA a cut |
+| Each output's run | 2.90 mA per µm, 1.04 | 1.57 mA per µm, 0.56: two `m2` runs | 2.8 mA per µm |
+| Each output's `via1` | 0.406 mA, 1.40: one cut at its column | 0.219 mA, 0.76: two cuts a terminal | 0.29 mA a cut |
 | Each output's `via2` at its column | 0.406 mA, 0.85 | 0.219 mA, 0.46: one a run | 0.48 mA a cut |
-| The terminals' `m1` | | 0.426 mA per µm, 0.15 | 2.8 mA per µm |
+| The terminals' `m1` | | 0.362 mA per µm, 0.13 | 2.8 mA per µm |
 
 The worst wire or cut is the straps' `via2`, one cut, at 0.88: the run
 and the straps at 0.3 µm, the least that a width of `vdd` takes, as its
-straps are `m3`, hold one, and the cell stays 13.82 × 45.30 µm
-(625.98 µm²). At 0.78 µm, the least that holds an array of four, it
-would carry 0.22 of its limit, but the block's worst would then be the
-outputs' landings at 0.75, and the cell 0.86 µm wider, 664.93 µm²
+straps are `m3`, hold one, and the cell keeps its width. At 0.78 µm, the
+least that holds an array of four, it would carry 0.22 of its limit, but
+the block's worst would then be the outputs' landings at 0.75, and the
+cell 0.86 µm wider, 664.93 µm², with two strips a load
 (decisions/blocks.md, "The resistor-load preamplifier's loads are left
 on `m2` by two landings on each terminal, ..."). Then come the outputs'
-landings at 0.75, `vdd`'s at 0.71, `vss`'s landings on the base tap's
-rail at 0.64, the outputs' runs at 0.56 and their crossings over the
-axis at 0.52, steered. `li` and the contacts, which the LEF doesn't
-limit, are reported with their worst values, the resistors' heads'
-contacts 0.203 mA a cut, steered. After layout, against the `m1` runs,
-the bandwidth is the same, 792.1 MHz, the gain 13.67 dB rather than
-13.68, the outputs' common mode 0.706–0.780 of the supply rather than
-0.704–0.778, and the supply current 465.11 µA rather than 464.95
-("Verification"); the outputs couple 0.94 fF to `vdd` rather than 0.88,
-1.76 fF to each other rather than 1.65, where their second runs meet
-the axis, and 3.36 fF to `vss` rather than 3.51.
+landings at 0.76, `vdd`'s at 0.71, `vss`'s landings on the base tap's
+rail at 0.64 and the outputs' runs at 0.56, steered. `li` and the
+contacts, which the LEF doesn't limit, are reported with their worst
+values, the resistors' heads' contacts 0.135 mA a cut, steered, where
+two strips a load put 0.203 mA through each. With two strips a load,
+after layout, against the `m1` runs, the bandwidth was the same, 792.1
+MHz, the gain 13.67 dB rather than 13.68, the outputs' common mode
+0.706–0.780 of the supply rather than 0.704–0.778, and the supply
+current 465.11 µA rather than 464.95 ("Verification"); the outputs
+coupled 0.94 fF to `vdd` rather than 0.88, 1.76 fF to each other rather
+than 1.65, where their second runs meet the axis, and 3.36 fF to `vss`
+rather than 3.51.
+
+## Resistor current
+
+The resistor current check (`:resistor_preamp_sky130A_resistor_currents`)
+holds each load's current per µm of its width to SKY130's 500 µA, the
+range where `res_high_po`'s models are valid, at the DC states that the
+spec declares, every MOSFET corner with every passive corner and the
+use's supplies. Steered, one load carries the whole tail, 405 µA at most,
+at fs with the loads' low resistances and 1.083 of the supply: with two
+strips of 3.4 µm, 0.70 µm of width, that was 579 µA per µm, 1.16 of the
+figure. Three strips of 5.38 µm keep the loads' resistance, 2.19 kΩ by
+the descriptor's sheet and end resistances, and carry 386 µA per µm, 0.77
+of it. Against two strips, the extracted bandwidth falls from 792.1 to
+779.4 MHz at its worst condition, still 6.5 % above its limit, the gain
+rises from 13.67 to 13.70 dB, the random offset's 95 % bound falls from
+13.87 to 12.90 mV, as the loads' area grows, the recovery falls from
+14.73 to 14.10 mV, and the cell is 1.98 µm taller, 653.34 µm² rather than
+625.98. SKY130's preferred 100 µA per µm, a guideline, would take twelve
+strips a load: proposals/signoff.md's step 8 lists it.
 
 ## Reproducing comparisons
 
@@ -441,8 +471,10 @@ the sweep's figures weren't kept. Those fields went with that layout, and
 the sweep now compares the selected circuit with the longer bias devices
 alone, which the picture draws with the tail in two rows wider than the
 quad, in an 18.84 × 61.53 µm cell, over the area limit. The load sweep
-holds bias fixed while changing each of the loads' two parallel strips'
-lengths to 3.2, 3.4, or 3.6 µm. Both run the spec's deterministic
+holds bias fixed while changing each of the loads' three parallel strips'
+lengths to 5.2, 5.38, or 5.6 µm; the table below is its run with two
+strips, of 3.2, 3.4, or 3.6 µm, before step 6c widened the loads
+("Resistor current"). Both run the spec's deterministic
 electrical and area checks before and after layout, and DRC, LVS,
 matching, and electrical symmetry:
 

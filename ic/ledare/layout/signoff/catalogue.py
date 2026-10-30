@@ -1,12 +1,12 @@
-"""The hazards of a PDK descriptor's catalogue (`Signoff` in
-ic/ledare/pdk/pdk.proto), found by reflection, not by a list of names, so
-that a hazard added to the catalogue reaches every reader at once: each
-hazard with the descriptor's answer (`hazards`, hazards.py's); what a
-descriptor leaves unanswered (`unanswered`), which
-ic/ledare/layout/tech_test.py's `DescriptorTest` holds every descriptor to;
+"""The hazards of a PDK's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto),
+found by reflection, not by a list of names, so that a hazard added to the
+catalogue reaches every reader at once: each hazard with the PDK's answer
+(`hazards`, hazards.py's); what a PDK leaves unanswered (`unanswered`),
+which ic/ledare/layout/tech_test.py's `DescriptorTest` holds every PDK to;
 and the hazards that a deck answers, by which the DRC test and the
 conformance suite tell a hazard's rules from DRC's own (`decked`,
-`claims`)."""
+`claims`). Each reads the whole catalogue, the descriptor's answers with
+the sign-off file's (`pdk.signoff`)."""
 
 from __future__ import annotations
 
@@ -32,12 +32,13 @@ WHOLE = frozenset({pdk_pb2.DeckRules.MAGIC_ANTENNA})
 UNNAMED = frozenset({pdk_pb2.DeckRules.MAGIC_DRC})
 
 
-def decked(descriptor: pdk_pb2.Pdk) -> dict[str, pdk_pb2.DeckRules]:
-    """The hazards that `descriptor` answers by a deck, by their fields'
-    names, in the catalogue's order, with the deck and its rules."""
+def decked(answers: pdk_pb2.Signoff) -> dict[str, pdk_pb2.DeckRules]:
+    """The hazards that `answers`, a PDK's whole catalogue, answers by a
+    deck, by their fields' names, in the catalogue's order, with the deck
+    and its rules."""
     return {
         name: hazard.deck
-        for name, hazard in hazards(descriptor)
+        for name, hazard in hazards(answers)
         if hazard is not None and hazard.WhichOneof("answer") == "deck"
     }
 
@@ -50,18 +51,19 @@ def claims(answer: pdk_pb2.DeckRules, kind: pdk_pb2.DeckRules.Deck, rule: str) -
     return kind == answer.deck and (kind in WHOLE or rule in answer.rules)
 
 
-def unanswered(descriptor: pdk_pb2.Pdk) -> list[str]:
-    """What `descriptor` leaves unanswered of the catalogue, a line per
-    hazard: a hazard unset or with an empty answer; figures that are empty
-    or without their source; a deck that the descriptor doesn't run, or
-    without the rules that report the hazard, or with rules where the deck
-    is the hazard's alone (`WHOLE`), or whose rules have no names to answer
-    by (`UNNAMED`), or that claims a rule that another hazard's answer
-    claims too (`claims`), as the DRC test lists a rule under one hazard's
-    key; an unchecked hazard without a reason."""
+def unanswered(descriptor: pdk_pb2.Pdk, answers: pdk_pb2.Signoff) -> list[str]:
+    """What `answers`, the whole catalogue of `descriptor`'s PDK
+    (`pdk.signoff`), leaves unanswered, a line per hazard: a hazard unset or
+    with an empty answer; figures that are empty or without their source; a
+    deck that the descriptor doesn't run, or without the rules that report
+    the hazard, or with rules where the deck is the hazard's alone
+    (`WHOLE`), or whose rules have no names to answer by (`UNNAMED`), or
+    that claims a rule that another hazard's answer claims too (`claims`),
+    as the DRC test lists a rule under one hazard's key; an unchecked hazard
+    without a reason."""
     found: list[str] = []
     answered: dict[str, pdk_pb2.DeckRules] = {}
-    for name, answer in decked(descriptor).items():
+    for name, answer in decked(answers).items():
         for other, earlier in answered.items():
             if answer.deck != earlier.deck:
                 continue
@@ -75,7 +77,7 @@ def unanswered(descriptor: pdk_pb2.Pdk) -> list[str]:
                     f"{name}: claims {', '.join(shared)} of its deck, as {other} does"
                 )
         answered[name] = answer
-    for name, hazard in hazards(descriptor):
+    for name, hazard in hazards(answers):
         if hazard is None:
             found.append(f"{name}: unanswered")
             continue

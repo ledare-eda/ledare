@@ -108,8 +108,9 @@ PDK data).
 **DRC, LVS and extraction depend on a PDK's files, not on Ledare's copies of
 its models.** They read the PDK's decks and setup but no models, so their
 tools depend on `//ic/ledare/pdk:<pdk>_verification`, the descriptor and
-the PDK's files, the DRC tests, which read the descriptor alone, on
-`//ic/ledare/pdk:<pdk>_descriptor`, and `:<pdk>` adds the copies for what
+the PDK's files, the DRC tests, which read the PDK's answers alone, on
+`//ic/ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file that only
+its readers load, ..."), and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them
 (!253). *Rejected:* one target with the copies (every change to them
@@ -117,13 +118,17 @@ reruns every layout's checks).
 
 ## Sign-off
 
-**Every PDK answers every hazard of `Pdk.signoff`: by a deck and its
+**Every PDK answers every hazard of `Signoff`: by a deck and its
 rules, by the figures that Ledare's generic check reads, each with its
 source, or as unchecked with a reason. Ledare never chooses a figure that
 a PDK doesn't publish.** A hazard is something that sign-off checks and
 that a block's own layout or circuit can break, and `Signoff`
-(pdk.proto) has a field for each. Its message's oneof `answer` is, in
-this order of preference:
+(pdk.proto) has a field for each, which a PDK answers in its descriptor
+where a program that draws or simulates reads it, and else in its sign-off
+file, which only the checks and tests that read it load (decided by the
+user, 2026-10-30: "A sign-off answer is in a file that only its readers
+load, ...", below). Its message's oneof `answer` is, in this order of
+preference:
 - `deck`: one of the descriptor's decks, which DRC's action runs, and
   the rules of it that report the hazard, by the names that the DRC
   report gives them (`DrcRule.name`), which only tests read: the
@@ -144,7 +149,7 @@ this order of preference:
 `guideline` marks an answer whose source states it as a guideline.
 `DescriptorTest` (tech_test.py) finds the hazards by reflection
 (`signoff/catalogue.py`), as `requirements.lifetime` finds a requirement
-by its type, and fails a descriptor that leaves one unset, its answer
+by its type, and fails a PDK whose two files leave one unset, its answer
 empty, figures empty or without their source, a deck that it doesn't run,
 without rules or, a deck of the hazard alone, with them, Magic's DRC, or
 an unchecked hazard without a reason; so a new PDK answers every hazard,
@@ -170,6 +175,55 @@ rule without one would fail the conformance suite, or a description that
 changed its wording would rename it; no hazard is answered by Magic's DRC,
 and the step that answers one gives its rules names first).
 
+**A sign-off answer is in a file that only its readers load, as a report
+is: a PDK's descriptor holds the answers that a program which draws or
+simulates reads, and its sign-off file, `<pdk>_signoff.textproto`, every
+other, which only the checks and tests that read them load (decided by the
+user, 2026-10-30, editing 2a's `Pdk.signoff`).** `IN_DESCRIPTOR` (pdk.py)
+names the descriptor's, each by its reader: the tap distance, by which the
+rows draw (`Tech.tap_distance`); the voltage figures, by which
+`Conditions.resolve` caps every supply that a test states (`supply_cap`),
+in every program that resolves a condition: the spec checks', the symmetry
+and electromigration checks' planning, the children's tests; and the
+electromigration limits, which the pool's planner reads (`conditions_of`,
+which plans nothing for a use whose temperature they don't cover), and so
+every check of the pool. The sign-off file is a `Signoff` too, in a
+library of its own, `//ic/ledare/pdk:<pdk>_signoff`, on which only the
+programs of the checks that read it depend (the sign-off checks' of the
+cell and the circuit, `//ic/ledare/layout/signoff:report`, which reads the
+well bias and lists the unchecked hazards, on both PDKs' files, and the
+resistor currents' and the high-voltage wells'), the tests that judge
+their reports or print their sources, the DRC test, by which it tells a
+hazard's rules, and Ledare's tests. `pdk.signoff` loads both files into
+the whole catalogue, fails, naming that library, where the file isn't in
+the runfiles, and refuses a hazard answered in the other file
+(`pdk.whole`), which `DescriptorTest` holds each PDK to. So an edit of one
+of its answers reruns those checks' actions and those tests, and no
+layout, DRC, LVS, extraction, planning or simulation, where an edit of the
+descriptor reruns every layout and every check of both PDKs, as the
+blocks' generators load both descriptors (proposals/framework_feedback.md,
+"A check's figure in the descriptor reruns every program"). A step that
+builds a check answers its hazard in the sign-off file and makes its
+program depend on it; an answer moves to the descriptor only where a
+program that draws or simulates comes to read it. It extends
+verification.md's "A report is in a file that only its readers load" from
+reports to figures.
+*Rejected:* every answer in the descriptor, as 2a had them (an edit of a
+figure that one check reads reran every program); the split by kind, every
+answer but the tap distance in the sign-off file, as !282's review
+proposed (the supply cap reads the voltages in every planner, and the
+pool's planner the electromigration limits, so that every planner would
+load the file, and an edit of any answer in it would rerun every planning
+action, the larger part of what a descriptor's edit reruns); the voltages
+in a file of their own, beside the models that every simulating program
+loads (an edit of them would spare only the layouts and their DRC, LVS,
+extraction and matching, for a third file); `pdk.load` merging the file
+where a target has it (a program's answers would depend on its
+dependencies, and a check without the file would read an empty answer,
+where `pdk.signoff` fails); a file per hazard (fifteen a PDK, where the
+actions that read the file are a check's of the pool's results or the
+cell, seconds each).
+
 **A deck's answer is checked on every PDK by a fixture that breaks the
 hazard, drawn with Ledare's API from the PDK's rules: every rule that the
 answer names must be one that the deck checks, and the deck must report one
@@ -179,7 +233,7 @@ it names catch the hazard. `ic/ledare/layout/signoff/conformance_test.py`, a
 target for each PDK of pdks.bzl (`conformance_<pdk>`) with the tools that
 the layout tests get, runs each fixture of `fixtures.FIXTURES` through DRC's
 code (`drc_check.drc_report`) and the sign-off report, and checks it as the
-descriptor answers its hazard:
+PDK answers its hazard:
 - by a deck: that each rule that the answer names is one of the deck's,
   among every category of a KLayout deck's `drc.lyrdb`, violated or not;
   that the deck reports one of them, by its name (`DrcRule.name`), or any
@@ -217,8 +271,9 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Four have their own, `TapDistance`, `WellBias`,
-`Voltages` and `Electromigration`. *Rejected:* a message per hazard now (15
+text formats don't. Six have their own, `TapDistance`, `WellBias`,
+`Voltages`, `ResistorCurrents`, `HighVoltageWells` and `Electromigration`.
+*Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
 
@@ -288,7 +343,9 @@ guideline; SKY130's unchecked.** `WellBias.limits` (`WellBiasRules`,
 pdk.proto) names the source's rule that puts an n-well on the highest
 potential (`n_well`) and the one that puts the substrate on the lowest
 (`substrate`), which a finding cites, and `source` the document;
-`DescriptorTest` requires both names of an answer by them. Reading the
+`DescriptorTest` requires both names of an answer by them. It is in the
+PDK's sign-off file, which the sign-off checks' program loads ("A sign-off
+answer is in a file that only its readers load, ..."). Reading the
 highest and the lowest as the roles of a block's ports, `SUPPLY` and
 `GROUND`, is Ledare's check's, the same on every PDK (verification.md,
 "The well bias is held on the circuit, ..."), not the descriptor's:
@@ -350,6 +407,52 @@ those devices); the 6.5 V of GF180MCU's 5 V process for its 6 V devices
 (another process's devices). A figure of 0 V, sky130A's 5 V devices'
 forward bias, gives a value over it an infinite ratio, which no
 `at_most` accepts, so such a shortfall can't be listed.
+
+**A PDK's resistor current figures are each resistor class's, a most
+current per µm of its width, its strips' widths summed, each a figure
+that its source states or unchecked with why, with their kind.**
+`ResistorCurrents.limits` (`ResistorCurrentFigures`, pdk.proto) gives each
+`ResistorClass` of the descriptor `at_most_ma_per_um` or a reason, and
+the figures' kind, the voltage figures' (`VoltageFigures.Kind`): gf180mcuD
+its design manual's HRES.11 (10.3), "Maximum current density of Poly2
+resistor", 1 mA per µm, which its deck doesn't code (drm_16), a limit for
+a resistor's life; sky130A `res_high_po`'s "Currents up to 500 µA/µm of
+width", among the device details' "Operating ranges where SPICE models are
+valid", so where its models are valid. Neither says whether its figure is
+an average, an RMS or a peak, so it holds the DC states, and the check
+reports a transient's unchecked (verification.md, "A block's resistors
+are held to the PDK's current figure per µm of their width ..."). SKY130's
+"preferred use ≤ 100 µA/µm" is a guideline, which step 8 of
+proposals/signoff.md answers. They are in the PDKs' sign-off files.
+`DescriptorTest` requires a figure or a reason of every resistor class,
+and of no other. *Rejected:* a figure
+per strip, by its cell's width (a resistor's strips share its current, and
+a block sizes a resistor by their number); one kind for all figures of a
+PDK (a PDK's sources differ by hazard: SKY130's voltage and current
+figures are both its models', but GF180MCU's are its manual's limits).
+
+**A PDK's high-voltage wells' rule is a well layer, a voltage, a marker,
+which every well on a net above the voltage needs over it, and the supply
+at which the check reads a well's net, as the rule's source names its
+voltage (decided by the user, 2026-10-30: nominal, stated in the PDK).**
+`HighVoltageWells.limits` (`HighVoltageWellRule`): sky130A's `nwell`,
+1.8 V, `hvi` and 1.0 of the use's supply, from SkyWater's periphery rules'
+note on hvnwell, "All nwell connected to voltages greater than 1.8V must
+be enclosed by hvi", which no deck codes; gf180mcuD unchecked, as it
+marks 5/6 V wells by their devices (DV.1 to DV.9, which its deck checks)
+and states no rule by a well's voltage. sky130A's supply is its nominal,
+as the note's 1.8 V names the core devices' domain, whose wells the
+supplies' tolerance takes to 1.95 V at 1.083 of it (verification.md, "A
+well on a net above the PDK's voltage ..."). The marker need not be a
+layer that the descriptor's layout draws: sky130A's has no `hvi`, as no
+block uses its 5 V devices, so a well above 1.8 V falls short until one
+does; `DescriptorTest` requires the well to be one of its layers, and the
+supply. *Rejected:* the supply in the check's code (a PDK whose rule names
+the highest supply would have no answer); Magic's approximation, an
+n-well that holds 5 V diffusion, as a deck's answer (it reads devices,
+not a net's voltage, and Magic's DRC names no rules to answer by); an
+`hvi` layer in sky130A's layout now (a layer that no row draws, for a
+check that no block needs).
 
 ## Tools
 

@@ -1750,12 +1750,18 @@ common mode, particularly at sf, -40 °C and 0.9 of the supply. M6/M7 copy
 the input pair at `1 / tail_ratio` of its fingers, with the same finger
 width and length, and place M5's drain near the main tail's voltage. The
 selected ratio is eight, with 50 µA reference current; shorter bias devices
-reduce the loop's capacitance. Two parallel 3.4 µm poly strips per load
-reduce modeled body/contact mismatch at similar resistance to a single
-1.4 µm strip, whose hot-corner offset exceeded 15 mV. The model's `mult`
-scales mismatch; SPICE `m` scales conductance. Bias-node voltages are checked
-at balanced DC and throughout recovery, since an ideal reference source hides
-impossible compliance. Current and area exploration ceilings are 500 µA and
+reduce the loop's capacitance. Each load is three parallel 5.38 µm poly
+strips, at the same 2.19 kΩ as one 1.4 µm strip or two of 3.4 µm, so that
+one load carries the whole tail, as the input pair steers it, within
+SKY130's 500 µA per µm of `res_high_po` (verification.md, "The resistor
+current check"); the strips' width is the class's fixed 0.35 µm, so only
+their number widens a load. Parallel strips also reduce modeled
+body/contact mismatch: the single 1.4 µm strip's hot-corner offset
+exceeded 15 mV. The model's `mult` scales mismatch; SPICE `m` scales
+conductance. The block's README gives the figures of each. Bias-node
+voltages are checked at balanced DC and throughout recovery, since an
+ideal reference source hides impossible compliance. Current and area
+exploration ceilings are 500 µA and
 1000 µm², explicitly provisional rather than allocated ADC budgets. The
 width is limited by the capacitor-array column. The block's README records
 the verification and the passive-model and ADC-integration limits.
@@ -1764,7 +1770,10 @@ the verification and the passive-model and ADC-integration limits.
 pass (extracted capacitance invalidated the first candidates); reducing the
 load, gain or recovery requirements; widening the input pair alone to fix
 resistor-dominated offset at the cost of speed; calling a load-length
-sensitivity sweep a foundry resistor-process-corner validation.
+sensitivity sweep a foundry resistor-process-corner validation; two strips
+a load with their 1.16 of the current figure listed in `known_violations`
+(a load over the figure wherever the tail is steered through it, for the
+1.98 µm of height that a third strip costs).
 
 **The resistor-load preamplifier's picture keeps every input's and
 output's column beside its quad, an input's between the outputs'.** Its
@@ -1788,10 +1797,9 @@ it. The picture draws the parameter file's tail ratio and finger counts,
 and two strips a load or more, which `drawable` refuses otherwise by
 name, as the folded cascode's does: other counts move the replica, the
 reference's drain and the tail rows' tracks against the columns drawn
-beside them, and fail in the lowering. The cell is 6.7 % larger than the
-rows engine's layout, wider by the columns beside the quad, and its
-bandwidth after layout 0.7 % lower, 792.1 against 797.9 MHz at its worst
-condition (its README's "Layout" and "Verification"). *Rejected:* the
+beside them, and fail in the lowering. The cell is larger than the rows
+engine's layout, wider by the columns beside the quad, and its bandwidth
+after layout lower (its README's "Layout" and "Verification"). *Rejected:* the
 inputs' and outputs' columns over the quad, as the rows engine drew them
 and the preamplifier's picture draws its inputs' (on sky130A an `m3`
 column on a contact covers the edges of the gates beside it, 0.8 % of a

@@ -8,8 +8,8 @@ It runs the checks of the hazards of the PDK's catalogue that read the
 drawn cell and the circuit alone, on those that the block's layout action
 wrote, the tap distance (tap_distance.py), of the cell, and the well bias
 (well_bias.py), of the circuit, and writes their SignoffReport, binary,
-whether or not the layout passes, with the hazards that the descriptor
-answers as unchecked. Its test, `:<block>_<pdk>_signoff`, is
+whether or not the layout passes, with the hazards that the PDK answers as
+unchecked, in its descriptor or its sign-off file (`pdk.signoff`). Its test, `:<block>_<pdk>_signoff`, is
 ic/ledare/layout/reading.py's `signoff`, which judges the report by what
 the target lists; this program holds none of that
 (decisions/verification.md, "No action's program contains a test's
@@ -35,20 +35,25 @@ from ic.ledare.pdk import pdk_pb2
 
 
 def measure(
-    library: cell_pb2.Library, package: circuit_pb2.Package, pdk: pdk_lib.Pdk
+    library: cell_pb2.Library,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    answers: pdk_pb2.Signoff | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`: what the checks find, and the hazards
-    that its descriptor answers as unchecked; a check that can't measure
+    that the PDK answers as unchecked; a check that can't measure
     the cell says why in its `errors`, and one that ran without error is
-    in its `checked`."""
+    in its `checked`. The hazards' answers are `answers`, by default the
+    PDK's whole catalogue, the descriptor's and its sign-off file's
+    (`pdk.signoff`)."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
         )
     cell = from_library(library)
-    found = report.report(cell.name, pdk)
-    signoff = pdk.descriptor.signoff
+    signoff = pdk_lib.signoff(pdk) if answers is None else answers
+    found = report.report(cell.name, pdk.name, signoff)
     try:
         found.findings.extend(tap_distance.findings(cell, package, Tech(pdk)))
     except FingerError as error:

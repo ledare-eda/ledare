@@ -493,7 +493,8 @@ take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
-electromigration and the voltages, is a build action that writes its
+electromigration, the voltages, the resistors' currents and the
+high-voltage wells, is a build action that writes its
 report, whether or not
 the layout passes, `<block>_<pdk>_<check>_report.binarypb` in `bazel-bin`
 (`:<block>_<pdk>_drc_report`, ...), and a small test that reads it and
@@ -686,6 +687,15 @@ The voltage check, `:<block>_<pdk>_voltages_report`
 circuit: the voltages across each device's terminals at the DC states,
 from the electromigration check's simulations, and the use's highest
 supply against each class of its devices, held to the PDK's figures.
+So does the resistor current check, `:<block>_<pdk>_resistor_currents_report`
+(`ic/ledare/layout/signoff/resistor_currents.py`): each resistor's current
+per µm of its width at the DC states. The high-voltage wells' check,
+`:<block>_<pdk>_high_voltage_wells_report`
+(`ic/ledare/layout/signoff/high_voltage_wells.py`), reads the cells too:
+each well's net, from the taps in it, its voltage at the DC states and
+over the activities' periods at the supply that the PDK's rule states,
+and whether the PDK's marker covers it where the net is above the PDK's
+voltage (SKY130's hvi over an n-well above 1.8 V at its nominal supply).
 A cell that places others is measured with the cells that it places,
 flat, its children's wires carrying its currents, and a shortfall in a
 child's cell is its own to list too
@@ -903,19 +913,25 @@ diff -r scratch/before scratch/after
 1. Fill in the PDK's descriptor (`ic/ledare/pdk/pdk.proto`) from its
    signoff rules, with the rule names in comments: the `layout` section
    (`LayoutRules`, with the `resistors` and `capacitors` layouts of its
-   resistor and capacitor classes) and `source_drain`; and the `signoff`
-   section, which answers every hazard that sign-off checks (`Signoff`):
-   by one of its decks and the rules of it that report the hazard (none
-   of a deck of the hazard alone, Magic's antenna check), by the figures
-   that Ledare's check reads, with their `source`, or as unchecked with
-   the reason (decisions/pdks_and_tools.md, "Every PDK
-   answers every hazard of `Pdk.signoff`: ..."). Its `tap_distance` gives
-   each device class's latch-up distance, each rule a table of steps by
-   the space from an n-well to n-diffusion, which the rows keep to and the
-   sign-off test holds a layout to: as figures, as the rows refuse a
-   descriptor that answers it by a deck or as unchecked (decisions/rows.md,
-   "A row's taps hold it within its devices' tap distance ..."). Its
-   `electromigration` gives the limits
+   resistor and capacitor classes) and `source_drain`; and its answers to
+   every hazard that sign-off checks (`Signoff`): by one of its decks and
+   the rules of it that report the hazard (none of a deck of the hazard
+   alone, Magic's antenna check), by the figures that Ledare's check
+   reads, with their `source`, or as unchecked with the reason
+   (decisions/pdks_and_tools.md, "Every PDK answers every hazard of
+   `Signoff`: ..."). The descriptor's `signoff` section answers those
+   that a program which draws or simulates reads, `tap_distance`,
+   `voltages` and `electromigration` (`IN_DESCRIPTOR` in pdk.py), and the
+   PDK's sign-off file, `<pdk>_signoff.textproto` beside it, a `Signoff`
+   with a library of its own, `:<pdk>_signoff` in
+   `ic/ledare/pdk/BUILD.bazel`, every other (decisions/pdks_and_tools.md,
+   "A sign-off answer is in a file that only its readers load, ...").
+   Its `tap_distance` gives each device class's latch-up distance, each
+   rule a table of steps by the space from an n-well to n-diffusion, which
+   the rows keep to and the sign-off test holds a layout to: as figures,
+   as the rows refuse a descriptor that answers it by a deck or as
+   unchecked (decisions/rows.md, "A row's taps hold it within its devices'
+   tap distance ..."). Its `electromigration` gives the limits
    (`ElectromigrationRules`) from its sources' limits and its extraction's
    resistances, with each source in a comment: a column of limits for
    each temperature that a source tabulates, the layers that no source

@@ -686,26 +686,48 @@ class DescriptorTest(unittest.TestCase):
             self.assertGreater(mos.poly_contact_to_diff_nm, 0, name)
 
     def test_every_hazard_is_answered(self) -> None:
-        """Every hazard of `Signoff`, found by reflection: by a deck that
-        the descriptor runs and its rules, by figures with their source, or
-        as unchecked with a reason (`catalogue.unanswered`)."""
+        """Every hazard of `Signoff`, found by reflection, in the descriptor
+        or in the PDK's sign-off file (`pdk.signoff`): by a deck that the
+        descriptor runs and its rules, by figures with their source, or as
+        unchecked with a reason (`catalogue.unanswered`)."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                descriptor = pdk_lib.load(name).descriptor
-                self.assertEqual(catalogue.unanswered(descriptor), [])
+                pdk = pdk_lib.load(name)
+                answers = pdk_lib.signoff(pdk)
+                self.assertEqual(catalogue.unanswered(pdk.descriptor, answers), [])
+
+    def test_the_answers_are_split_by_their_readers(self) -> None:
+        """The descriptor answers the hazards that programs which draw or
+        simulate read (`pdk.IN_DESCRIPTOR`), and the sign-off file every
+        other, which only checks and tests read, so that no such program
+        loads them (`pdk.whole`)."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                signoff = pdk_lib.load(name).descriptor.signoff
+                self.assertEqual(
+                    sorted(field.name for field, _ in signoff.ListFields()),
+                    sorted(pdk_lib.IN_DESCRIPTOR),
+                )
+                catalogue_fields = pdk_pb2.Signoff.DESCRIPTOR
+                assert catalogue_fields is not None
+                answers = pdk_lib.signoff(pdk_lib.load(name))
+                self.assertEqual(
+                    len(answers.ListFields()), len(catalogue_fields.fields)
+                )
 
     def test_what_is_unanswered_is_named(self) -> None:
         """A hazard left out, an empty answer, and each answer without what
         it needs, a deck of the hazard alone with rules, Magic's DRC, whose
         rules have no names, or a rule that another answer claims, on a copy
         of gf180mcuD's descriptor, whose decks are KLayout's."""
-        loaded = pdk_lib.load("gf180mcuD").descriptor
+        loaded = pdk_lib.load("gf180mcuD")
+        whole = pdk_lib.signoff(loaded)
 
         def broken(change: Callable[[pdk_pb2.Signoff], object]) -> list[str]:
-            descriptor = pdk_pb2.Pdk()
-            descriptor.CopyFrom(loaded)
-            change(descriptor.signoff)
-            return catalogue.unanswered(descriptor)
+            answers = pdk_pb2.Signoff()
+            answers.CopyFrom(whole)
+            change(answers)
+            return catalogue.unanswered(loaded.descriptor, answers)
 
         def magic(signoff: pdk_pb2.Signoff) -> None:
             signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
@@ -726,12 +748,16 @@ class DescriptorTest(unittest.TestCase):
         for change, problems in (
             (lambda s: s.ClearField("aging"), ["aging: unanswered"]),
             (
-                lambda s: s.resistor_currents.ClearField("unchecked"),
-                ["resistor_currents: an empty answer"],
+                lambda s: s.stress_migration.ClearField("unchecked"),
+                ["stress_migration: an empty answer"],
             ),
             (
-                lambda s: s.resistor_currents.unchecked.ClearField("reason"),
-                ["resistor_currents: unchecked without a reason"],
+                lambda s: s.stress_migration.unchecked.ClearField("reason"),
+                ["stress_migration: unchecked without a reason"],
+            ),
+            (
+                lambda s: s.resistor_currents.ClearField("source"),
+                ["resistor_currents: figures without their source"],
             ),
             (
                 lambda s: s.tap_distance.ClearField("source"),
@@ -821,11 +847,56 @@ class DescriptorTest(unittest.TestCase):
         source's rule for each body, which a finding cites: the n-well's and
         the substrate's."""
         for name in _PDKS:
-            answer = pdk_lib.load(name).descriptor.signoff.well_bias
+            answer = pdk_lib.signoff(pdk_lib.load(name)).well_bias
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertTrue(answer.limits.n_well)
                     self.assertTrue(answer.limits.substrate)
+
+    def test_resistor_current_figures(self) -> None:
+        """Every PDK gives the resistor current check a figure or a reason
+        for each resistor class, once, and for no other, and their kind; or
+        answers the hazard unchecked."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            answer = pdk_lib.signoff(pdk).resistor_currents
+            with self.subTest(pdk=name):
+                self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
+                if answer.WhichOneof("answer") != "limits":
+                    continue
+                limits = answer.limits
+                self.assertNotEqual(
+                    limits.kind, pdk_pb2.VoltageFigures.KIND_UNSPECIFIED
+                )
+                self.assertEqual(
+                    sorted(r.device_class for r in limits.resistors),
+                    sorted(c.name for c in pdk.descriptor.resistor_classes),
+                )
+                for figure in limits.resistors:
+                    which = figure.WhichOneof("figure")
+                    if which == "unchecked":
+                        self.assertTrue(figure.unchecked.reason)
+                    else:
+                        self.assertEqual(which, "at_most_ma_per_um")
+                        self.assertGreater(figure.at_most_ma_per_um, 0)
+
+    def test_high_voltage_wells_rule(self) -> None:
+        """A PDK that states the rule names a well layer that its layout
+        draws, a voltage, a marker and the supply at which the check reads
+        a well's net; else it answers unchecked."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            answer = pdk_lib.signoff(pdk).high_voltage_wells
+            with self.subTest(pdk=name):
+                self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
+                if answer.WhichOneof("answer") != "limits":
+                    continue
+                rule = answer.limits
+                layers = {layer.name for layer in pdk.descriptor.layout.layers}
+                self.assertIn(rule.well, layers)
+                self.assertGreater(rule.above.volts, 0)
+                self.assertTrue(rule.marker)
+                self.assertGreater(rule.supply_scale, 0)
 
     def test_voltage_figures(self) -> None:
         """Every descriptor gives the voltage check its figures and their

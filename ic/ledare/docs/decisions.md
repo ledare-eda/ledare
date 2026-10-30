@@ -13,7 +13,7 @@ where.
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage check, floating conductors, the sign-off report, the tap distance and the well bias |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current and high-voltage wells' checks, floating conductors, the sign-off report, the tap distance and the well bias |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -91,7 +91,8 @@ so reports also serve qualification, sweeps and optimization.
 
 **A check's reports are build outputs, and a table is generated only
 through targets that depend on them.** A spec check, as DRC, LVS and the
-matching, symmetry, electromigration and voltage checks of a layout, is a
+matching, symmetry, electromigration, voltage, resistor current and
+high-voltage wells' checks of a layout, is a
 build action that writes its report whether or not the block passes; its test,
 a qualification table's check and any other reader read that report,
 never one that an earlier build left in `bazel-testlogs` or `bazel-bin`.
@@ -170,12 +171,15 @@ PDK's simulates at the typical ones whichever it names, which holds while
 no MOSFET's model reads their parameters (a conformance case on each PDK).
 [Details](decisions/pdks_and_tools.md#pdks).
 
-**Every PDK answers every hazard of `Pdk.signoff`: by a deck and its
+**Every PDK answers every hazard of `Signoff`: by a deck and its
 rules, by the figures that Ledare's generic check reads, each with its
 source, or as unchecked with a reason. Ledare never chooses a figure that
 a PDK doesn't publish.** A descriptor's test finds the hazards by
 reflection, so a new PDK answers each, and a new hazard fails every PDK
-until each answers it. [Details](decisions/pdks_and_tools.md#sign-off).
+until each answers it. A PDK answers in its descriptor what a program that
+draws or simulates reads, and every other hazard in its sign-off file,
+`<pdk>_signoff.textproto`, which only the checks and tests that read it
+load. [Details](decisions/pdks_and_tools.md#sign-off).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use
 the same PDK files; host tools and machine-local paths cannot define a

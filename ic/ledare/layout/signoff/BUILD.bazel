@@ -156,6 +156,161 @@ py_library(
     ],
 )
 
+# What the programs of the checks that read the electromigration check's
+# pool beside the voltage check share: their arguments, the block's spec and
+# the pool's benches bound to its results. No check's code.
+py_library(
+    name = "pool",
+    srcs = ["pool.py"],
+    deps = [
+        "//ic/ledare:parameters",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
+    ],
+)
+
+# The resistor current check's report, in a file of its own, which only the
+# check's program and the readers of reports load.
+proto_library(
+    name = "resistor_currents_report_proto",
+    srcs = ["resistor_currents_report.proto"],
+    deps = ["//ic/ledare/pdk:pdk_proto"],
+)
+
+py_proto_library(
+    name = "resistor_currents_report_py_pb2",
+    deps = [":resistor_currents_report_proto"],
+)
+
+# Each resistor's current per um of its width against the PDK's figure, at
+# the DC states that the electromigration check's pool simulates, which it
+# reads with that pool's code alone, and its peak over the activities,
+# unchecked. A library of its own, as the voltage check is.
+py_library(
+    name = "resistor_currents",
+    srcs = ["resistor_currents.py"],
+    deps = [
+        ":items",
+        ":resistor_currents_report_py_pb2",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The resistor current check's command line, the main module of blocks'
+# `<block>_<pdk>_resistor_currents_report` actions (see `_layout_checks` in
+# ic/ledare/ledare.bzl).
+py_library(
+    name = "resistor_currents_main",
+    srcs = ["resistor_currents_main.py"],
+    deps = [
+        ":pool",
+        ":resistor_currents",
+        "//ic/ledare:arguments",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/spec",
+    ],
+)
+
+# What the resistor current and the high-voltage wells' tests share of their
+# verdicts, apart from the actions' programs.
+py_library(
+    name = "pool_reading",
+    srcs = ["pool_reading.py"],
+)
+
+# The resistor current test's verdict on its check's report, apart from the
+# action's program; the test's command line is ic/ledare/layout/reading.py's.
+py_library(
+    name = "resistor_currents_reading",
+    srcs = ["resistor_currents_reading.py"],
+    deps = [
+        ":pool_reading",
+        ":resistor_currents_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The high-voltage wells' check's report, in a file of its own, which only
+# the check's program and the readers of reports load.
+proto_library(
+    name = "high_voltage_wells_report_proto",
+    srcs = ["high_voltage_wells_report.proto"],
+    deps = ["//ic/ledare/pdk:pdk_proto"],
+)
+
+py_proto_library(
+    name = "high_voltage_wells_report_py_pb2",
+    deps = [":high_voltage_wells_report_proto"],
+)
+
+# Every well on a net above the PDK's voltage under its marker: each well's
+# net's voltage at the DC states at the use's nominal supply, which the
+# electromigration check's pool simulates, and the drawn marker. A library of
+# its own, as the voltage check is.
+py_library(
+    name = "high_voltage_wells",
+    srcs = ["high_voltage_wells.py"],
+    deps = [
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The high-voltage wells' check's command line, the main module of blocks'
+# `<block>_<pdk>_high_voltage_wells_report` actions.
+py_library(
+    name = "high_voltage_wells_main",
+    srcs = ["high_voltage_wells_main.py"],
+    deps = [
+        ":high_voltage_wells",
+        ":pool",
+        "//ic/ledare:arguments",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The high-voltage wells' test's verdict on its check's report, apart from
+# the action's program.
+py_library(
+    name = "high_voltage_wells_reading",
+    srcs = ["high_voltage_wells_reading.py"],
+    deps = [
+        ":high_voltage_wells_report_py_pb2",
+        ":pool_reading",
+        "//ic/ledare:listing",
+    ],
+)
+
 # The check's parts against both descriptors' figures, with voltages made
 # up for it, and the action's program on the inverter of Ledare's
 # electromigration tests, simulated in process. Small: a few seconds.
@@ -215,12 +370,13 @@ py_library(
 )
 
 # The program of the sign-off checks' report action (layout.bzl's
-# `layout_signoff`), with every PDK's descriptor, as DRC's carries every
-# PDK's decks.
+# `layout_signoff`), with every PDK's descriptor and sign-off file, whose
+# answers its checks read and its report lists as unchecked, as DRC's
+# carries every PDK's decks.
 py_binary(
     name = "report",
     main_module = "ic.ledare.layout.signoff.main",
-    deps = [":main"] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in PDKS],
+    deps = [":main"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
 )
 
 # The tap distance's check of finished cells, drawn with the rows and the
@@ -243,8 +399,8 @@ py_test(
         "//ic/ledare/layout:inverter_case",
         "//ic/ledare/layout:reading",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
     ],
 )
@@ -265,9 +421,9 @@ py_test(
         "//ic/ledare/layout:inverter_case",
         "//ic/ledare/layout:reading",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
     ],
 )
@@ -308,9 +464,114 @@ py_test(
     srcs = ["report_test.py"],
     deps = [
         ":signoff",
-        "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# A block of Ledare's own for the tests of the checks that read the
+# electromigration check's pool beside the voltage check: an inverter with a
+# poly resistor for its load, and its spec, which declares a DC state.
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/layout/electromigration:testing_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The check's parts against both PDKs' figures, with currents made up for
+# it, and the action's program on the loaded inverter, simulated in
+# process at its nominal supply. Small: a few seconds.
+py_test(
+    name = "resistor_currents_test",
+    size = "small",
+    srcs = ["resistor_currents_test.py"],
+    deps = [
+        ":items",
+        ":resistor_currents",
+        ":resistor_currents_main",
+        ":resistor_currents_report_py_pb2",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The test's verdict on reports made up for it.
+py_test(
+    name = "resistor_currents_reading_test",
+    size = "small",
+    srcs = ["resistor_currents_reading_test.py"],
+    deps = [
+        ":resistor_currents_reading",
+        ":resistor_currents_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The check's parts on cells and voltages made up for it and on the
+# inverter of Ledare's electromigration tests, its input cycling simulated
+# in process at two conditions, and the action's program on that inverter
+# on sky130A, simulated in process at its nominal supply. Small: a few
+# seconds.
+py_test(
+    name = "high_voltage_wells_test",
+    size = "small",
+    srcs = ["high_voltage_wells_test.py"],
+    deps = [
+        ":fixtures",
+        ":high_voltage_wells",
+        ":high_voltage_wells_main",
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The test's verdict on reports made up for it.
+py_test(
+    name = "high_voltage_wells_reading_test",
+    size = "small",
+    srcs = ["high_voltage_wells_reading_test.py"],
+    deps = [
+        ":high_voltage_wells_reading",
+        ":high_voltage_wells_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
 
@@ -322,6 +583,7 @@ py_library(
     testonly = True,
     srcs = ["fixtures.py"],
     deps = [
+        ":resistor_currents",
         ":voltages",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
@@ -329,6 +591,7 @@ py_library(
         "//ic/ledare/layout:operating_point",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "@pypi//numpy",
@@ -360,8 +623,10 @@ py_library(
         deps = [
             ":catalogue",
             ":fixtures",
+            ":high_voltage_wells",
             ":main",
             ":report_py_pb2",
+            ":resistor_currents",
             ":signoff",
             ":voltages",
             "//ic/ledare/layout:cells",
@@ -372,6 +637,7 @@ py_library(
             "//ic/ledare/layout:operating_point",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_signoff",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/pdk:pdk_py_pb2",
             "@rules_python//python/runfiles",
@@ -395,5 +661,5 @@ py_test(
     deps = [
         ":catalogue",
         "//ic/ledare/pdk",
-    ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in PDKS],
+    ] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
 )

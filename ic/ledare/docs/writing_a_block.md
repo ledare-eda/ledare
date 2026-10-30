@@ -1078,6 +1078,23 @@ lists another item gives it a why
 ([decisions/verification.md](decisions/verification.md#the-voltage-check),
 "A switching block lists each excursion of its activities, ...").
 
+Two more tests read the same simulations, each a report of its own. The
+resistor current test holds each resistor's current per µm of its width,
+each strip's width times their number, at the DC states to the PDK's
+figure (`resistor_currents` in its sign-off file,
+`ic/ledare/pdk/<pdk>_signoff.textproto`): GF180MCU's HRES.11, 1 mA per
+µm, SKY130's 500 µA where `res_high_po`'s models are valid; it reports
+each resistor's peak over the activities unchecked, as neither source
+says whether its figure is an average, an RMS or a peak. A resistor over
+its figure is listed by name, `R1` or `X1:R1`, with `at_most`. The
+high-voltage wells' test holds every well on a net above the PDK's
+voltage, at the DC states and over the activities' periods at the supply
+that the PDK's rule states (SKY130's nominal), to the PDK's marker over
+it (SKY130's hvi over an n-well above 1.8 V; GF180MCU answers
+it unchecked); a net that falls short is listed by name, `vdd`, without
+`at_most`. A target that opts out of the voltage test opts out of both,
+`"resistor_currents"` and `"high_voltage_wells"` in `unchecked`.
+
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
 whether the check has nothing to read in it
@@ -1123,15 +1140,18 @@ DRC test tells from DRC's own by the PDK's answer (`ANT.16_i_ANT.2` on
 gf180mcuD, `Antenna violation detected at plane metal1` on sky130A);
 `postlayout`, a test of the spec and an expectation, `delay: energy`, as
 the qualification table names its rows, which falls short after layout
-at any of its conditions; and `well_bias`, a device whose body isn't on
+at any of its conditions; `well_bias`, a device whose body isn't on
 a net of a port of the role that the PDK's rules ask for, in
-`tap_distance`'s form, which the sign-off test reads too; which hold
-none; and `voltages`, a device and a quantity, `M3: V_GS`, or a class
-and its supply, `core: supply`, which holds a figure; of which
-`electromigration`, `voltages` and `drops` can be unchecked. The BUILD
-file fails to load, saying why, on a check that isn't there, a process or
-a check that lists nothing, an item not in its form, an entry without why,
-`at_most` where the check holds no figure or its absence where it does,
+`tap_distance`'s form, which the sign-off test reads too; and
+`high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
+and `voltages`, a device and a quantity, `M3: V_GS`, or a class and its
+supply, `core: supply`, and `resistor_currents`, a resistor, `R1`, which
+hold a figure; of which `electromigration`, `voltages`,
+`resistor_currents`, `high_voltage_wells` and `drops` can be unchecked.
+The BUILD file fails to load, saying why, on a check that isn't there, a
+process or a check that lists nothing, an item not in its form, an entry
+without why, `at_most` where the check holds no figure or its absence
+where it does,
 a line break in an item or a reason, a check of a layout in a block
 without one, `postlayout` in a block without a spec, and a check both
 listed and unchecked. Each check's test is

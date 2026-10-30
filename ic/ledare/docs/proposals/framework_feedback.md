@@ -339,6 +339,16 @@ history.
   time, `time_s`, not the net), so that the summary groups the items by
   node and a reason can be given once per node, the entries staying an
   item each, as decision 1's form has them.
+- **A well's net isn't in the cell** (!290). `Shape.net` is "" for wells,
+  implants and markers, so the high-voltage wells' check, which holds a
+  well by its net's voltage, finds the net from the taps in the well, as
+  connectivity.py's `_ties` does to find shorts through a well, each by
+  the layer names "tap" and "nwell" that both descriptors happen to use;
+  and a well that no tap ties is the check's error, where LVS would name
+  its devices' bodies. The matching check's well distances read the wells'
+  edges alone. *Proposal:* `finish` gives each well the net that its taps
+  tie it to, which `_ties` already computes, so that a check reads a
+  well's net as it reads a wire's.
 
 ## Footguns
 
@@ -1025,36 +1035,61 @@ history.
   that it states; or the rail's line takes a glyph that joins it to the
   other tap rows of its net.
 
+- **Every check that reads the pool adds its key to every opt-out**
+  (!290). A check's opt-out is a key of `unchecked` (decision 1), and the
+  checks that read the electromigration check's pool have nothing to read
+  where the voltage check hasn't, so 6c's two checks, the resistor
+  currents and the high-voltage wells, added their keys beside
+  `voltages` to the three blocks that name it and to Ledare's fixtures in
+  thirteen places, with the same reason twice more, and step 8b's guideline of a
+  resistor's current will add a fourth. *Proposal:* `CHECKS` says which
+  check's opt-out another follows (`opt_out = "voltages"`), so that a
+  target names the pool's checks once, which changes decision 1 and so
+  is the user's.
+- **The voltage check's program and rules are the pool's other checks'
+  written again** (!290). 6c's two checks share their programs' spec,
+  pool arguments and binding (signoff/pool.py), their actions' and
+  arguments' rules (`_pool_report` and `_pool_arguments` in ledare.bzl,
+  for each key of `_POOL_CHECKS`) and their tests' verdict on an opt-out
+  (signoff/pool_reading.py). The voltage check has its own of each, the
+  same but for its names: voltages_main.py's helpers, `_voltages_report`
+  and `_voltages_arguments`, and voltages_reading.py's
+  `opt_out_problem`. 6c left them, as step 7c rewrites the voltage
+  check's report and reading code. *Proposal:* a follow-up after 6c and
+  7c folds the voltage check into pool.py, `_pool_report` and
+  `_pool_arguments`, and its test's verdict into
+  `pool_reading.opt_out_problem`, so that the three share one copy of
+  each; it reruns the 49 voltage reports, about 145 s, and nothing else.
+
 ## Tooling and iteration time
 
-- **A check's figure in the descriptor reruns every program** (!282).
-  Every layout generator, planner and check's program loads both PDKs'
-  descriptors, so an edit of a figure that only a check reads, as 6a's
-  voltage figures, reruns every layout and every action that loads one,
-  though no output changes: on the blocks' targets, 49 layouts (268
-  CPU-s), their DRC, LVS, extraction, matching, symmetry and
-  electromigration reports (1,350 CPU-s), the spec, symmetry and
-  electromigration pools' 1,155 planning actions (5,400 CPU-s) and 555
-  merges (1,880 CPU-s), and 94 spec reports (530 CPU-s): about 9,400
-  CPU-s, 7,900 of them in checks whose code 6a didn't touch, for figures
-  that the voltage reports alone read (140 CPU-s). *Proposal* (!282's
-  review): the answers of `Pdk.signoff` that only checks read, every
-  hazard but `tap_distance`, by which the rows draw (`Tech.tap_distance`),
-  in a `<pdk>_signoff.textproto` of a library that only the checks'
-  programs and the tests depend on. It changes 2a's `Pdk.signoff`, which
-  the user decided, so it waits for the user; step 6c, which changes the
-  descriptors anyway, is where it would cost least.
+- **A voltage figure's edit still reruns every program** (!282, !290).
+  6c moved the sign-off answers that only checks and tests read into each
+  PDK's sign-off file, which only they load, but the voltage figures stay
+  in the descriptor: since 6b-1, `Conditions.resolve` caps every supply
+  that a test states by them (`supply_cap`) in every program that
+  resolves a condition, the spec checks', the symmetry and
+  electromigration checks' planners and the children's tests, so the file
+  would be in all of their runfiles, and an edit of any of its answers,
+  8a's or 8b's, would rerun every planning action, the larger part of
+  6a's 9,400 CPU-s. So an edit of a voltage figure reruns every layout and
+  check on both PDKs, as 6a's did, though the cap reads one figure a
+  class. *Proposal:* the descriptor states each supply class's cap, which
+  `DescriptorTest` holds to the least of the voltage figures that a
+  supply bounds, and the figures move to the sign-off file; or the
+  voltages in a file of their own, which every simulating program loads
+  with the models.
 - **The sign-off checks' program carries every PDK's descriptor**
   (!283). `//ic/ledare/layout/signoff:report`, which every layout's
   `_signoff_report` action runs, is one program for every block, so it
   depends on both descriptors, as DRC's and LVS's tools carry both PDKs'
-  decks: an edit of either descriptor reruns every layout's sign-off
-  action on both PDKs, about a second each, beside what the entry above
-  counts. *Proposal:* with the split above, the program a target per
-  PDK, or the descriptor an input of the action rather than of its
-  program, so that an edit of one PDK's reruns its own layouts' actions
-  alone; the tap distance, which the rows read too, stays where the
-  layouts' programs read it.
+  decks, and since 6c (!290) on both PDKs' sign-off files too, whose
+  unchecked hazards its report lists and whose well bias it reads: an edit
+  of either descriptor or either sign-off file reruns every layout's
+  sign-off action on both PDKs, about a second each. *Proposal:* the
+  program a target per PDK, or the PDK's files an input of the action
+  rather than of its program, so that an edit of one PDK's reruns its own
+  layouts' actions alone.
 - **Nothing says which of a run's actions ran, by mnemonic** (!282).
   Showing that a change simulates nothing again, as the merge requests of
   proposals/signoff.md do, means telling the solver actions
@@ -1065,9 +1100,17 @@ history.
   with a script outside git, which found 420 `LedareSimulate` that ran, in
   the 21 sky130A pools whose supplies changed and none of gf180mcuD's.
   An action that the local action cache satisfies isn't in the log at
-  all. *Proposal:* a binary in tools/ that summarises a compact execution
-  log by mnemonic and target, what ran and what a cache satisfied, with
-  their time, which a merge request's "what reruns" cites.
+  all, so once a branch's own builds have run, its log says nothing of
+  what a merge reruns; and after the shared disk cache was deleted, what
+  ran in a branch's build was what the cache had lost as much as what the
+  branch changed. 6c (!290) built the 49 electromigration pools at the
+  base and at the head with `--nouse_action_cache`, each spawn then logged
+  with its digest, and compared the two sets: 1,175 of 1,225 solver
+  actions the same, the 50 others the resistor-load preamplifier's, and
+  every planning, merge and layout action new. *Proposal:* a binary in
+  tools/ that summarises a compact execution log by mnemonic and target,
+  what ran and what a cache satisfied, with their time, and compares two
+  logs' spawns by digest, which a merge request's "what reruns" cites.
 - **Which requests a change makes new is in the pools' outputs, which no
   tool compares** (!285). A pool's results are named by their requests'
   hashes (`<pool>_simulations/results_<stage>/<hash>.binpb`), so the
@@ -1286,7 +1329,8 @@ history.
   read its tap distance (`Tech.tap_distance`), so an edit to any hazard
   in steps 4 to 8 would still draw every layout again, and rerun every
   check that reads one, unless the tap distance, or each hazard, is a
-  file of its own.
+  file of its own. 6c (!290) moved the answers that only checks and
+  tests read into a sign-off file of each PDK's; the rest stands.
 - **Textprotos have no formatter** (!275). `//:format` formats Python,
   Starlark and Rust; the descriptors, parameters and requirements are
   formatted by hand. Moving the electromigration limits into `signoff`

@@ -187,8 +187,8 @@ def _device_problem(device):
     matching test names a placed block's group. A flat netlist's name
     ("XX1.M3") or a cell's path ("X1/M3") is no device's name here. Every
     check whose items name a device calls this, the voltages', the tap
-    distance's and the well bias's, so that they name devices one way and
-    refuse the others with one hint.
+    distance's, the well bias's and the resistor currents', so that they
+    name devices one way and refuse the others with one hint.
     """
     path, colon, name = device.rpartition(":")
     if " " in device or "." in device or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path)):
@@ -216,6 +216,16 @@ def _device_item(item):
     An item is a device as `_device_problem` names it: "M3", "X1:M3".
     """
     return _device_problem(item)
+
+def _net(item):
+    """What is wrong with `item` as a net that a well is on, or None.
+
+    An item is a net that a well is on, as the cell names it, "vdd", a
+    placed block's other nets by its path, "X1/mid".
+    """
+    if not item or " " in item or ":" in item or "" in item.split("/"):
+        return "isn't a net as the check names it, \"vdd\", a placed block's other nets by its path, \"X1/mid\""
+    return None
 
 # The checks that a block's BUILD.bazel can list, by the key that names
 # each in `known_violations` and `unchecked` (proposals/signoff.md,
@@ -288,6 +298,20 @@ CHECKS = {
         spec = False,
         unfinished = False,
     ),
+    # Every well on a net above a voltage covered by a marker, SKY130's hvi
+    # (ic/ledare/layout/signoff/high_voltage_wells.py): a hazard of the
+    # catalogue that Ledare's check answers, a rule, which reads the drawn
+    # cell and the DC states that the electromigration check's pool
+    # simulates, so a target opts out of it as of `voltages`.
+    "high_voltage_wells": struct(
+        figure = False,
+        item = _net,
+        layout = True,
+        opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # The matched groups' geometric rules, which the matching test measures
     # in the drawn cell.
     "matching": struct(
@@ -310,6 +334,20 @@ CHECKS = {
         deck = False,
         spec = True,
         unfinished = True,
+    ),
+    # Each resistor's current per um of its width against the PDK's figure,
+    # at the DC states that the electromigration check's pool simulates
+    # (ic/ledare/layout/signoff/resistor_currents.py): a hazard of the
+    # catalogue that Ledare's check answers, which a target opts out of as
+    # of `voltages`.
+    "resistor_currents": struct(
+        figure = True,
+        item = _device_item,
+        layout = True,
+        opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
     # The parasitics that the symmetry test compares with their mirror
     # images, and the matched groups' parasitic rules but the drops.

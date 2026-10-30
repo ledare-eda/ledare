@@ -647,53 +647,16 @@ layout {
 
 # What sign-off checks that a block's own layout or circuit can break, a
 # hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/
-# signoff.md, "A catalogue of hazards"). Each is answered by the signoff
-# deck and the rules of it that report the hazard, by the figures that
-# Ledare's check reads, with their source and each with a comment naming
-# its rule, or as unchecked, with the reason. A hazard whose check isn't
-# built yet is unchecked, naming the step of signoff.md that builds it.
+# signoff.md, "A catalogue of hazards"), as far as programs that draw or
+# simulate read it (`IN_DESCRIPTOR` in pdk.py): the tap distance, by which
+# the rows draw; the voltages, which cap the supplies that a test states;
+# and the electromigration limits, which the pool's planner reads (pdk.py).
+# The other hazards, which only checks and tests read, are answered in
+# gf180mcuD_signoff.textproto (decisions/pdks_and_tools.md, "A sign-off
+# answer is in a file that only its readers load"). Each is answered by the
+# figures that Ledare's check reads, with their source and each with a
+# comment naming its rule.
 signoff {
-  # The signoff deck's antenna.rb, which `decks=all,-density` keeps: the
-  # design manual's 8.0, ANT.1 to ANT.15, with ANT.16's credit of the
-  # diffusion on a gate's net, in categories of its own, as a gf180mcuD DRC
-  # test's report names them. ANT.1 (Poly2) and ANT.8 (contacts), which
-  # ANT.16 doesn't credit; ANT.2 to ANT.6 (Metal1 to Metal5) and ANT.9 to
-  # ANT.12 (Via1 to Via4), credited for thin gates (ANT.16_i_) and for
-  # thick ones (ANT.16_ii_); and ANT.14 and ANT.15, a MIM top plate's, on
-  # Metal4, Metal5, Via3 and Via4 with MIM option B (ANT.16_iii_). The deck
-  # also credits n-well area as diode area (antenna.rb, line 25), which the
-  # manual doesn't.
-  antenna {
-    deck {
-      deck: KLAYOUT_DRC
-      rules: [
-        "ANT.1",
-        "ANT.8",
-        "ANT.16_i_ANT.2",
-        "ANT.16_i_ANT.3",
-        "ANT.16_i_ANT.4",
-        "ANT.16_i_ANT.5",
-        "ANT.16_i_ANT.6",
-        "ANT.16_i_ANT.9",
-        "ANT.16_i_ANT.10",
-        "ANT.16_i_ANT.11",
-        "ANT.16_i_ANT.12",
-        "ANT.16_ii_ANT.2",
-        "ANT.16_ii_ANT.3",
-        "ANT.16_ii_ANT.4",
-        "ANT.16_ii_ANT.5",
-        "ANT.16_ii_ANT.6",
-        "ANT.16_ii_ANT.9",
-        "ANT.16_ii_ANT.10",
-        "ANT.16_ii_ANT.11",
-        "ANT.16_ii_ANT.12",
-        "ANT.16_iii_ANT.14_M4_MIMB",
-        "ANT.16_iii_ANT.14_M5_MIMB",
-        "ANT.16_iii_ANT.15_V3_MIMB",
-        "ANT.16_iii_ANT.15_V4_MIMB"
-      ]
-    }
-  }
   # DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
   # in its n-well, and from a substrate tap to NCOMP outside n-wells, which
   # the deck codes as DF.13_LV and DF.14_LV for 3.3 V devices and DF.13_MV
@@ -738,28 +701,14 @@ signoff {
       }
     }
   }
-  # LU.9 and LU.10 (14.3.1), guidelines that the deck doesn't code
-  # (drm_16): n-well taps on the highest potential, the substrate on the
-  # lowest, which Ledare's check holds by the roles of a block's ports
-  # (ic/ledare/layout/signoff/well_bias.py). So it covers the
-  # n-well-to-substrate junction too, which is no device of the circuit, and
-  # for which the manual gives no figure: kept so, the junction is
-  # reverse-biased at DC.
-  well_bias {
-    source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
-    guideline: true
-    limits {
-      n_well: "LU.9"
-      substrate: "LU.10"
-    }
-  }
   # The design manual's 14.1 gives the MOSFETs' figures, for their life: the
   # gate's DC maximum to any other node of the FET (14.1.4.2), so |V_GB| as
   # well as |V_GS| and |V_GD|, and V_DS at most Vddmax, 1.1 of the supply,
   # for hot carriers (14.1.2 and 14.1.4.1). The gate may exceed its DC
   # maximum periodically, at a duty cycle that TDDB lifetime would set and
-  # that the manual doesn't give (`aging`, below). It gives no figure for a
-  # junction's forward or reverse bias (LU.9 and LU.10 say it in words).
+  # that the manual doesn't give (`aging`, in gf180mcuD_signoff.textproto).
+  # It gives no figure for a junction's forward or reverse bias (LU.9 and
+  # LU.10 say it in words).
   # Breakdown is no hazard of its own: the manual's BVDSS, BVox and
   # n-well-to-substrate figures, 10 V or more, are characterisation
   # minimums, not limits, far above the figures that these hold a device to.
@@ -865,19 +814,6 @@ signoff {
         # 6_Passive_Elements6.csv).
         across { at_most { volts: 6.6 } }
       }
-    }
-  }
-  # HRES.11, which the deck doesn't code (drm_16), for poly_high: a DC
-  # current, as the manual doesn't say whether it is an average, an RMS or
-  # a peak, so the check reports a transient's as unchecked (step 6).
-  resistor_currents {
-    unchecked { reason: "not built (signoff.md, step 6)" }
-  }
-  high_voltage_wells {
-    unchecked {
-      reason:
-        "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to "
-        "DV.9, which its deck checks), and states no rule by a well's voltage"
     }
   }
   # What the electromigration check holds layouts to, and the resistances
@@ -1067,52 +1003,6 @@ signoff {
         high_ohms: 15
         low_ohms: 4.5
       }
-    }
-  }
-  # LU.7 (14.3.1), a guideline that the deck doesn't code (drm_16).
-  tap_contacts {
-    unchecked { reason: "not built (signoff.md, step 8)" }
-  }
-  contact_coverage {
-    unchecked {
-      reason:
-        "GF180MCU bounds no diffusion that a contact doesn't cover: its "
-        "contact rules, CO.1 to CO.11, have no such rule, and it has no local "
-        "interconnect"
-    }
-  }
-  # CO.6iii, Vn.3iii and Vn.4iii, guidelines that the deck doesn't code
-  # (drm_16): metal over contacts and vias on every side, which step 8
-  # checks here or as a hazard of its own.
-  redundant_cuts {
-    unchecked { reason: "not built (signoff.md, step 8)" }
-  }
-  aging {
-    unchecked {
-      reason:
-        "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "
-        "citing R-QR-MI-008, which isn't published, and allows a gate "
-        "excursions above its DC maximum at a duty cycle that TDDB lifetime "
-        "sets, which it doesn't quantify (14.1), so the voltages hold every "
-        "time point to the DC maximum; its models don't age"
-    }
-  }
-  stress_migration {
-    unchecked { reason: "GF180MCU publishes no rules for stress migration" }
-  }
-  density_gradients {
-    unchecked { reason: "GF180MCU has no rule for density gradients" }
-  }
-  self_heating {
-    unchecked {
-      reason:
-        "GF180MCU gives no thermal resistances; it states a design range of "
-        "-40 to 125 C"
-    }
-  }
-  substrate_injection {
-    unchecked {
-      reason: "GF180MCU publishes no data on injection into the substrate"
     }
   }
 }

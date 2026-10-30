@@ -1,0 +1,87 @@
+// The resistor current check's report of a block's layout on a PDK
+// (ic/ledare/layout/signoff/resistor_currents.py): each resistor's current
+// per um of its width against the PDK's figures. In a file of its own, as
+// each check's readers load only theirs (decisions/verification.md, "A
+// report is in a file that only its readers load").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/pdk/pdk.proto";
+
+// What the check measured, at the use's supplies: each resistor's current
+// per um of its width at each DC state that the block's spec declares, as
+// the electromigration check's pool simulates them (`resistors`), and over
+// its activities' periods, which no figure holds (`transients`).
+message ResistorCurrentsReport {
+  // The block's top module, and the process.
+  string cell = 1;
+  string pdk = 2;
+  // What the block's spec declares that the check reads, by the
+  // electromigration check's words ("the DC state typical_input", "the
+  // activity cycling"), and why it declares none of either, as the spec
+  // says, by which the test holds the target's opt-out
+  // (VoltagesReport's alike).
+  repeated string declared = 3;
+  string no_operating_point = 4;
+  string no_activity = 5;
+  // Why the check has nothing to read: a block without a spec, a spec that
+  // declares no DC state and no activity, a PDK that answers the hazard
+  // unchecked; and, as its test marks it, the target's opt-out.
+  string unchecked = 6;
+  // What kept the check from measuring: a use that states no lifetime, a
+  // descriptor without a class's figure, the electromigration check's pool
+  // simulating nothing (a PDK without its limits, a use that they don't
+  // cover). It fails the test.
+  string error = 7;
+  // The figures' kind and source, as the PDK answers the hazard.
+  VoltageFigures.Kind kind = 8;
+  string source = 9;
+  // The conditions at which the pool simulates the DC states and the
+  // activities, for people ("tt, ff, ss, fs and sf, passives tt, ll, hh, hl
+  // and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V").
+  string conditions = 10;
+  // The DC states and the activities read, by their methods' names, in the
+  // spec's order.
+  repeated string states = 11;
+  repeated string activities = 12;
+  // Why no figure holds the activities' currents.
+  string transients_unchecked = 13;
+  // Each resistor's worst current at the DC states, in the order of the
+  // block's flat netlist.
+  repeated ResistorCurrentFinding resistors = 14;
+  // Each resistor's highest current over the activities' periods, unchecked
+  // (`transients_unchecked`).
+  repeated ResistorCurrentFinding transients = 15;
+}
+
+// A resistor's worst current per um of its width against its figure.
+message ResistorCurrentFinding {
+  // As known_violations names it, the resistor, a placed block's by the
+  // path of its instances and ":", "R1", "X1:R1" (voltages.py's `device`).
+  string item = 1;
+  string device_class = 2;
+  // Its width: each strip's times their number, in um.
+  double width_um = 3;
+  // Its worst current, in mA, its magnitude at either end, and the same per
+  // um of its width; and where: the DC state or the activity, by the name
+  // of the spec's method that builds it, and the condition, as
+  // `Condition.describe` says it.
+  double ma = 4;
+  double ma_per_um = 5;
+  string state = 6;
+  string condition = 7;
+  // The figure that holds it, in mA per um, and their ratio. Both 0 where
+  // the PDK answers the class's figure unchecked, with its reason, and over
+  // the activities, where no figure holds it.
+  double limit_ma_per_um = 8;
+  double ratio = 9;
+  string unchecked = 10;
+  // Whether it is beyond its figure, by more than the tolerance of the
+  // operating point that gave it (resistor_currents.py's `tolerance`).
+  bool over = 11;
+  // What the target's known_violations accepts of it, as its test marks it.
+  string known = 12;
+  double at_most = 13;
+}
