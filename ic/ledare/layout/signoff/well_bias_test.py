@@ -1,0 +1,297 @@
+"""Tests the well bias's check of a block's circuit (well_bias.py), the
+sign-off report that the action writes with it (main.py), and the sign-off
+test's verdict on its findings, on circuits made up for it."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import inverter_case, reading
+from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.signoff import main, report_pb2, well_bias
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
+from ic.ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    PortSpec,
+    bias,
+    ground,
+    inp,
+    out,
+    supply,
+)
+
+GF180 = pdk_lib.load("gf180mcuD")
+SKY130 = pdk_lib.load("sky130A")
+RULES = GF180.descriptor.signoff.well_bias
+CORE = GF180.device_class("core")
+
+# The ports of an inverter, and of every block here but where a test says.
+PORTS = (inp("a"), out("y"), supply("vdd"), ground("vss"))
+
+
+def _inverter(
+    name: str = "inverter",
+    pmos: tuple[str, str] = ("vdd", "vdd"),
+    nmos: tuple[str, str] = ("vss", "vss"),
+    ports: tuple[PortSpec, ...] = PORTS,
+) -> Block:
+    """An inverter on GF180MCU from `a` to `y`: its PMOS's source and body
+    on the nets `pmos`, its NMOS's on `nmos`; a PMOS's source on another net
+    than vdd is fed from vdd by a tail, MT, its body on vdd."""
+    netlist = Netlist()
+    if pmos[0] != "vdd":
+        tail = CORE.pmos(w=1000, l=CORE.min_length_nm)
+        netlist.add("MT", tail, d=pmos[0], g="a", s="vdd", b="vdd")
+    netlist.add(
+        "MP",
+        CORE.pmos(w=1000, l=CORE.min_length_nm),
+        d="y",
+        g="a",
+        s=pmos[0],
+        b=pmos[1],
+    )
+    netlist.add(
+        "MN",
+        CORE.nmos(w=1000, l=CORE.min_length_nm),
+        d="y",
+        g="a",
+        s=nmos[0],
+        b=nmos[1],
+    )
+    return netlist.build(name, ports)
+
+
+def _found(block: Block, hazard: pdk_pb2.WellBias = RULES) -> dict[str, str]:
+    """Each finding of `block`'s circuit, its item's context."""
+    found = well_bias.findings(block.package, hazard)
+    return {f.item: f.context for f in found}
+
+
+class FindingsTest(unittest.TestCase):
+    def test_bodies_on_the_supply_and_ground_find_nothing(self) -> None:
+        self.assertEqual(_found(_inverter()), {})
+
+    def test_a_source_tied_pmos_falls_short_of_the_rule(self) -> None:
+        """A PMOS in a well of its own, on its source, as the folded
+        cascode's input pair is: a finding of a rule, by the device, with
+        the descriptor's source, no figure and no place."""
+        block = _inverter(pmos=("tail", "tail"))
+        (finding,) = well_bias.findings(block.package, RULES)
+        self.assertEqual(
+            (finding.hazard, finding.item, finding.value, finding.limit),
+            ("well_bias", "MP", 0, 0),
+        )
+        self.assertEqual(finding.ratio, 0)
+        self.assertEqual(finding.unit, "")
+        self.assertFalse(finding.HasField("x_um") or finding.HasField("y_um"))
+        self.assertEqual((finding.source, finding.guideline), (RULES.source, True))
+        self.assertEqual(
+            finding.context,
+            "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY port's net",
+        )
+
+    def test_a_body_on_a_port_of_another_role(self) -> None:
+        """An n-well on a bias port or the ground, the substrate on the
+        supply: each falls short, saying the port's role."""
+        ports = (*PORTS, bias("vb"))
+        self.assertEqual(
+            _found(_inverter(pmos=("vdd", "vb"), nmos=("vss", "vdd"), ports=ports)),
+            {
+                "MN": "its body, the substrate, on vdd, a SUPPLY port; LU.10 asks "
+                "for a GROUND port's net",
+                "MP": "its body, an n-well, on vb, a BIAS port; LU.9 asks for a "
+                "SUPPLY port's net",
+            },
+        )
+        self.assertEqual(
+            list(_found(_inverter(pmos=("vdd", "vss")))), ["MP"], "on the ground"
+        )
+
+    def test_a_resistor_s_body_is_the_substrate(self) -> None:
+        resistor = GF180.resistor_class("poly_high").resistor(l=10000)
+        for body, found in (("vss", set()), ("vdd", {"R1"})):
+            with self.subTest(body):
+                netlist = Netlist()
+                netlist.add("R1", resistor, a="vdd", b="y", body=body)
+                netlist.add("R2", resistor, a="y", b="vss", body="vss")
+                block = netlist.build(
+                    "divider", (out("y"), supply("vdd"), ground("vss"))
+                )
+                self.assertEqual(set(_found(block)), found)
+
+    def test_a_placed_block_s_body_is_where_its_parent_joins_it(self) -> None:
+        """A child's body on its own port is held where the parent joins
+        that port, and one on a net of its own wherever it is placed, each
+        by the path of its instances, through a block placed in a block
+        too."""
+        child = _inverter()
+        tied = _inverter("tied", pmos=("tail", "tail"))
+        netlist = Netlist()
+        netlist.add("X1", child, a="a", y="y", vdd="vdd", vss="vss")
+        # Its supply on a net of the parent's, no port.
+        netlist.add("X2", child, a="a", y="y", vdd="mid", vss="vss")
+        netlist.add("X3", tied, a="a", y="y", vdd="vdd", vss="vss")
+        netlist.add(
+            "M1",
+            CORE.pmos(w=1000, l=CORE.min_length_nm),
+            d="mid",
+            g="a",
+            s="vdd",
+            b="vdd",
+        )
+        parent = netlist.build("parent", PORTS)
+        self.assertEqual(
+            _found(parent),
+            {
+                "X2:MP": "its body, an n-well, on mid, no port; LU.9 asks for a "
+                "SUPPLY port's net",
+                "X3:MP": "its body, an n-well, on tail of X3, no port of the block; "
+                "LU.9 asks for a SUPPLY port's net",
+            },
+        )
+        netlist = Netlist()
+        netlist.add("XP", parent, a="a", y="y", vdd="vdd", vss="vss")
+        grandparent = netlist.build("grandparent", PORTS)
+        self.assertEqual(sorted(_found(grandparent)), ["XP/X2:MP", "XP/X3:MP"])
+
+    def test_a_pdk_that_doesn_t_answer_by_its_rules_finds_nothing(self) -> None:
+        block = _inverter(pmos=("tail", "tail"))
+        self.assertEqual(_found(block, SKY130.descriptor.signoff.well_bias), {})
+        unchecked = pdk_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
+        self.assertEqual(_found(block, unchecked), {})
+
+    def test_spice_text_hides_its_bodies(self) -> None:
+        package = circuit_pb2.Package()
+        package.CopyFrom(_inverter().package)
+        (top,) = [m for m in package.modules if m.name == package.top]
+        top.external_spice.subckt = top.name
+        with self.assertRaisesRegex(well_bias.WellBiasError, "SPICE text"):
+            well_bias.findings(package, RULES)
+
+
+class ReportTest(unittest.TestCase):
+    """The sign-off report that the action writes (`main.measure`), of the
+    inverter of Ledare's layout tests drawn on gf180mcuD."""
+
+    def setUp(self) -> None:
+        self.block = _inverter()
+        layout = Layout(self.block, GF180)
+        inverter_case.draw_inverter(layout)
+        self.cells = layout.finish().library(GF180.name)
+
+    def test_its_findings_follow_the_tap_distance_s(self) -> None:
+        """With the supply's role changed in the circuit, which the cell
+        doesn't see, the PMOS's n-well falls short, after the tap distance's
+        finding, in the catalogue's order."""
+        package = circuit_pb2.Package()
+        package.CopyFrom(self.block.package)
+        (top,) = [m for m in package.modules if m.name == package.top]
+        (vdd,) = [p for p in top.ports if p.name == "vdd"]
+        vdd.role = circuit_pb2.Port.SIGNAL
+        found = main.measure(self.cells, package, GF180)
+        self.assertEqual(list(found.errors), [])
+        self.assertEqual(
+            [(f.hazard, f.item) for f in found.findings][1:], [("well_bias", "MP")]
+        )
+        self.assertEqual(found.findings[0].hazard, "tap_distance")
+        self.assertNotIn("well_bias", [u.hazard for u in found.unchecked])
+        self.assertEqual(list(found.checked), ["tap_distance", "well_bias"])
+
+    def test_a_check_that_ran_is_checked_whatever_it_found(self) -> None:
+        """The inverter's bodies are on its supply and ground: no finding
+        of the well bias, but the check ran, on gf180mcuD; on sky130A, which
+        answers it unchecked, it didn't."""
+        found = main.measure(self.cells, self.block.package, GF180)
+        self.assertEqual([f.hazard for f in found.findings], ["tap_distance"])
+        self.assertEqual(list(found.checked), ["tap_distance", "well_bias"])
+        sky130 = pdk_pb2.Pdk()
+        sky130.CopyFrom(GF180.descriptor)
+        sky130.signoff.well_bias.CopyFrom(SKY130.descriptor.signoff.well_bias)
+        found = main.measure(self.cells, self.block.package, pdk_lib.Pdk(sky130))
+        self.assertEqual(list(found.checked), ["tap_distance"])
+
+    def test_spice_text_is_its_error(self) -> None:
+        package = circuit_pb2.Package()
+        package.CopyFrom(self.block.package)
+        (top,) = [m for m in package.modules if m.name == package.top]
+        top.external_spice.subckt = top.name
+        found = main.measure(self.cells, package, GF180)
+        self.assertIn("well_bias", [e.hazard for e in found.errors])
+        self.assertNotIn("well_bias", [f.hazard for f in found.findings])
+        self.assertNotIn("well_bias", found.checked)
+
+
+class SignoffTestTest(unittest.TestCase):
+    """The sign-off test (reading.py's `signoff`) of a report with the well
+    bias's findings: it passes exactly where the target lists each, without
+    `at_most`, as the rule states no figure; and of one where the check ran
+    and found nothing, which it says."""
+
+    def setUp(self) -> None:
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.report = directory / "signoff_report.binarypb"
+        self._report(_inverter(pmos=("tail", "tail")))
+        self.outputs = directory / "outputs"
+        self.outputs.mkdir()
+
+    def _report(self, block: Block) -> None:
+        """Writes the report of the well bias's check of `block`."""
+        found = report_pb2.SignoffReport(cell="tied", pdk=GF180.name)
+        found.findings.extend(well_bias.findings(block.package, RULES))
+        found.checked.append("well_bias")
+        self.report.write_bytes(found.SerializeToString())
+
+    def _test(self, *known: str) -> tuple[int, str]:
+        printed = io.StringIO()
+        with (
+            mock.patch.dict(
+                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
+            ),
+            contextlib.redirect_stdout(printed),
+        ):
+            code = reading.main(
+                ["signoff", f"--report={self.report}", *(f"--known={k}" for k in known)]
+            )
+        return code, " ".join(printed.getvalue().split())
+
+    def test_it_passes_where_the_device_is_listed(self) -> None:
+        code, printed = self._test("well_bias|MP||a test's")
+        self.assertEqual(code, 0, printed)
+        self.assertIn("well_bias: MP: breaks the rule; its body, an n-well", printed)
+        self.assertIn("known: a test's", printed)
+        self.assertIn(
+            "(GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline)", printed
+        )
+
+    def test_an_unlisted_one_fails(self) -> None:
+        code, printed = self._test()
+        self.assertEqual(code, 1, printed)
+        self.assertIn("which known_violations doesn't list on gf180mcuD", printed)
+
+    def test_a_check_that_finds_nothing_says_so(self) -> None:
+        self._report(_inverter())
+        code, printed = self._test()
+        self.assertEqual(code, 0, printed)
+        self.assertIn(
+            "well_bias: none falls short (GF180MCU design manual, 14.3.1 (LU.9 "
+            "and LU.10), a guideline)",
+            printed,
+        )
+
+    def test_an_entry_that_breaks_nothing_fails(self) -> None:
+        code, printed = self._test("well_bias|MP||a test's", "well_bias|MN||misread")
+        self.assertEqual(code, 1, printed)
+        self.assertIn("known_violations lists well_bias's MN on gf180mcuD", printed)
+
+
+if __name__ == "__main__":
+    unittest.main()

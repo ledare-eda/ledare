@@ -930,6 +930,17 @@ history.
   same (a flat figure on sky130A, with no well) has no fixture at all.
   *Proposal:* none needed yet; a step whose hazard the rows hold to the
   check's own figure says how its fixture gets past them.
+- **A check of the circuit alone has its conformance fixture drawn**
+  (!286). The sign-off checks' action, and so the conformance suite
+  (`main.measure`), takes the cells and the circuit together, so the well
+  bias's fixture, whose check reads the circuit alone, is a layout: two
+  rows and two tap rows, each source and drain strapped to its tap's rail,
+  and a pin on each of four ports, so that `finish` takes it, for a cell
+  that nothing reads. Step 9's `schematic_only` sweep needs the well bias
+  without a cell too (decision 8). *Proposal:* the action's checks split
+  by what they read, `measure` of the cell's and of the circuit's, the
+  sweep and a circuit's fixture calling the second alone, as the voltage
+  check's fixture is a block of its own (`voltage_fixture`).
 
 ## Tooling and iteration time
 
@@ -1455,6 +1466,17 @@ history.
   generator's name is the block's own). *Proposal:* `bazel run
   :<block>_<pdk>_profile`, made by `ledare_block` beside the render,
   which draws the layout under cProfile and prints the top of it.
+- **Listing every block's tests of a check takes a cquery that fails
+  without `--keep_going`** (!286). Running each block's sign-off test
+  by name, as a merge request of proposals/signoff.md does, means a
+  cquery of `filter('_signoff$', kind(py_test, //ic/blocks/<block>:all +
+  ...))` over the 17 packages, as `bazel query` refuses the load
+  scheduling flag; but `:all` of the DAC comparator holds its `name`, which
+  fails analysis as it has no spec (`_unusable`), so the cquery fails
+  until `--keep_going`, which then prints the error and the 49 labels.
+  *Proposal:* a `test_suite` per check in ic/blocks/BUILD.bazel,
+  `:<check>_tests`, of every block's and variant's test of it, which a
+  merge request names.
 
 ## Deferred
 

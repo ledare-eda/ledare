@@ -740,11 +740,18 @@ signoff {
   }
   # LU.9 and LU.10 (14.3.1), guidelines that the deck doesn't code
   # (drm_16): n-well taps on the highest potential, the substrate on the
-  # lowest. So it covers the n-well-to-substrate junction too, which is no
-  # device of the circuit, and for which the manual gives no figure: kept
-  # so, the junction is reverse-biased at DC.
+  # lowest, which Ledare's check holds by the roles of a block's ports
+  # (ic/ledare/layout/signoff/well_bias.py). So it covers the
+  # n-well-to-substrate junction too, which is no device of the circuit, and
+  # for which the manual gives no figure: kept so, the junction is
+  # reverse-biased at DC.
   well_bias {
-    unchecked { reason: "not built (signoff.md, step 8)" }
+    source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+    guideline: true
+    limits {
+      n_well: "LU.9"
+      substrate: "LU.10"
+    }
   }
   # The design manual's 14.1 gives the MOSFETs' figures, for their life: the
   # gate's DC maximum to any other node of the FET (14.1.4.2), so |V_GB| as

@@ -186,9 +186,9 @@ def _device_problem(device):
     instances, joined by "/" alone, and ":", "X1:M3" or "X1/X3:M3", as the
     matching test names a placed block's group. A flat netlist's name
     ("XX1.M3") or a cell's path ("X1/M3") is no device's name here. Every
-    check whose items name a device calls this, the voltages' and the tap
-    distance's, so that they name devices one way and refuse the others
-    with one hint.
+    check whose items name a device calls this, the voltages', the tap
+    distance's and the well bias's, so that they name devices one way and
+    refuse the others with one hint.
     """
     path, colon, name = device.rpartition(":")
     if " " in device or "." in device or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path)):
@@ -349,6 +349,23 @@ CHECKS = {
         item = _device_and_quantity,
         layout = True,
         opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # The well bias, a hazard of the catalogue that Ledare's check answers
+    # by the PDK's rules, which state no figure (ic/ledare/layout/signoff/
+    # well_bias.py): an item is a device whose body, an n-well or the
+    # substrate, isn't on a net of a port of the role that they ask for,
+    # SUPPLY or GROUND. It reads the circuit alone, but in a layout's
+    # sign-off action, so a block without a layout has no test that would
+    # read its entries. A circuit without a transistor or a resistor has no
+    # body, which no opt-out needs to say.
+    "well_bias": struct(
+        figure = False,
+        item = _device_item,
+        layout = True,
+        opt_out = False,
         deck = False,
         spec = False,
         unfinished = False,

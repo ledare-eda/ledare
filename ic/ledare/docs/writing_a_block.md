@@ -212,7 +212,10 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
 ```
 
 * The drawing syntax is in [schematic_syntax.md](schematic_syntax.md). Ports
-  are labeled nets.
+  are labeled nets. A port's role is a claim that checks read: `supply(...)`
+  and `ground(...)` mark the highest and the lowest potential, on whose
+  nets the sign-off test's well bias holds each PMOS's n-well and each
+  NMOS's and resistor's substrate (see [Checks](layout.md#checks)).
 * Devices come from a device class (`core`, `thick_oxide`) rather than a PDK
   cell, so the generator works on every PDK. `w` is the total width; `fingers`
   splits it into fingers, and `multiplier` puts that many copies in
@@ -938,9 +941,9 @@ fails to build, without simulating, if the layout doesn't pass LVS, a symmetry t
 the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
 [Checks](layout.md#checks)), a sign-off test of what Ledare checks of the
-PDK's sign-off from the drawn cell, the tap distance
-(`:inverter_sky130A_signoff`; see [Checks](layout.md#checks)), an
-electromigration test
+PDK's sign-off from the drawn cell and the circuit, the tap distance and
+the well bias (`:inverter_sky130A_signoff`; see
+[Checks](layout.md#checks)), an electromigration test
 (`:inverter_sky130A_electromigration`, below), a voltage test
 (`:inverter_sky130A_voltages`, below), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
@@ -1093,15 +1096,17 @@ as the DRC test prints it, its name in its deck's report (`M1.1`) or
 Magic's description of it; `antenna`, a hazard that a deck answers,
 which DRC's action runs too, a rule in the same form, which the
 DRC test tells from DRC's own by the PDK's answer (`ANT.16_i_ANT.2` on
-gf180mcuD, `Antenna violation detected at plane metal1` on sky130A); and
+gf180mcuD, `Antenna violation detected at plane metal1` on sky130A);
 `postlayout`, a test of the spec and an expectation, `delay: energy`, as
 the qualification table names its rows, which falls short after layout
-at any of its conditions; which hold none; and `voltages`, a device and
-a quantity, `M3: V_GS`, or a class and its supply, `core: supply`, which
-holds a figure; of which `electromigration`, `voltages` and `drops` can
-be unchecked. The BUILD file fails
-to load, saying why, on a check that isn't there, a process or a check
-that lists nothing, an item not in its form, an entry without why,
+at any of its conditions; and `well_bias`, a device whose body isn't on
+a net of a port of the role that the PDK's rules ask for, in
+`tap_distance`'s form, which the sign-off test reads too; which hold
+none; and `voltages`, a device and a quantity, `M3: V_GS`, or a class
+and its supply, `core: supply`, which holds a figure; of which
+`electromigration`, `voltages` and `drops` can be unchecked. The BUILD
+file fails to load, saying why, on a check that isn't there, a process or
+a check that lists nothing, an item not in its form, an entry without why,
 `at_most` where the check holds no figure or its absence where it does,
 a line break in an item or a reason, a check of a layout in a block
 without one, `postlayout` in a block without a spec, and a check both

@@ -2,7 +2,8 @@
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage check, floating conductors, the
-report of the checks of what sign-off checks, and the tap distance.
+report of the checks of what sign-off checks, the tap distance and the
+well bias.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -16,12 +17,12 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 **Every check of a layout is a build action that writes its report,
 whether or not the layout passes, and a test that reads it.** DRC
-(`name_<pdk>_drc_report`), the sign-off checks that read the cells
-(`_signoff_report`), the symmetry check (`_symmetry_report`), the
-matching check (`_matching_report`), the electromigration check
-(`_electromigration_report`) and the voltage check (`_voltages_report`)
-are each an action, as LVS (`_lvs_report`) and
-the spec checks are (netlists_and_simulation.md, "A spec check is a build
+(`name_<pdk>_drc_report`), the sign-off checks that read the cells or
+the circuit (`_signoff_report`), the symmetry check
+(`_symmetry_report`), the matching check (`_matching_report`), the
+electromigration check (`_electromigration_report`) and the voltage
+check (`_voltages_report`) are each an action, as LVS (`_lvs_report`)
+and the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
 `<target>.binarypb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
 reads that report, prints what it says, and writes it, marked with what
@@ -338,12 +339,12 @@ block drops the parameters of the PDK where it falls short. Changing a
 block that has parents so that it lists one means fixing or removing the
 parents first; `bazel test //...` fails until then. A listed shortfall of
 another check (`matching`, `symmetry`, `drops`, `electromigration`,
-`voltages`) is a
-trade-off that a finished block accepts, with why. The unfinished block of
-`ic/ledare/known_failure_test`, which lists all four on gf180mcuD (the
-tap distance by an n-well that it draws between its transistor and its
-tap) and nothing on sky130A, checks that a parent can't be built, and that
-its GDS fails on gf180mcuD and builds on sky130A.
+`voltages`, `well_bias`) is a trade-off that a finished block accepts,
+with why. The unfinished block of `ic/ledare/known_failure_test`, which
+lists all four on gf180mcuD (the tap distance by an n-well that it draws
+between its transistor and its tap) and nothing on sky130A, checks that a
+parent can't be built, and that its GDS fails on gf180mcuD and builds on
+sky130A.
 *Rejected:* relying on the parent's own post-layout spec (it can list a
 shortfall too, silencing the child's); private visibility (the error
 wouldn't say why, and invites widening the visibility); blocking only the
@@ -2336,10 +2337,13 @@ tap distance names its items by). A check that holds a figure
 reports each item that falls short and, where none does, its worst, so
 that the table can say how near the block came ("worst 0.88 of its
 limit"); a check of a rule that states no figure, as the well bias, has
-value, limit and ratio 0, and its every finding falls short. What the
-table needs beside it (a check of a rule that passed, against one that
-didn't run; what the block lists and why; what a check left out and why;
-the voltages' kind) is added with the step that first has it.
+value, limit and ratio 0, and its every finding falls short. Each check
+that ran without error is in the report's `checked` (since 8a), so that a
+check of a rule that finds nothing reads as passed, not as not run, and
+the sign-off test says so, with the descriptor's source ("well_bias: none
+falls short"). What else the table needs beside it (what the block lists
+and why; what a check left out and why; the voltages' kind) is added with
+the step that first has it.
 *Rejected:* findings grouped by hazard, a worst and those over, as
 `ElectromigrationReport`'s layers have them (the same with a message
 more, and each check would fill two places); findings that fall short
@@ -2457,18 +2461,21 @@ constant of Ledare's (it is GF180MCU's figure, which another PDK's rule
 may state otherwise, and Ledare chooses no figure that a PDK doesn't
 publish).
 
-**The sign-off checks that read the cell are one action a layout,
-`name_<pdk>_signoff_report`, and the sign-off test, `name_<pdk>_signoff`,
-judges its report by the device whose diffusion falls short, with the
-worst ratio that the block accepts.** The action (`layout_signoff`,
-ic/ledare/layout/signoff/main.py) reads the cells and the circuit that the
-layout action drew, flat, so that every tap counts, a resistor row's and
-`substrate_tap` among them, and writes the SignoffReport ("A sign-off
-report's findings are flat, ..."): of the tap distance, each device whose
-diffusion is further than the rules allow, worst first, or the one that
-comes nearest, each the worst of the runs of its fingers
-(`fingers.Finger.diffusion`), which the fingers that share one share. Its
-program is Ledare's, the same for every block, with every PDK's
+**The sign-off checks that read the cell or the circuit are one action a
+layout, `name_<pdk>_signoff_report`, and the sign-off test,
+`name_<pdk>_signoff`, judges its report by the device that falls short,
+with the worst ratio that the block accepts where the check holds a
+figure.** The action (`layout_signoff`, ic/ledare/layout/signoff/main.py)
+reads the cells and the circuit that the layout action drew, flat, so
+that every tap counts, a resistor row's and `substrate_tap` among them,
+and writes the SignoffReport ("A sign-off report's findings are flat,
+..."): of the tap
+distance, each device whose diffusion is further than the rules allow,
+worst first, or the one that comes nearest, each the worst of the runs of
+its fingers (`fingers.Finger.diffusion`), which the fingers that share one
+share; and of the well bias, which reads the circuit alone, each device
+whose body breaks its rule ("The well bias is held on the circuit,
+..."). Its program is Ledare's, the same for every block, with every PDK's
 descriptor, as DRC's carries every PDK's decks; it holds no judging code,
 not the catalogue that the DRC test judges by: report.py and catalogue.py
 both find the hazards through a library of their own, `:hazards`. The
@@ -2479,16 +2486,21 @@ key:
   `known_violations`, ..."): "M3", or a dummy that a cell reports,
   "dummy1"; "X1:M3" of a placed block. listing.bzl checks it by the rule
   that the voltage check's items share (`_device_problem`). Its entry
-  states `at_most`, as the check holds a PDK's figure;
-- `tap_distance` takes no opt-out: a cell without a transistor has
-  nothing that can latch up, and its report has no finding of it;
-- a listed shortfall marks the block unfinished, as DRC's does ("A block
-  that lists what a foundry or its use rejects is unfinished, ..."): LU.3
-  and LU.4 are GF180MCU's rules, which its deck doesn't code and a foundry
-  rejects all the same (decided by the user, !283);
+  states `at_most` where the check holds a PDK's figure, the tap
+  distance's, and none of the well bias, a rule;
+- neither takes an opt-out: a cell without a transistor, or for the well
+  bias a resistor, has nothing that they hold, and its report no finding
+  of it;
+- a listed shortfall of the tap distance marks the block unfinished, as
+  DRC's does ("A block that lists what a foundry or its use rejects is
+  unfinished, ..."): LU.3 and LU.4 are GF180MCU's rules, which its deck
+  doesn't code and a foundry rejects all the same (decided by the user,
+  !283); one of the well bias is a trade-off that a finished block may
+  accept, with why ("The well bias is held on the circuit, ...");
 - what kept a check from measuring the cell is in the report's `errors`,
   by hazard, which fail the test: of the tap distance, fingers that can't
-  be recognised, as the matching report's do.
+  be recognised, as the matching report's do; of the well bias, a module
+  of SPICE text.
 
 A parent lists a shortfall in its children's cells as its own: the taps
 and wells beside a child's rows are its parent's too, so its figure there
@@ -2502,13 +2514,110 @@ reads it (a parent's figure can differ); the device by its run's place in
 the cell (an author lists what the failure names and knows: the device).
 
 
+## The well bias
+
+**The well bias is held on the circuit, flat, by the roles of the block's
+ports: every PMOS's body, an n-well, on a net of a `SUPPLY` port of the
+block's own module, and every NMOS's and resistor's body, the substrate,
+on a net of a `GROUND` port's; a device whose body isn't breaks the rule,
+named by its path.** GF180MCU's LU.9 and LU.10 put n-well taps on the
+highest potential and the substrate on the lowest, guidelines that its
+deck doesn't code (drm_16), which the PDK's answer names
+(pdks_and_tools.md, "A PDK's well bias is its rules by their names, ...");
+proposals/signoff.md's decision 6 checks them in this static form rather
+than leaving them as words. ic/ledare/layout/signoff/well_bias.py, in the
+sign-off checks' action ("The sign-off checks that read the cell or the
+circuit are one action a layout, ..."):
+- Reads the circuit alone. Ledare draws no isolated p-well, and a
+  resistor's body is the substrate under it (`ResistorLayout`), so a
+  body's device says which region it is; LVS holds the drawn wells and
+  taps to the circuit's bodies; and a `schematic_only` sweep, which draws
+  nothing, can run it (proposals/signoff.md, decision 8). Resistors'
+  bodies count, beyond the proposal's words, which name the NMOS's: LU.10
+  is the substrate's, whatever stands on it, and a block of resistors
+  alone, as a voltage divider is, has no NMOS whose body would say where
+  its substrate is. The dummies that a cell reports, which the circuit
+  lacks, stand in rows whose devices' well or substrate they share. As
+  the action is a layout's, a block without a layout has no test of it:
+  its bodies are held where a parent places it.
+- Flat: the block's module and the modules that it places, each body on
+  its net as the block's own module connects it. A child's body on its
+  own `vdd` is held where its parent joins that port, so a parent that
+  feeds a child's supply port from a net of its own finds it, though the
+  child's own test passes; a body on a net of the child's own breaks the
+  rule wherever the child is placed, as in the child's own test.
+- A parent lists its children's devices that break the rule as its own,
+  a body on a net of a child's own too, which the child lists already:
+  a parent accepts each trade-off that it ships, in its own listing,
+  where a reader of the parent, and its sign-off table, find every one,
+  as the tap distance and the electromigration check have a parent list
+  what they find in its children's cells.
+- By role, with no simulation: `SUPPLY` is the highest potential and
+  `GROUND` the lowest, whatever their voltages. An n-well on either of
+  two supplies passes, as LU.9 asks for "respective most highest
+  Potential" and LU.10 for "their respective lowest potential", each
+  domain's own (the design manual, 14.3.1). So a port's role is a claim
+  that a check reads: a port that carries a supply is declared
+  `supply(...)`. Kept so, each n-well-to-substrate junction is
+  reverse-biased at DC, which pdks_and_tools.md's "A row of
+  proposals/signoff.md's ..." gives the well bias for.
+- Its findings are a rule's ("A sign-off report's findings are flat,
+  ..."), its `context` saying where the body is and which rule asks for
+  what: "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY
+  port's net".
+- A module of SPICE text is its error, which fails the test: the check
+  can't see the bodies behind it, and no manufacturable module places
+  one.
+- Its item is a device by its path, in the form of every item that names
+  a device, "M1", "X1:M1", without `at_most`: it measures one thing of a
+  device, its body's net, so the device names it whole. It takes no
+  opt-out: a circuit without a transistor or a resistor has no body, and
+  its report no finding.
+- A listed shortfall is a trade-off that a finished block accepts, with
+  why: only what a foundry or the block's use rejects marks a block
+  unfinished ("A block that lists what a foundry or its use rejects is
+  unfinished, ..."), and no foundry rejects a guideline, as LU.9 and LU.10
+  are (drm_16), whose letter a block may break on purpose, as a
+  source-tied pair's well breaks LU.9's (layout_coverage.md, "Separate
+  wells"). The tap distance's LU.3 and LU.4, which GF180MCU's deck doesn't
+  code either, are rules, so a listed shortfall of it marks the block
+  unfinished (proposals/signoff.md, decision 12).
+
+*Rejected:* the drawn wells and their taps' nets read from the cell
+(what LVS holds to the circuit already, and a schematic-only sweep would
+have nothing to read); the block's own module alone, its children's
+bodies left to their own tests (a child's supply fed from a parent's net
+that is no supply would pass both); a child's own entry read by its
+parent, as the electromigration test reads `--known-child`, for a body
+on a net of the child's own, which only the child decides (the parent's
+listing would no longer hold every trade-off that it ships, and the
+action would have to name the child target that placed each instance,
+as the electromigration action's `--child` does, for a parent's
+`why` that the child's states already); the highest and lowest
+potentials by the voltages simulated at the DC states (a check that
+reads simulations, in the voltage check's report; the ports' roles state
+the potentials that the rules name before any simulation, and a well
+tied below its supply is what LU.9 names, whatever its voltage); NMOS
+bodies alone, as the proposal's words list them (a resistor's body is the
+substrate too, and a block of resistors alone would hold its substrate to
+nothing); an item of a device and its terminal, "M1: body" (a quantity
+where there is only one); a module of SPICE text passed, as the floating
+gates' check passes what it can't see behind one
+(ic/ledare/circuit/floating.py: a body on a wrong net behind it would
+pass unseen); a listed shortfall marking the block unfinished (no
+foundry rejects an uncoded guideline, and a block breaks its letter on
+purpose, with why).
+
+
 ## Deferred
 
 * **What sign-off checks beyond DRC, LVS, electromigration, SKY130's
-  antenna rules, the tap distance and floating gates and conductors.**
-  Nothing checks the voltages that a block's devices see.
-  [proposals/signoff.md](../proposals/signoff.md) designs checks, with
-  each PDK's figures in its descriptor, decided and not built.
+  antenna rules, the tap distance, the well bias, the voltages at DC and
+  floating gates and conductors.** Nothing checks the voltages in
+  transients, a resistor's current, SKY130's high-voltage wells or the
+  guidelines with a figure. [proposals/signoff.md](../proposals/signoff.md)
+  designs their checks, with each PDK's figures in its descriptor, decided
+  and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

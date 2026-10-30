@@ -28,8 +28,15 @@ message SignoffReport {
   reserved 5;
   // What kept a check from measuring the cell, a hazard each, which fails
   // the test: of the tap distance, the transistors' fingers that can't be
-  // recognised (FingerError), which it names its items by.
+  // recognised (FingerError), which it names its items by; of the well
+  // bias, a module of SPICE text, whose bodies it can't see.
   repeated SignoffError errors = 6;
+  // The hazards whose check ran without error, by their fields of
+  // `Signoff`, in the catalogue's order: those that the descriptor answers
+  // by what Ledare's check reads, and that no error kept from measuring.
+  // So a check of a rule that finds nothing reads as passed, not as one
+  // that didn't run.
+  repeated string checked = 7;
 }
 
 // Why a check couldn't measure the cell.
@@ -46,8 +53,8 @@ message SignoffFinding {
   string hazard = 1;
   // What the check measures there, as a block lists it in
   // known_violations: a device and a quantity ("M3: V_GS"), a device's
-  // diffusion, by the device ("M3", "XC:M3", by the path of the block
-  // placed as XC), a net and a layer ("vdd: m3").
+  // diffusion or its body, by the device ("M3", "XC:M3", by the path of the
+  // block placed as XC), a net and a layer ("vdd: m3").
   string item = 2;
   // Where in the cell, in um; unset for a check that reads the circuit
   // alone.
@@ -72,8 +79,10 @@ message SignoffFinding {
   bool guideline = 12;
   // What chose the figure among the source's, where it depends on the
   // item: of the tap distance, the space from an n-well to n-diffusion
-  // near it ("n-well 0.76 um from n-diffusion"). Empty where the figure is
-  // the same for every item.
+  // near it ("n-well 0.76 um from n-diffusion"); of a check of a rule, how
+  // the item breaks it: of the well bias, where its body is and the rule
+  // that it breaks ("its body, an n-well, on tail, no port; LU.9 asks for a
+  // SUPPLY port's net"). Empty where the figure is the same for every item.
   string context = 13;
   // Of the tap distance, that space, y, in um, where a rule of the item's
   // class steps by it, as `context` says it in words.

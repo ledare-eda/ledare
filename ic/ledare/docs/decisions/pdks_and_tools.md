@@ -136,8 +136,7 @@ this order of preference:
 - `limits`: what a check of Ledare's reads, with `source`, the document
   that it comes from: the hazard's figures, each with a comment beside it
   that names its rule, as the layout rules' comments do, or, of a rule
-  that states no figure, the rule (GF180MCU's well bias, LU.9 and LU.10,
-  from step 8);
+  that states no figure, the rule (GF180MCU's well bias, LU.9 and LU.10);
 - `unchecked`, with the reason: what the PDK doesn't publish ("SkyWater's
   latch-up rules are under NDA"), why the hazard doesn't apply, or "not
   built (signoff.md, step N)" while its check isn't.
@@ -218,7 +217,7 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Three have their own today, `TapDistance`,
+text formats don't. Four have their own, `TapDistance`, `WellBias`,
 `Voltages` and `Electromigration`. *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -282,6 +281,31 @@ proposals/signoff.md, "Latch-up: the tap distance by its context");
 DF.13 and DF.14 alone, as the deck checks them (to a diffusion's nearest
 point, so that a long run with one end near its tap passes, and 20 um
 where LU.3 allows 15).
+
+**A PDK's well bias is its rules by their names, the n-well's and the
+substrate's, which state no figure: GF180MCU's LU.9 and LU.10, a
+guideline; SKY130's unchecked.** `WellBias.limits` (`WellBiasRules`,
+pdk.proto) names the source's rule that puts an n-well on the highest
+potential (`n_well`) and the one that puts the substrate on the lowest
+(`substrate`), which a finding cites, and `source` the document;
+`DescriptorTest` requires both names of an answer by them. Reading the
+highest and the lowest as the roles of a block's ports, `SUPPLY` and
+`GROUND`, is Ledare's check's, the same on every PDK (verification.md,
+"The well bias is held on the circuit, ..."), not the descriptor's:
+- gf180mcuD's are LU.9 and LU.10 (14.3.1), among the guidelines that its
+  deck doesn't code (drm_16), so `guideline` is set: they fail like a
+  rule unless the block lists them (proposals/signoff.md, decision 5), and
+  the report and the sign-off table say "a guideline";
+- sky130A's is unchecked: SkyWater's latch-up rules are under NDA
+  (known_issues, "Latchup and soft design rules").
+
+*Rejected:* the roles in the descriptor (each PDK would restate Ledare's
+reading of its rule, in the circuit's vocabulary, which no PDK
+publishes); the rules' names in one list (a finding couldn't say which
+rule its body breaks); a message without fields, the rule implied by the
+hazard (an answer by Ledare's check names what it reads, as
+`DescriptorTest`'s "empty figures" holds every such answer to, and the
+table quotes it).
 
 **A PDK's voltage figures are each class's and polarity's, a magnitude
 across each pair of terminals, each a figure that its source states or

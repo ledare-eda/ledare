@@ -6,12 +6,13 @@
 
 It runs the checks of the hazards of the PDK's catalogue that read the
 drawn cell and the circuit alone, on those that the block's layout action
-wrote, today the tap distance (tap_distance.py), and writes their
-SignoffReport, binary, whether or not the layout passes, with the hazards
-that the descriptor answers as unchecked. Its test,
-`:<block>_<pdk>_signoff`, is ic/ledare/layout/reading.py's `signoff`, which
-judges the report by what the target lists; this program holds none of
-that (decisions/verification.md, "No action's program contains a test's
+wrote, the tap distance (tap_distance.py), of the cell, and the well bias
+(well_bias.py), of the circuit, and writes their SignoffReport, binary,
+whether or not the layout passes, with the hazards that the descriptor
+answers as unchecked. Its test, `:<block>_<pdk>_signoff`, is
+ic/ledare/layout/reading.py's `signoff`, which judges the report by what
+the target lists; this program holds none of that
+(decisions/verification.md, "No action's program contains a test's
 judging code"). The action names its files by their paths, as Bazel's
 actions do.
 """
@@ -27,9 +28,10 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.fingers import FingerError
-from ic.ledare.layout.signoff import report, report_pb2, tap_distance
+from ic.ledare.layout.signoff import report, report_pb2, tap_distance, well_bias
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 
 
 def measure(
@@ -38,18 +40,39 @@ def measure(
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`: what the checks find, and the hazards
     that its descriptor answers as unchecked; a check that can't measure
-    the cell says why in its `errors`."""
+    the cell says why in its `errors`, and one that ran without error is
+    in its `checked`."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
         )
     cell = from_library(library)
     found = report.report(cell.name, pdk)
+    signoff = pdk.descriptor.signoff
     try:
         found.findings.extend(tap_distance.findings(cell, package, Tech(pdk)))
     except FingerError as error:
         found.errors.add(hazard=tap_distance.HAZARD, reason=str(error))
+    else:
+        _checked(found, tap_distance.HAZARD, signoff.tap_distance)
+    try:
+        found.findings.extend(well_bias.findings(package, signoff.well_bias))
+    except well_bias.WellBiasError as error:
+        found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
+    else:
+        _checked(found, well_bias.HAZARD, signoff.well_bias)
     return found
+
+
+def _checked(
+    found: report_pb2.SignoffReport,
+    hazard: str,
+    answer: pdk_pb2.TapDistance | pdk_pb2.WellBias,
+) -> None:
+    """Records in `found` that the check of `hazard` ran without error,
+    where the descriptor's `answer` has it run."""
+    if answer.WhichOneof("answer") == "limits":
+        found.checked.append(hazard)
 
 
 def main(argv: Sequence[str]) -> int:
