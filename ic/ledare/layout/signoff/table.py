@@ -118,9 +118,15 @@ _INTRO = (
     "a line per check: what came of it and what checked it, from the checks' "
     "reports and the PDK's answers to what sign-off checks, with what the "
     "block's BUILD.bazel accepts, and why. A check is OK where it identified "
-    "no issue, Not OK where it identified one, also one that the "
-    "BUILD.bazel accepts, and Unchecked where nothing checked it; a check of "
-    "part of what its line names is rated on that part. A ratio is the worst "
+    "no issue; Not OK where it identified one, also one that the BUILD.bazel "
+    "accepts; Unchecked where the block leaves it unchecked, as its "
+    "BUILD.bazel lists, or as it has no layout or no spec; and Unsupported "
+    "where the PDK or Ledare doesn't support checking it in what the block "
+    "has: the PDK publishes nothing to check it by, Ledare has no rules for "
+    "it yet, or it is the chip's. A check of part of what its line names is "
+    "rated on that part. A process's heading counts the block's three "
+    "ratings, then, after a semicolon, the Unsupported lines, which aren't "
+    "about the block, each where a line is of it. A ratio is the worst "
     "value's to the figure that holds it, to two significant figures, and "
     "names every item at it: the most that the value may be, or, where it "
     "says at least, the least, below 1 where it falls short."
@@ -255,20 +261,36 @@ class Reports:
 
 
 # How a line rates its check, as its first column says it after the check
-# (decided by the user, 2026-10-30): OK where the check identified no issue;
+# (OK, Not OK and Unchecked decided by the user, 2026-10-30,
+# proposals/signoff.md, decision 9): OK where the check identified no issue;
 # Not OK where it identified one, also one that the block's BUILD.bazel
-# accepts, or that leaves the block unfinished; Unchecked where nothing
-# checked it, the block's own opt-out among them. A check of part of what
-# its line names is rated on that part.
+# accepts, or that leaves the block unfinished; Unchecked where the block
+# leaves it unchecked, as it could change: what its BUILD.bazel's
+# `unchecked` lists (which a block without a spec, or whose spec declares no
+# DC state and no activity, must, as its tests fail it until then), and a
+# block without a spec or a layout; and Unsupported where the PDK or Ledare
+# doesn't support checking it in what the block has: a hazard that the PDK
+# answers unchecked or doesn't answer, what Ledare has no rules for yet,
+# what no source gives a figure for, and what is the chip's. A device that
+# the block chose, a resistor that the PDK gives no figure, a group of
+# capacitors, isn't an opt-out. Unsupported apart from Unchecked, counted
+# after the block's three, is as the user asked the same day, so that a
+# reader judges the block by its three ratings; the word, the chip's line
+# counted under it and the devices that a block chose were proposed with
+# !305, and the user approved it with them. A check of part of what its line
+# names is rated on that part; a line that is unchecked through the block
+# and through the PDK or Ledare too is Unchecked where the block could
+# change it.
 OK = "OK"
 NOT_OK = "Not OK"
 UNCHECKED = "Unchecked"
+UNSUPPORTED = "Unsupported"
 
 
 @dataclass(frozen=True)
 class Line:
     """A line of the table: the check, what checked the block, what came of
-    it, and its rating (`OK`, `NOT_OK` or `UNCHECKED`)."""
+    it, and its rating (`OK`, `NOT_OK`, `UNCHECKED` or `UNSUPPORTED`)."""
 
     check: str
     by: str
@@ -411,14 +433,20 @@ def _listing(
     return _accepts(entries, detail, least) + _unfinished(check, entries, listed)
 
 
-def _opted_out(check: str, listed: Listed, unchecked: str) -> str:
-    """Why `check` has nothing to read: the block's reason, as its
-    BUILD.bazel lists it in `unchecked`, said so, apart from the report's
-    own, `unchecked` (the PDK's, a block without a spec)."""
+def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
+    """The line `name` of `check`, which has nothing to read: the block's
+    reason, as its BUILD.bazel lists it in `unchecked`, said so, Unchecked;
+    else the report's own, `unchecked`, alone, Unsupported. Each test fails
+    a block with nothing to read of its own (no spec, a spec that declares
+    no DC state and no activity) that its BUILD.bazel doesn't list, so the
+    report's own reason here is the PDK's, that it answers the hazard
+    unchecked (`pool_measuring.unchecked`); `lines` reads it for every
+    hazard that the PDK answers so, and `_unanswered_line` gives that
+    hazard's line in its place."""
     why = listed.why_unchecked(check)
     if why:
-        return f"Unchecked, as its BUILD.bazel lists: {why}"
-    return f"Unchecked: {unchecked}"
+        return Line(name, "", f"Unchecked, as its BUILD.bazel lists: {why}", UNCHECKED)
+    return Line(name, "", unchecked, UNSUPPORTED)
 
 
 def _unfinished(
@@ -650,10 +678,12 @@ def matching_line(
     # cell too, which the child's listing accepts.
     status = NOT_OK if entries or inner else OK
     lead = "Every other rule met" if entries or inner else "Every rule met"
-    # Unchecked only where nothing was found: a shortfall, the block's own
-    # or a placed block's, is an issue whatever else is unchecked.
+    # Unsupported only where nothing was found: a shortfall, the block's own
+    # or a placed block's, is an issue whatever else is unchecked. A group
+    # is unchecked as its members are capacitors, resistors or instances,
+    # which Ledare has no rules for yet (`matching._unchecked`).
     if not (entries or inner) and all(group.unchecked for group in report.groups):
-        status, lead = UNCHECKED, "No group checked"
+        status, lead = UNSUPPORTED, "No group checked"
         # What the rules leave out of the source's guidelines is said where
         # they held a group.
         left = []
@@ -705,19 +735,30 @@ def _symmetry_line(
         if group.not_checked
     ]
     if not compared:
-        # Nothing at risk is OK; a group that it can't compare yet, which
-        # might ask for a rule, leaves it unchecked.
+        # Nothing at risk is OK; a group that Ledare can't compare, which
+        # asks for a rule, leaves it unsupported: one of capacitors,
+        # resistors or instances, which it doesn't compare yet, or one whose
+        # members are in parallel, on the same nets, which the extracted
+        # netlist can't tell apart (`mirror.compare_groups`).
+        if uncompared:
+            return Line(
+                "Symmetry",
+                "",
+                _join(
+                    [
+                        "No mirrored pairs, and no group compared by a parasitic "
+                        "rule but the drops",
+                        *uncompared,
+                    ]
+                ),
+                UNSUPPORTED,
+            )
         return Line(
             "Symmetry",
             "",
-            _join(
-                [
-                    "No mirrored pairs, nor a matched group whose intents ask for "
-                    "a parasitic rule but the drops: nothing to compare",
-                    *uncompared,
-                ]
-            ),
-            UNCHECKED if uncompared else OK,
+            "No mirrored pairs, nor a matched group whose intents ask for a "
+            "parasitic rule but the drops: nothing to compare",
+            OK,
         )
     entries = listed.entries(reading.SYMMETRY)
     parts = _listing(reading.SYMMETRY, listed)
@@ -751,7 +792,21 @@ def _drops_line(
     if problems:
         return _failing("Drops", by, problems)
     if no_drops:
-        return Line("Drops", "", _opted_out(reading.DROPS, listed, no_drops), UNCHECKED)
+        return _opted_out("Drops", reading.DROPS, listed, no_drops)
+    # A group that the symmetry check doesn't compare, which asks for a
+    # parasitic rule, may ask for the drops too.
+    uncompared = [
+        f"{_code(group.group)} not compared: {group.not_checked}"
+        for group in report.groups
+        if group.not_checked
+    ]
+    if not asking and uncompared:
+        return Line(
+            "Drops",
+            "",
+            _join(["No compared group asks for the same drops", *uncompared]),
+            UNSUPPORTED,
+        )
     if not asking:
         return Line("Drops", "", "No matched group asks for the same drops", OK)
     entries = listed.entries(reading.DROPS)
@@ -759,7 +814,7 @@ def _drops_line(
     return Line(
         "Drops",
         by,
-        _join([lead, *_listing(reading.DROPS, listed)]),
+        _join([lead, *_listing(reading.DROPS, listed), *uncompared]),
         NOT_OK if entries else OK,
     )
 
@@ -797,12 +852,7 @@ def electromigration_line(
     if problems:
         return _failing(name, by, problems)
     if report.unchecked:
-        return Line(
-            name,
-            "",
-            _opted_out(electromigration.CHECK, listed, report.unchecked),
-            UNCHECKED,
-        )
+        return _opted_out(name, electromigration.CHECK, listed, report.unchecked)
     held = [
         (
             electromigration.item(net.net, layer.layer),
@@ -835,10 +885,10 @@ def electromigration_line(
             f"limits {them}"
         )
     parts += _refusals(report.no_operating_point, report.no_activity)
-    # Rated on what a limit holds: unchecked where no wire or cut that a
+    # Rated on what a limit holds: unsupported where no wire or cut that a
     # source limits carries current, but others do.
     over = any(over for _, _, over in held)
-    status = NOT_OK if over else OK if held or not unlimited else UNCHECKED
+    status = NOT_OK if over else OK if held or not unlimited else UNSUPPORTED
     return Line(name, by, _join(parts), status)
 
 
@@ -914,7 +964,7 @@ def voltages_line(
     if problems:
         return _failing(name, by, problems)
     if report.unchecked:
-        return Line(name, "", _opted_out(check, listed, report.unchecked), UNCHECKED)
+        return _opted_out(name, check, listed, report.unchecked)
     found = voltages_reading.judged(report)
     held = [f for f in found if not f.unchecked and f.limit_v]
     worst = _worst((f.item, f.ratio, f.over) for f in held)
@@ -934,8 +984,8 @@ def voltages_line(
         f"{_and(quantities)} unchecked: {why}" for why, quantities in unchecked.items()
     ]
     parts += _refusals(report.no_operating_point, report.no_activity)
-    # Rated on what a figure holds: unchecked where none does.
-    status = NOT_OK if any(f.over for f in held) else OK if held else UNCHECKED
+    # Rated on what a figure holds: unsupported where none does.
+    status = NOT_OK if any(f.over for f in held) else OK if held else UNSUPPORTED
     return Line(name, by, _join(parts), status)
 
 
@@ -966,7 +1016,7 @@ def resistor_currents_line(
     if problems:
         return _failing(name, by, problems)
     if report.unchecked:
-        return Line(name, "", _opted_out(check, listed, report.unchecked), UNCHECKED)
+        return _opted_out(name, check, listed, report.unchecked)
     if not report.resistors and not report.transients:
         return Line(name, by, "No resistors", OK)
     held = [f for f in report.resistors if not f.unchecked and f.limit_ma_per_um]
@@ -990,9 +1040,17 @@ def resistor_currents_line(
             f"{report.transients_unchecked}"
         )
     parts += _refusals(report.no_operating_point, "")
-    # Rated on what a figure holds, at the DC states: unchecked where none
-    # does.
-    status = NOT_OK if any(f.over for f in held) else OK if held else UNCHECKED
+    # Rated on what a figure holds, at the DC states: unsupported where none
+    # does. Where no DC state was read, as the spec refuses them, no figure
+    # holds the activities' currents either (`transients_unchecked`), but
+    # the block could declare one: unchecked, as the block's.
+    status = UNCHECKED
+    if any(f.over for f in held):
+        status = NOT_OK
+    elif held:
+        status = OK
+    elif report.resistors:
+        status = UNSUPPORTED
     return Line(name, by, _join(parts), status)
 
 
@@ -1027,7 +1085,7 @@ def high_voltage_wells_line(
     if problems:
         return _failing(name, by, problems)
     if report.unchecked:
-        return Line(name, "", _opted_out(check, listed, report.unchecked), UNCHECKED)
+        return _opted_out(name, check, listed, report.unchecked)
     if not report.wells:
         return Line(name, by, f"No {_code(rule.well)}", OK)
     high = [f.item for f in report.wells if f.high]
@@ -1115,9 +1173,10 @@ def _unanswered_line(
     listed: Listed,
     pdk: str,
 ) -> Line:
-    """A hazard that the PDK answers as unchecked: its reason, unless the
-    test that reads the hazard fails, so that a listing can't hide behind
-    it: the line of its report's own, `own`, where it has one, by its test's
+    """A hazard that the PDK answers as unchecked: its reason alone,
+    Unsupported, whatever the block lists in `unchecked`, unless the test
+    that reads the hazard fails, so that a listing can't hide behind it: the
+    line of its report's own, `own`, where it has one, by its test's
     verdict; else an entry that the block lists for it, which every test
     refuses where nothing measures it."""
     if own is not None and own.result.startswith("Fails: "):
@@ -1133,7 +1192,7 @@ def _unanswered_line(
                 f"{answer.unchecked.reason}"
             ],
         )
-    return Line(_title(hazard), "", f"Unchecked: {answer.unchecked.reason}", UNCHECKED)
+    return Line(_title(hazard), "", answer.unchecked.reason, UNSUPPORTED)
 
 
 def lines(
@@ -1200,7 +1259,7 @@ def lines(
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None
         if how is None:
-            found.append(Line(_title(hazard), "", "Unanswered by the PDK", UNCHECKED))
+            found.append(Line(_title(hazard), "", "Unanswered by the PDK", UNSUPPORTED))
         elif how == "unchecked":
             mine = own[hazard]() if layout and hazard in own else None
             found.append(_unanswered_line(hazard, answer, mine, listed, pdk))
@@ -1229,19 +1288,27 @@ def lines(
                 UNCHECKED,
             )
         )
-    found.append(Line("The chip's", "", CHIPS, UNCHECKED))
+    found.append(Line("The chip's", "", CHIPS, UNSUPPORTED))
     return found
 
 
 def heading(pdk: str, found: Sequence[Line]) -> str:
     """A process's section's heading, with how many of its lines are of each
-    rating, every rating, in the user's order: "gf180mcuD: 23 OK, 10
-    Unchecked, 10 Not OK" (decided by the user, 2026-10-30)."""
-    counts = ", ".join(
-        f"{sum(line.status == status for line in found)} {status}"
-        for status in (OK, UNCHECKED, NOT_OK)
+    of the block's ratings, in the user's order, then, after a semicolon,
+    how many are Unsupported, each only where it has a line: "gf180mcuD: 13
+    OK, 1 Not OK; 8 Unsupported", "gf180mcuD: 8 Unsupported". The counts
+    after the block's three, and without a count of 0, are as the user
+    asked (2026-10-30)."""
+
+    def counted(statuses: Sequence[str]) -> str:
+        counts = [(sum(line.status == s for line in found), s) for s in statuses]
+        return ", ".join(f"{count} {status}" for count, status in counts if count)
+
+    return f"## {pdk}: " + "; ".join(
+        part
+        for part in (counted((OK, UNCHECKED, NOT_OK)), counted((UNSUPPORTED,)))
+        if part
     )
-    return f"## {pdk}: {counts}"
 
 
 def _cell(text: str) -> str:

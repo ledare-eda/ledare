@@ -507,8 +507,8 @@ block lists (the DRC test prints it beside each rule instead). An action
 that can't run its check, a DRC deck that fails, say, fails the build
 with the check's error. The block's sign-off table, `<name>_signoff.md`
 (or `signoff/<name>.md`), reads every one of these reports, a line per
-check on each PDK, rated OK, Not OK or Unchecked, which its
-check holds the committed file to (see
+check on each PDK, rated OK, Not OK, Unchecked or Unsupported, which
+its check holds the committed file to (see
 [writing_a_block.md](writing_a_block.md#sign-off-tables)): a change that
 moves what a check reports, or what the block lists, is published there
 with `bazel run :<name>_signoff_table -- --update`.

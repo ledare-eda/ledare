@@ -2,9 +2,9 @@
 
 # Sign-off of //ic/blocks/resistor_preamp:resistor_preamp
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## sky130A: 14 OK, 8 Unchecked, 0 Not OK
+## sky130A: 14 OK; 8 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -12,21 +12,21 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
 | Matching: OK | Every rule met. `R1/R2` not checked: its members are resistors, which have no rules yet | The geometric intents of `M0/M5` (minimal), `M1/M2` (precise), `M6/M7` (minimal) and `R1/R2` (moderate) |
 | Symmetry: OK | Every rule met. `R1/R2` not compared: groups of resistors aren't compared yet | The parasitics of its mirrored pairs' nets, each against its mirror image's, and the same coupling of `M1/M2` |
-| Drops: OK | Within their limits | The same drops of `M1/M2` across their wiring, at the DC state inputs_equal |
+| Drops: OK | Within their limits. `R1/R2` not compared: groups of resistors aren't compared yet | The same drops of `M1/M2` across their wiring, at the DC state inputs_equal |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
-| Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
+| Well bias: Unsupported | SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: OK | Worst 1.0 of 1.95 V, `M1: reverse V_DB`, `M2: reverse V_DB` and `core: supply`. `V_GB` unchecked: SkyWater's ranges give none. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC states carry, balanced and steered either way", as the spec says | SkyWater's device details: the operating voltages where the SPICE models are valid (model validity, not limits for a device's life): the use's highest supply, 1.949 V, against each class, and each device at the DC states inputs_equal, steered_outn and steered_outp, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Resistor currents: OK | Worst 0.77 of 0.5 mA per µm, `R1` and `R2` | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life): each resistor's current per µm of its width at the DC states inputs_equal, steered_outn and steered_outp, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | High-voltage wells: OK | No `nwell` | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi` |
 | Electromigration: OK | Worst 0.88 of its limit, `vdd: via2`. `contact` and `li` unchecked: no source limits them. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC states carry, balanced and steered either way", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC states inputs_equal, steered_outn and steered_outp, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
-| Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
+| Tap contacts: Unsupported | SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Contact coverage: OK | Worst 0.10 of 10 squares, `ibias: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
-| Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
-| Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
-| Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |
-| Self-heating: Unchecked | Unchecked: SkyWater gives no thermal resistances |  |
-| Substrate injection: Unchecked | Unchecked: SkyWater publishes no data on injection into the substrate |  |
+| Aging: Unsupported | SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
+| Stress migration: Unsupported | SkyWater publishes no rules for stress migration |  |
+| Density gradients: Unsupported | SkyWater has no rule for density gradients |  |
+| Self-heating: Unsupported | SkyWater gives no thermal resistances |  |
+| Substrate injection: Unsupported | SkyWater publishes no data on injection into the substrate |  |
 | Spec: OK | All 22 expectations met, before and after layout. `bias_headroom`, `frequency_response`, `operating_point` and `recovery` state up to 1.1 of the nominal supply, simulated at 1.083 of it, 1.95 V, the highest that the PDK's voltage figures allow | Its requirements, before and after layout, at their conditions |
-| The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
+| The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |

@@ -1798,9 +1798,10 @@ needs its source golden in `_AREA_GOLDENS` in `ic/blocks/BUILD.bazel`.
 Every block and variant has a generated sign-off table, `<name>_signoff.md`
 beside its BUILD.bazel, which says, on each of its PDKs, what a foundry's
 sign-off asks of it, a line per check, for a reader who doesn't know
-Ledare's checks: the check rated OK, Not OK or Unchecked, what came of it
-and what checked it. A package with more than one table, as a block with
-variants beside it, names each one's path in `signoff/` (`signoff_table`):
+Ledare's checks: the check rated OK, Not OK, Unchecked or Unsupported,
+what came of it and what checked it. A package with more than one table,
+as a block with variants beside it, names each one's path in `signoff/`
+(`signoff_table`):
 
 ```starlark
 ledare_variant(
@@ -1832,17 +1833,25 @@ what it accepts and why, or why a check has nothing to read in it
 ("Unchecked, as its BUILD.bazel lists: ..."):
 
 ```markdown
-## sky130A: 12 OK, 10 Unchecked, 0 Not OK
+## sky130A: 14 OK; 8 Unsupported
 ...
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
-| Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
+| Well bias: Unsupported | SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 ```
 
-A check is OK where it identified no issue, Not OK where it identified
+A check is OK where it identified no issue; Not OK where it identified
 one, also one that the block's BUILD.bazel accepts, or that leaves the
-block unfinished, and Unchecked where nothing checked it, the block's own
-opt-out among them; a check of part of what its line names is rated on
-that part. Each PDK's heading counts its lines of each rating.
+block unfinished; Unchecked where the block leaves it unchecked, as it
+could change: its BUILD.bazel's `unchecked` names it, or it has no spec
+or no layout; and Unsupported where the PDK or Ledare doesn't support
+checking it in what the block has: the PDK answers it unchecked, Ledare
+has no rules for it yet (a matched group of resistors, say), no source
+gives a figure for what it measured, or it is the chip's. A device that
+the block chose is no opt-out: its line is Unsupported. Such a line's
+result is the reason alone. A check of part of what its line names is
+rated on that part. Each PDK's heading counts the block's three ratings,
+which judge it, then, after a semicolon, the Unsupported lines, each
+only where a line is of it.
 
 A check that passed says so in a few words; one that holds a figure gives
 its worst ratio to it, to two significant figures, and names every item at

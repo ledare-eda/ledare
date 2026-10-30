@@ -34,7 +34,11 @@ step 8b's probe of the guidelines, whose figures the user decided on
 (decisions 14 to 18), 6b-2, the sweep tables and READMEs that quoted
 sky130A at 1.1 of the supply (!302), and 8b-2, the redundant cuts on both
 PDKs, with as many mcons as fit along a tap row's strips (!303, decision
-19).
+19); and, beside the steps, the sign-off table's fourth rating,
+Unsupported, for what the PDK or Ledare doesn't support checking, apart
+from Unchecked, which stays for what the block leaves unchecked, as the
+user asked, its word and what it covers as !305 proposed them and the
+user approved (!305, decision 9).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -598,11 +602,12 @@ Its reader doesn't know what Ledare checks: a reviewer, a designer who
 uses the block, an agent comparing blocks. The table tells them, for
 each PDK, every check that ran on the block, what came of it and what ran
 it, so that what a pass covers, and what it doesn't, needs no
-knowledge of Ledare's features. Each line is rated OK, Not OK or
-Unchecked, each PDK's heading counts them, and a line's result comes
-before what checked it (decision 9). It is abbreviated: a line per check,
-not per rule, and a check that passed says so in a few words. Detail
-follows only where there is more to say:
+knowledge of Ledare's features. Each line is rated OK, Not OK,
+Unchecked or Unsupported, each PDK's heading counts the block's three
+ratings and then, apart, what isn't about the block, and a line's result
+comes before what checked it (decision 9). It is abbreviated: a line per
+check, not per rule, and a check that passed says so in a few words.
+Detail follows only where there is more to say:
 - the worst value against a figure, as a ratio, and where;
 - what the block lists, with why and the bound that it accepts, and
   that the block is unfinished, where it lists a shortfall that marks it
@@ -619,7 +624,7 @@ and a block without a layout says that its layout's checks don't apply.
 
 For the resistor-load preamplifier on sky130A, abridged, with the lines
 of checks that aren't built yet in their form, without figures, under its
-heading, `## sky130A: 9 OK, 2 Unchecked, 0 Not OK`, of the lines shown:
+heading, `## sky130A: 9 OK; 2 Unsupported`, of the lines shown:
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -631,9 +636,9 @@ heading, `## sky130A: 9 OK, 2 Unchecked, 0 Not OK`, of the lines shown:
 | Electromigration: OK | Worst 0.88 of its limit, the straps' `via2`. `li`, `contact` and `capm` unchecked: the LEF doesn't limit them. No activity: "biased at DC: ...", as the spec says | SKY130's limits, from the standard cells' tech LEF at 90 °C, at the spec's 3 DC states, every MOSFET and passive corner and the use's supplies |
 | Tap distance: OK | Worst …, and where | SkyWater's 6 µm, outside areaid.ld |
 | Voltages: OK | Worst …, and where | SKY130's model validity ranges, not limits for a device's life |
-| Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA | |
+| Well bias: Unsupported | SkyWater's latch-up rules are under NDA | |
 | Spec: OK | All pass | Its requirements, before and after layout, at their conditions |
-| The chip's: Unchecked | Pads, ESD, the seal ring, fill and density: no block's check settles them | |
+| The chip's: Unsupported | Pads, ESD, the seal ring, fill and density: no block's check settles them | |
 
 The antenna's line gives no worst figure: its deck, as every deck, reports
 what breaks its rules alone (decisions/verification.md, "SKY130's antenna
@@ -2363,17 +2368,36 @@ the same day, on !301's review, and 19 on !303's.
    every rule that each deck checks, which that reader can't weigh
    either ([The sign-off table](#the-sign-off-table)). Decided by the
    user on reviewing 2e (!295), 2026-10-30:
-   - **Each line is rated in its first column**, "DRC: OK", "DRC: Not OK"
-     or "DRC: Unchecked": OK where the check identified no issue; Not OK
-     where it identified one, also one that the block's BUILD.bazel
-     accepts (the result still says what it accepts and why) and one that
-     leaves the block unfinished; Unchecked where nothing checked the
-     line (a hazard that the PDK answers unchecked, a check not built,
-     the block's own opt-out, what is the chip's), which is no Not OK. A
-     line checked in part, as the voltages with |V_GB| unchecked, is rated
-     on what was checked. Each PDK's heading counts its lines of each
-     rating, all three in that order, a count of 0 too, "gf180mcuD: 23 OK,
-     10 Unchecked, 10 Not OK".
+   - **Each line is rated in its first column**, "DRC: OK", "DRC: Not OK",
+     "Drops: Unchecked" or "Aging: Unsupported": OK where the check
+     identified no issue; Not OK where it identified one, also one that
+     the block's BUILD.bazel accepts (the result still says what it
+     accepts and why) and one that leaves the block unfinished; Unchecked
+     where the block leaves the line unchecked, as it could change (its
+     BUILD.bazel's `unchecked`, a block without a spec or a layout);
+     Unsupported where the PDK or Ledare doesn't support checking it in
+     what the block has (a hazard that the PDK answers unchecked or
+     doesn't answer, what Ledare has no rules for yet, what no source
+     gives a figure for, what is the chip's), its result its reason
+     alone. Neither is Not OK. A line checked in part, as the voltages
+     with |V_GB| unchecked, is rated on what was checked. Each PDK's
+     heading counts the block's three ratings in that order, then the
+     Unsupported lines after a semicolon, each only where a line is of
+     it, "gf180mcuD: 11 OK, 1 Unchecked, 2 Not OK; 8 Unsupported",
+     "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported". Changed on 2026-10-30,
+     after 2e's tables: one Unchecked had said both that a block opted
+     out of a check and that the PDK or Ledare doesn't check it, and the
+     user asked to part them and count what isn't about the block after
+     the rest: "it would be useful to be able to see OK/Unchecked/Not OK
+     for things that are about the block, and then finally count things
+     that aren't about the block". The word "Unsupported", the chip's line
+     counted under it and the lines of a device that the block chose (the
+     voltage divider's gf180mcuD poly resistor, the cdac's capacitor
+     groups) were proposed with !305, and the user approved it with them.
+     On !305 the user also asked that a count of 0 not be listed: "I
+     would prefer if the ones with a count of zero would not be listed",
+     where every heading had listed all three (decisions/verification.md,
+     "A line of the sign-off table is rated, ...").
    - **The result comes before what checked it**, "Check | Result | What
      checked it", as it matters more.
    - **A package with more than one table puts each in `signoff/`**, by
