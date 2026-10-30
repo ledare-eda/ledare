@@ -380,6 +380,18 @@ history.
   deck's options leave out, and the guidelines that a check of Ledare's
   covers in part, answered in the PDK's sign-off file with their reasons,
   which step 8b's guidelines could carry.
+- **A picture's via shows only the layers of the runs that it joins**
+  (!298). A landing on a rail, or a via at a contact, reaches down to
+  `m1` in the cell, but its node in the picture has only its column's
+  layer, so a statement's check that reads the picture (`statements._width`
+  through `_metal`) can't tell on which layers a net has its vias' pads.
+  The width's check refused a named layer on which a net had no run, as
+  the only way to refuse one where it had no metal at all; !298 left that
+  to `finish`, which reads the cell, so the picture's explain says such a
+  width holds where only the drawn cell says whether it sizes anything.
+  *Proposal:* the expansion gives each via the layers of its stack, from
+  the contact's or the rail's `m1`, which the statements' checks and
+  explain read.
 
 ## Footguns
 

@@ -493,7 +493,7 @@ py_library(
 )
 
 # DRC and LVS of width_cases, on each PDK. Small: drawing and checking its
-# two cases took 6 s.
+# six cases took 6 s.
 [
     py_test(
         name = "widths_check_test_" + pdk,

@@ -955,11 +955,13 @@ class Design:
         read as the default), ``nm`` wide, rather than at their layers' least
         width:
         the lowering draws them so, refusing a segment on a layer whose
-        least width is more, or that its own ``width=`` sizes otherwise, and
-        a layer that isn't a metal from m2 up or on which a net has no
-        segment; the nets' segments on other metals keep their least. Where
-        two such segments meet at a via, the via's cuts between their
-        layers are arrays that fill them (see routing.md, "Wire widths")."""
+        least width is more, or that its own ``width=`` sizes otherwise, a
+        layer that isn't a metal from m2 up, and a width that sizes no
+        segment; finish refuses a named layer on which a net has no metal,
+        a wire or a via's pad, and a net with no wire on any named layer;
+        the nets' segments on other metals keep their least. Where two such
+        segments meet at a via, the via's cuts between their layers are
+        arrays that fill them (see routing.md, "Wire widths")."""
         stated = (nets,) if isinstance(nets, str) else tuple(nets)
         given, wrong = given_layers(layers)
         on = tuple(sorted(set(given)))

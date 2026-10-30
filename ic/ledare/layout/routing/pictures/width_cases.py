@@ -22,6 +22,15 @@ gate's, out's right of it.
   m4 alone: every via that they meet one cut, and its pads on m2 and m3,
   which the width leaves out, one cut's, though only the vias' pads are
   there.
+- PADS: as ARRAYS, but the width on m2 and m3 (``layers=("m2", "m3")``),
+  where vss's only m2 is its landing's pad: the same cell as ARRAYS', the
+  pad sized as the arrays between the rail and the wide column hold.
+- STACKED_PADS: STACKED_ROUTING, out's width on m2 and m3: out's track
+  wide and its via's pad on m3 an array's below one cut to its column on
+  m4, which keeps its least: a column on a metal that the width leaves
+  out kept narrow above its net's sized wire. vss, whose only m2 and m3
+  there are its landing's pads, which no sized wire meets, isn't named:
+  finish refuses a net that a width sizes no wire of.
 
 The blocks are the tests' own, not a block's, as routing and its tests
 don't depend on blocks.
@@ -81,11 +90,12 @@ vss       [─────────•──── vss ───────�
 class Case:
     """The wires' and the rail's width on a PDK, which the rows' gap holds,
     the metals that the width sizes (every one from m2 up where it names
-    none), and the picture."""
+    none), the picture, and the nets that the width names."""
 
     wide: Callable[[Tech], int]
     layers: tuple[str, ...] = ()
     text: str = ROUTING
+    nets: tuple[str, ...] = ("out", "vss")
 
     def place(self, layout: Layout) -> NativeRows:
         wide = self.wide(layout.tech)
@@ -102,7 +112,7 @@ class Case:
         return parse(self.text)
 
     def techniques(self, tech: Tech) -> tuple[Stated, ...]:
-        return (width(("out", "vss"), self.wide(tech), layers=self.layers or None),)
+        return (width(self.nets, self.wide(tech), layers=self.layers or None),)
 
 
 def _wide_metal(tech: Tech) -> int:
@@ -116,4 +126,8 @@ CASES: dict[str, Case] = {
     "wide": Case(_wide_metal),
     "layers": Case(lambda tech: 2400, layers=("m3",)),
     "stacked": Case(lambda tech: 2400, layers=("m4",), text=STACKED_ROUTING),
+    "pads": Case(lambda tech: 2400, layers=("m2", "m3")),
+    "stacked_pads": Case(
+        lambda tech: 2400, layers=("m2", "m3"), text=STACKED_ROUTING, nets=("out",)
+    ),
 }

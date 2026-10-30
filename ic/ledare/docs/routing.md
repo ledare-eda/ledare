@@ -859,9 +859,11 @@ contacts', and a rail's height is `rail_widths`'), a cut or no metal of the
 PDK. `Design.width` refuses `layers=` that names no layer, an empty
 collection, which would read as the default, included. A layer that it
 names on which a net has no segment in one lowering may be drawn by
-another lowering of the cell, so `finish` checks that the whole cell has a
-wire of each net on each. A routing picture states one as `width(nets,
-nm)` or `width(nets, nm, layers=...)` (see
+another lowering of the cell, or hold only its vias' pads, so `finish`
+checks that the whole cell has metal of each net on each, a wire or a
+pad, and a wire of it on one of them, as a net whose pads there no sized
+wire meets is one that the width sizes nothing of. A routing picture
+states one as `width(nets, nm)` or `width(nets, nm, layers=...)` (see
 [pictures.md](pictures.md#techniques)).
 
 ## Lowering boundary and limits
