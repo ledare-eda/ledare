@@ -3,7 +3,8 @@ it, from the file of arguments that the buffer's target writes: a variant
 that widens the second stage past `inverter_x3` places a cell that no
 target declares, which the sweep reports, as the buffer's children test
 would name it, and checks all the same; one whose first stage is at
-`inverter_x3`'s widths places a declared child's cell, and reports none."""
+`inverter_x3`'s parameters, its widths and its well tap between the rows on
+sky130A, places a declared child's cell, and reports none."""
 
 from __future__ import annotations
 
@@ -29,7 +30,10 @@ tests: "test_area"
 schematic_only: true
 variants { name: "base" }
 variants { name: "second_wide" parameters: "second { wn { um: 3.0 } wp { um: 7.5 } }" }
-variants { name: "first_x3" parameters: "first { wn { um: 2.52 } wp { um: 6.3 } }" }
+variants {
+  name: "first_x3"
+  parameters: "first { wn { um: 2.52 } wp { um: 6.3 } well_tap_between_rows: true }"
+}
 """
 
 
@@ -69,7 +73,7 @@ class SweepBufferTest(unittest.TestCase):
             ],
         )
         # The buffer's own stages, and a first stage at inverter_x3's
-        # widths, the second child's, are declared targets.
+        # parameters, the second child's, are declared targets.
         self.assertEqual(list(base.undeclared), [])
         self.assertEqual(list(first.undeclared), [])
         for variant in report.variants:

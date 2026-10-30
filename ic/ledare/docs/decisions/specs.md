@@ -770,9 +770,9 @@ rule the parent applies at the stage's load to judge its use (blocks.md,
 chain's doesn't); a share of the chain's limit in proportion to the
 stages' delays measured alone (they don't add up to the chain's, as a
 stage's input in the chain is the previous stage's slow edge: on sky130A
-the buffer's stages take 209 ps alone and 272 ps in the buffer, whose
-limit leaves 68 ps over the 211 ps that `inverter_x3` takes in it, about
-a third, where such a share let it take 63 % more).
+the buffer's stages take 210 ps alone and 275 ps in the buffer, whose
+limit leaves 66 ps over the 214 ps that `inverter_x3` takes in it, about
+a third, where such a share let it take 62 % more).
 
 ## Monte Carlo statistics
 
