@@ -79,6 +79,35 @@ py_library(
     srcs = ["items.py"],
 )
 
+# How a check holds a simulated value to a figure, within the tolerance of
+# the analysis that gave it, in a unit, at its reltol: a library of its own
+# that depends on the simulator's tolerances alone, so that a test's verdict
+# that holds a value within its tolerance, as the voltage test's, holds none
+# of the checks' measuring.
+py_library(
+    name = "holding",
+    srcs = ["holding.py"],
+    deps = [
+        "//ic/ledare/sim:simulator",
+        "@pypi//numpy",
+    ],
+)
+
+# What the checks that read the electromigration check's pool beside it
+# share of how they measure: what the spec declares, why a check has nothing
+# to measure, and the errors that a report records. In the actions'
+# programs alone.
+py_library(
+    name = "pool_measuring",
+    srcs = ["pool_measuring.py"],
+    deps = [
+        "//ic/ledare:requirements",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/spec",
+    ],
+)
+
 # The voltage check's report, in a file of its own, which only the check's
 # program and the readers of reports load.
 proto_library(
@@ -104,9 +133,10 @@ py_library(
     name = "voltages",
     srcs = ["voltages.py"],
     deps = [
+        ":holding",
         ":items",
+        ":pool_measuring",
         ":voltages_report_py_pb2",
-        "//ic/ledare:requirements",
         "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -129,17 +159,13 @@ py_library(
     name = "voltages_main",
     srcs = ["voltages_main.py"],
     deps = [
+        ":pool",
         ":voltages",
-        "//ic/ledare:arguments",
-        "//ic/ledare:parameters",
-        "//ic/ledare:requirements",
+        ":voltages_report_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
         "//ic/ledare/spec",
-        "//ic/ledare/spec:preparation",
-        "//ic/ledare/spec:preparation_py_pb2",
     ],
 )
 
@@ -151,6 +177,8 @@ py_library(
     name = "voltages_reading",
     srcs = ["voltages_reading.py"],
     deps = [
+        ":holding",
+        ":pool_reading",
         ":voltages_report_py_pb2",
         "//ic/ledare:listing",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -159,21 +187,26 @@ py_library(
 )
 
 # What the programs of the checks that read the electromigration check's
-# pool beside the voltage check share: their arguments, the block's spec and
-# the pool's benches bound to its results. No check's code.
+# pool share: their command line, the cells and the circuit that the layout
+# action drew, the block's spec, and what a check reads of the pool, its
+# benches bound to its results. No check's code.
 py_library(
     name = "pool",
     srcs = ["pool.py"],
     deps = [
+        "//ic/ledare:arguments",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -198,9 +231,10 @@ py_library(
     name = "resistor_currents",
     srcs = ["resistor_currents.py"],
     deps = [
+        ":holding",
         ":items",
+        ":pool_measuring",
         ":resistor_currents_report_py_pb2",
-        "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:operating_point",
@@ -221,18 +255,22 @@ py_library(
     deps = [
         ":pool",
         ":resistor_currents",
-        "//ic/ledare:arguments",
+        ":resistor_currents_report_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/spec",
     ],
 )
 
-# What the resistor current and the high-voltage wells' tests share of their
-# verdicts, apart from the actions' programs.
+# What the tests of the checks that read the electromigration check's pool,
+# that check's own among them, share of their verdicts, apart from the
+# actions' programs: what the target lists for a check, and the verdict on
+# its opt-out.
 py_library(
     name = "pool_reading",
     srcs = ["pool_reading.py"],
+    deps = ["//ic/ledare:listing"],
 )
 
 # The resistor current test's verdict on its check's report, apart from the
@@ -270,7 +308,8 @@ py_library(
     srcs = ["high_voltage_wells.py"],
     deps = [
         ":high_voltage_wells_report_py_pb2",
-        "//ic/ledare:requirements",
+        ":holding",
+        ":pool_measuring",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
@@ -291,10 +330,9 @@ py_library(
     srcs = ["high_voltage_wells_main.py"],
     deps = [
         ":high_voltage_wells",
+        ":high_voltage_wells_report_py_pb2",
         ":pool",
-        "//ic/ledare:arguments",
-        "//ic/ledare/layout:cell_py_pb2",
-        "//ic/ledare/layout:cells",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/spec",
@@ -352,6 +390,46 @@ py_test(
         ":voltages_report_py_pb2",
         "//ic/ledare:listing",
         "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# A value's tolerance and a value held to a limit, on values made up for
+# them.
+py_test(
+    name = "holding_test",
+    size = "small",
+    srcs = ["holding_test.py"],
+    deps = [
+        ":holding",
+        "//ic/ledare/sim:simulator",
+        "@pypi//numpy",
+    ],
+)
+
+# The shared measuring steps of the checks that read the pool, on the
+# inverter of Ledare's electromigration tests' specs, with one check's
+# report.
+py_test(
+    name = "pool_measuring_test",
+    size = "small",
+    srcs = ["pool_measuring_test.py"],
+    deps = [
+        ":pool_measuring",
+        ":voltages_report_py_pb2",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The shared verdicts of their tests, on reports made up for them.
+py_test(
+    name = "pool_reading_test",
+    size = "small",
+    srcs = ["pool_reading_test.py"],
+    deps = [
+        ":pool_reading",
+        ":voltages_report_py_pb2",
+        "//ic/ledare:listing",
     ],
 )
 
@@ -681,6 +759,7 @@ py_library(
         ":catalogue",
         ":high_voltage_wells_reading",
         ":high_voltage_wells_report_py_pb2",
+        ":pool_reading",
         ":report_py_pb2",
         ":resistor_currents_reading",
         ":resistor_currents_report_py_pb2",

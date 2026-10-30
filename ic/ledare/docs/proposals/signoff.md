@@ -24,7 +24,10 @@ own (!290), 7c, the excursions listed per node, as the user decided
 (!292), 5b-2, the Miller OTA's tap row (!293), 5b-3, the StrongARM's
 tap row (!294), 2e, the sign-off table of every block and variant, and
 its check (!295), 5b-5, the well tap between inverter_x3's rows on
-sky130A (!297), and 5b-4, the power switch's tap rows (!296).
+sky130A (!297), 5b-4, the power switch's tap rows (!296), and 6d, the
+checks that read the electromigration check's pool sharing one pair of
+rules and one verdict on an opt-out, and the three that read it beside it
+one program's shape (!299).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1856,6 +1859,14 @@ order in which they're built, below the list.
      electromigration limits, which the pool's planner reads, and the
      voltage figures, by which every program that resolves a condition
      caps a test's supplies (6b-1).
+
+   6d is **built** (!299): the four checks that read the
+   electromigration check's pool share one pair of rules and one verdict
+   on an opt-out, and the three that read it beside it one program's
+   shape, with no report, verdict or action's key changed
+   (decisions/verification.md, "The checks that read the
+   electromigration check's pool, that check among them, share one pair
+   of rules, ...").
 7. **Voltages in transients**: the pool's activity benches keep the
    terminals' voltages too.
    - The benches first get realistic edges: a driver in the bench,
@@ -1994,6 +2005,7 @@ it reads, and what else is in flight:
 | 6b-1 (!284, built) | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c (!290, built) | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture; and, decided by the user, as it changes the descriptors anyway, the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
+| 6d (!299, built) | 6 | The checks that read the electromigration check's pool consolidated, as the user asked: one pair of rules and one verdict on an opt-out for the four, one program's shape for the three that read it beside it; no report, verdict or action's key changes | 6c, 7c |
 | 7a (!285, built) | 7 | Transients: the activity readers keeping the voltages, part 3 of the check, reported and not judged; the benches' realistic edges first (the logic blocks' inputs from gates), then the count of what remains, to the user | 6b-1 |
 | 7b (!288, built) | 7 | The switching targets' excursions listed as the user decided, an entry per device and quantity, and the test judging the activities' items | 7a, the user's decision |
 | 7c (!292, built) | 7 | The excursions listed per node, with a bound for each cause, as the user decided on 2026-10-30: each finding keeps the nodes that may put it where it is worst, the test lets a listed node cover it within their tolerances, and the five targets' 189 entries become 17 nodes on each PDK, 17 entries on gf180mcuD and 28 on sky130A | 7b, the user's decision |

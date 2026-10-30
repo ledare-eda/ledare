@@ -18,7 +18,7 @@ from google.protobuf import text_format
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
-from ic.ledare.layout.electromigration.testing import IdleSpec, inverter_spec
+from ic.ledare.layout.electromigration.testing import inverter_spec
 from ic.ledare.layout.signoff import (
     items,
     resistor_currents,
@@ -88,10 +88,13 @@ class PartsTest(unittest.TestCase):
                     resistor_currents.figure(limits, "poly_low")
 
     def test_a_current_meets_its_figure_within_the_tolerance(self) -> None:
+        """Within the operating point's reltol of itself, as holding_test.py
+        holds a current per um; a figure that the source leaves out holds
+        nothing."""
         holding = pdk_pb2.ResistorCurrentFigure(
             device_class="poly_high", at_most_ma_per_um=0.5
         )
-        for ma_per_um, over in ((0.5, False), (0.5 * (1 + 5e-7), False), (0.501, True)):
+        for ma_per_um, over in ((0.5 * (1 + 5e-7), False), (0.501, True)):
             with self.subTest(ma_per_um=ma_per_um):
                 found = resistor_currents_report_pb2.ResistorCurrentFinding(
                     ma_per_um=ma_per_um
@@ -187,20 +190,14 @@ def _made_up(
 
 class MeasureTargetTest(unittest.TestCase):
     def test_what_has_nothing_to_read_is_unchecked(self) -> None:
+        """As pool_measuring_test.py holds it, by the check's answer, reading
+        nothing."""
+
         def nothing(
             spec: Spec[Any, Any], conditions: Sequence[Condition]
         ) -> Mapping[At, Measured]:
             raise AssertionError("read")
 
-        report = resistor_currents.measure_target(
-            "t", GF180, _answer(GF180), None, "//t", nothing
-        )
-        self.assertEqual(report.unchecked, "//t has no spec")
-        idle = inverter_spec(cls=IdleSpec)
-        report = resistor_currents.measure_target(
-            "t", GF180, _answer(GF180), idle, "//t", nothing
-        )
-        self.assertIn("declares no DC state and no activity", report.unchecked)
         unanswered = pdk_pb2.ResistorCurrents(unchecked=pdk_pb2.Unchecked(reason="r"))
         report = resistor_currents.measure_target(
             "t", GF180, unanswered, loaded_spec(GF180), "//t", nothing

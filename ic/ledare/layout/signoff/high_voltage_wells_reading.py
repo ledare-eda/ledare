@@ -1,20 +1,21 @@
 """The high-voltage wells' test's verdict on its check's report, from the
 report alone (`judge`): its target's opt-out, which must say what the spec
-declares (`opt_out_problem`); what kept the check from measuring
-(`error`); and a net above the rule's voltage with a well that the marker
-doesn't cover, which the target's `known_violations` doesn't list for the
-check, and an entry that no longer falls short or names no net that a
-well is on (`known_problems`), each item as `known_violations` names it,
-the net, "vdd" or "X1/mid" (ic/ledare/listing.py); and the report for
-people (`summary`). The check holds a rule, not a figure, so an entry
-states no `at_most`. Apart from the action's program,
-high_voltage_wells_main.py, so that an edit of how the test judges reruns
-no action (decisions/verification.md, "No action's program contains a
-test's judging code")."""
+declares (pool_reading.py's `opt_out_verdict`, as the other checks that
+read the electromigration check's pool hold theirs); what kept the check
+from measuring (`error`); and a net above the rule's voltage with a well
+that the marker doesn't cover, which the target's `known_violations`
+doesn't list for the check, and an entry that no longer falls short or
+names no net that a well is on (`known_problems`), each item as
+`known_violations` names it, the net, "vdd" or "X1/mid"
+(ic/ledare/listing.py); and the report for people (`summary`). The check
+holds a rule, not a figure, so an entry states no `at_most`. Apart from the
+action's program, high_voltage_wells_main.py, so that an edit of how the
+test judges reruns no action (decisions/verification.md, "No action's
+program contains a test's judging code")."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 from ic.ledare import listing
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_reading
@@ -23,42 +24,11 @@ from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_reading
 # (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
 CHECK = "high_voltage_wells"
 
+# What the check reads at the DC states and the activities that the spec
+# declares, as its opt-out's problem says.
+READS = "its wells' nets"
+
 _Finding = high_voltage_wells_report_pb2.WellFinding
-
-
-def known(arguments: Sequence[str]) -> dict[str, listing.Entry]:
-    """`--known` arguments, the target's entries of `known_violations` for
-    the check, "high_voltage_wells|<item>||<why>", by item."""
-    return listing.known(arguments, (CHECK,))[CHECK]
-
-
-def opted_out(arguments: Sequence[str]) -> str:
-    """Why the target's `unchecked` says that the check has nothing to read,
-    from `--unchecked` arguments, "high_voltage_wells|<why>"; "" where it
-    doesn't name the check."""
-    return listing.unchecked(arguments, (CHECK,)).get(CHECK, "")
-
-
-def opt_out_problem(
-    report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
-    no_check: str,
-    target: str,
-) -> str | None:
-    """What is wrong with why a target's `unchecked` says that the check has
-    nothing to read, `no_check` ("" where it doesn't name the check), given
-    what its block's spec declares, as `report` says
-    (`pool_reading.opt_out_problem`, as the resistor currents' and the
-    high-voltage wells' tests hold it)."""
-    return pool_reading.opt_out_problem(
-        CHECK,
-        "the high-voltage wells' check",
-        "its wells' nets",
-        report.declared,
-        report.no_operating_point,
-        report.no_activity,
-        no_check,
-        target,
-    )
 
 
 def describe(finding: _Finding) -> str:
@@ -123,24 +93,18 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
     alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check) must say what the spec declares (`opt_out_problem`), failing it
-    whatever was measured; what kept the check from measuring (`error`);
-    and a shortfall must be what `known` lists, the target's entries of
-    `known_violations` for the check (`known_problems`); a listed one is
-    stale where the check measures nothing. It marks `report` as the target
-    sees it: unchecked for the opt-out's reason, and each listed net with
-    its entry."""
-    problem = opt_out_problem(report, no_check, target)
-    if problem is not None:
-        return [problem]
-    if no_check:
-        report.unchecked = no_check
-    if report.unchecked:
-        return [
-            f"known_violations lists {listed}, which the check doesn't measure "
-            f"on {report.pdk}: {report.unchecked}"
-            for listed in sorted(known)
-        ]
+    check) must say what the spec declares, failing it whatever was
+    measured, and a listed net is stale where the check measures nothing
+    (`pool_reading.opt_out_verdict`); what kept the check from measuring
+    (`error`); and a shortfall must be what `known` lists, the target's
+    entries of `known_violations` for the check (`known_problems`). It marks
+    `report` as the target sees it: unchecked for the opt-out's reason, and
+    each listed net with its entry."""
+    verdict = pool_reading.opt_out_verdict(
+        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+    )
+    if verdict is not None:
+        return verdict
     if report.error:
         return [report.error]
     return known_problems(report, known)

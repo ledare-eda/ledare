@@ -1,16 +1,17 @@
 """The voltage test's verdict on its check's report, from the report alone
 (`judge`): its target's opt-out, which must say what the spec declares
-(`opt_out_problem`); what kept the check from measuring (`error`); and,
-strict both ways, an item over its figure, at the DC states and over the
-activities' periods alike, that no entry of a node that covers it
-(`coverage`) for the cause that puts it there, "fn: overshoot", accepts in
-the target's `known_violations` for the check, or, where no node puts it
-there, no entry of its item, "M3: V_GS" or "core: supply"
-(ic/ledare/listing.py), and an entry that covers nothing, no longer falls
-short or names nothing that the check holds to a figure
-(`known_problems`); the report for people, its items over their figures
-by the nodes that cover them (`summary`); and what the target would list
-to accept what it doesn't, ready to paste (`to_list`). Apart from the
+(pool_reading.py's `opt_out_verdict`, as the other checks that read the
+electromigration check's pool hold theirs); what kept the check from
+measuring (`error`); and, strict both ways, an item over its figure, at the
+DC states and over the activities' periods alike, that no entry of a node
+that covers it (`coverage`) for the cause that puts it there, "fn:
+overshoot", accepts in the target's `known_violations` for the check, or,
+where no node puts it there, no entry of its item, "M3: V_GS" or "core:
+supply" (ic/ledare/listing.py), and an entry that covers nothing, no longer
+falls short or names nothing that the check holds to a figure
+(`known_problems`); the report for people, its items over their figures by
+the nodes that cover them (`summary`); and what the target would list to
+accept what it doesn't, ready to paste (`to_list`). Apart from the
 action's program, voltages_main.py, so that an edit of how the test judges
 reruns no action (decisions/verification.md, "No action's program contains
 a test's judging code")."""
@@ -21,13 +22,18 @@ import math
 from collections.abc import Mapping, Sequence
 
 from ic.ledare import listing
-from ic.ledare.layout.signoff import voltages_report_pb2
+from ic.ledare.layout.signoff import pool_reading, voltages_report_pb2
+from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
 
 # The key that names the check in `known_violations` and `unchecked`
 # (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
 CHECK = "voltages"
+
+# What the check reads at the DC states and the activities that the spec
+# declares, as its opt-out's problem says.
+READS = "its devices' terminals' voltages"
 
 # What a kind of figures is, for people, as the test and the sign-off table
 # (table.py) say it.
@@ -37,52 +43,6 @@ KINDS = {
         "model validity, not limits for a device's life"
     ),
 }
-
-
-def known(arguments: Sequence[str]) -> dict[str, listing.Entry]:
-    """`--known` arguments, the target's entries of `known_violations` for
-    the check, "voltages|<item>|<at_most>|<why>", by item."""
-    return listing.known(arguments, (CHECK,))[CHECK]
-
-
-def opted_out(arguments: Sequence[str]) -> str:
-    """Why the target's `unchecked` says that the check has nothing to read,
-    from `--unchecked` arguments, "voltages|<why>"; "" where it doesn't name
-    the check."""
-    return listing.unchecked(arguments, (CHECK,)).get(CHECK, "")
-
-
-def opt_out_problem(
-    report: voltages_report_pb2.VoltagesReport, no_check: str, target: str
-) -> str | None:
-    """What is wrong with why a target's `unchecked` says that the check has
-    nothing to read, `no_check` ("" where it doesn't name the check), given
-    what its block's spec declares, as `report` says: the check needs it
-    where nothing declares a DC state or an activity, as the use then states
-    no lifetime whose supplies it would read, and refuses it where the spec
-    declares one, so that it can't go stale, as the electromigration test
-    holds its own."""
-    hooks = list(report.declared)
-    if hooks and no_check:
-        return (
-            f"{target}'s unchecked names voltages ({no_check!r}), but its spec "
-            f"declares {', '.join(hooks)}, by which the check reads its use's "
-            "supplies: remove it from its BUILD.bazel"
-        )
-    if not hooks and not no_check:
-        why = (
-            "has a spec that declares no DC state and no activity "
-            f"(no_operating_point={report.no_operating_point!r}, "
-            f"no_activity={report.no_activity!r})"
-            if report.no_operating_point or report.no_activity
-            else "has no spec"
-        )
-        return (
-            f"{target} {why}, so the voltage check has nothing to read: its "
-            "target says so, with why, in its BUILD.bazel: unchecked = "
-            '{"voltages": "why"}'
-        )
-    return None
 
 
 def _volts(volts: float) -> str:
@@ -153,8 +113,9 @@ def node_entry(listed: str) -> tuple[str, str] | None:
 
 def _within(cause_of: voltages_report_pb2.VoltageCause, reltol: float) -> float:
     """How far beyond a node's excursion its exact value may be: its reltol
-    of its voltage and vntol, at the analysis that gave it."""
-    return reltol * abs(cause_of.volts) + VNTOL
+    of its voltage and vntol, at the analysis that gave it
+    (`holding.tolerance`)."""
+    return tolerance(reltol, VOLTS, cause_of.volts)
 
 
 def _reltol(finding: voltages_report_pb2.VoltageFinding) -> float:
@@ -359,24 +320,18 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
     alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check) must say what the spec declares (`opt_out_problem`), failing it
-    whatever was measured; what kept the check from measuring (`error`);
-    and a shortfall must be what `known` lists, the target's entries of
-    `known_violations` for the check (`known_problems`); a listed one is
-    stale where the check measures nothing. It marks `report` as the target
-    sees it: unchecked for the opt-out's reason, and each listed item with
-    its entry."""
-    problem = opt_out_problem(report, no_check, target)
-    if problem is not None:
-        return [problem]
-    if no_check:
-        report.unchecked = no_check
-    if report.unchecked:
-        return [
-            f"known_violations lists {listed}, which the check doesn't measure "
-            f"on {report.pdk}: {report.unchecked}"
-            for listed in sorted(known)
-        ]
+    check) must say what the spec declares, failing it whatever was
+    measured, and a listed item is stale where the check measures nothing
+    (`pool_reading.opt_out_verdict`); what kept the check from measuring
+    (`error`); and a shortfall must be what `known` lists, the target's
+    entries of `known_violations` for the check (`known_problems`). It marks
+    `report` as the target sees it: unchecked for the opt-out's reason, and
+    each listed item with its entry."""
+    verdict = pool_reading.opt_out_verdict(
+        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+    )
+    if verdict is not None:
+        return verdict
     if report.error:
         return [report.error]
     return known_problems(report, known)
@@ -514,7 +469,7 @@ def margin(
     finding: voltages_report_pb2.VoltageFinding, supply_v: float, reltol: float
 ) -> float:
     """How far `finding`'s `at_most` stands above its ratio, at least:
-    `TOLERANCES` times its tolerance (voltages.py's `tolerance`) as a fraction
+    `TOLERANCES` times its tolerance (holding.py's `tolerance`) as a fraction
     of its figure, at `reltol`, the analysis's that gave it, bounded from
     the value: reltol × (value + 2 × supply) + 2 vntol, at the use's highest
     supply, `supply_v`, which is the tolerance

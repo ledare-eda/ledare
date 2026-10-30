@@ -30,7 +30,6 @@ from ic.ledare.layout.electromigration.simulation import (
 )
 from ic.ledare.layout.electromigration.testing import (
     BiasedSpec,
-    IdleSpec,
     LogicSpec,
     inverter_spec,
 )
@@ -202,9 +201,8 @@ class SupplyTest(unittest.TestCase):
         core, resistor, mim = found
         self.assertFalse(core.over)
         self.assertAlmostEqual(core.ratio, 1)
-        # The Op's tolerance there, of a node at 3.63 V against ground: 1e-6
-        # of 3.63 V, and 1 uV for each node.
-        self.assertAlmostEqual(voltages.tolerance(3.63, 0.0, STATIC_RELTOL), 5.63e-6)
+        # Held as a node at 3.63 V against ground, within 5.63 uV
+        # (holding_test.py).
         nudged = voltages.supply_findings(_limits(GF180), [NMOS], 3.63 + 4e-6)
         self.assertFalse(nudged[0].over)
         self.assertTrue(
@@ -236,19 +234,13 @@ class SupplyTest(unittest.TestCase):
 
     def test_a_figure_of_0(self) -> None:
         """sky130A's 5 V devices' models allow no forward bias: any beyond
-        an operating point's tolerance, 2 uV at a body and a source at 0, is
-        infinitely over."""
+        its tolerance is infinitely over (holding_test.py); a figure that
+        the descriptor leaves out is an error."""
         found = voltages.held
         zero = pdk_pb2.VoltageFigure(at_most=units_pb2.Voltage(volts=0))
-        within = voltages.tolerance(0.0, 0.0, STATIC_RELTOL)
-        self.assertAlmostEqual(within, 2e-6)
         finding = voltages_report_pb2.VoltageFinding(volts=0.01)
-        found(finding, zero, "x", 0.01 - within)
-        self.assertTrue(finding.over)
-        self.assertEqual(finding.ratio, math.inf)
-        finding = voltages_report_pb2.VoltageFinding(volts=1e-6)
-        found(finding, zero, "x", 1e-6 - within)
-        self.assertEqual((finding.over, finding.ratio), (False, 0.0))
+        found(finding, zero, "x", 0.01 - 2e-6)
+        self.assertEqual((finding.over, finding.ratio), (True, math.inf))
         with self.assertRaisesRegex(voltages.VoltagesError, "no figure of x, nor why"):
             found(finding, pdk_pb2.VoltageFigure(), "x", 0.0)
 
@@ -263,7 +255,6 @@ class SupplyTest(unittest.TestCase):
             NMOS, {t: np.array([v]) for t, v in volts.items()}, STATIC_RELTOL
         )
         self.assertAlmostEqual(float(within["V_GD"][0]), 3.95e-6)
-        self.assertAlmostEqual(float(within["V_GS"][0]), 3.45e-6)
         for over, expected in ((3e-6, False), (5e-6, True)):
             states: dict[At, Voltages] = {
                 At("s", "tt"): {"M1": {**volts, "g": 1.45 + over}}
@@ -575,10 +566,6 @@ class TransientsTest(unittest.TestCase):
         Op's: a gate 1.9 mV over sky130A's 1.95 V, against a source at 0,
         meets it, within 1e-3 of 1.95 V and 2 uV, 1.952 mV; 2.1 mV over
         doesn't."""
-        self.assertEqual(TRANSIENT_RELTOL, 1e-3)
-        self.assertAlmostEqual(
-            voltages.tolerance(1.95, 0.0, TRANSIENT_RELTOL), 1.952e-3
-        )
         for over, expected in ((1.9e-3, False), (2.1e-3, True)):
             gate = [0.0] * 4 + [1.95 + over] + [0.0] * 4
             (gs, *_) = voltages.transient_findings(
@@ -739,14 +726,8 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertAlmostEqual(ds.causes[0].beyond_v, 0.4)
 
     def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
-        idle = voltages.measure_target(
-            "inverter", GF180, inverter_spec(cls=IdleSpec), "//t:inverter", _midway
-        )
-        self.assertIn("declares no DC state and no activity", idle.unchecked)
-        self.assertEqual(idle.no_activity, "a fixture whose input nothing drives")
-        none = voltages.measure_target("inverter", GF180, None, "//t:inverter", _midway)
-        self.assertEqual(none.unchecked, "//t:inverter has no spec")
-        self.assertEqual(list(none.declared), [])
+        """Unchecked as pool_measuring_test.py holds it, by the voltages'
+        answer; what keeps the check from measuring is its error."""
         lifeless = BiasedSpec(
             inverter_spec().dut, GF180, inverter_spec().parameters, requirements=Use()
         )

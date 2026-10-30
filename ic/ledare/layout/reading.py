@@ -98,6 +98,7 @@ from ic.ledare.layout.signoff import (
     catalogue,
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
+    pool_reading,
     report_pb2,
     resistor_currents_reading,
     resistor_currents_report_pb2,
@@ -923,7 +924,7 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
     problems = electromigration.judge(
         report,
         args.block,
-        electromigration.opted_out(args.unchecked),
+        pool_reading.opted_out(args.unchecked, electromigration.CHECK),
         electromigration.known_wires(args.known),
         electromigration.known_children(args.known_child),
     )
@@ -940,9 +941,12 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     """The voltage test: the report that its action wrote, by the target's
     opt-out and the shortfalls that it lists."""
     report = _read(voltages_report_pb2.VoltagesReport, args.report)
-    known = voltages_reading.known(args.known)
+    known = pool_reading.known(args.known, voltages_reading.CHECK)
     problems = voltages_reading.judge(
-        report, args.block, voltages_reading.opted_out(args.unchecked), known
+        report,
+        args.block,
+        pool_reading.opted_out(args.unchecked, voltages_reading.CHECK),
+        known,
     )
     _write(report, outputs / "voltages_report.textproto")
     print(voltages_reading.summary(report))
@@ -1092,8 +1096,8 @@ def check_resistor_currents(args: argparse.Namespace, outputs: Path) -> bool:
     problems = resistor_currents_reading.judge(
         report,
         args.block,
-        resistor_currents_reading.opted_out(args.unchecked),
-        resistor_currents_reading.known(args.known),
+        pool_reading.opted_out(args.unchecked, resistor_currents_reading.CHECK),
+        pool_reading.known(args.known, resistor_currents_reading.CHECK),
     )
     _write(report, outputs / "resistor_currents_report.textproto")
     print(resistor_currents_reading.summary(report))
@@ -1111,8 +1115,8 @@ def check_high_voltage_wells(args: argparse.Namespace, outputs: Path) -> bool:
     problems = high_voltage_wells_reading.judge(
         report,
         args.block,
-        high_voltage_wells_reading.opted_out(args.unchecked),
-        high_voltage_wells_reading.known(args.known),
+        pool_reading.opted_out(args.unchecked, high_voltage_wells_reading.CHECK),
+        pool_reading.known(args.known, high_voltage_wells_reading.CHECK),
     )
     _write(report, outputs / "high_voltage_wells_report.textproto")
     print(high_voltage_wells_reading.summary(report))

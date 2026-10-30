@@ -24,10 +24,10 @@ pool:
   of their supply.
 
 A net falls short where its highest voltage is above the rule's, beyond
-the tolerance of the analysis that gave it (`tolerance`), and a well on it
-isn't covered. A well that no tap ties is an error, as LVS would find its
-devices' bodies on no net. The schematic's voltages, not the layout's, as
-the voltage check's.
+the tolerance of the analysis that gave it (`holding.tolerance`, in
+volts), and a well on it isn't covered. A well that no tap ties is an
+error, as LVS would find its devices' bodies on no net. The schematic's
+voltages, not the layout's, as the voltage check's.
 
 The report (`HighVoltageWellsReport`, high_voltage_wells_report.proto)
 says what ran: the rule and its source, the conditions, the DC states and
@@ -52,30 +52,22 @@ from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.cell import Cell, Nets
 from ic.ledare.layout.electromigration.entering import At
-from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
     Voltages,
     VoltageWaveforms,
     conditions_of,
-    declared,
     described,
 )
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.signoff import high_voltage_wells_report_pb2
-from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_measuring
+from ic.ledare.layout.signoff.holding import VOLTS, tolerance
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.requirements import RequirementError
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
+from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import (
-    Spec,
-    activities,
-    dc_states,
-    no_activity_reason,
-    no_operating_point_reason,
-)
+from ic.ledare.spec.spec import Spec, activities, dc_states
 
 # The layer of the taps that tie a well to their net, as connectivity.py
 # names it on every PDK.
@@ -245,15 +237,6 @@ def net_peaks(
     return found
 
 
-def tolerance(volts: float, reltol: float = STATIC_RELTOL) -> float:
-    """How far above the rule's voltage a node's may be and still meet it:
-    its tolerance in the analysis that gave it, its `reltol` of its voltage
-    and its vntol: at a DC state the held devices' `Op`'s, at a time of an
-    activity's period the transient's (simulator.py's `STATIC_RELTOL`,
-    `TRANSIENT_RELTOL` and `VNTOL`), as the voltage check holds a node."""
-    return reltol * abs(volts) + VNTOL
-
-
 def _readings(
     net: str,
     states: Mapping[At, Mapping[str, float]],
@@ -289,7 +272,8 @@ def findings(
     (`net_voltages`), and over `periods`, its highest over an activity's
     period at a condition (`net_peaks`), the earliest where several are as
     high, against `rule`'s voltage, above it where any is beyond it by more
-    than its tolerance (`tolerance`), and whether `markers`, the marker's
+    than its tolerance, a node's in the analysis that gave it
+    (`holding.tolerance`), and whether `markers`, the marker's
     shapes, cover its wells. Raises HighVoltageWellsError for a net that a
     state or a period doesn't give."""
     above = rule.above.volts
@@ -309,7 +293,7 @@ def findings(
         for at, volts, reltol, into_s in _readings(net, states, periods):
             if worst is None or volts > worst[0]:
                 worst = (volts, at, into_s)
-            beyond = max(beyond, volts - tolerance(volts, reltol))
+            beyond = max(beyond, volts - tolerance(reltol, VOLTS, volts))
         if worst is not None:
             finding.volts, at, into_s = worst
             finding.state, finding.condition = at.state, at.condition
@@ -332,19 +316,6 @@ def at_scale(conditions: Sequence[Condition], scale: float) -> list[Condition]:
         for condition in conditions
         if math.isclose(condition.supply_scale, scale, rel_tol=1e-9)
     ]
-
-
-def _declare(
-    report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
-    spec_class: type[Spec[Any, Any]] | None,
-) -> None:
-    """Records what `spec_class` declares and refuses that the check reads,
-    as the voltage check's report does; none for a block without a spec."""
-    if spec_class is None:
-        return
-    report.declared.extend(declared(spec_class))
-    report.no_operating_point = no_operating_point_reason(spec_class) or ""
-    report.no_activity = no_activity_reason(spec_class) or ""
 
 
 def measure_target(
@@ -374,20 +345,11 @@ def measure_target(
         cell=package.top, pdk=pdk.name
     )
     spec_class = type(spec) if spec is not None else None
-    _declare(report, spec_class)
-    if spec is None:
-        report.unchecked = f"{target} has no spec"
+    pool_measuring.declare(report, spec_class)
+    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    if report.unchecked:
         return report
-    assert spec_class is not None
-    if not report.declared:
-        report.unchecked = (
-            "its spec declares no DC state and no activity: "
-            f"{report.no_operating_point}; {report.no_activity}"
-        )
-        return report
-    if answer.WhichOneof("answer") == "unchecked":
-        report.unchecked = f"{pdk.name} answers it unchecked: {answer.unchecked.reason}"
-        return report
+    assert spec is not None and spec_class is not None
     report.rule.CopyFrom(answer.limits)
     report.source = answer.source
     report.states.extend(state.name for state in dc_states(spec_class))
@@ -437,15 +399,9 @@ def measure_target(
                 if at.condition in read_at
             }
         report.wells.extend(findings(rule, found_wells, markers, states, periods))
-    except (
-        ElectromigrationError,
-        HighVoltageWellsError,
-        RequirementError,
-        TechError,
-    ) as error:
+    except (*pool_measuring.ERRORS, HighVoltageWellsError) as error:
         # What the block's use, its layout or the PDK's answer gives the
-        # check that it can't take. Anything else, as the pool's results that
-        # aren't the plan's, keeps it from running, and fails the action.
+        # check that it can't take (`pool_measuring.ERRORS`).
         del report.wells[:]
         report.error = str(error)
     return report

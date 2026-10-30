@@ -164,52 +164,20 @@ class JudgeTest(unittest.TestCase):
         )
 
     def test_the_opt_out(self) -> None:
-        """Required where nothing is declared, refused where something is,
-        and then every entry stale."""
-        (refused,) = voltages_reading.judge(_report(), TARGET, "nothing to read", {})
-        self.assertIn("but its spec declares the DC state typical", refused)
-        bare = voltages_report_pb2.VoltagesReport(
-            cell="block",
-            pdk="sky130A",
-            no_operating_point="clocked",
-            no_activity="idle",
-            unchecked="its spec declares no DC state and no activity: clocked; idle",
-        )
-        (required,) = voltages_reading.judge(bare, TARGET, "", {})
+        """The shared verdict on the opt-out (pool_reading_test.py), by the
+        check's key and what it reads."""
+        (refused,) = voltages_reading.judge(_report(), TARGET, "logic", {})
         self.assertIn(
-            "no_operating_point='clocked', no_activity='idle'), so the voltage "
-            "check has nothing to read",
-            required,
+            "unchecked names voltages ('logic'), but its spec declares the DC "
+            "state typical, at which the check reads its devices' terminals' "
+            "voltages",
+            refused,
         )
-        self.assertEqual(voltages_reading.judge(bare, TARGET, "a test block", {}), [])
-        self.assertEqual(bare.unchecked, "a test block")
-        self.assertEqual(
-            voltages_reading.judge(
-                bare, TARGET, "a test block", {"M1: V_GS": _entry(2)}
-            ),
-            [
-                "known_violations lists M1: V_GS, which the check doesn't measure "
-                "on sky130A: a test block"
-            ],
-        )
-        nospec = voltages_report_pb2.VoltagesReport(cell="block", pdk="sky130A")
-        (problem,) = voltages_reading.judge(nospec, TARGET, "", {})
-        self.assertTrue(problem.startswith("//t:block has no spec"), problem)
 
     def test_an_error_fails_it(self) -> None:
         report = _report()
         report.error = "//t:block on sky130A: its requirements don't set lifetime"
         self.assertEqual(voltages_reading.judge(report, TARGET, "", {}), [report.error])
-
-    def test_the_arguments(self) -> None:
-        self.assertEqual(
-            voltages_reading.known(["voltages|M1: V_GS|1.2|a switch"]),
-            {"M1: V_GS": listing.Entry("a switch", 1.2)},
-        )
-        self.assertEqual(voltages_reading.opted_out(["voltages|no spec"]), "no spec")
-        self.assertEqual(voltages_reading.opted_out([]), "")
-        with self.assertRaisesRegex(ValueError, "which this test doesn't read"):
-            voltages_reading.known(["electromigration|vdd: m1|1.2|why"])
 
 
 class TransientsTest(unittest.TestCase):

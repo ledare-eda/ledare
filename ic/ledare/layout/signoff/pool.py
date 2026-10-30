@@ -1,24 +1,34 @@
 """What the programs of the checks that read the electromigration check's
-pool share, the resistor currents' and the high-voltage wells' (their
-`*_main.py`): their command line's arguments, the block's spec built from
-them, and the pool's benches bound to its results (`bound`), which each
-reads as its check does, so that no check simulates anything of its own.
-It holds no check's code, so that each program holds its own check's alone
+pool beside it share, the voltage check's, the resistor currents' and the
+high-voltage wells' (their `*_main.py`): one command line (`main`), whose
+`report` reads the circuit that the layout action drew and the block's
+spec, built from its generator, parameters and requirements; the cells that
+it drew, where the check reads them (`cells`); and what the check reads of
+the pool (`reader`): the pool's benches bound to its results, which must be
+its plan's, or, given no pool, as tests and scratch code run a check,
+simulated in process, so that no check simulates anything of its own. It
+holds no check's code, so that each program holds its own check's alone
 (decisions/verification.md, "A report is in a file that only its readers
-load"). The voltage check's program, voltages_main.py, has its own copies
-of these, which it predates."""
+load"). The electromigration check's program, which plans the pool, isn't
+one of them (decisions/verification.md, "The checks that read the
+electromigration check's pool, that check among them, share one pair of
+rules, ...")."""
 
 from __future__ import annotations
 
 import argparse
 import importlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
-from ic.ledare import parameters
+from google.protobuf.message import Message
+
+from ic.ledare import arguments, parameters
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import cell_pb2
+from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.electromigration.simulation import catalog
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
@@ -26,14 +36,21 @@ from ic.ledare.spec import preparation, preparation_pb2
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
 
+# What a check reads of the pool: its own readings of the DC states and the
+# activities.
+T = TypeVar("T")
 
-def add_arguments(parser: argparse.ArgumentParser) -> None:
+
+def _add_arguments(parser: argparse.ArgumentParser, reads_cells: bool) -> None:
     """The arguments of a check's `report` command: the target, as errors
-    name it; the circuit that the layout action drew; the block's spec,
-    process, generator, parameters and requirements; the pool's manifest
-    and results, without which the check simulates in process, as tests and
+    name it; the cells that the layout action drew, where the check reads
+    them (`reads_cells`), and the circuit; the block's spec, process,
+    generator, parameters and requirements; the pool's manifest and
+    results, without which the check simulates in process, as tests and
     scratch code run it; and where the report goes."""
     parser.add_argument("--block", required=True)
+    if reads_cells:
+        parser.add_argument("--cells", required=True)
     parser.add_argument("--circuit", required=True)
     parser.add_argument("--spec")
     parser.add_argument("--pdk", required=True)
@@ -51,12 +68,23 @@ def _import(reference: str) -> object:
     return getattr(importlib.import_module(module_name), attribute)
 
 
-def circuit(args: argparse.Namespace) -> circuit_pb2.Package:
+def _circuit(args: argparse.Namespace) -> circuit_pb2.Package:
     """The circuit that the block's layout action drew."""
     return circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
 
 
-def spec_of(
+def cells(args: argparse.Namespace, package: circuit_pb2.Package) -> Cell:
+    """The cells that the block's layout action drew of `package`, its
+    circuit."""
+    library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
+    if library.top != package.top:
+        raise ValueError(
+            f"{args.cells} has the cells of {library.top}, not of {package.top}"
+        )
+    return from_library(library)
+
+
+def _spec_of(
     args: argparse.Namespace, pdk: pdk_lib.Pdk, package: circuit_pb2.Package
 ) -> Spec[Any, Any] | None:
     """The block's spec, with its schematic under test, built from its
@@ -89,13 +117,12 @@ def spec_of(
     return spec_class(schematic, pdk, params, requirements=requirements)
 
 
-def bound(
+def _bound(
     args: argparse.Namespace, spec: Spec[Any, Any], conditions: Sequence[Condition]
 ) -> Sequence[object] | None:
     """The pool's benches of `spec`'s DC states and activities at
     `conditions`, bound to the pool's results, which must be its plan's;
-    None where the action is given no pool, so that the check simulates
-    them in process."""
+    None where the action is given no pool."""
     if not args.simulation_manifest:
         return None
     found = catalog(spec, conditions)
@@ -111,6 +138,48 @@ def bound(
     return found.bind(("bench", 0), planned, results)
 
 
-def write(args: argparse.Namespace, report: Any) -> None:
-    """Writes `report`, a report message, binary, where the action said."""
+def reader(
+    args: argparse.Namespace,
+    readings: Callable[[Spec[Any, Any], Sequence[object]], T],
+    simulated: Callable[[Spec[Any, Any], Sequence[Condition]], T],
+) -> Callable[[Spec[Any, Any], Sequence[Condition]], T]:
+    """What a check reads of the pool at the conditions that it gives:
+    `readings` of the pool's benches, bound to its results (`_bound`), or,
+    where the action is given no pool, as tests and scratch code run it,
+    `simulated` in process (electromigration/simulation.py's `prepared` and
+    `simulated`, or `voltages` and `simulated_voltages`)."""
+
+    def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> T:
+        benches = _bound(args, spec, conditions)
+        if benches is None:
+            return simulated(spec, conditions)
+        return readings(spec, benches)
+
+    return read
+
+
+def main(
+    argv: Sequence[str],
+    description: str,
+    measure: Callable[
+        [argparse.Namespace, pdk_lib.Pdk, circuit_pb2.Package, Spec[Any, Any] | None],
+        Message,
+    ],
+    reads_cells: bool = False,
+) -> int:
+    """A check's command line, whose `report` command is its action: it
+    reads the circuit that the layout action drew and the block's spec, and
+    writes the report that `measure` gives of them, binary, whether or not
+    the block passes, without what the target lists, which its test reads;
+    with `reads_cells`, it takes the cells that the layout action drew too,
+    which `measure` reads (`cells`). The action names its files by their paths,
+    as Bazel's actions do."""
+    parser = argparse.ArgumentParser(description=description)
+    commands = parser.add_subparsers(dest="command", required=True)
+    _add_arguments(commands.add_parser("report"), reads_cells)
+    args = arguments.parse(parser, argv)
+    pdk = pdk_lib.load(args.pdk)
+    package = _circuit(args)
+    report = measure(args, pdk, package, _spec_of(args, pdk, package))
     Path(args.report).write_bytes(report.SerializeToString(deterministic=True))
+    return 0

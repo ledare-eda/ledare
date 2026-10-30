@@ -29,7 +29,6 @@ from ic.ledare.layout.electromigration.report import (
     Placed,
     check,
     judge,
-    opt_out_problem,
     summary,
 )
 from ic.ledare.layout.electromigration.simulation import conditions_of
@@ -135,38 +134,22 @@ class CheckTest(unittest.TestCase):
     the use's lifetime."""
 
     def test_the_opt_out_is_strict_both_ways(self) -> None:
-        """A spec that refuses DC states and activities needs the opt-out;
-        one that declares either refuses it."""
-        _, problems = check_inverter(inverter_spec(cls=IdleSpec))
-        (problem,) = problems
+        """The shared verdict on the opt-out (signoff/pool_reading_test.py),
+        by the check's key and what it reads; with it, the report is
+        unchecked, and a listed layer is stale."""
+        (problem,) = check_inverter(inverter_spec(), no_check="logic")[1]
         self.assertIn(
-            "//t:inverter has a spec that declares no DC state and no activity "
-            "(no_operating_point='CMOS logic: no current at rest but leakage', "
-            "no_activity='a fixture whose input nothing drives')",
+            "//t:inverter's unchecked names electromigration ('logic'), but its "
+            "spec declares the DC state midway, at which the check reads its "
+            "wires' and cuts' currents",
             problem,
         )
-        self.assertIn('unchecked = {"electromigration": "why"}', problem)
         report, problems = check_inverter(inverter_spec(cls=IdleSpec), no_check="logic")
         self.assertEqual((report.unchecked, problems), ("logic", []))
         self.assertEqual(
             summary(report),
             f"Electromigration of {report.cell} on gf180mcuD: unchecked: logic",
         )
-        (problem,) = check_inverter(inverter_spec(), no_check="logic")[1]
-        self.assertIn(
-            "//t:inverter's unchecked names electromigration ('logic'), but its "
-            "spec declares the DC state midway, which the check reads",
-            problem,
-        )
-        (problem,) = check_inverter(inverter_spec(cls=LogicSpec), no_check="logic")[1]
-        self.assertIn(
-            "unchecked names electromigration ('logic'), but its spec declares "
-            "the activity cycling, which the check reads",
-            problem,
-        )
-        (problem,) = check_inverter(None)[1]
-        self.assertIn("//t:inverter has no spec", problem)
-        self.assertEqual(check_inverter(None, no_check="no spec yet")[1], [])
         (problem,) = check_inverter(
             inverter_spec(cls=IdleSpec), "logic", {("vdd", "m1"): Known(2, "why")}
         )[1]
@@ -391,37 +374,7 @@ def _unsimulated(
 
 
 class OptOutTest(unittest.TestCase):
-    """A target's opt-out, and what an unchecked target's report says."""
-
-    def test_the_opt_out_says_what_the_spec_does(self) -> None:
-        """None is needed where the spec declares a DC state or an activity,
-        and one where it declares neither or there is no spec, as the
-        report says what the spec declares."""
-        _, package = drawn_inverter()
-
-        def declared_by(
-            spec_class: type[Spec[units_pb2.Length, Use]] | None,
-        ) -> verification_pb2.ElectromigrationReport:
-            report = verification_pb2.ElectromigrationReport(cell="a")
-            declare(report, spec_class, package, "//t:a")
-            return report
-
-        self.assertIsNone(opt_out_problem(declared_by(BiasedSpec), "", "//t:a"))
-        self.assertIsNone(opt_out_problem(declared_by(LogicSpec), "", "//t:a"))
-        self.assertIsNone(opt_out_problem(declared_by(IdleSpec), "logic", "//t:a"))
-        self.assertIsNone(opt_out_problem(declared_by(None), "no spec yet", "//t:a"))
-        self.assertEqual(
-            opt_out_problem(declared_by(None), "", "//t:a"),
-            "//t:a has no spec, so the electromigration check has nothing to read: "
-            "its target says so, with why, in its BUILD.bazel: "
-            'unchecked = {"electromigration": "why"}',
-        )
-        self.assertEqual(
-            opt_out_problem(declared_by(BiasedSpec), "logic", "//t:a"),
-            "//t:a's unchecked names electromigration ('logic'), but its spec "
-            "declares the DC state midway, which the check reads: remove it from "
-            "its BUILD.bazel",
-        )
+    """What an unchecked target's report says of its spec."""
 
     def test_the_report_says_what_the_spec_declares_and_refuses(self) -> None:
         """A spec that declares DC states and refuses activities, and one

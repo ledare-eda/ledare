@@ -102,21 +102,14 @@ class JudgeTest(unittest.TestCase):
         )
 
     def test_the_opt_out(self) -> None:
-        (refused,) = high_voltage_wells_reading.judge(
-            _report(), TARGET, "nothing to read", {}
-        )
-        self.assertIn("but its spec declares the DC state typical", refused)
-        bare = high_voltage_wells_report_pb2.HighVoltageWellsReport(
-            cell="block", pdk="sky130A"
-        )
-        (required,) = high_voltage_wells_reading.judge(bare, TARGET, "", {})
-        self.assertTrue(required.startswith("//t:block has no spec"), required)
-        self.assertEqual(high_voltage_wells_reading.judge(bare, TARGET, "why", {}), [])
-
-    def test_the_arguments(self) -> None:
-        self.assertEqual(
-            high_voltage_wells_reading.known(["high_voltage_wells|vhigh||a test"]),
-            {"vhigh": listing.Entry("a test", None)},
+        """The shared verdict on the opt-out (pool_reading_test.py), by the
+        check's key and what it reads."""
+        (refused,) = high_voltage_wells_reading.judge(_report(), TARGET, "logic", {})
+        self.assertIn(
+            "unchecked names high_voltage_wells ('logic'), but its spec "
+            "declares the DC state typical, at which the check reads its wells' "
+            "nets",
+            refused,
         )
 
 

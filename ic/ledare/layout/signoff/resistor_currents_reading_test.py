@@ -118,24 +118,15 @@ class JudgeTest(unittest.TestCase):
         )
 
     def test_the_opt_out(self) -> None:
-        (refused,) = resistor_currents_reading.judge(
-            _report(), TARGET, "nothing to read", {}
+        """The shared verdict on the opt-out (pool_reading_test.py), by the
+        check's key and what it reads."""
+        (refused,) = resistor_currents_reading.judge(_report(), TARGET, "logic", {})
+        self.assertIn(
+            "unchecked names resistor_currents ('logic'), but its spec declares "
+            "the DC state steered, at which the check reads its resistors' "
+            "currents",
+            refused,
         )
-        self.assertIn("but its spec declares the DC state steered", refused)
-        bare = resistor_currents_report_pb2.ResistorCurrentsReport(
-            cell="block",
-            pdk="sky130A",
-            no_operating_point="clocked",
-            no_activity="idle",
-            unchecked="its spec declares no DC state and no activity: clocked; idle",
-        )
-        (required,) = resistor_currents_reading.judge(bare, TARGET, "", {})
-        self.assertIn("so the resistor current check has nothing to read", required)
-        self.assertIn('unchecked = {"resistor_currents": "why"}', required)
-        self.assertEqual(
-            resistor_currents_reading.judge(bare, TARGET, "a test block", {}), []
-        )
-        self.assertEqual(bare.unchecked, "a test block")
 
     def test_an_error_fails_it(self) -> None:
         report = _report()
@@ -143,18 +134,6 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(
             resistor_currents_reading.judge(report, TARGET, "", {}), [report.error]
         )
-
-    def test_the_arguments(self) -> None:
-        self.assertEqual(
-            resistor_currents_reading.known(["resistor_currents|R1|1.2|steered"]),
-            {"R1": listing.Entry("steered", 1.2)},
-        )
-        self.assertEqual(
-            resistor_currents_reading.opted_out(["resistor_currents|no spec"]),
-            "no spec",
-        )
-        with self.assertRaisesRegex(ValueError, "which this test doesn't read"):
-            resistor_currents_reading.known(["voltages|M1: V_GS|1.2|why"])
 
 
 class SummaryTest(unittest.TestCase):
