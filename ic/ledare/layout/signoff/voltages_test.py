@@ -19,6 +19,7 @@ from google.protobuf import text_format
 
 from ic.ledare import units_pb2
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
@@ -43,6 +44,7 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ic.ledare.spec.spec import Spec
@@ -74,6 +76,20 @@ CAPACITOR = circuit_pb2.Device(
 
 def _limits(pdk: pdk_lib.Pdk) -> pdk_pb2.VoltageFigures:
     return pdk.descriptor.signoff.voltages.limits
+
+
+def _top(device: circuit_pb2.Device) -> voltages.Placed:
+    """`device` of the block's own module, on the nets that it names."""
+    return voltages.Placed(
+        device.name, (), device, dict(circuit_devices.terminals(device))
+    )
+
+
+# The supply at each condition of the made-up states and periods.
+SUPPLIES = {"tt": 1.8, "ff": 1.8}
+
+# The nets of a device that a block places, as `placed` would name them.
+_NETS = {"d": "X1/X3:x", "g": "in", "s": "vss", "b": "vss"}
 
 
 class QuantitiesTest(unittest.TestCase):
@@ -255,7 +271,7 @@ class SupplyTest(unittest.TestCase):
             gd = next(
                 f
                 for f in voltages.terminal_findings(
-                    _limits(SKY130), [("M1", (), NMOS)], states
+                    _limits(SKY130), [_top(NMOS)], states, SUPPLIES
                 )
                 if f.quantity == "V_GD"
             )
@@ -277,7 +293,7 @@ class TerminalsTest(unittest.TestCase):
         found = {
             f.quantity: f
             for f in voltages.terminal_findings(
-                _limits(SKY130), [("M1", (), NMOS)], states
+                _limits(SKY130), [_top(NMOS)], states, SUPPLIES
             )
         }
         self.assertEqual(list(found), list(voltages.MOSFET))
@@ -287,8 +303,15 @@ class TerminalsTest(unittest.TestCase):
             ("M1: V_GS", 2.0, "high", "tt", True),
         )
         self.assertAlmostEqual(gs.ratio, 2 / 1.95)
+        # The gate, 0.2 V above the supply in both states where V_GS is
+        # worst, puts it there; the drain to the source is within the
+        # supplies, which no node leaves.
+        (cause,) = gs.causes
+        self.assertEqual((cause.node, cause.volts), ("g", 2.0))
+        self.assertAlmostEqual(cause.beyond_v, 0.2)
         ds = found["V_DS"]
         self.assertEqual((ds.state, ds.condition, ds.over), ("low", "tt", False))
+        self.assertEqual(list(ds.causes), [])
         self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
         self.assertEqual((found["V_GB"].ratio, found["V_GB"].over), (0, False))
         self.assertEqual(
@@ -306,7 +329,10 @@ class TerminalsTest(unittest.TestCase):
             At("s", "tt"): {"XX1.XX3.M1": {"d": 0.0, "g": 1.0, "s": 0.0, "b": 0.0}}
         }
         found = voltages.terminal_findings(
-            _limits(SKY130), [("XX1.XX3.M1", ("X1", "X3"), NMOS)], states
+            _limits(SKY130),
+            [voltages.Placed("XX1.XX3.M1", ("X1", "X3"), NMOS, _NETS)],
+            states,
+            SUPPLIES,
         )
         self.assertEqual(found[0].item, "X1/X3:M1: V_GS")
         self.assertEqual(found[0].device, "X1/X3:M1")
@@ -316,8 +342,185 @@ class TerminalsTest(unittest.TestCase):
             voltages.VoltagesError, "low at tt gives no voltages of M1's terminals"
         ):
             voltages.terminal_findings(
-                _limits(SKY130), [("M1", (), NMOS)], {At("low", "tt"): {}}
+                _limits(SKY130), [_top(NMOS)], {At("low", "tt"): {}}, SUPPLIES
             )
+
+
+def _hierarchy() -> Block:
+    """A block that places X1, a stage that places X3, a pair: X3's M1
+    drives its M2's gate through x, which no port of X3 carries out, and M2
+    drives X1's own M4 through X1's m, X3's y."""
+    core = GF180.device_class("core")
+    size = {"w": core.min_width_nm, "l": core.min_length_nm}
+    pair = Netlist()
+    pair.add("M1", core.nmos(**size), d="x", g="a", s="vss", b="vss")
+    pair.add("M2", core.nmos(**size), d="y", g="x", s="vss", b="vss")
+    stage = Netlist()
+    stage.add(
+        "X3",
+        pair.build("pair", [inp("a"), out("y"), ground("vss")]),
+        a="a",
+        y="m",
+        vss="vss",
+    )
+    stage.add("M4", core.nmos(**size), d="y", g="m", s="vss", b="vss")
+    block = Netlist()
+    block.add(
+        "X1",
+        stage.build("stage", [inp("a"), out("y"), ground("vss")]),
+        a="in",
+        y="out",
+        vss="vss",
+    )
+    return block.build("block", [inp("in"), out("out"), ground("vss")])
+
+
+class NodesTest(unittest.TestCase):
+    """The node that puts a quantity where it is, named in the block's
+    terms."""
+
+    def test_a_node_by_the_outermost_module_that_has_it(self) -> None:
+        """A net of the block's own module by its name, a port's among them;
+        one inside a placed block that no port carries out by the path of
+        its instances; one that a port carries out by the name that the
+        module placing the block gives it. Each device keyed by its name in
+        the flat netlist, as `operating_point.flat_devices` gives it."""
+        found = {
+            (p.flat, p.instances, p.device.name): dict(p.nets)
+            for p in voltages.placed(_hierarchy())
+        }
+        self.assertEqual(
+            found,
+            {
+                ("XX1.M4", ("X1",), "M4"): {
+                    "d": "out",
+                    "g": "X1:m",
+                    "s": "vss",
+                    "b": "vss",
+                },
+                ("XX1.XX3.M1", ("X1", "X3"), "M1"): {
+                    "d": "X1/X3:x",
+                    "g": "in",
+                    "s": "vss",
+                    "b": "vss",
+                },
+                ("XX1.XX3.M2", ("X1", "X3"), "M2"): {
+                    "d": "X1:m",
+                    "g": "X1/X3:x",
+                    "s": "vss",
+                    "b": "vss",
+                },
+            },
+        )
+
+    def test_the_terminals_beyond_the_supplies(self) -> None:
+        """Of the quantity's two terminals, each beyond 0 V and the supply,
+        1.5 V, by more than its tolerance, and, where both are, as far as
+        the other within both's tolerances: the further alone where it is
+        beyond them, both where they are as far, none where neither is
+        beyond the supplies; a transient's 1 mV over the supply is within
+        its tolerance, an Op's isn't. At each time apart."""
+        for volts, quantity, expected in (
+            ({"g": 1.75, "s": 0.0}, "V_GS", {"g"}),
+            ({"g": 1.5, "s": -0.25}, "V_GS", {"s"}),
+            ({"g": 1.75, "s": -0.5}, "V_GS", {"s"}),
+            ({"g": 2.0, "s": -0.25}, "V_GS", {"g"}),
+            ({"g": 1.75, "s": -0.25}, "V_GS", {"g", "s"}),
+            ({"g": 1.75, "s": -0.2505}, "V_GS", {"g", "s"}),
+            ({"b": 1.75, "s": -0.25}, "forward V_SB", {"b", "s"}),
+            ({"d": 1.75, "b": 0.0}, "reverse V_DB", {"d"}),
+            ({"g": 1.5, "s": 0.0}, "V_GS", set()),
+            ({"g": 1.5 + 1e-3, "s": 0.0}, "V_GS", set()),
+        ):
+            with self.subTest(volts=volts, quantity=quantity):
+                self.assertEqual(_putting(quantity, volts, TRANSIENT_RELTOL), expected)
+        self.assertEqual(
+            _putting("V_GS", {"g": 1.5 + 1e-3, "s": 0.0}, STATIC_RELTOL), {"g"}
+        )
+        first, second = voltages.causing_terminals(
+            "V_GS",
+            {"g": np.array([1.75, 1.5, 1.0]), "s": np.array([0.0, -0.25, 0.0])},
+            1.5,
+            TRANSIENT_RELTOL,
+        )
+        self.assertEqual((list(first), list(second)), ([1, 0, 0], [0, 1, 0]))
+
+    def test_a_placed_blocks_node(self) -> None:
+        """A finding names its node as `placed` names the device's nets: a
+        drain above the supply, on X1/X3's x, with how far above and its
+        voltage, below a gate at 0 V; none for the gate to the source, both
+        at 0 V."""
+        states: dict[At, Voltages] = {
+            At("s", "tt"): {"XX1.XX3.M1": {"d": 2.0, "g": 0.0, "s": 0.0, "b": 0.0}}
+        }
+        (gs, gd, *_) = voltages.terminal_findings(
+            _limits(GF180),
+            [voltages.Placed("XX1.XX3.M1", ("X1", "X3"), NMOS, _NETS)],
+            states,
+            SUPPLIES,
+        )
+        self.assertEqual(list(gs.causes), [])
+        (cause,) = gd.causes
+        self.assertEqual(
+            (gd.item, cause.node, cause.volts), ("X1/X3:M1: V_GD", "X1/X3:x", 2.0)
+        )
+        self.assertAlmostEqual(cause.beyond_v, 0.2)
+
+    def test_mirror_images_keep_both_nodes(self) -> None:
+        """Where two activities put a quantity as far, within its tolerance,
+        each by another node, the finding keeps both, each with the most
+        that it stood beyond its rail where the quantity is that bad, and
+        chooses neither: the gate to the drain at 2.1 V, the drain 0.3 V
+        above the supply in one activity, the gate 0.3 V below ground and a
+        picovolt more in its mirror image, the worst; a third activity, the
+        gate further below ground but the quantity far from its worst,
+        moves nothing."""
+        times = np.array([0.0, 1e-9])
+        zeros = np.zeros(2)
+
+        def period(gate: Sequence[float], drain: Sequence[float]) -> VoltageWaveforms:
+            return VoltageWaveforms(
+                times,
+                {
+                    "M1": {
+                        "d": np.array(drain),
+                        "g": np.array(gate),
+                        "s": zeros,
+                        "b": zeros,
+                    }
+                },
+            )
+
+        periods = {
+            At("positive", "tt"): period([0.0, 0.0], [1.8, 2.1]),
+            At("negative", "tt"): period([0.0, -0.3 - 1e-12], [1.8, 1.8]),
+            At("idle", "tt"): period([0.0, -0.5], [0.0, 0.5]),
+        }
+        gd = next(
+            f
+            for f in voltages.transient_findings(
+                _limits(SKY130), [_top(NMOS)], periods, SUPPLIES
+            )
+            if f.quantity == "V_GD"
+        )
+        self.assertEqual(gd.state, "negative")
+        self.assertEqual([c.node for c in gd.causes], ["d", "g"])
+        drain, gate = gd.causes
+        self.assertAlmostEqual(drain.beyond_v, 0.3)
+        self.assertAlmostEqual(gate.beyond_v, 0.3)
+        self.assertAlmostEqual(drain.volts, 2.1)
+        self.assertAlmostEqual(gate.volts, -0.3)
+
+
+def _putting(quantity: str, volts: dict[str, float], reltol: float) -> set[str]:
+    """The terminals that put `quantity` where it is, at one time whose
+    terminals' voltages are `volts`, in the quantity's order, first then
+    second, at a supply of 1.5 V."""
+    pair = list(volts)
+    masks = voltages.causing_terminals(
+        quantity, {t: np.array([v]) for t, v in volts.items()}, 1.5, reltol
+    )
+    return {terminal for terminal, mask in zip(pair, masks, strict=True) if mask[0]}
 
 
 class TransientsTest(unittest.TestCase):
@@ -349,7 +552,7 @@ class TransientsTest(unittest.TestCase):
         found = {
             f.quantity: f
             for f in voltages.transient_findings(
-                _limits(SKY130), [("M1", (), NMOS)], periods
+                _limits(SKY130), [_top(NMOS)], periods, SUPPLIES
             )
         }
         self.assertEqual(list(found), list(voltages.MOSFET))
@@ -360,9 +563,11 @@ class TransientsTest(unittest.TestCase):
         )
         self.assertAlmostEqual(gs.time_s, 1e-9)
         self.assertAlmostEqual(gs.ratio, 2.1 / 1.95)
+        self.assertEqual([(c.node, c.volts) for c in gs.causes], [("g", 2.1)])
         ds = found["V_DS"]
         self.assertEqual((ds.volts, ds.state, ds.over), (2.0, "falling", True))
         self.assertAlmostEqual(ds.time_s, 4e-9)
+        self.assertEqual([(c.node, c.volts) for c in ds.causes], [("d", 2.0)])
         self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
 
     def test_a_time_is_held_within_the_transients_tolerance(self) -> None:
@@ -378,8 +583,9 @@ class TransientsTest(unittest.TestCase):
             gate = [0.0] * 4 + [1.95 + over] + [0.0] * 4
             (gs, *_) = voltages.transient_findings(
                 _limits(SKY130),
-                [("M1", (), NMOS)],
+                [_top(NMOS)],
                 {At("rising", "tt"): self._period(gate, [0.0] * 9)},
+                SUPPLIES,
             )
             with self.subTest(over=over):
                 self.assertEqual(gs.over, expected)
@@ -405,7 +611,7 @@ class TransientsTest(unittest.TestCase):
         ds = next(
             f
             for f in voltages.transient_findings(
-                _limits(SKY130), [("M1", (), NMOS)], {At("rising", "tt"): period}
+                _limits(SKY130), [_top(NMOS)], {At("rising", "tt"): period}, SUPPLIES
             )
             if f.quantity == "V_DS"
         )
@@ -420,8 +626,9 @@ class TransientsTest(unittest.TestCase):
         ):
             voltages.transient_findings(
                 _limits(SKY130),
-                [("M1", (), NMOS)],
+                [_top(NMOS)],
                 {At("rising", "tt"): VoltageWaveforms(self.TIMES, {})},
+                SUPPLIES,
             )
 
 
@@ -523,6 +730,13 @@ class MeasureTargetTest(unittest.TestCase):
             (ds.state, ds.condition), ("cycling", "tt, 125 °C, vdd 3.63 V")
         )
         self.assertAlmostEqual(ds.time_s, 0.5e-9)
+        # One node puts all three there: the output, 0.4 V above the
+        # condition's supply.
+        self.assertEqual(
+            {tuple(c.node for c in f.causes) for f in over.values()}, {("y",)}
+        )
+        self.assertAlmostEqual(ds.causes[0].volts, 3.63 + 0.4)
+        self.assertAlmostEqual(ds.causes[0].beyond_v, 0.4)
 
     def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
         idle = voltages.measure_target(

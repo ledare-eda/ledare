@@ -104,81 +104,44 @@ _MATCHING = {
     },
 }
 
-# What the activities' transients put beyond the voltage figures that hold
-# DC (decisions/verification.md, "A switching block lists each excursion of
-# its activities, ..."), by PDK: each item that the voltage test finds over
-# its figure, a device and a quantity, with its `at_most`, two of its
-# tolerances above its worst ratio, rounded up to a hundredth
-# (voltages_reading.py's `at_most`), as the test's failure prints it. They
+# What the activities' transients put beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each node that its
+# activities kick past a rail, ..."), by PDK: each node that puts items over
+# their figures, as the voltage test's failure prints it, with an `at_most`
+# for each cause of its items, "forward bias" or "overshoot", the largest over
+# its items of that cause, each two of its tolerances above its worst ratio,
+# rounded up to a hundredth (voltages_reading.py's `at_most`), of which
+# ic/blocks/voltages.bzl makes an entry each with its cause's reason. They
 # depend on the activities' ideal clock edges, 2 % of a period, as no use
 # states what drives the clocks: a gate's edge adds items (README.md,
-# "Electromigration"), so the entries are no bound, and they change when a
-# use states the driver and the bench drives the clocks from it. The reasons
-# are ic/blocks/voltages.bzl's.
+# "Electromigration"), so the entries are no bound, and they change when a use
+# states the driver and the bench drives the clocks from it.
 _EXCURSIONS = {
     "gf180mcuD": {
-        "M10: V_DS": 1.02,
-        "M1: V_GD": 1.02,
-        "M1: V_GS": 1.02,
-        "M2: V_GD": 1.02,
-        "M2: V_GS": 1.02,
-        "M3: V_GB": 1.06,
-        "M4: V_GB": 1.06,
-        "M5: V_DS": 1.02,
-        "M5: V_GB": 1.02,
-        "M5: V_GS": 1.02,
-        "M6: V_DS": 1.02,
-        "M6: V_GB": 1.02,
-        "M6: V_GS": 1.02,
-        "M7: V_DS": 1.02,
-        "M7: V_GD": 1.04,
-        "M8: V_DS": 1.02,
-        "M8: V_GD": 1.04,
-        "M9: V_DS": 1.02,
+        "M1.d": {"overshoot": 1.02},
+        "M10.d": {"overshoot": 1.02},
+        "outn": {"overshoot": 1.06},
+        "outp": {"overshoot": 1.06},
+        "tail": {"overshoot": 1.02},
     },
     "sky130A": {
-        "M10: V_DS": 1.03,
-        "M10: forward V_DB": 3.72,
-        "M10: reverse V_DB": 1.03,
-        "M1: V_DS": 1.07,
-        "M1: V_GD": 1.03,
-        "M1: V_GS": 1.03,
-        "M1: reverse V_DB": 1.2,
-        "M2: V_DS": 1.07,
-        "M2: V_GD": 1.03,
-        "M2: V_GS": 1.03,
-        "M2: reverse V_DB": 1.2,
-        "M3: V_DS": 1.01,
-        "M3: V_GD": 1.01,
-        "M3: V_GS": 1.01,
-        "M3: reverse V_DB": 1.07,
-        "M3: reverse V_SB": 1.2,
-        "M4: V_DS": 1.01,
-        "M4: V_GD": 1.01,
-        "M4: V_GS": 1.01,
-        "M4: reverse V_DB": 1.07,
-        "M4: reverse V_SB": 1.2,
-        "M5: V_DS": 1.02,
-        "M5: V_GD": 1.01,
-        "M5: V_GS": 1.02,
-        "M5: forward V_DB": 1.28,
-        "M5: reverse V_DB": 1.02,
-        "M6: V_DS": 1.02,
-        "M6: V_GD": 1.01,
-        "M6: V_GS": 1.02,
-        "M6: forward V_DB": 1.28,
-        "M6: reverse V_DB": 1.02,
-        "M7: V_DS": 1.02,
-        "M7: V_GD": 1.06,
-        "M7: forward V_DB": 1.28,
-        "M7: reverse V_DB": 1.02,
-        "M8: V_DS": 1.02,
-        "M8: V_GD": 1.06,
-        "M8: forward V_DB": 1.28,
-        "M8: reverse V_DB": 1.02,
-        "M9: V_DS": 1.03,
-        "M9: forward V_DB": 3.72,
-        "M9: reverse V_DB": 1.03,
+        "M1.d": {
+            "forward bias": 3.72,
+            "overshoot": 1.2,
+        },
+        "M10.d": {
+            "forward bias": 3.72,
+            "overshoot": 1.2,
+        },
+        "outn": {
+            "forward bias": 1.28,
+            "overshoot": 1.07,
+        },
+        "outp": {
+            "forward bias": 1.28,
+            "overshoot": 1.07,
+        },
+        "tail": {"overshoot": 1.03},
     },
 }
 

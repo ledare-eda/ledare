@@ -160,15 +160,21 @@ _items_test = unittest.make(_items_impl)
 def _voltages_impl(ctx):
     """The voltage check's items, each with at_most, and its opt-out.
 
-    An item is a device and a quantity, or a class and its supply.
+    An item is a node and the cause that puts a shortfall over its figure
+    there, or, where no node does, a device and a quantity, or a class and
+    its supply.
     """
     env = unittest.begin(ctx)
-    for item in ("M3: V_GS", "X1:M3: reverse V_DB", "X1/X3:M3: V_DS", "R1: V_AB", "core: supply"):
+    for item in ("fn: overshoot", "M1.d: forward bias", "X1:mid: overshoot", "X1/X3:mid: forward bias", "M3: V_GS", "X1:M3: reverse V_DB", "X1/X3:M3: V_DS", "R1: V_AB", "core: supply"):
         asserts.equals(env, [], _problems(known_violations = {"sky130A": {"voltages": {item: {"at_most": 1.02, "why": _WHY}}}}))
-    for item in ("M3", "M3: V_BS", "M3: v_gs", "M3:V_GS", "M 3: V_GS", ": V_GS", "M3: reverse"):
-        _one(env, _problems(known_violations = {"sky130A": {"voltages": {item: {"at_most": 1.02, "why": _WHY}}}}), "isn't a device and a quantity", "\"M3: V_GS\"", "\"core: supply\"")
+    for item in ("M3: V_BS", "M3: v_gs", "M 3: V_GS", ": V_GS", "M3: reverse", "fn: forward"):
+        _one(env, _problems(known_violations = {"sky130A": {"voltages": {item: {"at_most": 1.02, "why": _WHY}}}}), "isn't a device and a quantity", "\"M3: V_GS\"", "\"core: supply\"", "\"fn: overshoot\"")
     for item in ("XX1.M3: V_GS", "X1/M3: V_GS", "X1:: V_GS", "/X1:M3: V_GS", "X1//X3:M3: V_GS", "X1:X3:M3: V_GS"):
         _one(env, _problems(known_violations = {"sky130A": {"voltages": {item: {"at_most": 1.02, "why": _WHY}}}}), "which isn't a device as the check names it", "\"X1:M3\"")
+    for item in ("X1/mid: overshoot", "X1:: overshoot", "/X1:mid: overshoot", "X1//X3:mid: overshoot", "X1:X3:mid: overshoot", "XX1.X3:mid: forward bias", "f n: overshoot"):
+        _one(env, _problems(known_violations = {"sky130A": {"voltages": {item: {"at_most": 1.02, "why": _WHY}}}}), "isn't a node as the check names it", "\"X1:mid\"")
+    for item in ("fn", "M3", "X1:mid"):
+        _one(env, _problems(known_violations = {"sky130A": {"voltages": {item: {"at_most": 1.02, "why": _WHY}}}}), "isn't a node and a cause", "\"fn: overshoot\"", "forward bias, overshoot")
     _one(env, _problems(known_violations = {"sky130A": {"voltages": {"M3: V_GS": {"why": _WHY}}}}), "has no at_most", "which voltages holds")
     asserts.equals(env, [], _problems(unchecked = {"voltages": _WHY}))
     _one(env, _problems(unchecked = {"voltages": _WHY}, layout = False), "unchecked: t's voltages can't be unchecked: t has no layout")

@@ -1541,11 +1541,21 @@ figures on gf180mcuD, at 1.1 of the supply alone, the worst M3's and M4's
 gate to body, 3.80 V, 1.047 of 3.63 V; and 42 on sky130A, the worst the
 reset switches M9's and M10's drain junctions forward-biased 0.36 V, 3.63
 of SKY130's 0.1 V, then M5 to M8's, 0.12 V, 1.19, and M1's and M2's drain
-to body 2.31 V, 1.186 of 1.95 V. `known_violations` lists each
-(`_EXCURSIONS` in BUILD.bazel). They depend on the activities' ideal clock
-edges, 2 % of a period, as no use states what drives the clock, and a
-gate's edge adds items: driven by the buffer, the clock gives 31 and 50
-(a probe; proposals/signoff.md, step 7), so the listing is no bound.
+to body 2.31 V, 1.186 of 1.95 V. `known_violations` lists the five nodes
+that put them there on each PDK, each with a bound for each cause of its
+items, a forward bias or an overshoot (`_EXCURSIONS` in BUILD.bazel), two
+pairs of mirror images and the tail: the outputs `outp` and `outn`, kicked
+to 3.80 V and to −0.03 V, 2.07 V and −0.03 V, which put 6 items each over
+their figures on gf180mcuD and 9 each on sky130A, and there 4 more, the
+latch's gates to their drains, between the two, as far in the mirror-image
+activities that kick one or the other, which either covers
+(decisions/verification.md, "A finding keeps every node that may put it
+where it is worst, ..."); the input pair's drains, `M1.d` and `M10.d`, 2
+each, kicked to −0.03 V, and 9 each, to 2.31 V and −0.03 V; and `tail`, 2
+on each, to −0.04 V. They depend on the activities' ideal clock edges, 2 %
+of a period, as no use states what drives the clock, and a gate's edge
+adds items: driven by the buffer, the clock gives 31 and 50 (a probe;
+proposals/signoff.md, step 7), so the listing is no bound.
 
 ## Matching
 

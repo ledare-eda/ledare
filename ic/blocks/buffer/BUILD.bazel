@@ -93,74 +93,39 @@ py_proto_library(
 )
 
 # What the second stage's activity, from copies of itself, and the buffer's,
-# from copies of its first stage, put beyond the voltage figures that hold
-# DC (decisions/verification.md, "A switching block lists each excursion of
-# its activities, ..."), by PDK: each item that the voltage test finds over
-# its figure, a device and a quantity, a stage's by the path of its
-# instance, with its `at_most`, two of its tolerances above its worst ratio,
-# rounded up to a hundredth (voltages_reading.py's `at_most`), as the test's
-# failure prints it (README.md, "Electromigration"). The reasons are
-# ic/blocks/voltages.bzl's.
+# from copies of its first stage, put beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each node that its
+# activities kick past a rail, ..."), by PDK: each node that puts items over
+# their figures, as the voltage test's failure prints it, with an `at_most`
+# for each cause of its items, "forward bias" or "overshoot", the largest over
+# its items of that cause, each two of its tolerances above its worst ratio,
+# rounded up to a hundredth (voltages_reading.py's `at_most`), of which
+# ic/blocks/voltages.bzl makes an entry each with its cause's reason
+# (README.md, "Electromigration").
 _INVERTER_X3_EXCURSIONS = {
     "gf180mcuD": {
-        "MN: V_DS": 1.03,
-        "MN: V_GB": 1.05,
-        "MN: V_GD": 1.05,
-        "MN: V_GS": 1.05,
-        "MP: V_DS": 1.02,
-        "MP: V_GB": 1.04,
-        "MP: V_GD": 1.05,
-        "MP: V_GS": 1.04,
+        "a": {"overshoot": 1.05},
+        "y": {"overshoot": 1.03},
     },
     "sky130A": {
-        "MN: V_DS": 1.03,
-        "MN: V_GD": 1.09,
-        "MN: V_GS": 1.09,
-        "MN: reverse V_DB": 1.03,
-        "MP: V_DS": 1.02,
-        "MP: V_GD": 1.09,
-        "MP: V_GS": 1.05,
-        "MP: reverse V_DB": 1.02,
+        "a": {"overshoot": 1.09},
+        "y": {"overshoot": 1.03},
     },
 }
 
 _BUFFER_EXCURSIONS = {
     "gf180mcuD": {
-        "X1:MN: V_DS": 1.04,
-        "X1:MN: V_GB": 1.05,
-        "X1:MN: V_GD": 1.05,
-        "X1:MN: V_GS": 1.05,
-        "X1:MP: V_DS": 1.03,
-        "X1:MP: V_GB": 1.04,
-        "X1:MP: V_GD": 1.05,
-        "X1:MP: V_GS": 1.04,
-        "X2:MN: V_DS": 1.02,
-        "X2:MN: V_GB": 1.04,
-        "X2:MN: V_GD": 1.04,
-        "X2:MN: V_GS": 1.04,
-        "X2:MP: V_DS": 1.02,
-        "X2:MP: V_GB": 1.03,
-        "X2:MP: V_GD": 1.04,
-        "X2:MP: V_GS": 1.03,
+        "a": {"overshoot": 1.05},
+        "mid": {"overshoot": 1.04},
+        "y": {"overshoot": 1.02},
     },
     "sky130A": {
-        "X1:MN: V_DS": 1.07,
-        "X1:MN: V_GD": 1.09,
-        "X1:MN: V_GS": 1.1,
-        "X1:MN: reverse V_DB": 1.07,
-        "X1:MP: V_DS": 1.04,
-        "X1:MP: V_GD": 1.09,
-        "X1:MP: V_GS": 1.06,
-        "X1:MP: forward V_DB": 1.22,
-        "X1:MP: reverse V_DB": 1.04,
-        "X2:MN: V_DS": 1.03,
-        "X2:MN: V_GD": 1.07,
-        "X2:MN: V_GS": 1.07,
-        "X2:MN: reverse V_DB": 1.03,
-        "X2:MP: V_DS": 1.02,
-        "X2:MP: V_GD": 1.07,
-        "X2:MP: V_GS": 1.04,
-        "X2:MP: reverse V_DB": 1.02,
+        "a": {"overshoot": 1.1},
+        "mid": {
+            "forward bias": 1.22,
+            "overshoot": 1.07,
+        },
+        "y": {"overshoot": 1.03},
     },
 }
 

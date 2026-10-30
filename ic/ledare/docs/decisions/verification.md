@@ -2316,8 +2316,10 @@ exceed its figure unseen). A figure of 0 V, sky130A's 5 V devices' forward
 bias, makes a value over it infinitely over, which no `at_most` accepts. A figure that the descriptor
 answers unchecked, as sky130A's |V_GB|, has its worst reported with the
 reason, and no item that a block can list. A shortfall fails the test
-unless the target's `known_violations` lists its item for `voltages`, with
-the worst ratio that it accepts (`CHECKS` marks it a check of a layout, as
+unless the target's `known_violations` lists for `voltages` the node that
+puts it over its figure and the cause, or, where no node does, its item,
+with the worst ratio that it accepts ("A finding keeps every node that may
+put it where it is worst, ..."; `CHECKS` marks it a check of a layout, as
 only `_layout_checks` makes it; step 9's `schematic_only` sweep, which
 runs it without a layout, will need it made apart from them); a parent's
 devices are measured flat, a child's among them, and the parent lists what
@@ -2329,8 +2331,9 @@ The test judges an activity's items as it does a DC state's, an item held
 by its worst at either (`judged`), and where it fails, prints what the
 target would list to accept every item, in a switching block's
 `_EXCURSIONS` form, ready to paste (`to_list`; "A switching block lists
-each excursion of its activities, ..."). The schematic's voltages, not the
-layout's: at DC the wiring, passive too, moves a node only by its drop,
+each node that its activities kick past a rail, ..."). The schematic's
+voltages, not the layout's: at DC the wiring, passive too, moves a node
+only by its drop,
 within the supplies' bound; in a transient the schematic has its devices'
 capacitances and its capacitors but not the wiring's, which waits for a
 block whose wiring couples a node near a figure (proposals/signoff.md,
@@ -2380,61 +2383,142 @@ twice); the whole electromigration package in the voltage check's
 program (an edit of its networks would rerun every voltage report, and
 the action would load ElectromigrationReport).
 
-**A switching block lists each excursion of its activities, a device and a
-quantity, its `at_most` two of its tolerances above its worst ratio, from
-a constant in its BUILD.bazel, with a reason for each PDK and cause.** The
-user decided the form, an entry per item as decision 1 names items, and
-that the comparators list theirs on their ideal clock edges
-(proposals/signoff.md, decision 7 and step 7b); the margin, the constant
-and the shared file of reasons, ic/blocks/voltages.bzl, are choices of
-this step. A switching block states `_EXCURSIONS`, by PDK, each item that
-its activities put over its figure and its `at_most`: the report's ratio
-and two of the item's tolerances as fractions of its figure, rounded up to
-a hundredth (voltages_reading.py's `margin` and `at_most`). Two, as two
-solutions of the transient, the one that an entry lists and a later one,
-may each sit a tolerance from the exact value, on either side, so that
-convergence fails no test, and a change of the block or of its bench that
-moves an item further fails it. Each item's own tolerance, as quantities
-differ: a forward bias is the difference of two nodes near the supply,
-whose tolerance is 0.04 of SKY130's 0.1 V figure, where a node kicked past
-a rail from one at the other is held within about 0.001 of its figure. The
-report keeps the value, not its nodes' voltages, so the tolerance is
-bounded from what it keeps, reltol × (value + 2 × supply) + 2 vntol at the
-use's highest supply: exact where the node nearer ground stands at the
-supply, as a PMOS's well at vdd does under its drain or source kicked
-above it, and above it where the nodes straddle ground, or the one nearer
-ground is within a supply of it, which holds for every item listed. An
-item measured at a DC state and over a period stands each one's margin
-above its ratio there (voltages_reading.py's `entry_at_most`), so that the
-transient's margin holds where a DC state is the worst. So the entries
-stand 0.083 to 0.094 above a forward bias and 0.006 to 0.016 above every
-other quantity, at least twice the bound. The voltage test's failure
-prints what to list in that form. `excursions` of ic/blocks/voltages.bzl
-makes the constant `known_violations`' `voltages` entries, each with the
-reason of its PDK and cause, by its quantity (a junction's forward bias, a
-PMOS's drain or source kicked above its well; any other quantity, a
-switching node kicked past the rail through the overlap capacitance of the
-gates that switch it), each worst at the use's highest supply, and the
-stimulus that it depends on: the logic blocks' inputs from gates
-(specs.md, "A logic block's activity drives its input from gates, ..."),
-the comparators' ideal clock edges, until a use states what drives their
-clocks, which add items when a gate drives them, so that the comparators'
-entries are no bound. A constant in the block's BUILD.bazel, as every
-listing is, so that its edit reruns its tests alone, and the reasons in
-one .bzl, as they are the same for every block of a PDK and cause.
-*Rejected:* an entry per node or per event, which a kicked node puts over
-several of its devices' quantities at once (a second form of item, which
-decision 1's names don't have); the reasons written out in each block's
+**A switching block lists each node that its activities kick past a rail,
+with an `at_most` for each cause of its items, each the largest over them
+of its ratio and two of its tolerances, from a constant in its
+BUILD.bazel, with its cause's reason.** The user decided that the
+comparators list their excursions on their ideal clock edges
+(proposals/signoff.md, decision 7 and step 7b), and, on 2026-10-30, that
+the excursions are listed per node that puts items over their figures,
+with a bound for each cause ("A finding keeps every node that may put it
+where it is worst, ..."), rather than per item, a device and a quantity,
+as 7b listed them: 189 entries were too much data for saying that a block
+falls short, where 17 nodes on each PDK put them there. The margin, the
+constant and the shared file of reasons, ic/blocks/voltages.bzl, are
+choices of steps 7b and 7c. A switching block states `_EXCURSIONS`, by
+PDK, each node and, for each cause of the items over their figures that
+it covers, "forward bias" (a junction's forward bias) or "overshoot" (any
+other quantity), an `at_most`: the largest over those items of each one's
+ratio and two of its tolerances as fractions of its figure, rounded up to
+a hundredth (voltages_reading.py's `margin`, `at_most` and
+`entry_at_most`). Two tolerances, as two solutions of the transient, the
+one that an entry lists and a later one, may each sit a tolerance from the
+exact value, on either side, so that convergence fails no test, and a
+change of the block or of its bench that moves an item further fails it.
+Each item's own tolerance, as quantities differ: a forward bias is the
+difference of two nodes near the supply, whose tolerance is 0.04 of
+SKY130's 0.1 V figure, where a node kicked past a rail from one at the
+other is held within about 0.001 of its figure. The tolerance is bounded
+from the value, reltol × (value + 2 × supply) + 2 vntol at the use's
+highest supply: exact where the node nearer ground stands at the supply,
+as a PMOS's well at vdd does under its drain or source kicked above it,
+and above it where the nodes straddle ground, or the one nearer ground is
+within a supply of it, which holds for every item listed. An item
+measured at a DC state and over a period stands each one's margin above
+its ratio there (`entry_at_most`), so that the transient's margin holds
+where a DC state is the worst. The voltage test's failure prints what to
+list in that form, a small cover of the items by their nodes for each
+cause (`cover`). `excursions` of ic/blocks/voltages.bzl makes each node's
+cause an entry of `known_violations`' `voltages`, `fn: overshoot`, with
+the reason of its PDK and cause, each worst at the use's highest supply (a
+forward bias, the node a PMOS's drain or source kicked above its well;
+an overshoot, the node kicked past a rail through the overlap capacitance
+of the gates that switch it), and the stimulus that it depends on: the
+logic blocks' inputs from gates (specs.md, "A logic block's activity
+drives its input from gates, ..."), the comparators' ideal clock edges,
+until a use states what drives their clocks, which add items when a gate
+drives them, so that the comparators' entries are no bound. An item that
+no node puts over its figure is listed by its item, a device and a
+quantity, with a why of the author's, in `known_violations` beside the
+constant. A constant in the block's BUILD.bazel, as every listing is, so
+that its edit reruns its tests alone, and the reasons in one .bzl, as
+they are the same for every block of a PDK and cause.
+*Rejected:* an entry per item, as 7b listed them (189 entries for 17
+nodes on each PDK, which the user found too much data); an entry per
+event, a node at a time (a node's events at the mirror-image activities'
+times would be entries apart); the reasons written out in each block's
 BUILD.bazel (five copies of three reasons); `at_most` the ratio rounded up
-alone (it left from 0 to 0.01 above a ratio, 33 of the 189 entries less
+alone (it left from 0 to 0.01 above a ratio, 33 of 7b's 189 entries less
 than 0.001, at least 47 less than their own tolerances and 93 less than
-this bound, which solver noise would fail); one margin for every quantity,
-0.005 (a forward bias's tolerance is eight times that); the tolerance from
-the nodes' voltages, kept in the report (each report would rerun, and only
-where the bound's assumption fails would the margin change, which no
-listed item does); listing the comparators' excursions only once their
-clocks are driven from a gate (no use states that driver, and the check
-would stay unjudged for them until one does).
+this bound, which solver noise would fail); one margin for every
+quantity, 0.005 (a forward bias's tolerance is eight times that); the
+tolerance from the two terminals' voltages (only where the bound's
+assumption fails would the margin change, which no listed item does);
+listing the comparators' excursions only once their clocks are driven
+from a gate (no use states that driver, and the check would stay unjudged
+for them until one does).
+
+**A finding keeps every node that may put it where it is worst, and the
+test lets a listed node cover it within their tolerances, by a bound for
+the cause that puts it there, so that what a block lists depends on
+nothing that the solver's noise chooses.** Each device's finding, at a DC
+state and over a period alike, keeps its causes (`causes`, `VoltageCause`;
+voltages.py's `_causes`): at every time of every DC state or activity and
+condition where the quantity is as bad as its worst, within both values'
+tolerances at the analysis's reltol, the net of each of its two terminals
+that stands beyond the supplies, above the condition's vdd or below 0 V,
+by more than its tolerance, as a node kicked past a rail does, and, where
+both do, is as far beyond as the other within both's tolerances
+(`causing_terminals`); each with the most that it stood beyond its rail at
+those times and its voltage there, by name; none where neither terminal is
+beyond the supplies, as they then span the quantity, nor for a class's
+supply. So at most two causes a finding, its terminals' nets: the data is
+bounded. The node is named in the block's terms, by the outermost module
+that has the net (`placed`), in `items.device`'s form: a net of the
+block's own module, a port's among them, by its name, `fn`, and one inside
+a placed block that no port carries out by the path of its instances,
+`X1:mid`, so that a node has one name whichever devices it joins, as a
+device has in every check's items. The test (voltages_reading.py, "No
+action's program contains a test's judging code") holds an item over its
+figure by its worst (`judged`): a node covers it where the node is among
+the causes of the item's findings that are as bad as its worst within
+both's tolerances, at a DC state or over a period, and as far beyond its
+rail as the furthest of them, within both's tolerances (`coverage`), so
+that a finding at a DC state that no node puts there and one over a period
+nearly as bad that a node does don't trade the item between its node and
+its own entry on the solver's noise. A node's entry bounds one cause
+(decided by the user on 2026-10-30): `fn: forward bias`, `fn: overshoot`,
+by the item's quantity (`cause`), as a forward bias and an overshoot at
+one node are different hazards with different margins, a junction
+forward-biased to 3.3 times SKY130's 0.1 V where a node kicked past a rail
+puts a quantity at 1.15 of its 1.95 V, so that one bound would hide the
+smaller under the larger. The item is accepted by the entry of a node that
+covers it for its cause, whose `at_most` its ratio is within, or, where no
+node puts it there, by its item's entry; it fails where no such entry is
+listed or it is beyond each that is, a node's entry fails where its node
+puts no item over its figure by its cause, and an item's entry fails where
+a node puts the item there. Mirror images are why a node covers within the
+tolerances: the double tail's M7: V_GD, between its two outputs, is as
+far, to a few picovolts, in the mirror-image activities that kick `outp`
+and `outn`, so either node covers it, where the worst alone would name
+whichever the solver puts the further. The test's summary groups the items
+over their figures by the nodes that cover them, `outn or outp` where
+several do, then by where and when each is worst, and the printer offers a
+deterministic small cover for each cause: the node that covers the most of
+its items not yet covered, the first by name of those that cover as many,
+until each is. *Rejected:*
+- one bound per node, the largest over its items whatever their causes
+  (the user's rejection: it hid an overshoot at 1.15 under a forward bias
+  at 3.28 at the double tail's `tail2`, which could grow to three times
+  its figure unseen);
+- breaking a tie between mirror images by an order, the earliest activity
+  where values within the tolerance are as bad (the user rejected a
+  tie-break: the report keeps the data, and the test applies the
+  tolerance);
+- the report choosing one node, the worst's (a node that the solver's
+  noise chooses, which a change that moves no ratio past its entry would
+  move);
+- the item's worst finding alone covering it (a finding at a DC state and
+  one over a period as bad would choose by the noise whether a node or the
+  item is listed);
+- every reading's node kept, near the worst or not (a node far from the
+  worst covers nothing, and the data would grow with the readings);
+- the node by the net's name in the device's own module (a node with a
+  name in each module that it passes through, a port's in each);
+- the causes found by the test (it would need the circuit and every
+  terminal's voltage, which the action has);
+- the terminal that swings most over the period (a node that switches from
+  rail to rail swings the supply, and needn't be the one past it).
 
 ## The resistor current check
 
@@ -2616,7 +2700,8 @@ of a resistor's current.** `VoltagesReport` (ic/ledare/layout/signoff/
 voltages_report.proto) holds its findings, `VoltageFinding`, of
 `SignoffFinding`'s shape for its quantities (the item as a block lists
 it, the worst value, the figure and their ratio, where: the state or the
-activity, the condition and, in an activity, how far into its period),
+activity, the condition and, in an activity, how far into its period; and
+the nodes that may put it there, with how far beyond their rails),
 each class's against the supply and each device's every quantity at the
 DC states and over the activities' periods, within its figure too, so
 that its test tells a listed item that no longer falls short from one

@@ -1,18 +1,20 @@
-"""The reasons with which the switching blocks list what their activities'
-transients put beyond the voltage figures that hold DC, and the entries of
-`known_violations` that they make of each block's excursions
-(decisions/verification.md, "A switching block lists each excursion of its
-activities, ...").
+"""The reasons with which the switching blocks list the nodes that their
+activities' transients kick past the voltage figures that hold DC, and the
+entries of `known_violations` that they make of each block's excursions
+(decisions/verification.md, "A switching block lists each node that its
+activities kick past a rail, ...").
 
 Each switching block's BUILD.bazel states its own `_EXCURSIONS`, by PDK,
-each item that the voltage test finds over its figure, a device and a
-quantity, with its `at_most`, two of its tolerances above its worst ratio,
-rounded up to a hundredth (voltages_reading.py's `at_most`), as the test's
-failure prints them; `excursions` gives each the reason of its PDK, its
-cause and the stimulus that it depends on. It holds data and simple
-composition, as a .bzl file of blocks' values does (decisions/blocks.md,
-"A .bzl file of blocks' values holds data and simple composition, never
-sizing logic").
+each node that puts items over their figures, as the voltage test's
+failure prints them, with an `at_most` for each cause of those items,
+"forward bias" or "overshoot" (decided by the user on 2026-10-30): the
+largest over the node's items of that cause, each two of its tolerances
+above its worst ratio, rounded up to a hundredth (voltages_reading.py's
+`at_most`). `excursions` makes each node's cause an entry, "fn:
+overshoot", with the reason of its PDK and cause and the stimulus that it
+depends on. It holds data and simple composition, as a .bzl file of
+blocks' values does (decisions/blocks.md, "A .bzl file of blocks' values
+holds data and simple composition, never sizing logic").
 """
 
 load("//ic/blocks:users.bzl", "USERS")
@@ -21,19 +23,19 @@ load("//ic/blocks:users.bzl", "USERS")
 visibility(USERS)
 
 # Where the voltage check's decisions are, which each reason cites.
-_DECIDED = "decisions/verification.md, \"A switching block lists each excursion of its activities, ...\""
+_DECIDED = "decisions/verification.md, \"A switching block lists each node that its activities kick past a rail, ...\""
 
-# Why each excursion is listed, by PDK and cause: a body junction's forward
-# bias (`forward V_SB`, `forward V_DB`), or any other quantity past its
-# figure, a node kicked past the rail. Each is worst at the use's highest
-# supply.
+# What the node does, by PDK and cause: a body junction's forward bias
+# (`forward V_SB`, `forward V_DB`), or any other quantity past its figure,
+# a node kicked past a rail (`overshoot`). Each is worst at the use's
+# highest supply.
 _WHY = {
     "gf180mcuD": {
-        "overshoot": "a switching node kicked past the rail through the overlap capacitance of the gates that switch it, past 3.63 V, GF180MCU's DC maximum, at 1.1 of the supply alone, where the supply is the figure itself, and within it at 3.3 V; the design manual allows an excursion beyond its DC maximum at a duty cycle that it doesn't quantify, so it is listed, as the user decided (sign-off decision 7; " + _DECIDED + ")",
+        "overshoot": "the node, kicked past a rail through the overlap capacitance of the gates that switch it, puts the quantities of the devices on it past 3.63 V, GF180MCU's DC maximum, at 1.1 of the supply alone, where the supply is the figure itself, and within it at 3.3 V; the design manual allows an excursion beyond its DC maximum at a duty cycle that it doesn't quantify, so it is listed, as the user decided (sign-off decision 7; " + _DECIDED + ")",
     },
     "sky130A": {
-        "forward": "a PMOS's drain or source kicked above its n-well at vdd, forward-biasing the junction past the 0.1 V that SKY130's models cover, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3 and 7; " + _DECIDED + ")",
-        "overshoot": "a switching node kicked past the rail through the overlap capacitance of the gates that switch it, past the 1.95 V where SKY130's models of its 1.8 V devices are valid, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3, 7 and 11; " + _DECIDED + ")",
+        "forward bias": "the node, kicked above vdd as a PMOS's drain or source, forward-biases the junction with the PMOS's n-well at vdd past the 0.1 V that SKY130's models cover, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3 and 7; " + _DECIDED + ")",
+        "overshoot": "the node, kicked past a rail through the overlap capacitance of the gates that switch it, puts the quantities of the devices on it past the 1.95 V where SKY130's models of its 1.8 V devices are valid, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3, 7 and 11; " + _DECIDED + ")",
     },
 }
 
@@ -45,24 +47,42 @@ _STIMULI = {
     "ideal clocks": "with the activities' ideal clock edges, 2 % of a period, as no use states what drives the clocks: a gate's edge adds items (README.md, Electromigration), so these entries are no bound, and they change when a use states the driver and the bench drives the clocks from it",
 }
 
-def _cause(item):
-    """The cause of an item's excursion, by its quantity."""
-    return "forward" if item.split(": ")[-1].startswith("forward") else "overshoot"
+def _entries(pdk, node, bounds, stimulus):
+    """The entries of `node` on `pdk`, one for each cause that it bounds.
+
+    Each, "fn: overshoot", with its `at_most` of `bounds`, its reason and
+    `stimulus`'s.
+    """
+    if ": " in node:
+        fail("%s lists %s in its excursions, which isn't a node: they list the node that puts each item over its figure, with a bound for each cause, and an item that no node puts there is listed in known_violations with its own why" % (pdk, node))
+    if not bounds:
+        fail("%s's %s states no cause, of %s" % (pdk, node, ", ".join(sorted(_WHY[pdk]))))
+    for cause in bounds:
+        if cause not in _WHY[pdk]:
+            fail("%s's %s states the cause %r, which isn't one of %s's: %s" % (pdk, node, cause, pdk, ", ".join(sorted(_WHY[pdk]))))
+    return {
+        "%s: %s" % (node, cause): {
+            "at_most": at_most,
+            "why": _WHY[pdk][cause] + "; " + _STIMULI[stimulus],
+        }
+        for cause, at_most in bounds.items()
+    }
 
 def excursions(listed, stimulus):
     """`known_violations`' entries for `voltages`, by PDK.
 
-    Each item of `listed`, a block's `_EXCURSIONS`, with its `at_most` and
-    the reason of its PDK and cause, with what it depends on, `stimulus`,
-    a key of `_STIMULI`.
+    Args:
+      listed: A block's `_EXCURSIONS`: by PDK, each node and its `at_most`
+        for each cause of its items.
+      stimulus: What the entries depend on, a key of `_STIMULI`.
+
+    Returns:
+      By PDK, an entry for each cause of each node, "fn: overshoot", with its
+      `at_most` and the reason of its PDK and cause, and the stimulus's.
     """
-    return {
-        pdk: {
-            item: {
-                "at_most": at_most,
-                "why": _WHY[pdk][_cause(item)] + "; " + _STIMULI[stimulus],
-            }
-            for item, at_most in items.items()
-        }
-        for pdk, items in listed.items()
-    }
+    found = {}
+    for pdk, nodes in listed.items():
+        found[pdk] = {}
+        for node, bounds in nodes.items():
+            found[pdk].update(_entries(pdk, node, bounds, stimulus))
+    return found

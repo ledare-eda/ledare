@@ -106,8 +106,9 @@ class JudgeTest(unittest.TestCase):
         (problem,) = voltages_reading.judge(_report(), TARGET, "", {})
         self.assertTrue(
             problem.startswith(
-                "M1: V_GS is over its figure, which known_violations doesn't list "
-                "on sky130A: M1: V_GS, 2.1 V, 1.08 of 1.95 V; typical at tt"
+                "M1: V_GS is over its figure, which no node puts there and "
+                "known_violations doesn't list on sky130A: M1: V_GS, 2.1 V, 1.08 "
+                "of 1.95 V; typical at tt"
             ),
             problem,
         )
@@ -287,22 +288,25 @@ class TransientsTest(unittest.TestCase):
             with self.subTest(ratio=ratio):
                 self.assertEqual(voltages_reading.at_most(ratio, margin), expected)
 
-    def test_what_to_list(self) -> None:
-        """Every item over its figure, in the form of a block's constant of
-        excursions, under a header that names the PDK and the check, sorted
-        by item, each `at_most` two of its tolerances above its ratio, a
-        listed entry's tightened and its why quoted; nothing where every item
-        is accepted. The DC state's item at the Op's reltol, the activity's
-        at the transient's."""
+    def test_what_to_list_where_no_node_puts_it(self) -> None:
+        """An item over its figure that no node puts there is printed for
+        known_violations, with its `at_most`, two of its tolerances above
+        its ratio, the DC state's at the Op's reltol, the activity's at the
+        transient's, and the why that it lists; nothing where every item is
+        accepted."""
         self.assertEqual(
             voltages_reading.to_list(
                 _switching(), {"M1: V_GS": _entry(1.1, "a switch")}
             ),
             "For voltages on sky130A, the sky130A entries of the block's "
-            "constant of excursions would be:\n"
-            '    "M1: V_DS": 1.14,\n'
-            '    "M1: V_GS": 1.08,  # listed: "a switch"\n'
-            '    "M2: V_DS": 1.04,',
+            "constant of excursions would be, a node each, with a bound for each "
+            "cause:\n"
+            "    # M1: V_DS, which no node puts over its figure, at most 1.14: "
+            "list the item in known_violations, with its why\n"
+            "    # M1: V_GS, which no node puts over its figure, at most 1.08: "
+            "list the item in known_violations, with its why\n"
+            "    # M2: V_DS, which no node puts over its figure, at most 1.04: "
+            "list the item in known_violations, with its why",
         )
         listed = {
             "M1: V_GS": _entry(1.1),
@@ -314,7 +318,8 @@ class TransientsTest(unittest.TestCase):
     def test_a_forward_bias_to_list(self) -> None:
         """A forward bias over an activity's period, its two nodes near the
         supply, has a margin of at least 0.08, as its tolerance is 0.04 of its
-        figure, and stands 0.09 above its ratio once rounded up."""
+        figure, and stands 0.09 above its ratio once rounded up, as the node
+        that puts it there does, whose cause it is."""
         report = _switching()
         report.transients.append(
             voltages_report_pb2.VoltageFinding(
@@ -328,10 +333,11 @@ class TransientsTest(unittest.TestCase):
                 state="cycling",
                 condition="ss, 90 °C, vdd 1.949 V",
                 time_s=0.5e-9,
+                causes=[_cause("y", 0.112, 2.061)],
             )
         )
         lines = voltages_reading.to_list(report, {}).splitlines()
-        self.assertIn('    "M3: forward V_DB": 1.21,', lines)
+        self.assertIn('    "y": {"forward bias": 1.21},', lines)
 
     def test_an_item_worst_at_a_dc_state(self) -> None:
         """An item worst at a DC state, whose activity's period reaches
@@ -360,7 +366,9 @@ class TransientsTest(unittest.TestCase):
         self.assertEqual(voltages_reading.at_most(1.0999, held), 1.1)
         self.assertEqual(voltages_reading.entry_at_most(report, "M4: V_GS"), 1.11)
         self.assertIn(
-            '    "M4: V_GS": 1.11,', voltages_reading.to_list(report, {}).splitlines()
+            "    # M4: V_GS, which no node puts over its figure, at most 1.11: "
+            "list the item in known_violations, with its why",
+            voltages_reading.to_list(report, {}).splitlines(),
         )
 
     def test_what_no_entry_accepts(self) -> None:
@@ -388,7 +396,15 @@ class SummaryTest(unittest.TestCase):
             lines[1], "  At the use's highest supply, 1.949 V, each class:"
         )
         self.assertEqual(lines[2], "    core: supply, 1.949 V, 1 of 1.95 V (its V_GS)")
-        self.assertIn("  1 item over their figures", lines)
+        dc = lines.index("  1 item over their figures")
+        self.assertEqual(
+            lines[dc + 1 : dc + 4],
+            [
+                "    no node beyond the supplies, 1 item:",
+                "      typical at tt, 90 °C, vdd 1.949 V:",
+                "        M1: V_GS, 2.1 V, 1.08 of 1.95 V",
+            ],
+        )
         over = lines.index(
             "  Over the periods of the activities cycling, at tt, 90 °C, vdd "
             "1.949 V, the worst of each quantity:"
@@ -401,10 +417,10 @@ class SummaryTest(unittest.TestCase):
                 "    M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd "
                 "1.949 V, 0.25 ns into its period",
                 "  2 items over their figures",
-                "    M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd "
-                "1.949 V, 0.25 ns into its period",
-                "    M2: V_DS, 2 V, 1.03 of 1.95 V; cycling at ss, 90 °C, vdd "
-                "1.949 V, 0.25 ns into its period",
+                "    no node beyond the supplies, 2 items:",
+                "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+                "        M1: V_DS, 2.2 V, 1.13 of 1.95 V",
+                "        M2: V_DS, 2 V, 1.03 of 1.95 V",
             ],
         )
         unchecked = voltages_report_pb2.VoltagesReport(
@@ -414,6 +430,321 @@ class SummaryTest(unittest.TestCase):
             voltages_reading.summary(unchecked),
             "Voltages of block on sky130A: unchecked: no spec",
         )
+
+    def test_by_node(self) -> None:
+        """The items over their figures by the nodes that cover each, several
+        where they are as far, each group's by where and when, each group,
+        place and item worst first, with each covering node's voltage and
+        what the target lists of it, which node where several cover it, a why
+        that a group's items share once; those that no node puts there
+        last."""
+        report = _kicked()
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", _NODES), [])
+        lines = voltages_reading.summary(report).splitlines()
+        over = lines.index("  5 items over their figures, from 3 nodes")
+        self.assertEqual(
+            lines[over + 1 :],
+            [
+                "    y, 2 items:",
+                "      cycling at ss, 90 °C, vdd 1.949 V, 0.5 ns into its period:",
+                "        M3: forward V_DB, 0.15 V, 1.5 of 0.1 V, y at 2.149 V; known, "
+                "at most 1.6: a forward bias",
+                "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+                "        M1: V_GS, 2.2 V, 1.13 of 1.95 V, y at 2.199 V; known, at "
+                "most 1.14: a kick",
+                "    x or y, 1 item:",
+                "      cycling at ff, 90 °C, vdd 1.949 V, 1 ns into its period:",
+                "        M1: V_GD, 2.1 V, 1.08 of 1.95 V, x at 2.099 V, y at 2.099 V; "
+                "known, at most 1.08 by x: overshoot: an output",
+                "    z, 1 item:",
+                "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+                "        M2: V_DS, 2 V, 1.03 of 1.95 V, z at -0.3 V; known, at most "
+                "1.03: a tail",
+                "    no node beyond the supplies, 1 item:",
+                "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+                "        M5: V_DS, 2.05 V, 1.05 of 1.95 V; known, at most 1.06: why",
+            ],
+        )
+
+    def test_a_rows_own_voltage(self) -> None:
+        """Each row gives a covering node's voltage in its own finding where
+        the node is among its causes, at a DC state as over a period, and
+        else the node's where it covers the item: M6's DC state and period
+        each put q at their own voltage; M7's DC state has no cause, and
+        gives r's from its period."""
+        report = _kicked()
+        report.states.append("typical")
+        for item, volts, node, node_v, period in (
+            ("M6: V_GS", 2.0, "q", 2.0, False),
+            ("M6: V_GS", 2.0 - 1e-6, "q", 2.05, True),
+            ("M7: V_GS", 2.1, "", 0.0, False),
+            ("M7: V_GS", 2.1 - 1e-6, "r", 2.12, True),
+        ):
+            device, _, quantity = item.partition(": ")
+            finding = voltages_report_pb2.VoltageFinding(
+                item=item,
+                device=device,
+                quantity=quantity,
+                volts=volts,
+                limit_v=1.95,
+                ratio=volts / 1.95,
+                over=True,
+                state="cycling" if period else "typical",
+                condition="ss, 90 °C, vdd 1.949 V",
+                causes=[_cause(node, node_v - 1.9494, node_v)] if node else [],
+            )
+            if period:
+                finding.time_s = 0.5e-9
+                report.transients.append(finding)
+            else:
+                report.terminals.append(finding)
+        lines = voltages_reading.summary(report).splitlines()
+        for line in (
+            "        M6: V_GS, 2 V, 1.03 of 1.95 V, q at 2 V",
+            "        M6: V_GS, 2 V, 1.03 of 1.95 V, q at 2.05 V",
+            "        M7: V_GS, 2.1 V, 1.08 of 1.95 V, r at 2.12 V",
+        ):
+            self.assertIn(line, lines)
+
+
+def _cause(
+    node: str, beyond_v: float, volts: float
+) -> voltages_report_pb2.VoltageCause:
+    return voltages_report_pb2.VoltageCause(node=node, beyond_v=beyond_v, volts=volts)
+
+
+def _kicked() -> voltages_report_pb2.VoltagesReport:
+    """A block on sky130A that switches alone, whose activity's period puts
+    five items over their figures: the gate to the source by `y` kicked
+    above vdd; the gate to the drain by `x` and `y`, as far within their
+    tolerances, as mirror images are; the drain to the source by `z` below
+    ground, `x` a little beyond vdd too, beyond its tolerance short of
+    `z`'s; a forward bias by `y`; and one that no node puts there."""
+    report = voltages_report_pb2.VoltagesReport(
+        cell="block",
+        pdk="sky130A",
+        declared=["the activity cycling"],
+        no_operating_point="clocked",
+        kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
+        source="SkyWater's device details",
+        conditions="ss and ff, 90 °C, vdd 1.949 V",
+        supply_v=1.9494,
+        activities=["cycling"],
+    )
+    for item, volts, limit, condition, time_s, causes in (
+        ("M1: V_GS", 2.2, 1.95, "ss", 0.25e-9, [_cause("y", 0.25, 2.199)]),
+        (
+            "M1: V_GD",
+            2.1,
+            1.95,
+            "ff",
+            1e-9,
+            [_cause("x", 0.15, 2.099), _cause("y", 0.151, 2.099)],
+        ),
+        (
+            "M2: V_DS",
+            2.0,
+            1.95,
+            "ss",
+            0.25e-9,
+            [_cause("x", 0.05, 1.999), _cause("z", 0.3, -0.3)],
+        ),
+        ("M3: forward V_DB", 0.15, 0.1, "ss", 0.5e-9, [_cause("y", 0.2, 2.149)]),
+        ("M4: V_GS", 1.0, 1.95, "ss", 0.25e-9, []),
+        ("M5: V_DS", 2.05, 1.95, "ss", 0.25e-9, []),
+    ):
+        device, _, quantity = item.partition(": ")
+        report.transients.append(
+            voltages_report_pb2.VoltageFinding(
+                item=item,
+                device=device,
+                quantity=quantity,
+                volts=volts,
+                limit_v=limit,
+                ratio=volts / limit,
+                over=volts > limit,
+                state="cycling",
+                condition=f"{condition}, 90 °C, vdd 1.949 V",
+                time_s=time_s,
+                causes=causes,
+            )
+        )
+    return report
+
+
+# What `_kicked`'s block lists: a node and a cause for each item that one
+# puts over its figure, and the item that none does.
+_NODES = {
+    "x: overshoot": _entry(1.08, "an output"),
+    "y: forward bias": _entry(1.6, "a forward bias"),
+    "y: overshoot": _entry(1.14, "a kick"),
+    "z: overshoot": _entry(1.03, "a tail"),
+    "M5: V_DS": _entry(1.06),
+}
+
+
+class NodesTest(unittest.TestCase):
+    """What the target lists by the node that puts an item over its figure,
+    strict both ways."""
+
+    def test_the_nodes_that_cover_an_item(self) -> None:
+        """Of an item's causes, each as far beyond its rail as the furthest,
+        within both's tolerances, each by name; none where it has none; and
+        what puts each there, by its quantity; and what an entry names."""
+        report = _kicked()
+        covers = voltages_reading.coverage(report)
+        self.assertEqual(
+            {item: [c.node for c in found] for item, found in covers.items()},
+            {
+                "M1: V_GS": ["y"],
+                "M1: V_GD": ["x", "y"],
+                "M2: V_DS": ["z"],
+                "M3: forward V_DB": ["y"],
+                "M4: V_GS": [],
+                "M5: V_DS": [],
+            },
+        )
+        self.assertEqual(
+            [voltages_reading.cause(f) for f in report.transients],
+            ["overshoot"] * 3 + ["forward bias"] + ["overshoot"] * 2,
+        )
+        self.assertEqual(
+            voltages_reading.node_entry("X1:mid: forward bias"),
+            ("X1:mid", "forward bias"),
+        )
+        self.assertIsNone(voltages_reading.node_entry("X1:M3: V_GS"))
+
+    def test_a_finding_as_bad_as_the_worst_covers_it_too(self) -> None:
+        """An item's worst at a DC state that no node puts there, and over a
+        period a value as bad, within both's tolerances, that a node does:
+        the node covers it, whichever the solver puts the further, so that
+        its listing doesn't move with the noise; a period far below the
+        worst covers nothing."""
+        report = _kicked()
+        report.states.append("typical")
+
+        def held(volts: float) -> voltages_report_pb2.VoltageFinding:
+            return voltages_report_pb2.VoltageFinding(
+                item="M6: V_GS",
+                device="M6",
+                quantity="V_GS",
+                volts=volts,
+                limit_v=1.95,
+                ratio=volts / 1.95,
+                over=True,
+                state="typical",
+                condition="ss, 90 °C, vdd 1.949 V",
+            )
+
+        def kicked(volts: float) -> voltages_report_pb2.VoltageFinding:
+            return voltages_report_pb2.VoltageFinding(
+                item="M6: V_GS",
+                device="M6",
+                quantity="V_GS",
+                volts=volts,
+                limit_v=1.95,
+                ratio=volts / 1.95,
+                over=True,
+                state="cycling",
+                condition="ss, 90 °C, vdd 1.949 V",
+                time_s=0.5e-9,
+                causes=[_cause("q", volts - 1.949, volts)],
+            )
+
+        report.terminals.append(held(2.0))
+        report.transients.append(kicked(2.0 - 1e-6))
+        self.assertEqual(
+            [c.node for c in voltages_reading.coverage(report)["M6: V_GS"]], ["q"]
+        )
+        listed = {**_NODES, "q: overshoot": _entry(1.03, "a kick")}
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", listed), [])
+        far = _kicked()
+        far.states.append("typical")
+        far.terminals.append(held(2.0))
+        far.transients.append(kicked(1.96))
+        self.assertEqual(voltages_reading.coverage(far)["M6: V_GS"], [])
+
+    def test_any_node_that_covers_it_accepts_it(self) -> None:
+        """Each item accepted by the first by name of the entries for its
+        cause of the nodes that cover it that accept its ratio, marked with
+        it: either of two mirror images, alone."""
+        report = _kicked()
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", _NODES), [])
+        by = {f.item: f.known_by for f in report.transients}
+        self.assertEqual(
+            by,
+            {
+                "M1: V_GS": "y: overshoot",
+                "M1: V_GD": "x: overshoot",
+                "M2: V_DS": "z: overshoot",
+                "M3: forward V_DB": "y: forward bias",
+                "M4: V_GS": "",
+                "M5: V_DS": "M5: V_DS",
+            },
+        )
+        without_x = {k: v for k, v in _NODES.items() if k != "x: overshoot"}
+        self.assertEqual(voltages_reading.judge(_kicked(), TARGET, "", without_x), [])
+
+    def test_strict_both_ways(self) -> None:
+        """Each cause of a node with its own bound: an item that no entry of
+        a node that covers it for its cause accepts, by the cause that puts
+        it there, fails, as an entry for a cause that its node puts nothing
+        there by, and an item listed where a node puts it there."""
+        listed = {
+            "y: overshoot": _entry(1.13),
+            "y: forward bias": _entry(1.2),
+            "z: forward bias": _entry(1.1),
+            "M1: V_GS": _entry(1.2),
+            "M5: V_DS": _entry(1.06),
+        }
+        self.assertEqual(
+            [
+                p.split(": M")[0]
+                for p in voltages_reading.judge(_kicked(), TARGET, "", listed)
+            ],
+            [
+                "known_violations lists M1: V_GS, which y puts over its figure: "
+                "list the node and its cause, y: overshoot, not the item",
+                "known_violations lists z: forward bias, but z puts no item over "
+                "its figure by forward bias in block on sky130A: remove it from "
+                "the list",
+                "M2: V_DS is over its figure, which z puts there by overshoot, "
+                "which known_violations doesn't list on sky130A",
+                "M3: forward V_DB is 1.5 of its figure, more than the 1.2 that "
+                "known_violations accepts of y: forward bias",
+            ],
+        )
+
+    def test_what_to_list(self) -> None:
+        """A small cover for each cause apart, the node that covers the most
+        of its items first, then by name, each node with an `at_most` for
+        each cause, the largest of the items of that cause that it covers,
+        sorted by node, a listed entry's why quoted; then each item that no
+        node puts there."""
+        report = _kicked()
+        self.assertEqual(
+            voltages_reading.cover(report),
+            {"y": ["forward bias", "overshoot"], "z": ["overshoot"]},
+        )
+        at_most = {
+            item: voltages_reading.entry_at_most(report, item)
+            for item in ("M1: V_GS", "M1: V_GD", "M3: forward V_DB", "M2: V_DS")
+        }
+        past = max(at_most["M1: V_GS"], at_most["M1: V_GD"])
+        self.assertEqual(
+            voltages_reading.to_list(report, {"z: overshoot": _entry(1.02, "a tail")}),
+            "For voltages on sky130A, the sky130A entries of the block's "
+            "constant of excursions would be, a node each, with a bound for each "
+            "cause:\n"
+            f'    "y": {{"forward bias": {at_most["M3: forward V_DB"]:g}, '
+            f'"overshoot": {past:g}}},\n'
+            f'    "z": {{"overshoot": {at_most["M2: V_DS"]:g}}},  # listed: '
+            'overshoot: "a tail"\n'
+            "    # M5: V_DS, which no node puts over its figure, at most "
+            f"{voltages_reading.entry_at_most(report, 'M5: V_DS'):g}: list the "
+            "item in known_violations, with its why",
+        )
+        self.assertEqual(voltages_reading.to_list(_kicked(), _NODES), "")
 
 
 if __name__ == "__main__":

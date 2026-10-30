@@ -90,6 +90,15 @@ message VoltageFinding {
   string state = 7;
   string condition = 8;
   optional double time_s = 16;
+  // The nodes that may put it there (voltages.py's `causes`), by name: at
+  // every time of every DC state or activity and condition where it is as
+  // bad as its worst, within both values' tolerances, the net of each of
+  // its two terminals that stands beyond the supplies, above the
+  // condition's vdd or below 0 V, by more than its tolerance (and, where
+  // both do, as far as the other within both's); none for a class's supply.
+  // The report keeps each such node and chooses none of them, as mirror
+  // images put many items as far to the solver's noise.
+  repeated VoltageCause causes = 18;
   // The figure that holds it, in volts, and their ratio; for a class's
   // supply, the least of the figures that the supply bounds, those of
   // `bound`. Both 0 where the descriptor answers the figure unchecked, with
@@ -101,7 +110,24 @@ message VoltageFinding {
   // analysis that gave it, at any time (voltages.py's `tolerance`).
   bool over = 12;
   repeated string bound = 13;
-  // What the target's known_violations accepts of it, as its test marks it.
+  // What the target's known_violations accepts of it, as its test marks it:
+  // the entry's why and at_most, and what the entry names (`known_by`), the
+  // node that covers it or the item itself.
   string known = 14;
   double at_most = 15;
+  string known_by = 19;
+}
+
+// A node that may put a finding where it is: its net, named in the block's
+// terms, by the outermost module that has it, as an item names a device: a
+// net of the block's own module, a port's among them, by its name, "fn";
+// one inside a placed block that no port of it carries out by the path of
+// its instances, "X1:mid", "X1/X3:mid" (voltages.py's `placed`). With the
+// most that it stood beyond its rail, in volts, at the times where the
+// finding is as bad as its worst, and its voltage there, by which its test
+// holds two nodes' excursions within their tolerances.
+message VoltageCause {
+  string node = 1;
+  double beyond_v = 2;
+  double volts = 3;
 }

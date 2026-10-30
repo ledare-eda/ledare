@@ -364,13 +364,22 @@ class ConformanceTest(unittest.TestCase):
         )
         if answer.WhichOneof("answer") == "limits":
             fixture = fixtures.voltage_fixture(self.pdk)
-            devices = operating_point.flat_devices(fixture.block)
+            devices = voltages.placed(fixture.block)
+            # Each state and period at the fixture's supply.
+            supplies = {
+                at.condition: fixture.supply_v
+                for at in [*fixture.states, *fixture.periods]
+            }
             found = [
                 *voltages.supply_findings(
-                    answer.limits, [d for _, _, d in devices], fixture.supply_v
+                    answer.limits, [d.device for d in devices], fixture.supply_v
                 ),
-                *voltages.terminal_findings(answer.limits, devices, fixture.states),
-                *voltages.transient_findings(answer.limits, devices, fixture.periods),
+                *voltages.terminal_findings(
+                    answer.limits, devices, fixture.states, supplies
+                ),
+                *voltages.transient_findings(
+                    answer.limits, devices, fixture.periods, supplies
+                ),
             ]
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no quantity to")

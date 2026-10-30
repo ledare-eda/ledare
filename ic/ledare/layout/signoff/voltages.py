@@ -47,21 +47,25 @@ figures' kind and source, the conditions, the use's highest supply, the DC
 states and the activities read, and every item measured, by its name in
 `known_violations` (`item`): a device and a quantity, "M3: V_GS", a placed
 block's device by its instance's path, "X1:M3: V_GS" (`items.device`), or a
-class and its supply, "core: supply"; and what the spec declares and
-refuses. The action's program is voltages_main.py.
+class and its supply, "core: supply", a device's with the nodes that may put it
+where it is worst, each a terminal's net beyond the supplies, with how far
+beyond (`_causes`), named in the block's terms, "fn", "X1:mid" (`placed`);
+and what the spec declares and refuses. The action's program is
+voltages_main.py.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, overload
+from typing import Any, NamedTuple, overload
 
 import numpy as np
 import numpy.typing as npt
 
 from ic.ledare import units_pb2
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
@@ -78,6 +82,7 @@ from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.requirements import RequirementError
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
 from ic.ledare.spec.conditions import SUPPLY_BOUNDED, Condition
 from ic.ledare.spec.spec import (
@@ -148,6 +153,66 @@ def device_class(device: circuit_pb2.Device) -> str:
     if which == "pdk_capacitor":
         return device.pdk_capacitor.device_class
     raise VoltagesError(f"{device.name} is no PDK device, which the check holds")
+
+
+class Placed(NamedTuple):
+    """A device of the block, as the check holds it: by its name in the
+    block's flat netlist (`flat`), which keys its terminals' voltages in the
+    pool's readings, with the path of the instances that place it
+    (`instances`), () for a device of the block's own module, ("X1", "X3")
+    for one of X3 in X1, and each of its terminals' nets in the block's
+    terms, by terminal (`nets`, as `placed` names them)."""
+
+    flat: str
+    instances: tuple[str, ...]
+    device: circuit_pb2.Device
+    nets: Mapping[str, str]
+
+
+def placed(dut: Block) -> list[Placed]:
+    """Each device of `dut`, at every level of its hierarchy, in the order
+    of `operating_point.flat_devices`, with each of its terminals' nets
+    named as an item names a device (`items.device`), by the outermost
+    module that has it: a net of `dut`'s own module, a port's among them,
+    by its name, "fn"; a net inside a placed block that no port of it
+    carries out, by the path of its instances, "X1:mid", "X1/X3:mid"; and a
+    net that a port carries out, by the name that the module that places
+    the block gives it, so that a node has one name whichever devices it
+    joins. It walks the hierarchy as `operating_point._walk` does, rather
+    than having `flat_devices` return the nets, as an edit of
+    operating_point.py would rerun every pool's planning and every check
+    whose program holds it."""
+    modules = {module.name: module for module in dut.package.modules}
+    nets: dict[tuple[tuple[str, ...], str], dict[str, str]] = {}
+
+    def walk(
+        module: circuit_pb2.Module,
+        instances: tuple[str, ...],
+        outer: Mapping[str, str],
+    ) -> None:
+        """The nets of the devices of `module`, placed by `instances` in
+        `dut`, whose ports' nets are named `outer`."""
+
+        def named(net: str) -> str:
+            return outer[net] if net in outer else items.device(instances, net)
+
+        for device in module.netlist.devices:
+            nets[instances, device.name] = {
+                terminal: named(net)
+                for terminal, net in circuit_devices.terminals(device)
+            }
+        for inner in module.netlist.instances:
+            walk(
+                modules[inner.module],
+                (*instances, inner.name),
+                {c.port: named(c.net) for c in inner.connections},
+            )
+
+    walk(modules[dut.name], (), {})
+    return [
+        Placed(flat, instances, device, nets[instances, device.name])
+        for flat, instances, device in operating_point.flat_devices(dut)
+    ]
 
 
 # Each quantity as the difference of two terminals' voltages, the first's
@@ -227,6 +292,99 @@ def tolerances(
         )
         for quantity in names
     }
+
+
+def causing_terminals(
+    quantity: str, volts: Mapping[str, Series], supply_v: float, reltol: float
+) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.bool_]]:
+    """At each time, whether each of the two terminals whose difference
+    `quantity` is (`_TERMINALS`, the first's mask, then the second's) puts
+    it where it is, given their voltages there, `volts`, by terminal,
+    converged to `reltol`, at a condition whose supply is `supply_v`: a
+    terminal does where it stands beyond the supplies, above `supply_v` or
+    below 0 V, by more than its tolerance, `reltol` of its voltage and
+    vntol, as a node kicked past a rail does, and, where the other does
+    too, is as far beyond as the other, within both's tolerances; neither
+    does where neither stands beyond them, as the supplies then span the
+    quantity."""
+    first, second = (volts[terminal] for terminal in _TERMINALS[quantity])
+    out_first = np.maximum(first - supply_v, -first)
+    out_second = np.maximum(second - supply_v, -second)
+    within_first = reltol * np.abs(first) + VNTOL
+    within_second = reltol * np.abs(second) + VNTOL
+    beyond_first = out_first > within_first
+    beyond_second = out_second > within_second
+    return (
+        beyond_first
+        & (~beyond_second | (out_first + within_first >= out_second - within_second)),
+        beyond_second
+        & (~beyond_first | (out_second + within_second >= out_first - within_first)),
+    )
+
+
+# What `_findings` keeps of a device at a DC state or an activity's period:
+# where, its terminals' voltages, each quantity's value and tolerance at each
+# time, by quantity, and the terminals that stand beyond the supplies at any
+# time, which alone can put a quantity there.
+_Read = tuple[
+    At, Mapping[str, Series], dict[str, Series], dict[str, Series], frozenset[str]
+]
+
+
+def _outside(
+    terminals: Mapping[str, Series], supply_v: float, reltol: float
+) -> frozenset[str]:
+    """The terminals whose voltages, `terminals`, converged to `reltol`,
+    stand beyond the supplies, above `supply_v` or below 0 V, by more than
+    their tolerance at any time."""
+    return frozenset(
+        terminal
+        for terminal, v in terminals.items()
+        if np.any(np.maximum(v - supply_v, -v) > reltol * np.abs(v) + VNTOL)
+    )
+
+
+def _causes(
+    device: Placed,
+    quantity: str,
+    floor: float,
+    read: Sequence[_Read],
+    supplies: Mapping[str, float],
+    reltol: float,
+) -> list[voltages_report_pb2.VoltageCause]:
+    """The nodes that may put `device`'s `quantity` where it is worst: at
+    every time of `read` where the quantity is as bad as its worst within
+    both values' tolerances, reaching `floor`, its worst less its tolerance,
+    once its own tolerance is added, the net of each terminal that puts it
+    there (`causing_terminals`) at the supply of its condition, which
+    `supplies` keys by the condition's description; each with the most that
+    it stood beyond its rail at those times and its voltage there, by
+    name, choosing none of them."""
+    pair = _TERMINALS[quantity]
+    furthest: dict[str, tuple[float, float]] = {}
+    for at, terminals, values, within, outside in read:
+        if outside.isdisjoint(pair):
+            continue
+        near = values[quantity] + within[quantity] >= floor
+        if not near.any():
+            continue
+        supply_v = supplies[at.condition]
+        volts = {terminal: terminals[terminal][near] for terminal in pair}
+        for terminal, puts in zip(
+            pair, causing_terminals(quantity, volts, supply_v, reltol), strict=True
+        ):
+            there = volts[terminal][puts]
+            if not there.size:
+                continue
+            out = np.maximum(there - supply_v, -there)
+            k = int(np.argmax(out))
+            node = device.nets[terminal]
+            if node not in furthest or out[k] > furthest[node][0]:
+                furthest[node] = (float(out[k]), float(there[k]))
+    return [
+        voltages_report_pb2.VoltageCause(node=node, beyond_v=out, volts=volts)
+        for node, (out, volts) in sorted(furthest.items())
+    ]
 
 
 def _class_figures(
@@ -376,54 +534,71 @@ def supply_findings(
 
 def _findings(
     limits: pdk_pb2.VoltageFigures,
-    devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
+    devices: Sequence[Placed],
     readings: Mapping[At, VoltageWaveforms],
+    supplies: Mapping[str, float],
     reltol: float,
     timed: bool,
 ) -> list[voltages_report_pb2.VoltageFinding]:
-    """Each of `devices`, by its name in the block's flat netlist, which
-    keys its terminals' voltages in `readings`, with the path of the
-    instances that place it (`operating_point.flat_devices`): each of its
-    quantities' worst over every time of `readings`, in their order, the
-    earliest where several are as bad, at the earliest time where it is,
-    against its class's figure, over it where it is beyond the figure by
-    more than its tolerance, at `reltol`, at any time (`tolerance`), which
-    needn't be the worst's; in the order of `devices`, then of
-    `QUANTITIES`, each named as an item names it (`items.device`), and,
-    where `timed`, with how far into its period it is worst."""
+    """Each of `devices` (`placed`), whose terminals' voltages `readings`
+    keys by its name in the block's flat netlist: each of its quantities'
+    worst over every time of `readings`, in their order, the earliest where
+    several are as bad, at the earliest time where it is, against its
+    class's figure, over it where it is beyond the figure by more than its
+    tolerance, at `reltol`, at any time (`tolerance`), which needn't be the
+    worst's, with the nodes that may put it there (`_causes`), by the supply
+    of each condition, which `supplies` keys by the condition's
+    description; in the order of `devices`, then of `QUANTITIES`, each
+    named as an item names it (`items.device`), and, where `timed`, with how
+    far into its period it is worst."""
     found: list[voltages_report_pb2.VoltageFinding] = []
-    for flat, instances, placed in devices:
-        named = items.device(instances, placed.name)
-        holding = figures(limits, placed)
-        worst: dict[str, tuple[float, At, float]] = {}
+    for device in devices:
+        named = items.device(device.instances, device.device.name)
+        holding = figures(limits, device.device)
+        read: list[_Read] = []
+        worst: dict[str, tuple[float, float, At, float]] = {}
         beyond: dict[str, float] = {}
         for at, reading in readings.items():
-            terminals = reading.volts.get(flat)
+            terminals = reading.volts.get(device.flat)
             if terminals is None:
                 raise VoltagesError(
                     f"{at.describe()} gives no voltages of {named}'s terminals"
                 )
-            within = tolerances(placed, terminals, reltol)
-            for quantity, values in series_quantities(placed, terminals).items():
-                k = int(np.argmax(values))
-                if quantity not in worst or values[k] > worst[quantity][0]:
+            values = series_quantities(device.device, terminals)
+            within = tolerances(device.device, terminals, reltol)
+            read.append(
+                (
+                    at,
+                    terminals,
+                    values,
+                    within,
+                    _outside(terminals, supplies[at.condition], reltol),
+                )
+            )
+            for quantity, series in values.items():
+                k = int(np.argmax(series))
+                if quantity not in worst or series[k] > worst[quantity][0]:
                     worst[quantity] = (
-                        float(values[k]),
+                        float(series[k]),
+                        float(within[quantity][k]),
                         at,
                         float(reading.times[k] - reading.times[0]),
                     )
-                most = float(np.max(values - within[quantity]))
+                most = float(np.max(series - within[quantity]))
                 beyond[quantity] = max(beyond.get(quantity, -math.inf), most)
-        for quantity, (value, at, into) in worst.items():
+        for quantity, (value, tolerance_v, at, into) in worst.items():
             finding = voltages_report_pb2.VoltageFinding(
                 item=item(named, quantity),
                 device=named,
-                device_class=device_class(placed),
-                kind=kind(placed),
+                device_class=device_class(device.device),
+                kind=kind(device.device),
                 quantity=quantity,
                 volts=value,
                 state=at.state,
                 condition=at.condition,
+                causes=_causes(
+                    device, quantity, value - tolerance_v, read, supplies, reltol
+                ),
             )
             if timed:
                 finding.time_s = into
@@ -439,13 +614,15 @@ def _findings(
 
 def terminal_findings(
     limits: pdk_pb2.VoltageFigures,
-    devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
+    devices: Sequence[Placed],
     states: Mapping[At, Voltages],
+    supplies: Mapping[str, float],
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Part 2: each of `devices`, as `_findings` takes them, each of its
     quantities' worst at `states`, its terminals' voltages at each DC state
     and condition, each a series of one time, within the held devices'
-    `Op`'s tolerance."""
+    `Op`'s tolerance, with the nodes that may put it there, at the supply of
+    each condition, `supplies`."""
     return _findings(
         limits,
         devices,
@@ -459,6 +636,7 @@ def terminal_findings(
             )
             for at, state in states.items()
         },
+        supplies,
         STATIC_RELTOL,
         timed=False,
     )
@@ -466,15 +644,17 @@ def terminal_findings(
 
 def transient_findings(
     limits: pdk_pb2.VoltageFigures,
-    devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
+    devices: Sequence[Placed],
     periods: Mapping[At, VoltageWaveforms],
+    supplies: Mapping[str, float],
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Part 3: each of `devices`, as `_findings` takes them, each of its
     quantities' worst over every time of `periods`, its terminals' voltages
     over the period of each activity at each condition, against the figure
     that holds it at DC, within the transient's tolerance at each time, with
-    how far into the period it is worst."""
-    return _findings(limits, devices, periods, TRANSIENT_RELTOL, timed=True)
+    how far into the period it is worst and the nodes that may put it there,
+    at the supply of each condition, `supplies`."""
+    return _findings(limits, devices, periods, supplies, TRANSIENT_RELTOL, timed=True)
 
 
 def _declare(
@@ -548,16 +728,21 @@ def measure_target(
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         report.supply_v = max(condition.vdd for condition in conditions)
-        devices = operating_point.flat_devices(spec.dut)
+        devices = placed(spec.dut)
         report.supplies.extend(
-            supply_findings(limits, [d for _, _, d in devices], report.supply_v)
+            supply_findings(limits, [d.device for d in devices], report.supply_v)
         )
         report.states.extend(state.name for state in dc_states(spec_class))
         found = read(spec, conditions)
+        supplies = {condition.describe(): condition.vdd for condition in conditions}
         if report.states:
-            report.terminals.extend(terminal_findings(limits, devices, found.states))
+            report.terminals.extend(
+                terminal_findings(limits, devices, found.states, supplies)
+            )
         if report.activities:
-            report.transients.extend(transient_findings(limits, devices, found.periods))
+            report.transients.extend(
+                transient_findings(limits, devices, found.periods, supplies)
+            )
     except (ElectromigrationError, RequirementError, TechError, VoltagesError) as error:
         # What the block's use, its circuit or the PDK's descriptor gives the
         # check that it can't take. Anything else, as the pool's results that

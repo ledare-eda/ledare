@@ -18,9 +18,10 @@ hold together (!291), 8a, the well bias (!286), 6b-1, every stated
 supply capped (!284), 7a, the voltages in transients, reported before
 any is listed (!285), 7b, the switching blocks' excursions listed
 (!288), 4b, Magic's antenna check of each piece of a node (!289), 5b-1,
-the low-offset OTA's tap rows (!287), and 6c, resistor current density,
+the low-offset OTA's tap rows (!287), 6c, resistor current density,
 SKY130's high-voltage wells and the sign-off answers in files of their
-own (!290).
+own (!290), and 7c, the excursions listed per node, as the user decided
+(!292).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -459,7 +460,10 @@ ledare_block(
   - for `drops`, a group, `M1/M2`;
   - for `electromigration`, a net and a layer, `vdd: m3`;
   - for a hazard, what its check measures: a device and a quantity,
-    `M3: V_GS`; a device by its path, for `tap_distance` and
+    `M3: V_GS`, or, for `voltages`, the node that puts it over its
+    figure and the cause, `fn: overshoot` (decided by the user on
+    2026-10-30, step 7c); a device
+    by its path, for `tap_distance` and
     `well_bias`; a resistor, `R1`, for `resistor_currents`; a net,
     `vdd`, for `high_voltage_wells`; a net and a layer, for
     `redundant_cuts`;
@@ -1836,8 +1840,9 @@ order in which they're built, below the list.
    the logic blocks' worst figures move by at most 0.005 of their limits.
    7b lists each excursion as decision 7 has it, as the user decides.
 
-   7b is **built** (!288): each excursion listed, as the user decided, one
-   `known_violations` entry for `voltages` per device and quantity, from a
+   7b is **built** (!288): each excursion listed, as the user then
+   decided, one `known_violations` entry for `voltages` per device and
+   quantity (per node since 7c), from a
    constant of the target's own (`_EXCURSIONS`) and a reason for each PDK
    and cause (`excursions` of ic/blocks/voltages.bzl), on the five
    targets: the inverter, the buffer and inverter_x3, the StrongARM and
@@ -1850,6 +1855,27 @@ order in which they're built, below the list.
    driver. The test judges the activities' items as the DC states', an
    item by its worst at either, and its failure prints the entries that
    would accept what it finds, ready to paste.
+
+   7c is **built** (!292): the excursions listed per node, as the user
+   decided on 2026-10-30 (decision 7). Each finding keeps every node that
+   may put it where it is worst, at every time where it is as bad within
+   the tolerances, each a terminal's net beyond the supplies, in the
+   block's terms, with how far beyond its rail; the test lets a listed
+   node cover an item where it is as far beyond as the furthest of them,
+   so that mirror images, as far to a few picovolts, are either one, and
+   nothing listed depends on the solver's noise. The test's summary
+   groups the items over their figures by the nodes that cover them, and
+   its failure prints a small cover. Each node bounds each of its causes
+   apart, a forward bias or an overshoot, as the user decided too, an
+   entry each, `fn: overshoot`, with its cause's reason. The 189 entries
+   became 17 nodes on each PDK, 17 entries on gf180mcuD and 28 on sky130A:
+   the inverter's 2 nodes (`a`, `y`), 2 and 3 entries; the buffer's 3
+   (`a`, `mid`, `y`), 3 and 4; inverter_x3's 2 (`a`, `y`), 2 and 2; the
+   StrongARM's 5 (`outp`, `outn`, `M1.d`, `M10.d`, `tail`), 5 and 9; and
+   the double tail's 5 (`outp`, `outn`, `tail2`, `fn`, `fp`), 5 and 10
+   (decisions/verification.md, "A switching block lists each node that
+   its activities kick past a rail, ..." and "A finding keeps every node
+   that may put it where it is worst, ...").
 8. **Well bias and the guidelines** (decisions 5 and 6), each hazard
    with its conformance fixture. Of the guidelines, the probe measured
    only SKY130's 100 µA per µm. A probe measures the others first, x.18's
@@ -1907,7 +1933,8 @@ it reads, and what else is in flight:
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c (!290, built) | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture; and, decided by the user, as it changes the descriptors anyway, the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
 | 7a (!285, built) | 7 | Transients: the activity readers keeping the voltages, part 3 of the check, reported and not judged; the benches' realistic edges first (the logic blocks' inputs from gates), then the count of what remains, to the user | 6b-1 |
-| 7b (!288, built) | 7 | The switching targets' excursions listed as the user decided, and the test judging the activities' items | 7a, the user's decision |
+| 7b (!288, built) | 7 | The switching targets' excursions listed as the user decided, an entry per device and quantity, and the test judging the activities' items | 7a, the user's decision |
+| 7c (!292, built) | 7 | The excursions listed per node, with a bound for each cause, as the user decided on 2026-10-30: each finding keeps the nodes that may put it where it is worst, the test lets a listed node cover it within their tolerances, and the five targets' 189 entries become 17 nodes on each PDK, 17 entries on gf180mcuD and 28 on sky130A | 7b, the user's decision |
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5a-2 (!291, built) | 5 | The reach of a row that two tap rows hold together, by the more of L − t − F and 2(L − t) − S, S the greatest sum of a point's distances to each (`widest_sum`), t the module's tolerance; the premise that it is derived from, and a test that probes it. No layout moves | 5a |
 | 5b-1 (!287, built) | 5 | Tap rows in the low-offset OTA, one between each quad's rows on both PDKs, with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2 |
@@ -1930,7 +1957,8 @@ The user decided these on the proposal; each is recorded in decisions/
 when its step is built. Decisions 3, 4 and 7 were amended, and 11
 added, when the user answered the questions that step 1's probe raised
 ([What it would find today](#what-it-would-find-today)); 12 when the user
-answered the question that step 5a's review raised.
+answered the question that step 5a's review raised; and 7 again on
+2026-10-30, when the user saw step 7b's listing (step 7c).
 
 1. **One attribute lists what any check finds that a block accepts,
    and one what a check has nothing to read in**:
@@ -2028,7 +2056,21 @@ answered the question that step 5a's review raised.
    that a gate's edge adds the gates' items, which the ideal edges held
    at the rails, and lowers the outputs' (step 7).
 
+   An excursion is listed by the node that puts items over their
+   figures, as the user decided on 2026-10-30, having seen 7b's listing
+   of an entry per device and quantity: its 189 entries were too much
+   data for saying that a block falls short, where 17 nodes on each PDK
+   put them there. A node's entry covers the items that it puts there, or
+   that it and its mirror image put as far, with a bound for each cause,
+   a forward bias or an overshoot, as they are different hazards with
+   different margins; an item that no node puts there is listed by its
+   item (step 7c).
+
    *Rejected:*
+   - an entry per device and quantity, as 7b listed them (189 entries
+     for 17 nodes on each PDK);
+   - one bound per node, whatever its items' causes (an overshoot at 1.15
+     of its figure hidden under a forward bias at 3.28 of its);
    - reporting them as unchecked: on GF180MCU, since the manual allows
      them at a duty cycle that it doesn't quantify; on SKY130, since a
      result outside the models' ranges means nothing, at a time point as
