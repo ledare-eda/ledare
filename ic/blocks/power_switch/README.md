@@ -25,8 +25,8 @@ and `vvdd`'s wires, and the rail's (see [Widths](#widths)).
   temperatures and supplies, the current while off over the same, the
   gate's energy over corners and temperatures, and the cell's area.
 * `power_switch_layout.py`: the layout, the switch's fingers in two rows
-  either side of the tap of their n-well, placed with `Layout.place_rows`
-  and routed from its [routing
+  either side of the tap of their n-well, with a well tap beyond each,
+  placed with `Layout.place_rows` and routed from its [routing
   picture](../../ledare/docs/pictures.md), `ROUTING` (see
   [Layout](#layout)).
 * `requirements/`: what a use requires on each PDK, which the spec reads:
@@ -72,23 +72,75 @@ with a quarter more, as no use gives it a budget, and so its area.
 ## Layout
 
 The switch's fingers are in two rows of the same size, turned away from
-the tap of their n-well between them. Each row's sources strap on `m1` to
-the tap's rail, `vdd`, and its drains collect on an `m2` track between the
-row and the rail, `vvdd`'s. `vdd`'s `m3` column lands on the rail and
-rises to the top edge, its pin; `vvdd`'s joins the two tracks at their
-last contacts and falls to the bottom edge, its pin; `sleep`'s joins the
-rows' gates, on their outer sides, and rises to the top edge. A substrate
-tap left of the rows is `vss`'s pin, drawn after the routing, which places
-the rows again where it widens their gaps. The picture states
-`width(("vdd", "vvdd"), ...)` and `place_rows` the rail's (`rail_widths`),
-both from the parameters, 1.5 µm on both PDKs: where the wide wires meet,
-the column on a track and the column on the rail, the lowering draws
-arrays of cuts, 3 × 3 of `via2` on the tracks, and on the rail as many as
-its height holds; the drains' vias stay one cut each, in their contacts'
-lanes. The rows' gaps are `auto`: the lowering widens them to the room
-that the wide tracks and the landing's pads beside them need.
+the tap of their n-well between them, `mid`, with a well tap beyond each
+row's gates, `vdd_upper` and `vdd_lower` (see [The tap
+rows](#the-tap-rows)). Each row's sources strap on `m1` to `mid`'s rail,
+`vdd`, and its drains collect on an `m2` track between the row and the
+rail, `vvdd`'s. `vdd`'s `m3` column, V, lands on the rail and rises to the
+top edge, its pin; `vvdd`'s, O, joins the two tracks at their last
+contacts and falls to the bottom edge, its pin; `sleep`'s, G, joins the
+rows' gates, on their outer sides, and rises to the top edge. A second
+column of `vdd`, W, on `m4` beside V, joins the outer tap rows' rails to
+`mid`'s. A substrate tap left of the rows is `vss`'s pin, drawn after the
+routing, which places the rows again where it widens their gaps. The
+picture states `width(("vdd", "vvdd"), ..., layers=("m2", "m3"))` and
+`place_rows` the rail's (`rail_widths`), both from the parameters, 1.5 µm
+on both PDKs: where the wide wires meet, the column on a track and the
+column on the rail, the lowering draws arrays of cuts, 3 × 3 of `via2` on
+the tracks, and on the rail as many as its height holds, V's landing's
+pads on `m2` among what the width sizes; the drains' vias stay one cut
+each, in their contacts' lanes, and so do W's landings, as W, on `m4`,
+which the width leaves out, keeps its least. The rows' gaps are `auto`:
+the lowering widens them to the room that the wide tracks and the
+landing's pads beside them need, 275, 1675, 1675 and 275 nm on sky130A
+and 280, 1565, 1565 and 280 nm on gf180mcuD, top to bottom.
 
 The layout passes DRC and LVS on both PDKs.
+
+### The tap rows
+
+sky130A holds blocks to 6 µm, SkyWater's tap distance where the chip
+doesn't mark them low tap density
+([proposals/signoff.md](../../ledare/docs/proposals/signoff.md), decision
+4), which its descriptor gives from that proposal's step 5c; until then it
+gives Magic's 15 µm. `power_switch_layout_test` draws the sky130A cell
+with a copy of the descriptor at 6 µm and holds it to 6 µm by the sign-off
+check's own measure. With `mid` alone, each row's gate side was 7.48 µm
+from its taps on sky130A, 1.25 of 6 µm (7.43 µm on gf180mcuD): the fingers
+are 5 µm wide, and the channel of `vvdd`'s track between each row and the
+rail, 1.68 µm, which the routing needs, keeps the row from `mid`. So a
+well tap row stands beyond each row's gates, the fewest, one a row: every
+point of the rows is then within 4.15 µm of a tap on sky130A, 0.69 of
+6 µm, and 4.13 µm on gf180mcuD, 0.21 of 20 µm. W joins them to `mid`, away
+from G. V landing on them stood beside G's via to each row's gate contact,
+which held the tap row 15 nm further from the row than sky130A's 6 µm let
+the lowering move it (0.32 µm, the tap row alone holding the row), so the
+cell didn't draw; at 15 µm it drew 0.40 µm taller than with W, and 0.85 µm
+on gf180mcuD. W carries no current, so it stands on `m4`, which the width
+leaves out, at its least (decisions/authored_routing.md, "A picture's
+width names the metals that it sizes (`layers=`), and a metal where a net
+has only its vias' pads; ..."). On `m3` at the net's 1.5 µm, as first
+drawn, its ends were the cell's top and bottom edges and cost 0.97 µm of
+sky130A's height and 0.82 µm of gf180mcuD's; on `m4` the cells are 0.75
+and 0.82 µm lower, as on sky130A the pads of its landings on `m3`, 0.75 µm
+tall across the tap rows' rails, still set 0.22 µm. One picture draws both
+PDKs, so gf180mcuD, whose 20 µm `mid` met, has the two tap rows as well,
+the user's decision (decisions/blocks.md, "Where one picture draws a block
+on both PDKs, its tap rows go on both, ..."). What they cost:
+
+* The cells: 1.52 µm taller on sky130A, 544 rather than 497 µm² (9.4 %),
+  and 1.62 µm on gf180mcuD, 423 rather than 384 µm² (10.1 %), within
+  their limits, 622 and 481 µm².
+* On gf180mcuD, the switch at 300 µm with its wires at their least, which
+  passed before the tap rows, no longer does (see [Widths](#widths)).
+* The extraction: sky130A's has 3513 resistors rather than 2431, all of
+  the more `vdd`'s, the tap rows' rails (2113 rather than 1031), and
+  gf180mcuD's 311 rather than 309.
+* The spec after layout moves within its last digits: the drop 13.14
+  rather than 13.12 mV on sky130A and 22.92 rather than 22.88 mV on
+  gf180mcuD, the gate's energy 3.028 rather than 3.026 pJ and 4.452 rather
+  than 4.430 pJ, the current while off as it was. Every expectation
+  passes on both PDKs.
 
 ## Widths
 
@@ -96,41 +148,44 @@ At least width, the switch fails its drop on both PDKs, and with the
 parameters' widths it passes. The worst drop over the spec's 45
 conditions (ss, 125 °C and 0.9 of the supply), after layout, against the
 limit, from the block's sweep (`power_switch_sweep`) of `wire_width` and
-`rail_width`, the rows' gaps `auto`, with the cell's area:
+`rail_width`, the rows' gaps `auto`, with the cell's area, its tap rows
+among it ([The tap rows](#the-tap-rows)):
 
 | Widths | sky130A (16.2 mV) | gf180mcuD (29.7 mV) |
 |---|---|---|
 | Before layout | 9.55 mV | 21.0 mV |
-| Least (no `width`, the rail at its least) | 26.4 mV, fails at 45 conditions; 396 µm² | 33.1 mV, fails at 3; 312 µm² |
-| 0.6 µm | 23.7 mV, fails at 36; 414 µm² | 31.7 mV, fails at 2; 323 µm² |
-| 1.0 µm | 14.5 mV; 451 µm² | 24.4 mV; 346 µm² |
-| 1.5 µm, the parameters' | 13.1 mV; 497 µm² | 22.9 mV; 384 µm² |
-| The wires at 1.5 µm, the rail at its least | 14.7 mV; 474 µm² | 23.9 mV; 380 µm² |
-| The rail at 1.5 µm, the wires at their least | 25.7 mV, fails at 45; 433 µm² | 32.9 mV, fails at 3; 339 µm² |
+| Least (no `width`, the rail at its least) | 26.4 mV, fails at 45 conditions; 443 µm² | 33.3 mV, fails at 3; 351 µm² |
+| 0.6 µm | 23.7 mV, fails at 38; 461 µm² | 31.8 mV, fails at 2; 362 µm² |
+| 1.0 µm | 14.5 mV; 498 µm² | 24.4 mV; 385 µm² |
+| 1.5 µm, the parameters' | 13.1 mV; 544 µm² | 22.9 mV; 423 µm² |
+| The wires at 1.5 µm, the rail at its least | 14.7 mV; 521 µm² | 24.0 mV; 419 µm² |
+| The rail at 1.5 µm, the wires at their least | 25.8 mV, fails at 45; 479 µm² | 33.1 mV, fails at 3; 378 µm² |
 
 At least width the wiring adds 16.9 mV on sky130A (16 Ω at 1.06 mA),
-more than the switch's own 9.55 mV, and 12.1 mV on gf180mcuD (15 Ω at
+more than the switch's own 9.55 mV, and 12.3 mV on gf180mcuD (15 Ω at
 0.80 mA); with the parameters' widths, 3.6 and 1.9 mV. The widths cost
 area: the tracks and the rail are taller, and the gaps, which the
-lowering widens to fit them, with them: 25 % of the cell on sky130A and
-23 % on gf180mcuD. 1.0 µm would pass in less, with less margin.
+lowering widens to fit them, with them: 23 % of the cell on sky130A and
+21 % on gf180mcuD. 1.0 µm would pass in less, with less margin.
 
 - **On sky130A no size of the switch passes at least width**, as the
   wiring alone takes more than the limit: 800 µm drops 24.8 mV (and the
   review found 1200 µm failing too, with stated gaps).
-- **On gf180mcuD a larger switch passes at least width.** 300 µm drops
-  29.65 of 29.7 mV and passes every limit, its gate's energy a cycle 20 %
-  more than the wide design's (5.30 against 4.43 pJ) in a smaller cell
-  (365 µm²); 350 µm drops 27.4 mV, and fails only its gate's energy (6.18
-  of 5.54 pJ). So there the widths buy margin and gate energy rather than
-  the drop alone.
+- **On gf180mcuD a larger switch at least width falls just short.**
+  300 µm, which passed every limit before the tap rows (29.65 of 29.7 mV),
+  drops 29.9 mV with them, failing at one condition, its gate's energy a
+  cycle 5.33 pJ against the wide design's 4.45, in a cell of 410 µm²;
+  350 µm drops 27.6 mV, and of the spec's limits fails only its gate's
+  energy (6.21 of 5.54 pJ). Both have 7 electromigration findings, as
+  their wires at least width do (below). So there the widths buy the drop
+  within the gate's energy.
 - **Most of what the widths buy is the cuts**: `m2` and `m3` are 0.125
   and 0.047 Ω a square on sky130A, but a single `via1` is 4.5 Ω and a
   `via2` 3.4 Ω, and on gf180mcuD each 4.5 Ω. At 0.6 µm the wires are
   wider but each junction is still one cut, and it fails; from 1.0 µm the
   junctions are 2 × 2 arrays (3 × 3 at 1.5 µm), and it passes.
-- **The rail's width** buys 1.6 mV with the wide wires on sky130A (1.0 mV
-  on gf180mcuD), and 0.7 mV without them.
+- **The rail's width** buys 1.6 mV with the wide wires on sky130A (1.1 mV
+  on gf180mcuD), and 0.6 mV without them (0.2 mV).
 
 At least width the wires would also break the PDKs' electromigration
 limits, which the block's electromigration test holds them to
@@ -149,9 +204,9 @@ via at 125 °C (section 14.2). At 1.5 µm, 0.27 and 0.53 mA per µm, and
 | | sky130A | gf180mcuD |
 |---|---|---|
 | Drop at the domain's current (at most 16.2 and 29.7 mV) | 9.55 / 13.1 mV | 21.0 / 22.9 mV |
-| Off current (at most a hundredth of the load, 10.6 and 8.0 µA) | 5.74 / 5.74 µA | 27.8 / 28.0 nA |
-| Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 3.03 pJ | 4.19 / 4.43 pJ |
-| Area (at most 622 and 481 µm²) | 30.835 × 16.12 µm, 497 µm² | 24.02 × 15.99 µm, 384 µm² |
+| Off current (at most a hundredth of the load, 10.6 and 8.0 µA) | 5.62 / 5.62 µA | 27.8 / 28.0 nA |
+| Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 3.03 pJ | 4.19 / 4.45 pJ |
+| Area (at most 622 and 481 µm²) | 30.835 × 17.64 µm, 544 µm² | 24.02 × 17.61 µm, 423 µm² |
 
 (The worst over each test's conditions, before / after layout.)
 

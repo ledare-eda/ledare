@@ -23,8 +23,8 @@ SKY130's high-voltage wells and the sign-off answers in files of their
 own (!290), 7c, the excursions listed per node, as the user decided
 (!292), 5b-2, the Miller OTA's tap row (!293), 5b-3, the StrongARM's
 tap row (!294), 2e, the sign-off table of every block and variant, and
-its check (!295), and 5b-5, the well tap between inverter_x3's rows on
-sky130A (!297).
+its check (!295), 5b-5, the well tap between inverter_x3's rows on
+sky130A (!297), and 5b-4, the power switch's tap rows (!296).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1737,6 +1737,17 @@ order in which they're built, below the list.
    and the inverter's own on both PDKs, don't move: its worst is 2.38 µm
    on sky130A. The buffer's layout test draws the stages' sky130A cells at
    6 µm and measures them and the buffer, as 5b-1's does.
+
+   5b-4 is **built** (!296): the power switch's picture has a well tap
+   beyond each row's gates, on both PDKs (decision 13), joined to the rail
+   between the rows by a column of `vdd` of their own on `m4`, at its
+   least, which !298 let the width leave out while the rail's other
+   landing keeps its arrays (decisions/blocks.md, "The power switch has a
+   well tap beyond each row's gates, ..."). Its rows, 7.48 µm from their
+   taps on sky130A, are within 4.15 µm, 0.69 of 6 µm; its sky130A cell is
+   9.4 % larger, gf180mcuD's 10.1 %, its worst 4.13 µm, 0.21 of 20 µm. Its
+   layout test draws the sky130A cell at 6 µm and measures it, as 5b-1's
+   does.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -1991,9 +2002,9 @@ it reads, and what else is in flight:
 | 5b-1 (!287, built) | 5 | Tap rows in the low-offset OTA, one between each quad's rows on both PDKs, with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2 |
 | 5b-2 (!293, built) | 5 | Tap rows in the Miller OTA, a well tap between the tail and the pair on sky130A, whose picture is its own (decision 13), with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2, !272 merged |
 | 5b-3 (!294, built) | 5 | A tap row in the StrongARM, between its latch and its pair on both PDKs, the DAC comparator following it, with their goldens and the post-layout table; a layout test that draws both pictures' sky130A cells at 6 µm and measures them | 5a-2 |
-| 5b-4 | 5 | Tap rows in the power switch, with its goldens and post-layout tables, and the sign-off tables that it moves | 5a-2 |
+| 5b-4 (!296, built) | 5 | Tap rows in the power switch, a well tap beyond each row's gates on both PDKs, joined by a column of `vdd` on `m4` at its least (!298), with its goldens, README's tables and sign-off table; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2, !298 |
 | 5b-5 (!297, built) | 5 | A well tap between inverter_x3's rows on sky130A, in a second picture of the inverter's that a field of its parameters chooses (decision 13), the buffer following it, with their goldens, the README's tables and the sign-off tables that it moves; a layout test that draws the stages' sky130A cells at 6 µm and measures them and the buffer | 5a-2 |
-| 5c | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves | 5b-1 to 5b-5 |
+| 5c | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves; the blocks' copies of the layout test that draws their sky130A cells at 6 µm go, as the sign-off test holds the cells to it from then | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers; and the sign-off tables that it moves. With them, the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table reads states them (framework_feedback.md, "What a check leaves out is sometimes in a comment alone"): the DRC line's reason that density isn't checked, a comment in gf180mcuD.textproto beside `decks=all,-density`, and the matching line's matched-pair guidelines that no threshold checks, GF180MCU's MP.3 and MP.6 to MP.8, in no descriptor ("What the PDKs don't publish enough to check") | 5a, 6c |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b |
@@ -2208,14 +2219,18 @@ answered the question that step 5a's review raised; and 7 again on
     with the checks of Ledare's own ([Exceptions and
     opt-outs](#exceptions-and-opt-outs)).
 13. **Where one picture draws a block on both PDKs, its tap rows go on
-    both; where each PDK has a picture of its own, a tap row goes only
-    on the PDK that needs it; and where a block needs a second picture
-    for a tap row, a parameter chooses it on that PDK alone**, decided on
-    5b-1 (!287) and 5b-2 (!293), and the last on 2026-10-30, on 5b-5
-    (!297), where inverter_x3 alone needs the inverter's well tap between
-    its rows, and on sky130A alone: the second picture is there either
-    way, and on sky130A alone it saves gf180mcuD 8.9 % of inverter_x3's
-    and the buffer's area. The parameter is stated, as the descriptor's
-    tap distance gives sky130A 15 µm until 5c
+    both; where each PDK has a picture of its own, a tap row goes only on
+    the PDK that needs it; and where a block needs a second picture for a
+    tap row, a parameter chooses it on that PDK alone**, decided on 5b-1
+    (!287) and 5b-2 (!293), and the last on 2026-10-30, on 5b-5 (!297),
+    where inverter_x3 alone needs the inverter's well tap between its
+    rows, and on sky130A alone: the second picture is there either way,
+    and on sky130A alone it saves gf180mcuD 8.9 % of inverter_x3's and the
+    buffer's area. The parameter is stated, as the descriptor's tap
+    distance gives sky130A 15 µm until 5c. The first was kept the same day
+    for the power switch (5b-4, !296), every size of which needs its tap
+    rows on sky130A, so that a second picture would be there only to save
+    gf180mcuD's area, 10 % once !298 let the column that joins them stay
+    narrow, and its 300 µm alternative at least width
     ([decisions/blocks.md](../decisions/blocks.md), "Where one picture
     draws a block on both PDKs, its tap rows go on both, ...").

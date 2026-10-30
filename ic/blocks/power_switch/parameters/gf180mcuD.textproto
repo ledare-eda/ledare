@@ -6,9 +6,9 @@
 # the rest to the wiring (README.md, "Spec").
 header { w { um: 250 } l { um: 0.28 } fingers: 50 }
 
-# The supplies' wires from m2 up and the rail that the sources strap to,
+# The supplies' wires on m2 and m3 and the rail that the sources strap to,
 # which carry the domain's current, and the arrays of cuts where they meet:
-# at their least widths the drop after layout is 33.1 mV (README.md,
+# at their least widths the drop after layout is 33.3 mV (README.md,
 # "Widths").
 wire_width { um: 1.5 }
 rail_width { um: 1.5 }
