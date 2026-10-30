@@ -296,9 +296,10 @@ tail's columns beside the wider replica unable to land on the tail rows'
 narrower tracks; 2 at the tap between the tail rows; and 16 at the
 replica's sources, an even number with no middle contact. It draws
 other widths of the pair, 32 and 96 µm, the loads' lengths that the load
-sweep tries, and the bias sweep's longer bias devices, whose tail rows
-are wider than the quad, in an 18.84 × 61.53 µm cell, over the area
-limit. Of the framework's size changes, one more finger, twice the
+sweep tries, and bias devices twice as wide and 1 µm long, whose tail
+rows are wider than the quad, in an 18.84 × 53.91 µm cell. It refuses the
+bias sweep's longer ones, 16/1 µm, beyond sky130A's 6 µm (Reproducing
+comparisons). Of the framework's size changes, one more finger, twice the
 fingers and twice the length of each transistor
 (`:resistor_preamp_size_variants_golden` in
 [ic/framework_tests](../../framework_tests)), it draws one of six, the
@@ -469,14 +470,18 @@ of the supply, which the replica corrects
 resistor-load preamplifier uses an input-pair replica to bias its tail");
 the sweep's figures weren't kept. Those fields went with that layout, and
 the sweep now compares the selected circuit with the longer bias devices
-alone, which the picture draws with the tail in two rows wider than the
-quad, in an 18.84 × 61.53 µm cell, over the area limit. The load sweep
-holds bias fixed while changing each of the loads' three parallel strips'
-lengths to 5.2, 5.38, or 5.6 µm; the table below is its run with two
-strips, of 3.2, 3.4, or 3.6 µm, before step 6c widened the loads
-("Resistor current"). Both run the spec's deterministic
-electrical and area checks before and after layout, and DRC, LVS,
-matching, and electrical symmetry:
+alone, 16/1 µm (`replica_long_bias`), which the picture drew with the tail
+in two rows wider than the quad, in an 18.84 × 61.53 µm cell, over the
+area limit. That variant no longer draws on sky130A, whose 6 µm the rows
+hold it to: the replica's and the reference's rows stand between two tap
+rows, and the replica's furthest point is 6.901 µm from them, so a run
+would report its layout refused. The load sweep holds bias fixed while
+changing each of the loads' three parallel strips' lengths to 5.2, 5.38,
+or 5.6 µm; the table below is its run with two strips, of 3.2, 3.4, or
+3.6 µm, before step 6c widened the loads ("Resistor current"). Both run
+the spec's deterministic electrical and area checks before layout, and
+after it, with DRC, LVS, matching, and electrical symmetry, each variant
+that draws, which on sky130A `replica_long_bias` doesn't:
 
 ```sh
 bazel run //ic/blocks/resistor_preamp:resistor_preamp_sweep -- \
@@ -516,8 +521,8 @@ the pins reach their edges, a parent joins every port, each of the
 loads' terminals is left on `m2` by two landings, `vdd`'s run spans
 strap to strap as wide as the parameters state, the layout refuses
 other tail ratios, finger counts, one strip a load and parameters
-without a `vdd` width by name, and draws other sizes
-(`resistor_preamp_layout_test.py`). The layout golden covers the
+without a `vdd` width by name, draws other sizes and refuses the bias
+sweep's longer bias devices (`resistor_preamp_layout_test.py`). The layout golden covers the
 selected cell.
 
 ## Bias startup characterization

@@ -22,10 +22,22 @@ from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.routing.pictures.crossing_cases import CASES, Case
 from ic.ledare.layout.routing.renaming import drawn, fingerprints
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
+
+# The cases whose rows sky130A's 6 um refuses, 6.35 to 9.45 um from their
+# taps, which draw it at Magic's 15 um, which its DRC checks; the latch
+# draws at the descriptor's (decisions/rows.md, "A fixture of Ledare's
+# whose subject isn't the tap distance ...").
+_AT_15_UM = frozenset({"latch_below_resets", "quad", "two_quads"})
+
+
+def _pdk(case: str) -> pdks.Pdk:
+    """The PDK as case `case` draws it."""
+    return fixture_pdk(PDK) if case in _AT_15_UM else pdks.load(PDK)
 
 
 def runfile(name: str) -> Path:
@@ -50,9 +62,9 @@ class CrossingsCheckTest(unittest.TestCase):
         # The half turns pair the crossings' steps and ends, which mirror_x
         # draws unlike each other; and the vias on the axis under a column
         # are drawn on it, the column in the case's overlay.
-        pdk = pdks.load(PDK)
         for name, case in CASES.items():
             with self.subTest(case=name):
+                pdk = _pdk(name)
                 layout = Layout(case.block(pdk), pdk)
                 expansion = expand(
                     case.routing(PDK),
@@ -63,10 +75,10 @@ class CrossingsCheckTest(unittest.TestCase):
                 self.assertEqual(expansion.asymmetric, ())
 
     def test_crossings_pass_drc_lvs_and_the_symmetry_check(self) -> None:
-        pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for name, case in CASES.items():
             with self.subTest(case=name):
+                pdk = _pdk(name)
                 block = case.block(pdk)
                 layout = Layout(block, pdk)
                 native = case.place(layout)
@@ -114,10 +126,12 @@ class CrossingsCheckTest(unittest.TestCase):
         # The lowering draws each case's graph the same whatever its objects
         # are called (ic/ledare/layout/routing/renaming.py), the ends that
         # the pulls hold included.
-        pdk = pdks.load(PDK)
         for name, case in CASES.items():
+            pdk = _pdk(name)
 
-            def placed(case: Case = case) -> tuple[Layout, NativeRows]:
+            def placed(
+                case: Case = case, pdk: pdks.Pdk = pdk
+            ) -> tuple[Layout, NativeRows]:
                 layout = Layout(case.block(pdk), pdk)
                 return layout, case.place(layout)
 

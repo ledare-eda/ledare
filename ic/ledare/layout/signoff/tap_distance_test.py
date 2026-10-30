@@ -18,6 +18,7 @@ from ic.ledare.layout import inverter_case, reading
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, report_pb2, tap_distance, taps
+from ic.ledare.layout.signoff.tap_distance_testing import at_tap_distance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -53,17 +54,6 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     return block, layout.finish()
 
 
-def _limited(pdk: pdk_lib.Pdk, distance: int) -> pdk_lib.Pdk:
-    """`pdk` with every class's tap distance `distance` nm, which the rows
-    wouldn't draw by, to hold a layout drawn on `pdk` to."""
-    descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk.descriptor)
-    for rule in descriptor.signoff.tap_distance.limits.rules:
-        for step in rule.steps:
-            step.distance_nm = distance
-    return pdk_lib.Pdk(descriptor)
-
-
 class FindingsTest(unittest.TestCase):
     def test_the_device_that_comes_nearest_where_none_falls_short(self) -> None:
         """One finding, the device with the worst ratio, its diffusion's
@@ -87,7 +77,7 @@ class FindingsTest(unittest.TestCase):
                 )
                 # The inverter's NMOS is beside the PMOS's well, at the
                 # rows' least space, under 1 um on gf180mcuD, whose LU.3 and
-                # LU.4 step by it; sky130A's flat 15 um asks no space.
+                # LU.4 step by it; sky130A's flat 6 um asks no space.
                 if name == "gf180mcuD":
                     self.assertEqual(finding.limit, 15)
                     self.assertLess(finding.well_space_um, 1)
@@ -106,7 +96,7 @@ class FindingsTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
-                tech = Tech(_limited(pdk, 500))
+                tech = Tech(at_tap_distance(pdk, 500))
                 found = tap_distance.findings(cell, block.package, tech)
                 self.assertEqual(sorted(f.item for f in found), ["MN", "MP"])
                 self.assertTrue(all(f.ratio > 1 and f.limit == 0.5 for f in found))
@@ -120,7 +110,7 @@ class FindingsTest(unittest.TestCase):
         in the flat cell."""
         pdk = pdk_lib.load("sky130A")
         block, cell = _inverter(pdk)
-        tech = Tech(_limited(pdk, 500))
+        tech = Tech(at_tap_distance(pdk, 500))
         distances = taps.Distances(taps.Drawing.of(s for _, s in cell.flat()))
         diffusion = [s.rect for s in cell.shapes if s.layer == "diff" and not s.net]
         for finding in tap_distance.findings(cell, block.package, tech):
@@ -191,7 +181,9 @@ class SignoffTestTest(unittest.TestCase):
     def setUp(self) -> None:
         pdk = pdk_lib.load("sky130A")
         block, cell = _inverter(pdk)
-        found = main.measure(cell.library(pdk.name), block.package, _limited(pdk, 500))
+        found = main.measure(
+            cell.library(pdk.name), block.package, at_tap_distance(pdk, 500)
+        )
         self.ratios = {f.item: f.ratio for f in found.findings}
         directory = Path(tempfile.mkdtemp())
         self.report = directory / "signoff_report.binarypb"

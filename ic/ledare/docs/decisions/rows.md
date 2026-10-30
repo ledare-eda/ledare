@@ -463,3 +463,40 @@ only the sizes that they need); exempting every rule of `m1`'s area
 per case to keep LVS (41 pictures for what a quick automatic default
 would route; proposals/framework_feedback.md, "Nothing routes rows that
 no picture was written for").
+
+**A fixture of Ledare's whose subject isn't the tap distance draws
+sky130A at Magic's 15 um where the descriptor's 6 um would refuse it; one
+whose subject is the tap distance is held to the descriptor's figure, as
+the blocks are.** sky130A's descriptor gives SkyWater's 6 um
+(pdks_and_tools.md, "A PDK's tap distance is per device class, ..."),
+and the rows refuse a row that its tap rows don't hold within it ("A
+row's taps hold it within its devices' tap distance ..."). Ledare's
+fixtures size their rows for what they test, the rows' fingers and
+checks, the lowering, the pictures' crossings, widths and statements,
+hierarchy and matching, and a tap row that 6 um asked of one would change
+what it tests, for a hazard that isn't its subject. So a fixture that
+6 um refuses takes its PDK from `fixture_pdk`
+(ic/ledare/layout/signoff/tap_distance_testing.py, a test-only library
+that only Ledare's packages see), case by case, or by family where a
+seed draws the cases (the random pictures), which gives sky130A at
+15 um from a tap, as Magic's drc(full) codes LU.2 and LU.3 for every
+diffusion, its reading of SkyWater's "15um between taps" where a chip
+marks areaid.ld: the rule rests on Magic's DRC passing what such a
+fixture draws, which the check tests among them run. A fixture that 6 um
+draws keeps the descriptor, so that it draws what sky130A draws; !300
+lists the fixtures that 6 um refused. A fixture whose subject is the tap
+distance, the reaches of rows/taps_test.py and the conformance suite's,
+is held to 6 um. A layout generator caches a copy's cells apart from the
+descriptor's (layout_library.md, "A layout generator caches a cell by its
+parameters and the `Pdk` object that drew it, ..."), so a test may draw
+at both.
+*Rejected:* tap rows or narrower devices in every fixture that 6 um
+refuses (each would be another fixture, whose figures its tests pin, for
+a hazard that isn't their subject, and the random pictures would need a
+tap row beside every row); every fixture that 6 um refuses at 15 um, the
+reaches' too (the reach would be tested only at a figure that no block
+draws at, where it was at 6 um that the low-offset OTA needed its tap
+rows to move further apart than 5a let them, "As a lowering spreads the
+rows, ..."); every fixture of Ledare's at 15 um, those that 6 um draws
+too (41 test files, which would stop drawing what sky130A draws where
+they can).

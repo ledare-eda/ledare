@@ -36,6 +36,7 @@ from ic.ledare.layout.routing.pictures import (
     spacing,
 )
 from ic.ledare.layout.routing.pictures.expansion import explaining
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import (
     Block,
@@ -207,7 +208,10 @@ def _block(pdk: pdks.Pdk, *, vdd: bool = False) -> Block:
 
 
 def _placed(pdk_name: str, *, vdd: bool = False) -> tuple[Layout, NativeRows]:
-    pdk = pdks.load(pdk_name)
+    # Its rows are 7.79 um from their tap on sky130A, which draws them at
+    # Magic's 15 um (decisions/rows.md, "A fixture of Ledare's whose subject
+    # isn't the tap distance ...").
+    pdk = fixture_pdk(pdk_name)
     layout = Layout(_block(pdk, vdd=vdd), pdk)
     native = layout.place_rows(
         tap("vss", name="top"),

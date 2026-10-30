@@ -665,10 +665,9 @@ one picture where only some of its sizes need it (the inverter's own cell
 2.38 µm from its tap, doesn't need); the choice derived from the
 descriptor's tap distance, the second picture where the rows find one tap
 row too far (it would give one layout per circuit on each PDK, so never
-two cells of one name, but the cell would move at 5c, as the descriptor
-gives sky130A 15 µm until then, and the layout would need to ask the rows,
-before placing them, whether one tap row holds the PMOS, or a figure of
-the PDK's in the layout, which the inverter's entry rejects as a bound on
+two cells of one name, but the layout would need to ask the rows, before
+placing them, whether one tap row holds the PMOS, or a figure of the
+PDK's in the layout, which the inverter's entry rejects as a bound on
 `wp`).
 
 ## StrongARM and double tail
@@ -2158,11 +2157,12 @@ only: the input's from its gates, left of `vdd`'s strap, and the output's
 from its PMOS's drain. At one edge, a chain's pins overlap: the buffer's
 `connect` joins its first inverter's output to its second's input for any
 second inverter that the inverter draws, up to 4.95 times as wide as the
-first on gf180mcuD, and not at 5.05, and on sky130A, where the second has
+first on gf180mcuD, and not at 5.05, where the second's gates stand above
+the first's top, and on sky130A, where the second has
 the well tap between its rows that inverter_x3 has there ("The inverter
 draws a well tap between its rows where its parameters ask, ..."), up to
-5.1 times, and not at 5.2, where the second's gates stand above the
-first's top (`buffer_layout_test`). On
+5.1 times, beyond which its rows refuse the second stage
+(`buffer_layout_test`). On
 gf180mcuD the PMOS stands 20 nm further below its tap than the rules ask
 for that: a wide NMOS's drain via, which the output's column pulls up,
 pushes the gates' via up, and without the 20 nm the pins overlap only up
@@ -2229,9 +2229,9 @@ cell can't place the inverter at one size both with it and without: a
 buffer whose second stage has the first's widths and the well tap fails to
 finish, with two cells of one name (`buffer_layout_test`). With it the
 buffer's stages join up to a second stage 5.1 times the first on sky130A.
-At 5.15 times their pins join too, at 15 µm, but the rows' reach rule
-(rows.md, "As a lowering spreads the rows, ...") refuses that stage at
-6 µm, though the cell drawn at 15 µm measures 5.97 µm. *Rejected:* the
+At 5.15 times the rows' reach rule (rows.md, "As a lowering spreads the
+rows, ...") refuses that stage at sky130A's 6 µm, though drawn at Magic's
+15 µm its pins join and it measures 5.97 µm. *Rejected:* the
 input's column from the via above the well tap (its pin then starts above
 the tap row, and the stages join only up to 3.55 times); the PMOS folded
 into two fingers, which needs no tap row (another circuit, which moves the

@@ -24,10 +24,11 @@ own (!290), 7c, the excursions listed per node, as the user decided
 (!292), 5b-2, the Miller OTA's tap row (!293), 5b-3, the StrongARM's
 tap row (!294), 2e, the sign-off table of every block and variant, and
 its check (!295), 5b-5, the well tap between inverter_x3's rows on
-sky130A (!297), 5b-4, the power switch's tap rows (!296), and 6d, the
+sky130A (!297), 5b-4, the power switch's tap rows (!296), 6d, the
 checks that read the electromigration check's pool sharing one pair of
 rules and one verdict on an opt-out, and the three that read it beside it
-one program's shape (!299).
+one program's shape (!299), and 5c, sky130A's 6 µm in its descriptor
+(!300).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -128,7 +129,7 @@ publish enough to check goes on a list of its own. What it proposes:
 |---|---|---|---|
 | Width, space, enclosure, area, notch, wide metal, cuts, wells, implants, off-grid geometry, MIM and resistor rules | The PDK's decks (`:<block>_<pdk>_drc`) | KLayout's signoff deck, `decks=all,-density` | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol`, `offgrid` |
 | Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | Magic's `antennacheck`, a deck of DRC's action since step 4: neither DRC deck as run has antenna rules |
-| Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/layout/signoff/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows, the test, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm (6 µm from step 5c) |
+| Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/layout/signoff/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows and the test, at SkyWater's 6 µm outside areaid.ld, since step 5c. Magic's `drc(full)` holds LU.2, LU.2.1 and LU.3 at 15 µm, as Magic writes the marker only over the GDS that it outputs. KLayout's deck checks neither |
 | Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/layout/signoff/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
@@ -810,8 +811,8 @@ found that this costs today's blocks nothing:
 - the one run between 15 and 20 µm, the preamplifier's M1/M2 at
   15.02 µm, has y = 1.30 µm, where 20 µm holds.
 
-**SKY130.** The descriptor's 15 µm is what Magic checks: LU.2, LU.2.1
-and LU.3, in `drc(full)`. But Magic draws its LOWTAPDENSITY marker over
+**SKY130.** Magic checks LU.2, LU.2.1 and LU.3 at 15 µm, in
+`drc(full)`. But Magic draws its LOWTAPDENSITY marker over
 the top cell, shrunk by 250 µm, under the comment "check 15um distance
 to taps (otherwise 6um is used)". SkyWater's layer table says of
 areaid.ld, 81:14:
@@ -1702,11 +1703,10 @@ order in which they're built, below the list.
    low-offset OTA's picture has a tap row between each quad's rows, ...").
    Its worst sky130A diffusion is 5.92 µm from its taps, 0.99 of 6 µm,
    where it was 10.62 µm; gf180mcuD's cell is 3.5 % larger, and its worst
-   6.22 µm, 0.31 of 20 µm. Its layout test draws the sky130A cell with a
-   copy of the descriptor at 6 µm, as the rows and the lowering will hold
-   it from 5c, and measures it as the sign-off test will: the same cell as
-   at 15 µm, every diffusion within 6 µm, which 5a-2's reach lets the
-   lowering draw and 5a's didn't.
+   6.22 µm, 0.31 of 20 µm. Its layout test, until 5c gave the descriptor
+   6 µm, drew the sky130A cell with a copy of the descriptor at 6 µm and
+   found the same cell as at 15 µm, every diffusion within 6 µm, which
+   5a-2's reach let the lowering draw and 5a's didn't.
 
    5b-2 is **built** (!293): the Miller OTA's sky130A core has a well tap
    between the tail and the pair (decisions/blocks.md, "The Miller OTA's
@@ -1715,8 +1715,8 @@ order in which they're built, below the list.
    the middle of the sky130A core's three PMOS rows, is 4.85 µm from its
    taps, where it was 8.18 µm, and its worst sky130A diffusion the
    driver's, 5.21 µm, 0.87 of 6 µm, as before; its sky130A cell is 1.9 %
-   larger. Its layout test draws the sky130A cell at 6 µm and measures
-   it, as 5b-1's does.
+   larger. Its layout test measured the sky130A cell at 6 µm until 5c, as
+   5b-1's did.
 
    5b-3 is **built** (!294): the StrongARM's picture has a substrate tap
    row between the latch and the pair, on both PDKs, as its one picture
@@ -1726,8 +1726,8 @@ order in which they're built, below the list.
    sky130A diffusion, the latch's, is 2.30 µm from its taps, 0.38 of 6 µm,
    where it was 7.85 µm; each PDK's cell is 3.1 % larger, gf180mcuD's
    0.54 µm taller, its worst 2.50 µm, 0.13 of 20 µm. The DAC comparator,
-   which places it, moves with it. Its layout test draws both pictures'
-   sky130A cells at 6 µm and measures them, as 5b-1's does.
+   which places it, moves with it. Its layout test measured both
+   pictures' sky130A cells at 6 µm until 5c, as 5b-1's did.
 
    5b-5 is **built** (!297): the inverter has a second picture with a well
    tap between its rows, which a field of its parameters,
@@ -1738,8 +1738,8 @@ order in which they're built, below the list.
    3.715 µm from its taps on sky130A, 0.62 of 6 µm, where it was 6.575 µm;
    both cells are 4.7 % larger there, 0.525 µm taller. gf180mcuD's cells,
    and the inverter's own on both PDKs, don't move: its worst is 2.38 µm
-   on sky130A. The buffer's layout test draws the stages' sky130A cells at
-   6 µm and measures them and the buffer, as 5b-1's does.
+   on sky130A. The buffer's layout test measured the stages' sky130A cells
+   and the buffer at 6 µm until 5c, as 5b-1's did.
 
    5b-4 is **built** (!296): the power switch's picture has a well tap
    beyond each row's gates, on both PDKs (decision 13), joined to the rail
@@ -1749,8 +1749,45 @@ order in which they're built, below the list.
    well tap beyond each row's gates, ..."). Its rows, 7.48 µm from their
    taps on sky130A, are within 4.15 µm, 0.69 of 6 µm; its sky130A cell is
    9.4 % larger, gf180mcuD's 10.1 %, its worst 4.13 µm, 0.21 of 20 µm. Its
-   layout test draws the sky130A cell at 6 µm and measures it, as 5b-1's
-   does.
+   layout test measured the sky130A cell at 6 µm until 5c, as 5b-1's did.
+
+   5c is **built** (!300): sky130A's descriptor gives SkyWater's 6 µm
+   outside areaid.ld to both classes, "SkyWater's layer table, areaid.ld
+   (81:14): 6 um outside it" in the sign-off tables
+   (decisions/pdks_and_tools.md, "A PDK's tap distance is per device
+   class, ..."), by which the rows place their taps, the lowering keeps
+   them within reach, and the sign-off test holds every block's and
+   variant's cell. Magic's `drc(full)` still holds LU.2, LU.2.1 and LU.3
+   at 15 µm, as it writes areaid.ld over the GDS that it outputs rather
+   than reading it, and KLayout's deck checks neither. No block's layout
+   moves: every golden of the block packages and of ic/framework_tests
+   passes, the kept layouts' too, and so do the 24 sky130A sign-off tests,
+   the worst the low-offset OTA's M1, 0.99 of 6 µm. The 25 sign-off tables
+   with a sky130A tap distance line take the new source, and the 21 that
+   state a worst, the blocks' and variants' and Ledare's unfinished
+   fixture's, go from "of 15 µm" to "of 6 µm", none changing its rating.
+   The five copies of 5b's layout test at 6 µm go. The inverter's stays,
+   as it checks which picture its parameter chooses, and that the rows
+   refuse the plain one at inverter_x3's widths on sky130A; and the
+   StrongARM's measures the four tracks' cell, a layout that the block
+   keeps, which no sign-off test reads. 6 µm refuses what 15 µm drew at
+   sizes that no target declares:
+   - the buffer's second stage at 5.15 times, beyond its stated range;
+   - the resistor-load preamplifier's bias devices at 16/1 µm, the bias
+     sweep's `replica_long_bias`, which no longer draws on sky130A;
+   - fixtures of eight of Ledare's tests, which draw sky130A at Magic's
+     15 µm, case by case, through `fixture_pdk`, as their subject isn't the
+     tap distance (decisions/rows.md, "A fixture of Ledare's whose subject
+     isn't the tap distance draws sky130A at Magic's 15 um, ..."); the
+     reaches' fixtures of rows/taps_test.py hold at 6 µm.
+
+   As those tests draw at both figures, a layout generator caches its
+   cells by the `Pdk` object rather than its name
+   (decisions/layout_library.md, "A layout generator caches a cell by its
+   parameters and the `Pdk` object that drew it, ..."). The descriptor and
+   layout.py are in the programs of every layout, check and planning
+   action, so the merge reruns those on both PDKs, about 2,400 actions,
+   and no simulation.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -2016,7 +2053,7 @@ it reads, and what else is in flight:
 | 5b-3 (!294, built) | 5 | A tap row in the StrongARM, between its latch and its pair on both PDKs, the DAC comparator following it, with their goldens and the post-layout table; a layout test that draws both pictures' sky130A cells at 6 µm and measures them | 5a-2 |
 | 5b-4 (!296, built) | 5 | Tap rows in the power switch, a well tap beyond each row's gates on both PDKs, joined by a column of `vdd` on `m4` at its least (!298), with its goldens, README's tables and sign-off table; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2, !298 |
 | 5b-5 (!297, built) | 5 | A well tap between inverter_x3's rows on sky130A, in a second picture of the inverter's that a field of its parameters chooses (decision 13), the buffer following it, with their goldens, the README's tables and the sign-off tables that it moves; a layout test that draws the stages' sky130A cells at 6 µm and measures them and the buffer | 5a-2 |
-| 5c | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves; the blocks' copies of the layout test that draws their sky130A cells at 6 µm go, as the sign-off test holds the cells to it from then | 5b-1 to 5b-5 |
+| 5c (!300, built) | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves; the blocks' copies of the layout test that draws their sky130A cells at 6 µm go, as the sign-off test holds the cells to it from then. As built, with Ledare's fixtures that 6 µm refuses drawn at 15 µm through one test helper, the reaches' fixtures held to 6 µm, and the layout generators' cache keyed by the `Pdk`, not its name | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers; and the sign-off tables that it moves. With them, the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table reads states them (framework_feedback.md, "What a check leaves out is sometimes in a comment alone"): the DRC line's reason that density isn't checked, a comment in gf180mcuD.textproto beside `decks=all,-density`, and the matching line's matched-pair guidelines that no threshold checks, GF180MCU's MP.3 and MP.6 to MP.8, in no descriptor ("What the PDKs don't publish enough to check") | 5a, 6c |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b |
@@ -2238,8 +2275,9 @@ answered the question that step 5a's review raised; and 7 again on
     where inverter_x3 alone needs the inverter's well tap between its
     rows, and on sky130A alone: the second picture is there either way,
     and on sky130A alone it saves gf180mcuD 8.9 % of inverter_x3's and the
-    buffer's area. The parameter is stated, as the descriptor's tap
-    distance gives sky130A 15 µm until 5c. The first was kept the same day
+    buffer's area. The parameter is stated rather than taken from the
+    descriptor's tap distance, which the layout would have to ask the rows
+    before placing them. The first was kept the same day
     for the power switch (5b-4, !296), every size of which needs its tap
     rows on sky130A, so that a second picture would be there only to save
     gf180mcuD's area, 10 % once !298 let the column that joins them stay

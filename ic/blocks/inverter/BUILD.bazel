@@ -86,8 +86,9 @@ picture_explain(
 )
 
 # The well tap between the rows, which no target of the inverter's own
-# draws, on each PDK: inverter_x3 sets it on sky130A alone (the buffer's
-# BUILD.bazel), whose layout test draws it there at 6 um.
+# draws, on each PDK, and on sky130A the plain picture refused at
+# inverter_x3's widths: inverter_x3 sets it there alone (the buffer's
+# BUILD.bazel), whose sign-off test holds it to sky130A's 6 um.
 py_test(
     name = "inverter_layout_test",
     size = "small",

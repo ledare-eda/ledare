@@ -1171,8 +1171,8 @@ well: the square of the narrower leaves each landing one cut of `via2`,
 sky130A holds its blocks to 6 µm from a tap, SkyWater's distance where
 the chip doesn't mark them low tap density
 ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
-decision 4; its descriptor gives Magic's 15 µm until that proposal's
-step 5c). The sky130A core's tail row, M5 with M8, the middle of its three
+decision 4), which its descriptor gives. The sky130A core's tail row, M5
+with M8, the middle of its three
 PMOS rows between its top tap row and the well tap below the pair, was
 8.18 µm from its taps (8.29 µm by step 1's probe, 10.19 µm by the rows'
 measure before step 5a). A well tap between the tail and the pair
@@ -1181,9 +1181,8 @@ measure before step 5a). A well tap between the tail and the pair
 of it, and its picture is its own, so it has none
 ([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "Where one
 picture draws a block on both PDKs, its tap rows go on both, ...").
-`miller_ota_layout_test` draws the sky130A cell with a copy of the
-descriptor at 6 µm and measures it with the sign-off check's findings:
-the same cell as at 15 µm, every diffusion within 6 µm.
+The sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell
+to 6 µm.
 
 * **The tap distance** of each sky130A row, its furthest point's, by the
   sign-off module (ic/ledare/layout/signoff/taps.py):
@@ -1198,8 +1197,7 @@ the same cell as at 15 µm, every diffusion within 6 µm.
 
   The worst is then the driver's, where it was, between the substrate
   tap and the ground tap; no row goes in for margin. The sign-off
-  report, at the descriptor's 15 µm: `M6: 5.210 um, 0.35 of 15 um`
-  (`M5: 8.176 um, 0.55 of 15 um`).
+  report: `M6: 5.210 um, 0.87 of 6 um`.
 * **The cell**: 40.32 × 31.33 µm, 1263 µm², from 40.32 × 30.76 µm,
   1240 µm²: 0.57 µm taller, 23 µm² (1.9 %) more, the tail's 370 nm gap
   to the pair now 310 nm either side of the tap row.

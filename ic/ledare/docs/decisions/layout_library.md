@@ -308,8 +308,9 @@ block's own test checks (verification.md, "A cell placed that another
 block's code made ..."). So only sweeps and tests need cells that no
 target draws: a sweep of the parent varies a child's fields, and a test
 draws a block at other sizes (`buffer_layout_test`); and block code
-doesn't read files. Layout generators are cached like schematic
-generators, so a cell is made once per process. A parent's matching test
+doesn't read files. Layout generators are cached, so a cell is made once
+per process and PDK ("A layout generator caches a cell by its parameters
+and the `Pdk` object that drew it, ..."). A parent's matching test
 draws its children's cells rather than reading what their layout actions
 drew: it knows the cells that blocks' own tests check from the
 LedareBlockInfo of every block that the parent depends on, which names
@@ -323,6 +324,34 @@ sweep or a test, and file I/O in block code); a parent's matching test
 reading its children's layout actions' cells (each block's `name` would
 have to carry its layout actions, and every use of the block would build
 its layout and fail with it, for a draw of a second or two).
+
+**A layout generator caches a cell by its parameters and the `Pdk`
+object that drew it, not the PDK's name, so that a copy of a descriptor
+is a PDK of its own.** `pdk.load` gives one object a name, so a process
+draws a block's cell once per PDK. A test or a probe that copies a
+descriptor with another figure, as Ledare's fixtures draw sky130A at
+15 um (rows.md, "A fixture of Ledare's whose subject isn't the tap
+distance draws sky130A at Magic's 15 um, ..."), draws with the copy's
+rules, and a parent drawn with it places children drawn with it. Keyed by the name,
+a parent drawn with a copy placed the cells that an earlier draw with the
+descriptor had cached, either way round: !297's test of the buffer at
+6 um passed a stage that the rows refuse there, which drawn by itself
+failed. The key is the object's identity, as a `Pdk` compares and hashes
+by its descriptor, a message, which hashes not at all; the entry keeps
+the `Pdk`, so that its identity isn't another's.
+It costs a draw per copy alone: no action makes one, and the Miller
+OTA's passive-corner sweep makes one a run. Schematic generators still
+cache by the name, so a copy must leave what a circuit reads as it is:
+the grid and the device, resistor and capacitor classes, their sizes,
+models and nominal supply. A copy that changes the sign-off answers, as
+Ledare's fixtures' tap distance, or the simulation's sections, as the
+passive-corner sweep's, leaves them; one that changes them gets the
+descriptor's circuits under the copy's name.
+*Rejected:* the name (a copy shared the descriptor's cells); the
+descriptor's serialized bytes (equal copies would share, but every look
+up of a child would serialize the descriptor, where identity is what
+`pdk.load` already gives); a `Pdk` that compares and hashes by identity
+(every comparison of two PDKs would change for the cache's sake).
 
 **A module has one layout within a hierarchy.** A GDS has one cell per
 name, so two different cells of one module can't both be in it. A block

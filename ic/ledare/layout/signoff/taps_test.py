@@ -438,7 +438,7 @@ class WellSpaceTest(unittest.TestCase):
         _, run, distances = self._y(900)
         sky130 = Tech(pdk_lib.load("sky130A"))
         self.assertEqual(
-            taps.limit(sky130, distances, run, "core"), (15_000, None, None)
+            taps.limit(sky130, distances, run, "core"), (6_000, None, None)
         )
 
     def test_any_pair_within_50_um_counts(self) -> None:

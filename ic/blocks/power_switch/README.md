@@ -102,10 +102,9 @@ The layout passes DRC and LVS on both PDKs.
 sky130A holds blocks to 6 µm, SkyWater's tap distance where the chip
 doesn't mark them low tap density
 ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md), decision
-4), which its descriptor gives from that proposal's step 5c; until then it
-gives Magic's 15 µm. `power_switch_layout_test` draws the sky130A cell
-with a copy of the descriptor at 6 µm and holds it to 6 µm by the sign-off
-check's own measure. With `mid` alone, each row's gate side was 7.48 µm
+4), which its descriptor gives, and by which the rows draw the cell and
+the sign-off test (`:power_switch_sky130A_signoff`) holds it. With `mid`
+alone, each row's gate side was 7.48 µm
 from its taps on sky130A, 1.25 of 6 µm (7.43 µm on gf180mcuD): the fingers
 are 5 µm wide, and the channel of `vvdd`'s track between each row and the
 rail, 1.68 µm, which the routing needs, keeps the row from `mid`. So a

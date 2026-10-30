@@ -660,27 +660,31 @@ layout {
 # that Ledare's check reads, with their source and each with a comment
 # naming its rule.
 signoff {
-  # LU.2 and LU.3 as Magic's drc(full) codes them, for every diffusion,
-  # 5 V devices' too: within 15 um of a tap's contacts, around wells.
-  # SkyWater gives 15 um only where the chip marks low tap density
-  # (areaid.ld), and 6 um elsewhere, which signoff.md's step 5 holds blocks
-  # to (its decision 4).
+  # SkyWater's layer table says of areaid.ld (81:14): "Low tap density (15um
+  # between taps) area. Must be at least 50um from padframe", whose "6um tap
+  # to diff rule will not be checked in this region" and "can only be used
+  # if there is low risk for latchup". So 6 um from a tap's contacts, around
+  # wells, holds a block wherever a chip places it, and the area's lower
+  # density only where its chip marks it, which no use states (signoff.md's
+  # decision 4). Magic's drc(full) codes LU.2, LU.2.1 and LU.3 as 15 um from
+  # a tap everywhere, its reading of the marked area's "15um between taps",
+  # and no 6 um: it writes areaid.ld over the GDS that it outputs, 250 um
+  # inside the top cell's edges, rather than reading it. So the rows and the
+  # sign-off check hold 6 um, and Magic 15 um.
   tap_distance {
-    source:
-      "Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld "
-      "marks low tap density"
+    source: "SkyWater's layer table, areaid.ld (81:14): 6 um outside it"
     limits {
-      # LU.2 (n-diffusion to a p-tap) and LU.3 (p-diffusion to an n-tap),
-      # for 1.8 V devices.
+      # n-diffusion to a p-tap and p-diffusion to an n-tap, of 1.8 V
+      # devices.
       rules {
         device_class: "core"
-        steps { distance_nm: 15000 }
+        steps { distance_nm: 6000 }
       }
-      # LU.2 and LU.3, which Magic holds the 5 V devices' diffusion to as
-      # well (mvndiff, mvpdiff).
+      # Of 5 V devices too (mvndiff, mvpdiff), which Magic's LU.2 and LU.3
+      # hold as they hold 1.8 V ones.
       rules {
         device_class: "thick_oxide"
-        steps { distance_nm: 15000 }
+        steps { distance_nm: 6000 }
       }
     }
   }

@@ -183,9 +183,9 @@ def _antenna(pdk: Pdk) -> Fixture:
 
 # How far the tap distance's fixture puts its NMOS's furthest point from its
 # tap, around the well, as a share of the least distance that any step of
-# the PDK's rules allows its core devices: 15 um on both PDKs, so about
-# 17.5 um, within DF.13 and DF.14's 20 um on gf180mcuD, which only LU.3's
-# 15 um, by the well beside it, holds it to.
+# the PDK's rules allows its core devices: on gf180mcuD 15 um, so about
+# 17.5 um, within DF.13 and DF.14's 20 um, which only LU.3's 15 um, by the
+# well beside it, holds it to; on sky130A 6 um, so about 7 um.
 TAP_REACH = 1.17
 
 # The tap distance's well: its space to the NMOS's diffusion, under the 1 um
@@ -222,20 +222,28 @@ def tap_distance(pdk: Pdk) -> Fixture:
     layout.pin("g", "m1", gate.rect)
     bottom = tech.snap_up(ground.active.y1 + TAP_WELL_TO_TAP_NM)
     top = tech.snap_down(nmos.active.y0 - TAP_WELL_SPACE_NM)
-    # The path from the top of the NMOS's diffusion at its end to the well's
-    # corner, down its side, and to the middle of the tap, where its
-    # contacts are, `out` beyond the rows' ends: a few percent short of what
-    # the check finds, from the furthest point to the nearest contact.
+    # The path from the middle of the top of the NMOS's diffusion, its
+    # furthest point, to the well's corner `out` beyond the rows' left end,
+    # down its side, and to the tap's leftmost contact, the nearest: what the
+    # check finds, to within a few percent, as the path that it takes may
+    # leave by either corner.
     target = tech.tap_distance("core", lambda _: 0) * TAP_REACH
+    contacts = [
+        shape.rect
+        for shape in native.shapes
+        if shape.layer == "contact" and ground.active.contains(shape.rect)
+    ]
+    nearest = min(contacts, key=lambda rect: rect.x0)
+    end = min(nmos.active.x0, ground.active.x0)
     out = 0
     while (
-        math.hypot(out, nmos.active.y1 - top)
+        math.hypot(nmos.active.cx - (end - out), nmos.active.y1 - top)
         + (top - bottom)
-        + math.hypot(out, bottom - ground.active.cy)
+        + math.hypot(nearest.cx - (end - out), bottom - nearest.cy)
         < target
     ):
         out += tech.grid
-    left = min(nmos.active.x0, ground.active.x0) - out
+    left = end - out
     right = max(nmos.active.x1, ground.active.x1) + out
     layout.add("nwell", Rect(left, bottom, right, top))
     return Fixture(layout.finish(), block.package)

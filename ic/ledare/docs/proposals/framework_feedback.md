@@ -423,6 +423,21 @@ history.
   and lower. *Proposal:* where one tap row holds a row alone, the reach
   also admits the pair's, as a disjunction that the lowering resolves, or
   the pair's alone when the one's contradicts the routing.
+- **A block's kept layouts have no sign-off test** (!300). The StrongARM's
+  four tracks, the double tail's authored construction and the voltage
+  divider's have DRC and LVS (`_check_test_<pdk>`), matching and golden
+  tests, but no `_signoff`: nothing measures a kept layout's finished cell
+  for its tap distance, and nothing checks its well bias. 5c deleted
+  step 5b's copies of the test at 6 µm, whose blocks' cells the sign-off
+  tests hold, but kept a check of the four tracks' cell in
+  `FourTracksLayoutTest` until a sign-off test reads it. The double tail's
+  and the voltage divider's, and the buffer's range of second stages in
+  `buffer_layout_test` (the 0.5 and 5.1 times stages, and the buffers that
+  place them), sizes that no target declares, are held to 6 µm by the
+  rows' placement check alone, and nothing holds a tap that isn't a
+  row's. *Proposal:* `layout_signoff_test`, beside
+  `layout_matching_test`, for a layout that a block keeps, and for a test's
+  sizes of a block.
 
 ## Footguns
 
@@ -876,20 +891,6 @@ history.
   comment at line 28, column 100, covers column 138's run"); or the
   formatter keeps the bands' comments right of the picture's rightmost
   column.
-- **A placed block's cell is cached by the PDK's name, so a parent drawn
-  with another descriptor places its children as drawn with the first**
-  (!297). `LayoutGenerator` keys its cache by the parameters and
-  `pdk.name`, and `Layout.instance` takes a child's cell from it. 5b-5's
-  test draws its cells with a copy of sky130A's descriptor at 6 µm, as
-  5c will draw them: drawn so, the buffer placed its stages' cells that
-  an earlier draw at 15 µm had cached, and a check that it is the same
-  cell at 6 µm passed whatever the stages' rows did at 6 µm. A stage at
-  the range's end, which the reach at 6 µm refuses, passed it; drawn
-  itself at 6 µm, it failed. It mixes both ways: a draw at 6 µm made
-  first is what later draws at 15 µm place. The test now draws each stage
-  itself. *Proposal:* the cache keyed by the `Pdk` itself rather than its
-  name, which is enough, as `pdk.load` caches the descriptors that it
-  loads, so that a copy is another key.
 - **A parameter that changes only the layout makes two cells of one
   name** (!297). Cells are named after their circuit's hash
   (layout_library.md, "A layout is a cell per module, ..."), and the
@@ -905,6 +906,23 @@ history.
   circuit doesn't, and LVS pairs it with the circuit's subcircuit by its
   module; or, until then, the error names both instances and the fields
   in which their parameters differ.
+- **A figure in a descriptor is every fixture's figure** (!300). Ledare's
+  tests draw their fixtures with the PDKs' descriptors, so setting
+  sky130A's tap distance to the 6 µm that the user decided broke the tests
+  of eight of Ledare's fixtures whose subject isn't latch-up, 6.3 to
+  9.4 µm from their taps, though no block's layout moved: 97 of
+  fingers_test's 300 random pictures, the crossing, width and statement
+  cases, rows_check_test's StrongARM and cascode, hierarchy_test's
+  inverter and matching_test's pair. The proposal's step 5c named the
+  descriptor, the sign-off tables and the blocks' tests; only a run of
+  `//ic/ledare/...` found the rest, after every golden and sign-off test
+  of the blocks had passed. 5c draws them at Magic's 15 µm through
+  `fixture_pdk` (decisions/rows.md, "A fixture of Ledare's whose subject
+  isn't the tap distance draws sky130A at Magic's 15 um, ...").
+  *Proposal:* a step that moves a figure that the rows or the lowering
+  read probes `//ic/ledare/...` with it before it is planned; or each of
+  the descriptor's figures that a fixture may break has a comment naming
+  the fixtures that sit near it.
 
 ## Usability and ergonomics
 
@@ -1850,19 +1868,16 @@ history.
   variant's arguments, as `:area_table` is of the goldens, which updates
   them all in one command.
 
-- **Each block of step 5b copies the same test of its taps at 6 µm**
-  (!293). Until 5c sets sky130A's descriptor at 6 µm, nothing draws a
-  block at a figure that its descriptor doesn't give, so each block's
-  layout test copies the descriptor, sets every step of its tap-distance
-  rules to 6000 nm, draws the cell at both figures, compares their
-  fingerprints and measures the cell with `tap_distance.findings`: the
-  Miller OTA's test is the low-offset OTA's (!287) but for the block's
-  names and a clause of its comment, about 30 lines, and 5b-3 to 5b-5
-  will copy it three times more. Once 5c sets the figure, the sign-off
-  test holds every block to it, so the five copies check what it checks,
-  each drawing its sky130A layout twice more. *Proposal:* a function
-  beside `tap_distance.findings` that gives the PDK with the hazard's
-  figure set, for tests and probes, and 5c deleting the five tests.
+- **Nothing draws a block's committed sweeps** (!300). The
+  resistor-load preamplifier's bias sweep (sweeps/bias.textproto) compares
+  its circuit with 16/1 µm bias devices, whose layout sky130A's 6 µm
+  refuses; only its layout test, which happened to draw the same size,
+  showed it. A sweep reports a variant's refused layout and goes on, so a
+  rule or a figure that refuses one leaves the file in the block's package
+  as it was, and its README's account of it wrong, until someone runs it.
+  *Proposal:* a test per block that draws each variant of its committed
+  sweeps' files, as its golden test draws its targets, with nothing
+  simulated.
 
 ## Deferred
 

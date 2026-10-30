@@ -77,7 +77,8 @@ native = layout.place_rows(
   PDK's latch-up distance of the nearest contact of a tap of its region,
   around wells, as the sign-off test measures a finished cell (see
   [Checks](#checks)); on gf180mcuD that is 15 um where an n-well is within
-  1 um of n-diffusion near it, and 20 um elsewhere. A well tap row needs
+  1 um of n-diffusion near it, and 20 um elsewhere, and on sky130A 6 um.
+  A well tap row needs
   a PMOS row in its well. A well joins the bulks of the rows in it, so PMOS
   rows on different bulk nets need a row outside wells between them; NMOS
   rows are all on the substrate, one net. A tap row spans the rows.

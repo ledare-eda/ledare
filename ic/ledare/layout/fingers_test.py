@@ -27,6 +27,7 @@ from ic.ledare.layout.layout import Layout, NativeRows, tap
 from ic.ledare.layout.layout import row as declared_row
 from ic.ledare.layout.rows import mirroring, planning, testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -281,19 +282,27 @@ class RowsTest(unittest.TestCase):
     def test_pictures(self) -> None:
         """`testing`'s pictures, each row's sources and drains up, all of
         which native placement places: in `stuck`, M2 and M7 are on the
-        same nets, which the error names."""
+        same nets, which the error names. `cascoded_load`'s rows, 8.26 um
+        from their taps on sky130A, are beyond its 6 um, so it draws at
+        Magic's 15 um (decisions/rows.md, "A fixture of Ledare's whose
+        subject isn't the tap distance ...")."""
         for pdk in testing.PDKS:
-            tech = testing.tech(pdk)
-            for name, (picture, devices) in testing.pictures(tech.pdk).items():
+            at_15 = Tech(fixture_pdk(pdk))
+            for name, (picture, devices) in testing.pictures(at_15.pdk).items():
+                tech = at_15 if name == "cascoded_load" else testing.tech(pdk)
                 with self.subTest(pdk=pdk, picture=name):
                     placed = testing.placed(tech, picture, devices)
                     self._parallel(name, tech, placed, devices)
 
     def test_random_pictures(self) -> None:
         """The random pictures (`testing.random_pictures`), all of which
-        native placement places, as `test_pictures` checks them."""
+        native placement places, as `test_pictures` checks them. A third of
+        them, as their seed draws them, are beyond sky130A's 6 um, about
+        7.05 um from their taps, so the family draws at Magic's 15 um
+        (decisions/rows.md, "A fixture of Ledare's whose subject isn't the
+        tap distance ...")."""
         for pdk in testing.PDKS:
-            tech = testing.tech(pdk)
+            tech = Tech(fixture_pdk(pdk))
             for name, picture, devices in testing.random_pictures(tech):
                 with self.subTest(pdk=pdk, picture=name):
                     placed = testing.placed(tech, picture, devices)
@@ -334,20 +343,26 @@ class RowsTest(unittest.TestCase):
         adds to `_cases` alone), finished layouts, whose fingers must be
         the schematic's."""
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
-            tech = Tech(pdk)
             checked: set[str] = set()
-            for name, rows in _rows_check(pdk):
-                checked.add(name)
-                with self.subTest(pdk=pdk_name, case=name):
-                    cell, placed = rows_check_test._placed(rows, pdk)
-                    devices = _mosfets(rows.block)
-                    package = rows.block.package
-                    found = self._check(name, tech, cell, package, placed, devices)
-                    self.assertEqual(
-                        _counts(found),
-                        {n: m.fingers * m.multiplier for n, m in devices.items()},
-                    )
+            # Each case on the PDK that rows_check_test draws it on
+            # (`case_pdk`), its rows made on it.
+            for at_15 in (False, True):
+                pdk = fixture_pdk(pdk_name) if at_15 else pdk_lib.load(pdk_name)
+                tech = Tech(pdk)
+                for name, rows in _rows_check(pdk):
+                    if (name in rows_check_test.AT_15_UM) != at_15:
+                        continue
+                    checked.add(name)
+                    with self.subTest(pdk=pdk_name, case=name):
+                        cell, placed = rows_check_test._placed(rows, pdk)
+                        devices = _mosfets(rows.block)
+                        package = rows.block.package
+                        found = self._check(name, tech, cell, package, placed, devices)
+                        self.assertEqual(
+                            _counts(found),
+                            {n: m.fingers * m.multiplier for n, m in devices.items()},
+                        )
+            pdk = pdk_lib.load(pdk_name)
             others = rows_check_test._cases(pdk)
             self.assertLessEqual({"vias", "chain"}, set(others) - checked)
             for name, make in others.items():

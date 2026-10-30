@@ -133,9 +133,10 @@ class DistanceTest(unittest.TestCase):
             tap("vss", name="below"),
         )
         limit = tech.tap_distance("core", lambda _: math.inf)
-        # A row 8 um tall, each tap about 9 um from its nearer edge: 17 from
-        # its far one, and 13 from the line between them.
-        placed = _placed(tech, rows, (8000, 8000), width=8000)
+        # sky130A's 6 um. A row 5 um tall, each tap about 2.4 um from its
+        # nearer edge: 7.4 from its far one, and 4.9 from the line between
+        # them.
+        placed = _placed(tech, rows, (2000, 2000), width=5000)
         measured = _measured(tech, placed, "n")
         self.assertLessEqual(measured.furthest.distance, limit)
         above, n, below = placed.rows
@@ -162,7 +163,7 @@ class DistanceTest(unittest.TestCase):
             tap("vss", name="below"),
         )
         limit = tech.tap_distance("core", lambda _: math.inf)
-        held, placed, drawn = _held(tech, rows, _devices(tech, 8000), (8000, 8000))
+        held, placed, drawn = _held(tech, rows, _devices(tech, 5000), (2000, 2000))
         (h,) = held
         below, n, above = placed
         far = distance.Distances(drawn).furthest(n.active).distance
@@ -174,12 +175,12 @@ class DistanceTest(unittest.TestCase):
         t = distance.TOLERANCE_NM
         slack = math.floor(2 * (limit - t) - summed)
         self.assertGreater(slack, math.floor(limit - t - far))
-        (reach,) = _placed(tech, rows, (8000, 8000), width=8000).reaches
+        (reach,) = _placed(tech, rows, (2000, 2000), width=5000).reaches
         self.assertEqual(reach.most, above.active.y0 - below.active.y0 + slack)
         for share in (0, slack // 2, slack):
             with self.subTest(share=share):
                 wider = _placed(
-                    tech, rows, (8000 + share, 8000 + slack - share), width=8000
+                    tech, rows, (2000 + share, 2000 + slack - share), width=5000
                 )
                 self.assertLessEqual(
                     _measured(tech, wider, "n").furthest.distance, limit
@@ -199,10 +200,13 @@ class DistanceTest(unittest.TestCase):
             # between substrate taps, the well beyond the upper one.
             ("tap vdd\nM3 | M4\ntap vdd\ntap vss\nM1 | M2\nM5 | M5\ntap vss", False),
             # An NMOS row above a PMOS row, whose well runs down to its tap
-            # below it, and NMOS rows below that, the well between them and
-            # the upper tap row.
+            # below it, and NMOS rows below that, each above a substrate tap,
+            # the well between them and the upper tap row. (Without the tap
+            # between them, the upper of the two is beyond sky130A's 6 um
+            # once the gaps widen.)
             (
-                "tap vss\nM6 | M7\nM3 | M4\ntap vdd\nM1 | M2\nM5 | M5\ntap vss",
+                "tap vss\nM6 | M7\nM3 | M4\ntap vdd\nM1 | M2\ntap vss\nM5 | M5\n"
+                "tap vss",
                 True,
             ),
         )

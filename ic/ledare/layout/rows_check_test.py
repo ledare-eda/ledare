@@ -57,6 +57,7 @@ from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -899,6 +900,30 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
     return cases
 
 
+# The cases whose rows sky130A's 6 um refuses, 7.03 and 7.14 um from their
+# taps, which draw it at Magic's 15 um, which its DRC checks; every other
+# case draws at the descriptor's (decisions/rows.md, "A fixture of
+# Ledare's whose subject isn't the tap distance ...").
+AT_15_UM = frozenset({"cascode", "strongarm"})
+
+
+def case_pdk(name: str, case: str) -> pdk_lib.Pdk:
+    """PDK `name` as case `case` draws it."""
+    return fixture_pdk(name) if case in AT_15_UM else pdk_lib.load(name)
+
+
+def _drawn_cases(name: str) -> dict[str, tuple[pdk_lib.Pdk, Callable[[], _Case]]]:
+    """Every case on PDK `name`, by name, with the PDK that it draws."""
+    descriptor, fifteen = _cases(pdk_lib.load(name)), _cases(fixture_pdk(name))
+    return {
+        case: (
+            case_pdk(name, case),
+            (fifteen if case in AT_15_UM else descriptor)[case],
+        )
+        for case in descriptor
+    }
+
+
 # The rule of "m1"'s least area, by its name in the PDKs' DRC decks
 # (SKY130's met1.6 in Magic's deck, m1.6 in KLayout's; GF180MCU's M1.3),
 # which the "m1" of a contact that nothing is routed to breaks: routing
@@ -975,7 +1000,6 @@ class RowsCheckTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        pdk = pdk_lib.load(PDK)
         workdir = Path(tempfile.mkdtemp())
         outputs = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
@@ -983,7 +1007,7 @@ class RowsCheckTest(unittest.TestCase):
         cls.pool = ThreadPoolExecutor(_WORKERS)
         cls.results = {
             name: cls.pool.submit(_check, pdk, name, make, workdir / name, outputs)
-            for name, make in _cases(pdk).items()
+            for name, (pdk, make) in _drawn_cases(PDK).items()
         }
 
     @classmethod

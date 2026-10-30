@@ -318,8 +318,15 @@ Each class has its own figures:
   and 20 um elsewhere;
   its `thick_oxide`, DF.13 and DF.14's and LU's 15 um for 5/6 V ones, two
   rules of one step, as the manual gives both;
-- sky130A's both 15 um, as Magic holds every diffusion to LU.2 and LU.3,
-  until proposals/signoff.md's step 5c holds them to 6 um.
+- sky130A's both 6 um, SkyWater's figure outside areaid.ld, the area that
+  a chip marks low tap density, so that it holds a block wherever a chip
+  places it (proposals/signoff.md, decision 4). Magic's drc(full) holds
+  every diffusion within 15 um of a tap (LU.2, LU.2.1 and LU.3), its
+  coding of SkyWater's "15um between taps" inside areaid.ld, as it writes
+  the marker over the GDS that it outputs rather than reading it; Ledare's
+  own fixtures that 6 um would refuse draw at Magic's 15 um (rows.md, "A
+  fixture of Ledare's whose subject isn't the tap distance draws sky130A
+  at Magic's 15 um, ...").
 
 LU.1 and LU.2 are for devices in deep n-wells, and LU.5 for native NMOS,
 which the descriptors have none of. The check is Ledare's
@@ -335,7 +342,9 @@ PDK's rule may have steps that no flat value states:
 proposals/signoff.md, "Latch-up: the tap distance by its context");
 DF.13 and DF.14 alone, as the deck checks them (to a diffusion's nearest
 point, so that a long run with one end near its tap passes, and 20 um
-where LU.3 allows 15).
+where LU.3 allows 15); sky130A's 15 um, as Magic checks (it holds only
+where a chip marks the block low tap density, 50 um or more from the pad
+frame, which no use states).
 
 **A PDK's well bias is its rules by their names, the n-well's and the
 substrate's, which state no figure: GF180MCU's LU.9 and LU.10, a

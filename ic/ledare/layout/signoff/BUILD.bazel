@@ -472,6 +472,7 @@ py_test(
         ":main",
         ":report_py_pb2",
         ":signoff",
+        ":tap_distance_testing",
         ":taps",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
@@ -522,6 +523,26 @@ py_library(
     deps = [
         "//ic/ledare/layout:cells",
         "@pypi//numpy",
+    ],
+)
+
+# PDKs at another tap distance than their descriptors give, for Ledare's
+# tests and probes: `fixture_pdk`, sky130A at Magic's 15 um for a fixture
+# whose subject isn't the tap distance and which its descriptor's 6 um
+# would refuse (decisions/rows.md, "A fixture of Ledare's whose subject
+# isn't the tap distance draws sky130A at Magic's 15 um, ..."). Test-only,
+# so that no action's program draws at a figure that its descriptor
+# doesn't give, and visible to Ledare's packages alone, so that no block's
+# test draws at 15 um.
+py_library(
+    name = "tap_distance_testing",
+    testonly = True,
+    srcs = ["tap_distance_testing.py"],
+    visibility = ["//ic/ledare:__subpackages__"],
+    deps = [
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
