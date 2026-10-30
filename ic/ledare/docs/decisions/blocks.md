@@ -625,38 +625,51 @@ on step 5b: the low-offset OTA, whose one picture draws both PDKs, has its
 two tap rows on both (5b-1, !287), though gf180mcuD's 20 µm needs neither,
 its cell 3.5 % larger; the Miller OTA, which has a picture per PDK, has
 its well tap between the tail and the pair on sky130A alone (5b-2, !293);
-and, on 2026-10-30 (5b-5), the inverter, whose one picture draws it on
+on 2026-10-30 (5b-5, !297), the inverter, whose one picture draws it on
 both PDKs, has a second with a well tap between its rows, which only
 inverter_x3, three times as wide, needs, and only on sky130A, where
 inverter_x3 sets the field of the inverter's parameters that chooses it
 ("The inverter draws a well tap between its rows where its parameters ask,
-..."). A picture that serves both PDKs stays one, as a picture per PDK
+..."); and the same day (5b-4, !296, "Ledare fix, one picture"), the power
+switch, whose one picture draws it on both PDKs, has its two tap rows on
+both, though gf180mcuD's 20 µm needs neither: its cell 10 % larger, 423
+rather than 384 µm², once !298 let the column that joins them stay narrow
+(15 % before), and its least-width alternative at 300 µm no longer passes
+its drop. A picture that serves both PDKs stays one, as a picture per PDK
 costs every later edit twice and fills explain's comparison of the PDKs
-with their differences (the low-offset OTA's crossing entry rejects one),
-which a few percent of gf180mcuD's area doesn't outweigh. Where the
-pictures are already a PDK's each, a tap row on a PDK that doesn't need it
-saves no edit, and costs area, extracted resistors and the reruns of its
+with their differences (the low-offset OTA's crossing entry rejects one):
+a few percent of gf180mcuD's area doesn't outweigh that, nor does the
+power switch's 10 %, which leaves its cell within its limit by 12 %, its
+alternative a size that its parameters don't take. Where the pictures are
+already a PDK's each, a tap row on a PDK that doesn't need it saves no
+edit, and costs area, extracted resistors and the reruns of its
 simulations after layout for nothing. So too where a block needs a second
-picture for a tap row: the second picture is there whether it draws one
-PDK or both, so that reason doesn't separate them, and drawn on the PDK
-that needs it alone it costs the other nothing: gf180mcuD saves 8.9 % of
-inverter_x3's area and of the buffer's. The parameter is stated, by the
-variant that a parent places, not derived from the descriptor's tap
-distance (below). *Rejected:* the same tap rows on both PDKs always (the
-Miller OTA's gf180mcuD cell 2071 µm² rather than 1977, 1.47 µm taller, for
-a row that its 20 µm doesn't need; inverter_x3's and the buffer's 8.9 %
-larger, 1.21 µm taller, for one that its 15 µm doesn't); a picture per PDK
-to save gf180mcuD's area (two pictures where one serves, for 3.5 % of the
-low-offset OTA's); the tap row in a block's one picture where only some of
-its sizes need it (the inverter's own cell 9.7 % larger on sky130A and
-20 % on gf180mcuD, for a row that its PMOS, 2.38 µm from its tap, doesn't
-need); the choice derived from the descriptor's tap distance, the second
-picture where the rows find one tap row too far (it would give one layout
-per circuit on each PDK, so never two cells of one name, but the cell
-would move at 5c, as the descriptor gives sky130A 15 µm until then, and
-the layout would need to ask the rows, before placing them, whether one
-tap row holds the PMOS, or a figure of the PDK's in the layout, which the
-inverter's entry rejects as a bound on `wp`).
+picture for a tap row anyway, as the inverter does, whose own sizes keep
+its plain picture, which they need without the tap row: the second picture
+is there whether it draws one PDK or both, so that reason doesn't separate
+them, and drawn on the PDK that needs it alone it costs the other nothing:
+gf180mcuD saves 8.9 % of inverter_x3's area and of the buffer's. Where
+every size and use of a block needs the tap row on one PDK, as the power
+switch's does on sky130A, a second picture would be there only to save the
+other PDK's area, which is the picture per PDK that the first reason
+weighs. The parameter is stated, by the variant that a parent places, not
+derived from the descriptor's tap distance (below). *Rejected:* the same
+tap rows on both PDKs always (the Miller OTA's gf180mcuD cell 2071 µm²
+rather than 1977, 1.47 µm taller, for a row that its 20 µm doesn't need;
+inverter_x3's and the buffer's 8.9 % larger, 1.21 µm taller, for one that
+its 15 µm doesn't); a picture per PDK to save gf180mcuD's area (two
+pictures where one serves, for 3.5 % of the low-offset OTA's and 10 % of
+the power switch's, with its 300 µm alternative); the tap row in a block's
+one picture where only some of its sizes need it (the inverter's own cell
+9.7 % larger on sky130A and 20 % on gf180mcuD, for a row that its PMOS,
+2.38 µm from its tap, doesn't need); the choice derived from the
+descriptor's tap distance, the second picture where the rows find one tap
+row too far (it would give one layout per circuit on each PDK, so never
+two cells of one name, but the cell would move at 5c, as the descriptor
+gives sky130A 15 µm until then, and the layout would need to ask the rows,
+before placing them, whether one tap row holds the PMOS, or a figure of
+the PDK's in the layout, which the inverter's entry rejects as a bound on
+`wp`).
 
 ## StrongARM and double tail
 
@@ -1689,8 +1702,8 @@ whole lane on `m5` (1977 µm² too, with a `via4` more at the track); a
 width per column or row, which would leave the lane at its least on `m2`
 and `m3` (1995 µm²), and M7's drain tracks too, a further 11 µm² less,
 only with arrays over a wide column's overlap with a narrower track
-(authored_routing.md, "A picture's width names the metals that it sizes,
-..."); 0.88 µm or less
+(authored_routing.md, "A picture's width names the metals that it sizes
+(`layers=`), ..."); 0.88 µm or less
 (each landing one cut, 2.38 of the limit); 0.9 µm wires on 0.38 µm rails
 (a landing 1 x 2 cuts, about 0.21 mA a cut); a width of `out`'s whole net
 (the lowering refuses its `m5` in the plate's window); `out` at its least
@@ -2226,6 +2239,51 @@ buffer's spec before layout too, and `ROUTING` doesn't take it: the
 drains' contacts no longer stand in one column); a bound on `wp` in the
 layout that chose the picture (a figure of one PDK's in a layout that
 draws both, which a parent couldn't override).
+
+## Power switch
+
+**The power switch has a well tap beyond each row's gates, on both PDKs,
+which holds every diffusion within sky130A's 6 µm of a tap, and a column
+of `vdd` of its own, W, on `m4` at its least, joins them to the rail
+between the rows.** sky130A holds blocks to 6 µm (proposals/signoff.md,
+decision 4), which the switch's rows, either side of the tap between them,
+`mid`, didn't meet: each row's gate side was 7.48 µm from it, as the
+fingers are 5 µm wide and the channel of `vvdd`'s track between each row
+and the rail, which the routing needs, keeps the row 1.68 µm from it. A
+tap row beyond each row's gates, `vdd_upper` and `vdd_lower`, the fewest,
+one a row, holds every point within 4.15 µm, 0.69 of 6 µm. W stands beside
+`vdd`'s column V, away from `sleep`'s column G, and lands on all three
+rails; it carries no current, so it is on `m4`, which the width, on `m2`
+and `m3`, leaves out (authored_routing.md, "A picture's width names the
+metals that it sizes (`layers=`), and a metal where a net has only its
+vias' pads; ..."), while V's landing on `mid` keeps its arrays of cuts.
+One picture draws both PDKs, so gf180mcuD, whose 20 µm `mid` met
+(7.43 µm), has the two tap rows as well ("Where one picture draws a block
+on both PDKs, its tap rows go on both, ...", the user's decision of
+2026-10-30 for this block): its worst is 4.13 µm, and its cell 1.62 µm
+taller, 423 rather than 384 µm² (10.1 %), where sky130A's is 1.52 µm
+taller, 544 rather than 497 µm² (9.4 %), both within their limits. The
+spec after layout moves within its last digits, but on gf180mcuD the
+switch at 300 µm with its wires at their least no longer passes its drop
+(29.9 of 29.7 mV; the block's README, "Widths"). *Rejected:* a picture per
+PDK, the tap rows on sky130A alone, which would keep gf180mcuD's 384 µm²
+and its 300 µm alternative, for a second picture of the same rows and
+routing, every later edit made twice and explain's comparison of the PDKs
+filled with their differences, where the 10 % leaves gf180mcuD 12 % of its
+area limit (that entry); a second picture that a parameter chooses on
+sky130A, as the inverter's is (that entry): the inverter keeps its plain
+picture for its own sizes, which need no tap row between its rows, but
+every size and use of the switch needs these tap rows on sky130A, so the
+plain picture would be there only for gf180mcuD's area, the picture per
+PDK above under another name; W on `m3` at the net's width, 1.5 µm, as
+this entry first had it (its ends the cell's top and bottom edges: 0.97 µm
+of sky130A's height and 0.82 µm of gf180mcuD's, 23 and 20 µm² more than on
+`m4`, where its landings' pads on `m3` still set 0.22 µm of sky130A's); V
+going on down to land on all three rails (its landings stood beside G's
+via to each row's gate contact, which held the tap row 15 nm further from
+the row than sky130A's 6 µm let the lowering move it, so the cell didn't
+draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on
+gf180mcuD).
 
 ## Deferred
 

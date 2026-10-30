@@ -393,6 +393,37 @@ history.
   the contact's or the rail's `m1`, which the statements' checks and
   explain read.
 
+- **A landing's stacked pads stand across the rail** (!296). The power
+  switch's W, the column of `vdd` that joins the tap rows beyond its rows'
+  gates to the rail between them, carries no current. At the net's width,
+  1.5 µm on `m3`, its ends were the cell's top and bottom edges: 0.97 µm
+  of sky130A's height and 0.82 µm of gf180mcuD's, about two fifths and a
+  third of what the tap rows cost then, and `layers=` couldn't leave it
+  out, as it refused `m2` for `vdd`, whose only `m2` is its landings'
+  pads. With !298 it is on `m4` at its least
+  (decisions/authored_routing.md, "A picture's width names the metals that
+  it sizes (`layers=`), and a metal where a net has only its vias' pads;
+  ..."), which saves 0.75 and 0.82 µm; but on sky130A each landing's `m3`
+  pad, 0.33 µm wide and 0.75 µm tall to hold its area, stands across the
+  tap row's rail and 0.11 µm beyond its well, so the two still set 0.22 µm
+  of the cell's height, 6.8 µm². *Proposal:* the lowering lays a landing's
+  pads along the rail that it lands on where their area makes them longer
+  than a cut's, as the rail is there to hold them; it would move other
+  blocks' landings too, and their cells.
+- **A tap row that holds a row alone as placed gives the lowering only its
+  own reach** (!296). `taps.holds` takes the one tap row's L − t − d where
+  it holds a row alone, though the tap row on the row's other side would
+  allow the two together more, max(L − t − F, 2(L − t) − S). The power
+  switch's `vdd_lower`, at its least gap below its row as placed, holds it
+  alone, so at 6 µm the lowering could widen that gap by 0.322 µm; a
+  landing of `vdd`'s column there, beside the gate contact's via, needed
+  15 nm more, and the cell didn't draw, where with `mid` above the row the
+  two together would allow at most about 3.7 µm, `vdd_lower`'s and `mid`'s
+  contacts being about 8.3 µm apart. A column of its own, W, drew instead,
+  and lower. *Proposal:* where one tap row holds a row alone, the reach
+  also admits the pair's, as a disjunction that the lowering resolves, or
+  the pair's alone when the one's contradicts the routing.
+
 ## Footguns
 
 - **A testbench may place its block's module only once** (!285). The
@@ -1179,6 +1210,12 @@ history.
   `--layout` changes the layout alone. *Proposal:* `picture_explain` takes
   a layout's label and module, as `ledare_block` names its generator, or a
   binary takes `--parameters=<target>`.
+
+- **A header letter may name an empty column** (!296). The power switch's
+  header put `O` four columns left of `vvdd`'s column, over nothing, so
+  explain named its wires `O+4` and its README called the column O;
+  `pictures:edit check` read the picture as kept. *Proposal:* `check`, and
+  `parse`, refuse a header letter over a column that no line draws in.
 
 ## Tooling and iteration time
 

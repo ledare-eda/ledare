@@ -23,21 +23,33 @@ from ic.ledare.layout.routing.pictures import (
 # falls to the bottom edge as its pin, so that the domain's current flows
 # in at the top and out at the bottom. The gates, one contact per row, on
 # the rows' outer sides, join on sleep's column (G), its pin at the top.
-# The rail and vdd's and vvdd's tracks and columns carry the domain's
-# current: the parameters state their widths (`width`, and the rail's,
-# `place_rows(..., rail_widths=...)`), and where the wide wires meet, the lowering
-# draws arrays of cuts.
+# Beyond each row's gates is a well tap of its own, `vdd_upper` and
+# `vdd_lower`, as the track between each row and the rail keeps the row's
+# gate side 7.48 um from the rail's taps on sky130A, where every point of a
+# diffusion must be within 6 um of one (decisions/blocks.md, "The power
+# switch has a well tap beyond each row's gates, ..."). vdd's column W
+# joins them to the rail, away from G: a landing of V's on them would
+# stand beside G's via to the gates' contact, which would hold the tap row
+# further from the row than the 6 um let it move. W carries no current, so
+# it is on m4, at its least.
+# The rail and vdd's and vvdd's tracks and columns on m2 and m3 carry the
+# domain's current: the parameters state their widths (`width`, on m2 and
+# m3, and the rail's, `place_rows(..., rail_widths=...)`), and where the
+# wide wires meet, the lowering draws arrays of cuts, V's landing on the
+# rail among them, whose only m2 is its pads.
 ROUTING = """
-                    G           V               O
+                    G           V              W    O
 top                 ↑           ↑
                     ║@sleep     ║@vdd
-upper     [         •━━━━━━━━━━━║━━━ sleep.g↑        ]  # MP
-          [         ║ vdd.sd↓   ║                    ]
-                    ║ vvdd.sd↓ ━║━━━━━━━━━━━━━━━━━━━•
-mid       [─────────║───────────•──── vdd ──────────║─]
-                    ║ vvdd.sd↑ ━━━━━━━━━━━━━━━━━━━━━•
-lower     [         ║ vdd.sd↑                       ║ ]  # MP
-          [         •━━━━━━━━━━━━━ sleep.g↓         ║ ]
+vdd_upper [─────────║───────────║──── vdd ─────•──────]
+upper     [         •━━━━━━━━━━━║━━━ sleep.g↑  ┇     ]  # MP
+          [         ║ vdd.sd↓   ║              ┇     ]
+                    ║ vvdd.sd↓ ━║━━━━━━━━━━━━━━┇━━━━•
+mid       [─────────║───────────•──── vdd ─────•────║─]
+                    ║ vvdd.sd↑ ━━━━━━━━━━━━━━━━┇━━━━•
+lower     [         ║ vdd.sd↑                  ┇    ║ ]  # MP
+          [         •━━━━━━━━━━━━━ sleep.g↓    ┇    ║ ]
+vdd_lower [────────────────────────── vdd ─────•────║─]
                                                     ║@vvdd
 bottom                                              ↓
 """
@@ -60,21 +72,28 @@ def _nm(p: PowerSwitchParameters, field: str) -> int | None:
 
 
 def techniques(p: PowerSwitchParameters) -> tuple[Stated, ...]:
-    """The width of vdd's and vvdd's wires from m2 up, which the parameters
-    state; none, each layer's least, where they don't."""
+    """The width of vdd's and vvdd's wires on m2 and m3, which the
+    parameters state, and of vdd's landings' pads there, which hold arrays
+    of cuts below V; none, each layer's least, where they don't. W, on m4,
+    which carries no current, keeps its least."""
     wide = _nm(p, "wire_width")
-    return (width(("vdd", "vvdd"), wide),) if wide is not None else ()
+    if wide is None:
+        return ()
+    return (width(("vdd", "vvdd"), wide, layers=("m2", "m3")),)
 
 
 def place_switch(layout: Layout, p: PowerSwitchParameters) -> NativeRows:
     """The rows that ROUTING routes, the rail between them as tall as the
-    parameters state, the gaps auto: as far apart as the routing needs,
-    which the lowering derives from the widths."""
+    parameters state, and a well tap beyond each, the gaps auto: as far
+    apart as the routing needs, which the lowering derives from the widths,
+    and the taps let it."""
     rail = _nm(p, "rail_width")
     return layout.place_rows(
+        tap("vdd", name="vdd_upper"),
         row("MP", name="upper", sd="down"),
         tap("vdd", name="mid"),
         row("MP", name="lower", sd="up"),
+        tap("vdd", name="vdd_lower"),
         rail_widths={"mid": rail} if rail is not None else {},
     )
 
@@ -87,9 +106,9 @@ def expansion(p: PowerSwitchParameters, native: NativeRows) -> Expansion:
 @layout(schematic=power_switch)
 def power_switch_layout(p: PowerSwitchParameters, layout: Layout) -> None:
     """The switch's fingers in two rows either side of the tap of their
-    n-well, whose rail their sources strap to, and left of them a substrate
-    tap, vss's pin, drawn after the routing, which may place the rows again
-    wider."""
+    n-well, whose rail their sources strap to, a well tap beyond each, and
+    left of them a substrate tap, vss's pin, drawn after the routing, which
+    may place the rows again wider."""
     native = place_switch(layout, p)
     draw(layout, expansion(p, native), native)
     placed = layout.native_rows

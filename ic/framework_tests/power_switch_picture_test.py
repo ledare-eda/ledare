@@ -34,8 +34,8 @@ PDKS = power_switch_parameters.PROCESSES
 # How many edits the tools accept on the picture, and what they do.
 EDITS = """
 ROUTING
-  ROUTING: 79 same
-    moves and swaps: 36 same
+  ROUTING: 75 same
+    moves and swaps: 20 same
 """
 
 
@@ -92,13 +92,16 @@ class PowerSwitchPictureTest(unittest.TestCase):
                     }
                     for cell in cells
                 )
-                # One cut where a column meets a track or the rail at least
-                # width; arrays with the widths, but at the contacts, whose
-                # vias stay single.
+                # One cut where a column meets a track or a rail at least
+                # width, vdd's V on the rail between the rows and W on it
+                # and the two tap rows beyond them; arrays with the widths,
+                # on m2 and m3, but at the contacts, whose vias stay single,
+                # and at W's landings, as W, on m4, keeps its least: V's
+                # landing's pads on m2 are sized though vdd has no run there.
                 self.assertEqual(least[("via2", "vvdd")], 2)
-                self.assertEqual(least[("via2", "vdd")], 1)
+                self.assertEqual(least[("via2", "vdd")], 4)
                 self.assertGreaterEqual(stated[("via2", "vvdd")], 2 * 9)
-                self.assertGreaterEqual(stated[("via2", "vdd")], 9)
+                self.assertGreaterEqual(stated[("via2", "vdd")], 9 + 3)
                 self.assertGreater(stated[("via1", "vdd")], least[("via1", "vdd")])
                 self.assertEqual(stated[("via1", "vvdd")], least[("via1", "vvdd")])
 

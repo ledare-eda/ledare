@@ -1159,12 +1159,12 @@ hop on `m4` from K to a via of its own, as the picture first drew it, the
 cell was 1993.2 µm², in 7 lowerings: a completed order kept the hop's via
 from K. A width per column or row, which isn't built
 (decisions/authored_routing.md, "A picture's width names the metals that
-it sizes, ..."), would leave the lane at its least on `m2` and `m3`
-(1995.3 µm²), and with the lane on `m4`, M7's two drain tracks at their
-least too, a further 10.9 µm² less (1966.4 µm²), but only with arrays
-over the overlap of `out`'s 0.9 µm strap and a narrower track as well:
-the square of the narrower leaves each landing one cut of `via2`, 1.05
-of its limit.
+it sizes (`layers=`), ..."), would leave the lane at its least on `m2` and
+`m3` (1995.3 µm²), and with the lane on `m4`, M7's two drain tracks at
+their least too, a further 10.9 µm² less (1966.4 µm²), but only with
+arrays over the overlap of `out`'s 0.9 µm strap and a narrower track as
+well: the square of the narrower leaves each landing one cut of `via2`,
+1.05 of its limit.
 
 ### The well tap between the tail and the pair
 
