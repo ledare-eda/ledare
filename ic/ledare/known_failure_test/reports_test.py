@@ -224,7 +224,7 @@ class ReportsTest(unittest.TestCase):
         self.assertIn(f"unchecked: {_NO_VOLTAGES}", printed)
         code, printed = test()
         self.assertEqual(code, 1, printed)
-        self.assertIn("so the voltage check has nothing to read", printed)
+        self.assertIn("so the voltages check has nothing to read", printed)
         code, printed = test(
             f"--unchecked=voltages|{_NO_VOLTAGES}",
             "--known=voltages|M1: V_GS|1.2|why",

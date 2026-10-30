@@ -30,7 +30,6 @@ from ic.ledare.layout.electromigration.simulation import (
     simulated_voltages,
 )
 from ic.ledare.layout.electromigration.testing import (
-    IdleSpec,
     LogicSpec,
     inverter_layout,
     inverter_spec,
@@ -247,17 +246,9 @@ def _cycling(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageRe
 
 class MeasureTargetTest(unittest.TestCase):
     def test_what_has_nothing_to_read_is_unchecked(self) -> None:
+        """As pool_measuring_test.py holds it, by the check's answer:
+        gf180mcuD's, unchecked."""
         cell, package = _inverter()
-        answer = pdk_lib.signoff(SKY130).high_voltage_wells
-        report = high_voltage_wells.measure_target(
-            cell, package, SKY130, answer, None, "//t", _made_up(1.8)
-        )
-        self.assertEqual(report.unchecked, "//t has no spec")
-        idle = inverter_spec(cls=IdleSpec, pdk=SKY130)
-        report = high_voltage_wells.measure_target(
-            cell, package, SKY130, answer, idle, "//t", _made_up(1.8)
-        )
-        self.assertIn("declares no DC state and no activity", report.unchecked)
         report = high_voltage_wells.measure_target(
             cell,
             package,

@@ -572,6 +572,7 @@ py_library(
         "//ic/ledare/layout/signoff:catalogue",
         "//ic/ledare/layout/signoff:high_voltage_wells_reading",
         "//ic/ledare/layout/signoff:high_voltage_wells_report_py_pb2",
+        "//ic/ledare/layout/signoff:pool_reading",
         "//ic/ledare/layout/signoff:report_py_pb2",
         "//ic/ledare/layout/signoff:resistor_currents_reading",
         "//ic/ledare/layout/signoff:resistor_currents_report_py_pb2",

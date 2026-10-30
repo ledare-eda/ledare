@@ -16,7 +16,7 @@ simulation.py's `prepared`), so that the check simulates nothing of its
 own. A resistor's current is the larger magnitude of its two ends'
 (`current_a`), its width each strip's times their number (`width_um`);
 its worst at the states, against its class's figure, within the tolerance
-of the operating point that gave it (`tolerance`). The pool also gives
+of the operating point that gave it (`held`). The pool also gives
 each activity's currents over its period, but neither PDK's source says
 whether its figure is an average, an RMS or a peak, so the report gives
 each resistor's peak there unchecked (`TRANSIENTS_UNCHECKED`), the highest
@@ -41,26 +41,20 @@ from typing import Any
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
-from ic.ledare.layout.electromigration.shapes import ElectromigrationError
-from ic.ledare.layout.electromigration.simulation import (
-    conditions_of,
-    declared,
-    described,
+from ic.ledare.layout.electromigration.simulation import conditions_of, described
+from ic.ledare.layout.signoff import (
+    holding,
+    items,
+    pool_measuring,
+    resistor_currents_report_pb2,
 )
-from ic.ledare.layout.signoff import items, resistor_currents_report_pb2
-from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.layout.signoff.holding import MA_PER_UM, tolerance
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.requirements import RequirementError
 from ic.ledare.sim.simulator import STATIC_RELTOL
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import (
-    Spec,
-    activities,
-    dc_states,
-    no_activity_reason,
-    no_operating_point_reason,
-)
+from ic.ledare.spec.spec import Spec, activities, dc_states
 
 # Why no figure holds the activities' currents, which the report gives
 # unchecked.
@@ -91,14 +85,6 @@ def current_a(terminals: Mapping[str, float]) -> float:
     return max(abs(terminals[end]) for end in _ENDS)
 
 
-def tolerance(ma_per_um: float) -> float:
-    """How far beyond its figure a current per um may be and still meet it:
-    the operating point's reltol of itself (simulator.py's
-    `STATIC_RELTOL`), as the held devices' `Op` converges each current
-    to it."""
-    return STATIC_RELTOL * abs(ma_per_um)
-
-
 def figure(
     limits: pdk_pb2.ResistorCurrentFigures, device_class: str
 ) -> pdk_pb2.ResistorCurrentFigure:
@@ -117,18 +103,22 @@ def figure(
 
 def held(
     found: resistor_currents_report_pb2.ResistorCurrentFinding,
-    holding: pdk_pb2.ResistorCurrentFigure,
+    class_figure: pdk_pb2.ResistorCurrentFigure,
 ) -> None:
-    """Holds `found`'s worst current per um to `holding`, its class's
+    """Holds `found`'s worst current per um to `class_figure`, its class's
     figure: its limit, their ratio and whether it is over it by more than
-    the tolerance (`tolerance`), or why the source gives none."""
-    if holding.WhichOneof("figure") == "unchecked":
-        found.unchecked = holding.unchecked.reason
+    its tolerance, the operating point's reltol of itself (simulator.py's
+    `STATIC_RELTOL`), as the held devices' `Op` converges each current to it
+    (`holding.held`), or why the source gives none."""
+    if class_figure.WhichOneof("figure") == "unchecked":
+        found.unchecked = class_figure.unchecked.reason
         return
-    limit = holding.at_most_ma_per_um
-    found.limit_ma_per_um = limit
-    found.ratio = found.ma_per_um / limit if limit > 0 else 0.0
-    found.over = found.ma_per_um > limit + tolerance(found.ma_per_um)
+    value = found.ma_per_um
+    beyond = value - tolerance(STATIC_RELTOL, MA_PER_UM, value)
+    holds = holding.held(value, class_figure.at_most_ma_per_um, beyond)
+    found.limit_ma_per_um = holds.limit
+    found.ratio = holds.ratio
+    found.over = holds.over
 
 
 def resistors(
@@ -172,7 +162,7 @@ def state_findings(
     bad, against its class's figure; in the order of `devices`."""
     found: list[resistor_currents_report_pb2.ResistorCurrentFinding] = []
     for flat, item, placed in resistors(devices):
-        holding = figure(limits, placed.pdk_resistor.device_class)
+        class_figure = figure(limits, placed.pdk_resistor.device_class)
         worst: tuple[float, At] | None = None
         for at, currents in states.items():
             terminals = currents.get(flat)
@@ -186,7 +176,7 @@ def state_findings(
         if worst is None:
             continue
         finding = _finding(item, placed, *worst)
-        held(finding, holding)
+        held(finding, class_figure)
         found.append(finding)
     return found
 
@@ -218,19 +208,6 @@ def transient_findings(
     return found
 
 
-def _declare(
-    report: resistor_currents_report_pb2.ResistorCurrentsReport,
-    spec_class: type[Spec[Any, Any]] | None,
-) -> None:
-    """Records what `spec_class` declares and refuses that the check reads,
-    as the voltage check's report does; none for a block without a spec."""
-    if spec_class is None:
-        return
-    report.declared.extend(declared(spec_class))
-    report.no_operating_point = no_operating_point_reason(spec_class) or ""
-    report.no_activity = no_activity_reason(spec_class) or ""
-
-
 def measure_target(
     cell: str,
     pdk: Pdk,
@@ -255,20 +232,11 @@ def measure_target(
         cell=cell, pdk=pdk.name
     )
     spec_class = type(spec) if spec is not None else None
-    _declare(report, spec_class)
-    if spec is None:
-        report.unchecked = f"{target} has no spec"
+    pool_measuring.declare(report, spec_class)
+    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    if report.unchecked:
         return report
-    assert spec_class is not None
-    if not report.declared:
-        report.unchecked = (
-            "its spec declares no DC state and no activity: "
-            f"{report.no_operating_point}; {report.no_activity}"
-        )
-        return report
-    if answer.WhichOneof("answer") == "unchecked":
-        report.unchecked = f"{pdk.name} answers it unchecked: {answer.unchecked.reason}"
-        return report
+    assert spec is not None and spec_class is not None
     limits = answer.limits
     report.kind = limits.kind
     report.source = answer.source
@@ -314,15 +282,9 @@ def measure_target(
             )
         if report.activities:
             report.transients.extend(transient_findings(devices, periods))
-    except (
-        ElectromigrationError,
-        RequirementError,
-        ResistorCurrentsError,
-        TechError,
-    ) as error:
+    except (*pool_measuring.ERRORS, ResistorCurrentsError) as error:
         # What the block's use, its circuit or the PDK's answer gives the
-        # check that it can't take. Anything else, as the pool's results that
-        # aren't the plan's, keeps it from running, and fails the action.
+        # check that it can't take (`pool_measuring.ERRORS`).
         del report.resistors[:]
         del report.transients[:]
         report.error = str(error)

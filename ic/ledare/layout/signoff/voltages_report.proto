@@ -107,7 +107,7 @@ message VoltageFinding {
   double ratio = 10;
   string unchecked = 11;
   // Whether it is beyond its figure, by more than the tolerance of the
-  // analysis that gave it, at any time (voltages.py's `tolerance`).
+  // analysis that gave it, at any time (holding.py's `tolerance`).
   bool over = 12;
   repeated string bound = 13;
   // What the target's known_violations accepts of it, as its test marks it:

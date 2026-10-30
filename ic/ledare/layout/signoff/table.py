@@ -80,6 +80,7 @@ from ic.ledare.layout.signoff import (
     catalogue,
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
+    pool_reading,
     report_pb2,
     resistor_currents_reading,
     resistor_currents_report_pb2,
@@ -855,7 +856,7 @@ def voltages_line(
         report,
         block,
         listed.why_unchecked(check),
-        voltages_reading.known(listed.known_of(check)),
+        pool_reading.known(listed.known_of(check), check),
     )
     by = ""
     if report.source and not report.unchecked and not report.error:
@@ -906,7 +907,7 @@ def resistor_currents_line(
         report,
         block,
         listed.why_unchecked(check),
-        resistor_currents_reading.known(listed.known_of(check)),
+        pool_reading.known(listed.known_of(check), check),
     )
     by = ""
     if report.source and not report.unchecked and not report.error:
@@ -964,7 +965,7 @@ def high_voltage_wells_line(
         report,
         block,
         listed.why_unchecked(check),
-        high_voltage_wells_reading.known(listed.known_of(check)),
+        pool_reading.known(listed.known_of(check), check),
     )
     rule = report.rule
     by = ""

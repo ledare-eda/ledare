@@ -90,6 +90,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:electromigration_report_py_pb2",
+        "//ic/ledare/layout/signoff:pool_reading",
         "//ic/ledare/spec",
     ],
 )

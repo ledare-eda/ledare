@@ -1023,10 +1023,11 @@ violations(
     },
 )
 
-rules_for_tests.voltages_arguments(
+rules_for_tests.pool_arguments(
     name = "mismatched_overvoltages_arguments",
     testonly = True,
     block = ":mismatched_overvoltages",
+    check = "voltages",
     layout = ":mismatched_gf180mcuD_layout",
     report = ":mismatched_gf180mcuD_voltages_report",
     tags = ["manual"],
@@ -1223,10 +1224,11 @@ violations(
     },
 )
 
-rules_for_tests.electromigration_arguments(
+rules_for_tests.pool_arguments(
     name = "mismatched_overcurrents_arguments",
     testonly = True,
     block = ":mismatched_overcurrents",
+    check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
     report = ":mismatched_gf180mcuD_electromigration_report",
     tags = ["manual"],
@@ -1248,10 +1250,11 @@ check_arguments_test(
 
 # And the report of that block, whose listing reaches no action: its
 # action is the mismatched block's own, the same arguments and files.
-rules_for_tests.electromigration_report(
+rules_for_tests.pool_report(
     name = "mismatched_overcurrents_report",
     testonly = True,
     block = ":mismatched_overcurrents",
+    check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
     runner = ":mismatched_gf180mcuD_electromigration_plan_tool",
     simulations = ":mismatched_gf180mcuD_electromigration_simulations",
@@ -1315,10 +1318,11 @@ violations(
     }}})},
 )
 
-rules_for_tests.electromigration_arguments(
+rules_for_tests.pool_arguments(
     name = "mismatched_parent_overcurrents_arguments",
     testonly = True,
     block = ":mismatched_parent_overcurrents",
+    check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
     report = ":mismatched_parent_gf180mcuD_electromigration_report",
     tags = ["manual"],
@@ -1339,10 +1343,11 @@ check_arguments_test(
 
 # And the parent's report, which neither its listing nor its children's
 # reach: its action is the parent's own, the same arguments and files.
-rules_for_tests.electromigration_report(
+rules_for_tests.pool_report(
     name = "mismatched_parent_overcurrents_report",
     testonly = True,
     block = ":mismatched_parent_overcurrents",
+    check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
     runner = ":mismatched_parent_gf180mcuD_electromigration_plan_tool",
     simulations = ":mismatched_parent_gf180mcuD_electromigration_simulations",

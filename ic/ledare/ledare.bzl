@@ -1296,8 +1296,8 @@ def ledare_block(
       block's devices, and each device's terminals at each DC state that the
       spec declares and over each of its activities' periods, at every
       condition of the electromigration check's pool, from whose simulations
-      it reads them, simulating none of its own, the activities' reported
-      and not yet judged; but for the shortfalls that `known_violations`
+      it reads them, simulating none of its own, the activities' judged as
+      the DC states' are; but for the shortfalls that `known_violations`
       lists for `voltages`, or, where its target's `unchecked` names
       `voltages`, that it is unchecked (see
       ic/ledare/layout/signoff/voltages.py). It reads the VoltagesReport of
@@ -2513,33 +2513,100 @@ def layout_matching_test(name, block, pdk, layout, known_violations = {}, parame
         parameters = parameters,
     )
 
-def _electromigration_report_impl(ctx):
+# The checks that read the electromigration check's pool, that check's own
+# among them, by their keys in CHECKS (ic/ledare/listing.bzl), the commands
+# of ic/ledare/layout/reading.py that judge their reports: each one's
+# program, and what its action and test read beside the circuit that the
+# layout action drew, the block's spec and the pool (decisions/
+# verification.md, "The checks that read the electromigration check's pool,
+# that check among them, share one pair of rules, ..."):
+# - `program`: the library of its program's main module, which
+#   `_layout_checks` makes a binary of with the block's code and its PDK;
+# - `plans`: whether its program plans the pool too, the electromigration
+#   check's, whose binary is `<block>_<pdk>_<check>_plan_tool` and the
+#   pool's runner; the others' are `<block>_<pdk>_<check>_tool`;
+# - `signoff`: whether its program loads the PDK's sign-off file, as only
+#   those that read its answers do (decisions/pdks_and_tools.md, "A sign-off
+#   answer is in a file that only its readers load, ...");
+# - `cells`: the cells that the layout action drew;
+# - `children`: the parent's children, by which the action names the child
+#   whose cell holds a shortfall, and what their own targets list, which the
+#   test reads (decisions/verification.md, "A block of blocks is measured
+#   flat, ...");
+# - `memory`: what its action reserves, in MB (`single_cpu_action`);
+# - its action's mnemonic and progress message.
+_POOL_CHECKS = {
+    "electromigration": struct(
+        program = "//ic/ledare/layout/electromigration:main",
+        plans = True,
+        signoff = False,
+        cells = True,
+        children = True,
+        # Its networks of a large layout's nets, the current DAC's on
+        # sky130A, took 553 MB.
+        memory = 1024,
+        mnemonic = "LedareElectromigrationReport",
+        progress_message = "Measuring the current in the wires of %{label}",
+    ),
+    "high_voltage_wells": struct(
+        program = "//ic/ledare/layout/signoff:high_voltage_wells_main",
+        plans = False,
+        signoff = True,
+        cells = True,
+        children = False,
+        memory = 512,
+        mnemonic = "LedareHighVoltageWellsReport",
+        progress_message = "Measuring the voltages of the wells of %{label}",
+    ),
+    "resistor_currents": struct(
+        program = "//ic/ledare/layout/signoff:resistor_currents_main",
+        plans = False,
+        signoff = True,
+        cells = False,
+        children = False,
+        memory = 512,
+        mnemonic = "LedareResistorCurrentsReport",
+        progress_message = "Measuring the current in the resistors of %{label}",
+    ),
+    "voltages": struct(
+        program = "//ic/ledare/layout/signoff:voltages_main",
+        plans = False,
+        signoff = False,
+        cells = False,
+        children = False,
+        memory = 512,
+        mnemonic = "LedareVoltagesReport",
+        progress_message = "Measuring the voltages across the devices of %{label}",
+    ),
+}
+
+def _pool_report_impl(ctx):
+    traits = _POOL_CHECKS[ctx.attr.check]
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
     simulations = ctx.attr.simulations[SimulationsInfo]
-    files = [layout.cells, layout.circuit, info.parameters_files[pdk]] + (
+    cells = [layout.cells] if traits.cells else []
+    files = [layout.circuit, info.parameters_files[pdk]] + (
         [info.requirements_files[pdk]] if info.spec else []
     )
 
     # A block without a spec declares no DC state or activity and has no
     # requirements; the check, given no --spec, reports it unchecked. A
     # parent's children say whose cells hold the wires that fall short.
-    children = _child_arguments(info.children, pdk, _path)
+    children = _child_arguments(info.children, pdk, _path) if traits.children else struct(args = [], files = [])
     report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = [
-            "report",
-            "--cells=" + files[0].path,
-            "--circuit=" + files[1].path,
+        args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
+            "--circuit=" + files[0].path,
             "--pdk=" + pdk,
             "--block=" + info.block,
             "--generator=" + info.generator,
         ] + (["--spec=" + info.spec] if info.spec else []) + [
-            "--parameters-file=" + files[2].path,
-        ] + (["--requirements-file=" + files[3].path] if info.spec else []) + children.args + [
+            "--parameters-file=" + files[1].path,
+        ] + (["--requirements-file=" + files[2].path] if info.spec else []) + children.args + [
             "--simulation-manifest=" + simulations.manifest.path,
         ] + [
             "--simulation-results=" + result.path
@@ -2548,54 +2615,55 @@ def _electromigration_report_impl(ctx):
             "--simulation-mismatch-results=" + result.path
             for result in simulations.mismatch_results
         ] + ["--report=" + report.path],
-        inputs = files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        inputs = cells + files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
         outputs = [report],
-        mnemonic = "LedareElectromigrationReport",
-        progress_message = "Measuring the current in the wires of %{label}",
-        # Its networks of a large layout's nets, the current DAC's on
-        # sky130A, took 553 MB.
-        memory = 1024,
+        mnemonic = traits.mnemonic,
+        progress_message = traits.progress_message,
+        memory = traits.memory,
     )
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The electromigration check's report, `<name>.binarypb`, a build action
-# that writes it whether or not the layout passes (`report` of
-# ic/ledare/layout/electromigration/main.py, its pool's planner): of the
-# cells and the circuit that the layout action drew and its process, from
-# the layout's LedareLayoutInfo; with the block's label, generator, spec,
-# parameters and requirements on the process, and its children, from its
-# LedareBlockInfo; and the DC states' and the activities' simulations, from
-# the pool. Not what the block lists (`known_violations`, `unchecked`), which
-# its test reads.
-_electromigration_report = rule(
-    implementation = _electromigration_report_impl,
+# The report, `<name>.binarypb`, of a check of `_POOL_CHECKS` (`check`), a
+# build action that writes it whether or not the block passes (`report` of
+# the check's program, `runner`): of the circuit that the layout action
+# drew, and its cells where the check reads them, and its process, from the
+# layout's LedareLayoutInfo; with the block's label, generator, spec,
+# parameters and requirements on the process, and its children where the
+# check reads them, from its LedareBlockInfo; and the DC states' and the
+# activities' simulations, from the electromigration check's pool. Not what
+# the block lists (`known_violations`, `unchecked`), which its test reads.
+_pool_report = rule(
+    implementation = _pool_report_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The check's key, one of `_POOL_CHECKS`.
+        "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The check's program, ic/ledare/layout/electromigration/main.py as
-        # a binary that imports the block's code and its PDK: the one that
-        # plans `simulations`.
+        # The check's program as a binary that imports the block's code and
+        # its PDK: ic/ledare/layout/electromigration/main.py, the one that
+        # plans `simulations`, or ic/ledare/layout/signoff/<check>_main.py.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+        # The block's `name_<pdk>_electromigration_simulations`.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
 )
 
-def _electromigration_arguments_impl(ctx):
+def _pool_arguments_impl(ctx):
+    check = ctx.attr.check
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
     report = ctx.file.report
 
-    # What the block lists for the check, and what its children's own
-    # targets list there, which tells which of the shortfalls in their
-    # cells are theirs too.
-    checks = ["electromigration"]
-    listed = (unchecked_arguments(info.unchecked, checks) +
-              known_arguments(info.known_violations, pdk, checks) +
-              known_child_arguments(info.children, pdk, checks))
+    # What the block lists for the check, and, where the check reads them,
+    # what its children's own targets list there, which tells which of the
+    # shortfalls in their cells are theirs too.
+    listed = (unchecked_arguments(info.unchecked, [check]) +
+              known_arguments(info.known_violations, pdk, [check]) +
+              (known_child_arguments(info.children, pdk, [check]) if _POOL_CHECKS[check].children else []))
     out = _arguments_file(ctx, [
-        "electromigration",
+        check,
         "--report=" + _rlocationpath(ctx, report),
         "--block=" + info.block,
     ] + listed)
@@ -2604,121 +2672,71 @@ def _electromigration_arguments_impl(ctx):
         runfiles = ctx.runfiles(files = [out, report]),
     )]
 
-# The electromigration test's arguments, a file of them, one a line, which
-# the test reads (`@` and its path in the runfiles; see
-# ic/ledare/layout/reading.py): the check's report, which says
-# what the spec declares; the block's label, why its target's `unchecked`
-# says that the check has nothing to read, its entries of
-# `known_violations` for the check on the process, and what each of its
-# children's own targets lists there, by the child's target, from its
+# The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
+# them, one a line, which the test reads (`@` and its path in the runfiles;
+# see ic/ledare/layout/reading.py): the check's report, which says what the
+# spec declares; the block's label, why its target's `unchecked` says that
+# the check has nothing to read, its entries of `known_violations` for the
+# check on the process, and, where the check reads its children, what each
+# of their own targets lists there, by the child's target, from its
 # LedareBlockInfo, as listing.bzl writes them for every check. With the
 # report in its runfiles. The layout (`layout`) gives the process.
-_electromigration_arguments = rule(
-    implementation = _electromigration_arguments_impl,
+_pool_arguments = rule(
+    implementation = _pool_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The check's key, one of `_POOL_CHECKS`, the command of
+        # ic/ledare/layout/reading.py that judges its report.
+        "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The layout's `name_<pdk>_electromigration_report`.
+        # The layout's report of the check.
         "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
     },
 )
 
-def _voltages_report_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    simulations = ctx.attr.simulations[SimulationsInfo]
-    files = [layout.circuit, info.parameters_files[pdk]] + (
-        [info.requirements_files[pdk]] if info.spec else []
+def _pool_check(name, check, block, layout, runner, pool):
+    """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
+
+    Args:
+      name: The test, `<block>_<pdk>_<check>`, beside its `_report` and its
+        `_arguments`.
+      check: The check's key.
+      block: The block's `name`, which returns its LedareBlockInfo.
+      layout: The block's `name_<pdk>_layout`.
+      runner: The check's program.
+      pool: The block's `name_<pdk>_electromigration_simulations`.
+    """
+    private = ["//visibility:private"]
+    _pool_report(
+        name = name + "_report",
+        testonly = True,
+        block = block,
+        check = check,
+        layout = layout,
+        runner = runner,
+        simulations = pool,
+        tags = ["manual"],
+        visibility = private,
     )
-
-    # A block without a spec declares no DC state or activity and has no
-    # requirements; the check, given no --spec, reports it unchecked.
-    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = [
-            "report",
-            "--circuit=" + files[0].path,
-            "--pdk=" + pdk,
-            "--block=" + info.block,
-            "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []) + [
-            "--parameters-file=" + files[1].path,
-        ] + (["--requirements-file=" + files[2].path] if info.spec else []) + [
-            "--simulation-manifest=" + simulations.manifest.path,
-        ] + [
-            "--simulation-results=" + result.path
-            for result in simulations.results
-        ] + [
-            "--simulation-mismatch-results=" + result.path
-            for result in simulations.mismatch_results
-        ] + ["--report=" + report.path],
-        inputs = files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
-        outputs = [report],
-        mnemonic = "LedareVoltagesReport",
-        progress_message = "Measuring the voltages across the devices of %{label}",
+    _pool_arguments(
+        name = name + "_arguments",
+        testonly = True,
+        block = block,
+        check = check,
+        layout = layout,
+        report = ":" + name + "_report",
+        tags = ["manual"],
+        visibility = private,
     )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The voltage check's report, `<name>.binarypb`, a build action that writes
-# it whether or not the block passes (`report` of
-# ic/ledare/layout/signoff/voltages_main.py): of the circuit that the layout
-# action drew and its process, from the layout's LedareLayoutInfo; with the
-# block's label, generator, spec, parameters and requirements on the
-# process, from its LedareBlockInfo; and the DC states' and the activities'
-# simulations, from the electromigration check's pool, which it plans
-# nothing of. Not what the block lists (`known_violations`, `unchecked`),
-# which its test reads.
-_voltages_report = rule(
-    implementation = _voltages_report_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The check's program, ic/ledare/layout/signoff/voltages_main.py as a
-        # binary that imports the block's code and its PDK.
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        # The block's `name_<pdk>_electromigration_simulations`.
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-    },
-)
-
-def _voltages_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    report = ctx.file.report
-    checks = ["voltages"]
-    out = _arguments_file(ctx, [
-        "voltages",
-        "--report=" + _rlocationpath(ctx, report),
-        "--block=" + info.block,
-    ] + unchecked_arguments(info.unchecked, checks) + known_arguments(info.known_violations, pdk, checks))
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report]),
-    )]
-
-# The voltage test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
-# the check's report, which says what the spec declares; the block's label,
-# why its target's `unchecked` says that the check has nothing to read, and
-# its entries of `known_violations` for the check on the process, as
-# listing.bzl writes them for every check. With the report in its
-# runfiles. The layout (`layout`) gives the process.
-_voltages_arguments = rule(
-    implementation = _voltages_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The layout's `name_<pdk>_voltages_report`.
-        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
-    },
-)
+    py_test(
+        name = name,
+        size = "small",
+        main_module = "ic.ledare.layout.reading",
+        args = ["@$(rlocationpath :" + name + "_arguments)"],
+        data = [":" + name + "_arguments"],
+        deps = ["//ic/ledare/layout:reading"],
+    )
 
 # The checks that the sign-off checks' action runs, which the sign-off test
 # reads: the hazards of the catalogue that Ledare's checks answer from the
@@ -2756,132 +2774,11 @@ _signoff_arguments = rule(
     },
 )
 
-def _pool_report_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    simulations = ctx.attr.simulations[SimulationsInfo]
-    cells = [layout.cells] if ctx.attr.cells else []
-    files = [layout.circuit, info.parameters_files[pdk]] + (
-        [info.requirements_files[pdk]] if info.spec else []
-    )
-
-    # A block without a spec declares no DC state or activity and has no
-    # requirements; the check, given no --spec, reports it unchecked.
-    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
-            "--circuit=" + files[0].path,
-            "--pdk=" + pdk,
-            "--block=" + info.block,
-            "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []) + [
-            "--parameters-file=" + files[1].path,
-        ] + (["--requirements-file=" + files[2].path] if info.spec else []) + [
-            "--simulation-manifest=" + simulations.manifest.path,
-        ] + [
-            "--simulation-results=" + result.path
-            for result in simulations.results
-        ] + [
-            "--simulation-mismatch-results=" + result.path
-            for result in simulations.mismatch_results
-        ] + ["--report=" + report.path],
-        inputs = cells + files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
-        outputs = [report],
-        mnemonic = ctx.attr.mnemonic,
-        progress_message = ctx.attr.progress_message,
-    )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The report, `<name>.binarypb`, of a check of a hazard that reads the
-# electromigration check's pool beside the voltage check (`report` of its
-# ic/ledare/layout/signoff/<check>_main.py), a build action that writes it
-# whether or not the block passes: of the circuit that the layout action
-# drew, and its cells where the check reads them, and its process, from the
-# layout's LedareLayoutInfo; with the block's label, generator, spec,
-# parameters and requirements on the process, from its LedareBlockInfo; and
-# the DC states' and activities' simulations, from the pool, which it plans
-# nothing of. Not what the block lists (`known_violations`, `unchecked`),
-# which its test reads.
-_pool_report = rule(
-    implementation = _pool_report_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # Whether the check reads the layout's cells.
-        "cells": attr.bool(default = False),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "mnemonic": attr.string(mandatory = True),
-        "progress_message": attr.string(mandatory = True),
-        # The check's program, ic/ledare/layout/signoff/<check>_main.py as a
-        # binary that imports the block's code and its PDK.
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        # The block's `name_<pdk>_electromigration_simulations`.
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-    },
-)
-
-def _pool_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    report = ctx.file.report
-    check = ctx.attr.check
-    out = _arguments_file(ctx, [
-        check,
-        "--report=" + _rlocationpath(ctx, report),
-        "--block=" + info.block,
-    ] + unchecked_arguments(info.unchecked, [check]) + known_arguments(info.known_violations, pdk, [check]))
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report]),
-    )]
-
-# The arguments of the test of a check that `_pool_report` makes, a file of
-# them, one a line, as the voltage test's (`_voltages_arguments`): the
-# check's report, the block's label, why its target's `unchecked` names the
-# check, and its entries of `known_violations` for the check on the process.
-_pool_arguments = rule(
-    implementation = _pool_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The check's key in CHECKS, the command of ic/ledare/layout/reading.py
-        # that judges its report.
-        "check": attr.string(mandatory = True),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The layout's report of the check.
-        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
-    },
-)
-
-# The checks of hazards that read the electromigration check's pool beside
-# the voltage check, each a program, a report and a test of its own
-# (decisions/verification.md, "A check that reads the electromigration
-# check's simulations writes a report of its own, ..."): its key, whether it
-# reads the layout's cells, and its action's mnemonic and progress message.
-_POOL_CHECKS = [
-    struct(
-        check = "resistor_currents",
-        cells = False,
-        mnemonic = "LedareResistorCurrentsReport",
-        progress_message = "Measuring the current in the resistors of %{label}",
-    ),
-    struct(
-        check = "high_voltage_wells",
-        cells = True,
-        mnemonic = "LedareHighVoltageWellsReport",
-        progress_message = "Measuring the voltages of the wells of %{label}",
-    ),
-]
-
 def _layout_checks(name, block, pdk):
-    """The sign-off, symmetry, matching, electromigration and pool's checks of a layout.
+    """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
-    The pool's checks are the voltage check and those of the hazards that
-    read the electromigration check's pool beside it (`_POOL_CHECKS`).
+    The pool's checks are the electromigration check and those that read
+    its pool beside it (`_POOL_CHECKS`).
 
     Each check of a block's layout on `pdk` is a build action that writes
     its report whether or not the layout passes, and a test that reads it
@@ -3017,159 +2914,50 @@ def _layout_checks(name, block, pdk):
         drawn = layout,
     )
 
-    # The current in the layout's wires and cuts at the block's DC states
-    # and over its activities' periods, at every MOSFET corner with every
-    # passive corner and its use's supplies, against the PDK's limits at its
-    # use's temperature, from the cells that the layout action drew; see
-    # ic/ledare/layout/electromigration. The planner is the check's own
-    # program, as the symmetry check's is.
-    electromigration = name + "_electromigration"
-    planner = electromigration + "_plan_tool"
-    py_binary(
-        name = planner,
-        testonly = True,
-        main_module = "ic.ledare.layout.electromigration.main",
-        deps = [block, "//ic/ledare/layout/electromigration:main", "//ic/ledare/pdk:" + pdk],
-        tags = ["manual"],
-        visibility = private,
-    )
-    pool = electromigration + "_simulations"
-    electromigration_simulations(
-        name = pool,
-        testonly = True,
-        block = block,
-        layout = layout,
-        runner = ":" + planner,
-        models = "//ic/ledare/pdk:" + pdk + "_models",
-        mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
-        tags = ["manual"],
-        visibility = private,
-    )
-    _electromigration_report(
-        name = electromigration + "_report",
-        testonly = True,
-        block = block,
-        layout = layout,
-        runner = ":" + planner,
-        simulations = ":" + pool,
-        tags = ["manual"],
-        visibility = private,
-    )
-    _electromigration_arguments(
-        name = electromigration + "_arguments",
-        testonly = True,
-        block = block,
-        layout = layout,
-        report = ":" + electromigration + "_report",
-        tags = ["manual"],
-        visibility = private,
-    )
-    py_test(
-        name = electromigration,
-        size = "small",
-        main_module = "ic.ledare.layout.reading",
-        args = ["@$(rlocationpath :" + electromigration + "_arguments)"],
-        data = [":" + electromigration + "_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
-    )
-
-    # The voltages across each device's terminals against the PDK's figures,
-    # at its use's supplies: the highest against each class, and each device
-    # at the DC states and over the activities' periods, read from the
-    # electromigration check's pool, which simulates them; see
-    # ic/ledare/layout/signoff/voltages.py. Its program is the check's own,
-    # which plans nothing.
-    voltages = name + "_voltages"
-    py_binary(
-        name = voltages + "_tool",
-        testonly = True,
-        main_module = "ic.ledare.layout.signoff.voltages_main",
-        deps = [block, "//ic/ledare/layout/signoff:voltages_main", "//ic/ledare/pdk:" + pdk],
-        tags = ["manual"],
-        visibility = private,
-    )
-    _voltages_report(
-        name = voltages + "_report",
-        testonly = True,
-        block = block,
-        layout = layout,
-        runner = ":" + voltages + "_tool",
-        simulations = ":" + pool,
-        tags = ["manual"],
-        visibility = private,
-    )
-    _voltages_arguments(
-        name = voltages + "_arguments",
-        testonly = True,
-        block = block,
-        layout = layout,
-        report = ":" + voltages + "_report",
-        tags = ["manual"],
-        visibility = private,
-    )
-    py_test(
-        name = voltages,
-        size = "small",
-        main_module = "ic.ledare.layout.reading",
-        args = ["@$(rlocationpath :" + voltages + "_arguments)"],
-        data = [":" + voltages + "_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
-    )
-
-    # Each resistor's current per um of its width, and every well on a net
-    # above a voltage under its marker, against the PDK's answers, which its
-    # sign-off file holds, read from the electromigration check's pool; see
-    # ic/ledare/layout/signoff/resistor_currents.py and
-    # high_voltage_wells.py. Each program is the check's own, which plans
-    # nothing, and of the block's programs these alone load the PDK's
-    # sign-off file (decisions/pdks_and_tools.md, "A sign-off answer is in
-    # a file that only its readers load, ...").
-    for check in _POOL_CHECKS:
-        target = name + "_" + check.check
+    # The checks that read the electromigration check's pool, that check
+    # among them (`_POOL_CHECKS`), each a program of its own: the current in
+    # the layout's wires and cuts at the block's DC states and over its
+    # activities' periods, at every MOSFET corner with every passive corner
+    # and its use's supplies, against the PDK's limits at its use's
+    # temperature, from the cells that the layout action drew (see
+    # ic/ledare/layout/electromigration), whose program plans the pool, as
+    # the symmetry check's does its own; and, reading the pool beside it,
+    # the voltages across each device's terminals against the PDK's figures
+    # (ic/ledare/layout/signoff/voltages.py), each resistor's current per um
+    # of its width (resistor_currents.py) and every well on a net above a
+    # voltage under its marker (high_voltage_wells.py). Of the block's
+    # programs, those that read the PDK's answers in its sign-off file alone
+    # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
+    # that only its readers load, ...").
+    pool = name + "_electromigration_simulations"
+    for check, traits in _POOL_CHECKS.items():
+        target = name + "_" + check
+        tool = target + ("_plan_tool" if traits.plans else "_tool")
         py_binary(
-            name = target + "_tool",
+            name = tool,
             testonly = True,
-            main_module = "ic.ledare.layout.signoff." + check.check + "_main",
+            main_module = traits.program.removeprefix("//").replace("/", ".").replace(":", "."),
             deps = [
                 block,
-                "//ic/ledare/layout/signoff:" + check.check + "_main",
+                traits.program,
                 "//ic/ledare/pdk:" + pdk,
-                "//ic/ledare/pdk:" + pdk + "_signoff",
-            ],
+            ] + (["//ic/ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []),
             tags = ["manual"],
             visibility = private,
         )
-        _pool_report(
-            name = target + "_report",
-            testonly = True,
-            block = block,
-            cells = check.cells,
-            layout = layout,
-            mnemonic = check.mnemonic,
-            progress_message = check.progress_message,
-            runner = ":" + target + "_tool",
-            simulations = ":" + pool,
-            tags = ["manual"],
-            visibility = private,
-        )
-        _pool_arguments(
-            name = target + "_arguments",
-            testonly = True,
-            block = block,
-            check = check.check,
-            layout = layout,
-            report = ":" + target + "_report",
-            tags = ["manual"],
-            visibility = private,
-        )
-        py_test(
-            name = target,
-            size = "small",
-            main_module = "ic.ledare.layout.reading",
-            args = ["@$(rlocationpath :" + target + "_arguments)"],
-            data = [":" + target + "_arguments"],
-            deps = ["//ic/ledare/layout:reading"],
-        )
+        if traits.plans:
+            electromigration_simulations(
+                name = pool,
+                testonly = True,
+                block = block,
+                layout = layout,
+                runner = ":" + tool,
+                models = "//ic/ledare/pdk:" + pdk + "_models",
+                mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
+                tags = ["manual"],
+                visibility = private,
+            )
+        _pool_check(target, check, block, layout, ":" + tool, ":" + pool)
 
 def _drawn_golden_arguments(ctx, info):
     """The arguments of a block's own golden test, which reads its layouts.
@@ -3816,7 +3604,9 @@ _TABLE_CHECKS = [
     "symmetry",
     "electromigration",
     "voltages",
-] + [check.check for check in _POOL_CHECKS]
+    "resistor_currents",
+    "high_voltage_wells",
+]
 
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -3939,28 +3729,27 @@ def _signoff_table(name, block, processes, reports, table):
     )
 
 # The rules that write the arguments of a golden test, a sweep, the
-# electromigration, voltage, symmetry, matching and children tests, the
-# electromigration check's report, and that build a parent's or a variant's
-# parameters and a variant's requirements, for Ledare's own analysis tests
+# symmetry, matching and children tests and the tests of the checks that
+# read the electromigration check's pool, that check's own among them, and
+# their reports, and that build a parent's or a variant's parameters and a
+# variant's requirements, for Ledare's own analysis tests
 # (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
 # ic/ledare/variant_test, ic/framework_tests), which make them on their
 # own to test how they fail, a variant's parameters from its block's
-# target alone, the electromigration, voltage, symmetry and matching tests'
-# arguments and the electromigration report from a block's provider with
-# shortfalls that no fixture has, or the children test's of
-# a real parent whose children state lifetimes, which no fixture's do:
-# made by the macros, a failing one would break every test that reads it,
-# and a block's are private to its package. Blocks use the macros.
+# target alone, the pool's checks', symmetry and matching tests' arguments
+# and the pool's checks' reports from a block's provider with shortfalls
+# that no fixture has, or the children test's of a real parent whose
+# children state lifetimes, which no fixture's do: made by the macros, a
+# failing one would break every test that reads it, and a block's are
+# private to its package. Blocks use the macros.
 rules_for_tests = struct(
     block_parameters = _block_parameters,
     variant_requirements = _variant_requirements,
     golden_arguments = _golden_arguments,
     sweep_arguments = _sweep_arguments,
-    electromigration_arguments = _electromigration_arguments,
-    electromigration_report = _electromigration_report,
     symmetry_arguments = _symmetry_arguments,
-    voltages_arguments = _voltages_arguments,
     pool_arguments = _pool_arguments,
+    pool_report = _pool_report,
     matching_arguments = _matching_arguments,
     children_arguments = _children_arguments,
 )

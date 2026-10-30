@@ -1171,20 +1171,6 @@ history.
   check's opt-out another follows (`opt_out = "voltages"`), so that a
   target names the pool's checks once, which changes decision 1 and so
   is the user's.
-- **The voltage check's program and rules are the pool's other checks'
-  written again** (!290). 6c's two checks share their programs' spec,
-  pool arguments and binding (signoff/pool.py), their actions' and
-  arguments' rules (`_pool_report` and `_pool_arguments` in ledare.bzl,
-  for each key of `_POOL_CHECKS`) and their tests' verdict on an opt-out
-  (signoff/pool_reading.py). The voltage check has its own of each, the
-  same but for its names: voltages_main.py's helpers, `_voltages_report`
-  and `_voltages_arguments`, and voltages_reading.py's
-  `opt_out_problem`. 6c left them, as step 7c rewrites the voltage
-  check's report and reading code. *Proposal:* a follow-up after 6c and
-  7c folds the voltage check into pool.py, `_pool_report` and
-  `_pool_arguments`, and its test's verdict into
-  `pool_reading.opt_out_problem`, so that the three share one copy of
-  each; it reruns the 49 voltage reports, about 145 s, and nothing else.
 - **A block's picture tests pin positions by column number** (!294).
   Three columns inserted at each side of the StrongARM's pictures, for its
   tap row's columns of `vss` beyond the rows' brackets, moved every
@@ -1512,6 +1498,24 @@ history.
   the block's code, its PDK and the spec's machinery, and builds every
   bench. *Proposal:* profile a planning action, and plan a pool's stages
   in fewer processes where its stages are few.
+- **The electromigration check's report program is its pool's planner**
+  (!299). `<block>_<pdk>_electromigration_plan_tool`, main.py, both plans
+  the pool and writes the report, so the planning action's inputs are the
+  whole check's program: an edit of how the report measures reruns every
+  block's planning, 59 pools of three stages, though the requests come out
+  the same. 6d folded the checks that read the pool into one program's
+  shape, pool.py, but kept the electromigration check's own 55 lines of
+  it, the spec built from the arguments and the pool's binding, as pool.py
+  in the planner would make any later edit of the readers' shape rerun
+  every planning action too. *Proposal:* first, the cheaper half-step: the
+  spec built from the arguments (`_import`, `_spec_class`, `_spec`, about
+  35 of the 55 lines) in a module of its own that pool.py imports too,
+  which reruns every planning action once on merge and nothing after, as
+  the binding and the command line stay apart. Then a planner of its own,
+  a `plan` command whose program holds the pool's library (`:simulation`)
+  and conditions alone, beside a report program in pool.py's shape; it
+  reruns every planning action once, and then an edit of the check's
+  networks or report reruns its reports alone.
 - **A change to the simulator lays out every block again** (!267). A
   layout action's tool has the block's code, whose benches import
   ic/ledare/sim/simulator.py, so changing the simulator reran the 47

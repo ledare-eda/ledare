@@ -32,15 +32,16 @@ valid (SKY130's), as their `kind` says. In two parts, the cheaper first:
    figure that holds it at DC (signoff.md, decision 7).
 
 A value meets its figure within the tolerance of the analysis that gave it
-(`tolerance`): each quantity is the difference of two terminals' voltages,
-each converged to the analysis's reltol of itself and its vntol, the `Op`'s
-at a DC state and the transient's at each of its times, so that a node at a
-supply that meets a figure exactly, as 3.63 V across a gate on GF180MCU,
-meets it however the solution falls within them. The schematic's voltages,
-not the layout's: at DC the wiring, whose resistances are passive too,
-moves a node only by its drop, within part 1's bound; in a transient the
-schematic has its devices' capacitances and its capacitors, not the
-wiring's (signoff.md, "The schematic's voltages, not the layout's").
+(`holding.tolerance`, in volts): each quantity is the difference of
+two terminals' voltages, each converged to the analysis's reltol of itself
+and its vntol, the `Op`'s at a DC state and the transient's at each of its
+times, so that a node at a supply that meets a figure exactly, as 3.63 V
+across a gate on GF180MCU, meets it however the solution falls within them.
+The schematic's voltages, not the layout's: at DC the wiring, whose
+resistances are passive too, moves a node only by its drop, within part 1's
+bound; in a transient the schematic has its devices' capacitances and its
+capacitors, not the wiring's (signoff.md, "The schematic's voltages, not the
+layout's").
 
 The report (`VoltagesReport`, voltages_report.proto) says what ran: the
 figures' kind and source, the conditions, the use's highest supply, the DC
@@ -58,7 +59,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, NamedTuple, overload
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -68,30 +69,22 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.electromigration.entering import At
-from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
     Voltages,
     VoltageWaveforms,
     conditions_of,
-    declared,
     described,
 )
-from ic.ledare.layout.signoff import items, voltages_report_pb2
-from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.layout.signoff import holding, items, pool_measuring, voltages_report_pb2
+from ic.ledare.layout.signoff.holding import VOLTS, tolerance
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.requirements import RequirementError
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
+from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_BOUNDED, Condition
-from ic.ledare.spec.spec import (
-    Spec,
-    activities,
-    dc_states,
-    no_activity_reason,
-    no_operating_point_reason,
-)
+from ic.ledare.spec.spec import Spec, activities, dc_states
 
 # A MOSFET's quantities, in the order that the report lists them, each with
 # the figure of its class's polarity (`TerminalVoltages`) that holds it: the
@@ -283,12 +276,16 @@ def tolerances(
 ) -> dict[str, Series]:
     """How far beyond its figure each of `device`'s quantities may be at
     each time and still meet it, given its terminals' voltages there,
-    `volts`, converged to `reltol` (`tolerance`), by quantity, as
-    `series_quantities` gives them."""
+    `volts`, converged to `reltol`, by quantity, as `series_quantities`
+    gives them: each the difference of two nodes' voltages, within both's
+    tolerances (`holding.tolerance`)."""
     names = MOSFET if device.WhichOneof("kind") == "mosfet" else PASSIVE
     return {
         quantity: tolerance(
-            volts[_TERMINALS[quantity][0]], volts[_TERMINALS[quantity][1]], reltol
+            reltol,
+            VOLTS,
+            volts[_TERMINALS[quantity][0]],
+            volts[_TERMINALS[quantity][1]],
         )
         for quantity in names
     }
@@ -310,8 +307,8 @@ def causing_terminals(
     first, second = (volts[terminal] for terminal in _TERMINALS[quantity])
     out_first = np.maximum(first - supply_v, -first)
     out_second = np.maximum(second - supply_v, -second)
-    within_first = reltol * np.abs(first) + VNTOL
-    within_second = reltol * np.abs(second) + VNTOL
+    within_first = tolerance(reltol, VOLTS, first)
+    within_second = tolerance(reltol, VOLTS, second)
     beyond_first = out_first > within_first
     beyond_second = out_second > within_second
     return (
@@ -340,7 +337,7 @@ def _outside(
     return frozenset(
         terminal
         for terminal, v in terminals.items()
-        if np.any(np.maximum(v - supply_v, -v) > reltol * np.abs(v) + VNTOL)
+        if np.any(np.maximum(v - supply_v, -v) > tolerance(reltol, VOLTS, v))
     )
 
 
@@ -416,30 +413,6 @@ def figures(
     return {quantity: getattr(found, field) for quantity, field in fields.items()}
 
 
-@overload
-def tolerance(first_v: float, second_v: float, reltol: float) -> float: ...
-
-
-@overload
-def tolerance(first_v: Series, second_v: Series, reltol: float) -> Series: ...
-
-
-def tolerance(
-    first_v: float | Series, second_v: float | Series, reltol: float
-) -> float | Series:
-    """How far beyond its figure a difference of two nodes' voltages,
-    `first_v` and `second_v`, may be and still meet it, in volts, at a time
-    or at each: each node's tolerance in the analysis that gave it, which
-    converges a node to its `reltol` of its voltage and its vntol, added. At
-    a DC state the reltol is the held devices' `Op`'s (simulator.py's
-    `STATIC_RELTOL`), at a time of an activity's period the transient's
-    (`TRANSIENT_RELTOL`), each read from the option that its command says,
-    so that a change of the analysis's tolerance moves it; the vntol is
-    ngspice's `VNTOL`. Part 1's supply is held as a node at it against
-    ground, as it bounds the differences of the states' nodes."""
-    return reltol * (abs(first_v) + abs(second_v)) + 2 * VNTOL
-
-
 def held(
     found: voltages_report_pb2.VoltageFinding,
     figure: pdk_pb2.VoltageFigure,
@@ -448,23 +421,18 @@ def held(
 ) -> None:
     """Holds `found`'s value to `figure`: its limit, their ratio and whether
     it is over it, where `beyond_v`, the most that the value is beyond its
-    tolerance (`tolerance`) at any time, is beyond the limit; or why the
-    source gives none. A figure of 0 V (sky130A's 5 V devices' forward bias)
-    gives a value over it an infinite ratio, which no entry's `at_most`
-    accepts. `what` names the figure in an error."""
+    tolerance at any time, is beyond the limit (`holding.held`), or
+    why the source gives none. `what` names the figure in an error."""
     answer = figure.WhichOneof("figure")
     if answer == "unchecked":
         found.unchecked = figure.unchecked.reason
         return
     if answer != "at_most":
         raise VoltagesError(f"the descriptor gives no figure of {what}, nor why")
-    limit = figure.at_most.volts
-    found.limit_v = limit
-    found.over = beyond_v > limit
-    if limit > 0:
-        found.ratio = found.volts / limit
-    else:
-        found.ratio = math.inf if found.over else 0.0
+    holds = holding.held(found.volts, figure.at_most.volts, beyond_v)
+    found.limit_v = holds.limit
+    found.ratio = holds.ratio
+    found.over = holds.over
 
 
 def supply_findings(
@@ -522,11 +490,13 @@ def supply_findings(
                 finding.bound.extend(
                     dict.fromkeys(q for q, volts in given if volts == least)
                 )
+                # The supply is held as a node at it against ground, as it
+                # bounds the differences of the states' nodes.
                 held(
                     finding,
                     pdk_pb2.VoltageFigure(at_most=units_pb2.Voltage(volts=least)),
                     f"class {name}",
-                    supply_v - tolerance(supply_v, 0.0, STATIC_RELTOL),
+                    supply_v - tolerance(STATIC_RELTOL, VOLTS, supply_v, 0.0),
                 )
             found.append(finding)
     return found
@@ -545,7 +515,7 @@ def _findings(
     worst over every time of `readings`, in their order, the earliest where
     several are as bad, at the earliest time where it is, against its
     class's figure, over it where it is beyond the figure by more than its
-    tolerance, at `reltol`, at any time (`tolerance`), which needn't be the
+    tolerance, at `reltol`, at any time (`tolerances`), which needn't be the
     worst's, with the nodes that may put it there (`_causes`), by the supply
     of each condition, which `supplies` keys by the condition's
     description; in the order of `devices`, then of `QUANTITIES`, each
@@ -554,7 +524,7 @@ def _findings(
     found: list[voltages_report_pb2.VoltageFinding] = []
     for device in devices:
         named = items.device(device.instances, device.device.name)
-        holding = figures(limits, device.device)
+        holding_figures = figures(limits, device.device)
         read: list[_Read] = []
         worst: dict[str, tuple[float, float, At, float]] = {}
         beyond: dict[str, float] = {}
@@ -604,7 +574,7 @@ def _findings(
                 finding.time_s = into
             held(
                 finding,
-                holding[quantity],
+                holding_figures[quantity],
                 f"class {finding.device_class}'s {quantity}",
                 beyond[quantity],
             )
@@ -657,20 +627,6 @@ def transient_findings(
     return _findings(limits, devices, periods, supplies, TRANSIENT_RELTOL, timed=True)
 
 
-def _declare(
-    report: voltages_report_pb2.VoltagesReport,
-    spec_class: type[Spec[Any, Any]] | None,
-) -> None:
-    """Records what `spec_class` declares and refuses that the check reads,
-    as the electromigration check's report does, by which the test holds
-    the target's opt-out; none for a block without a spec."""
-    if spec_class is None:
-        return
-    report.declared.extend(declared(spec_class))
-    report.no_operating_point = no_operating_point_reason(spec_class) or ""
-    report.no_activity = no_activity_reason(spec_class) or ""
-
-
 # What the check reads of the pool at its conditions: each DC state's
 # voltages, and each activity's over its period.
 Read = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
@@ -697,21 +653,12 @@ def measure_target(
     class) is the report's `error`."""
     report = voltages_report_pb2.VoltagesReport(cell=cell, pdk=pdk.name)
     spec_class = type(spec) if spec is not None else None
-    _declare(report, spec_class)
+    pool_measuring.declare(report, spec_class)
     answer = pdk.descriptor.signoff.voltages
-    if spec is None:
-        report.unchecked = f"{target} has no spec"
+    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    if report.unchecked:
         return report
-    assert spec_class is not None
-    if not report.declared:
-        report.unchecked = (
-            "its spec declares no DC state and no activity: "
-            f"{report.no_operating_point}; {report.no_activity}"
-        )
-        return report
-    if answer.WhichOneof("answer") == "unchecked":
-        report.unchecked = f"{pdk.name} answers it unchecked: {answer.unchecked.reason}"
-        return report
+    assert spec is not None and spec_class is not None
     limits = answer.limits
     report.kind = limits.kind
     report.source = answer.source
@@ -743,10 +690,9 @@ def measure_target(
             report.transients.extend(
                 transient_findings(limits, devices, found.periods, supplies)
             )
-    except (ElectromigrationError, RequirementError, TechError, VoltagesError) as error:
+    except (*pool_measuring.ERRORS, VoltagesError) as error:
         # What the block's use, its circuit or the PDK's descriptor gives the
-        # check that it can't take. Anything else, as the pool's results that
-        # aren't the plan's, keeps it from running, and fails the action.
+        # check that it can't take (`pool_measuring.ERRORS`).
         del report.supplies[:]
         del report.terminals[:]
         del report.transients[:]

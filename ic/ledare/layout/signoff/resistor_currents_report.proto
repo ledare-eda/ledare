@@ -79,7 +79,7 @@ message ResistorCurrentFinding {
   double ratio = 9;
   string unchecked = 10;
   // Whether it is beyond its figure, by more than the tolerance of the
-  // operating point that gave it (resistor_currents.py's `tolerance`).
+  // operating point that gave it (holding.py's `tolerance`).
   bool over = 11;
   // What the target's known_violations accepts of it, as its test marks it.
   string known = 12;

@@ -84,9 +84,10 @@ would need the block's code, and an edit of it would rerun the test).
 layout's checks run ic/ledare/layout/reading.py, whose verdicts are
 reading.py's own (DRC's, LVS's and the symmetry check's),
 matching_reading.py's, the electromigration package's report.py
-(`judge`, `opt_out_problem`, `known_problems`, `summary`) and the signoff
-package's voltages_reading.py, resistor_currents_reading.py and
-high_voltage_wells_reading.py, libraries that no action's program
+(`judge`, `known_problems`, `summary`) and the signoff package's
+voltages_reading.py, resistor_currents_reading.py,
+high_voltage_wells_reading.py and pool_reading.py, which the four share,
+libraries that no action's program
 depends on: DRC's action runs drc_check.py, LVS's lvs.py, the sign-off
 checks' signoff/main.py, the symmetry check's check.py, the matching
 check's matching.py, the electromigration check's main.py, the voltage
@@ -100,8 +101,9 @@ listing, reruns its tests alone, as an edit of what the block lists does
 lists"), where the steps that move the listings to `known_violations` and
 add hazards (proposals/signoff.md, 2d to 8) would otherwise rerun every
 check's action. A test may depend on what measures, as reading.py on
-mirror.py and on eda.py (for the rules that a KLayout deck checked),
-whose edits rerun the actions anyway; and the DRC test on the sign-off
+mirror.py and on eda.py (for the rules that a KLayout deck checked), and
+the voltage test on holding.py (for a node's tolerance), whose edits rerun
+the actions anyway; and the DRC test on the sign-off
 catalogue (`catalogue.claims`), a library of its own,
 `//ic/ledare/layout/signoff:catalogue`, which no action's program
 contains, so that a check of the signoff package that the rows call (step
@@ -117,7 +119,8 @@ readers load, ..."). cquery finds no path from
 generator or a spec check's planner to `:reading`, `:matching_reading`,
 the electromigration package's `:report`,
 `//ic/ledare/layout/signoff:catalogue`, `:voltages_reading`,
-`:resistor_currents_reading` or `:high_voltage_wells_reading`.
+`:resistor_currents_reading`, `:high_voltage_wells_reading` or
+`:pool_reading`.
 *Rejected:* a test program per check (five programs for one way of
 reading a report); the judges in the actions' programs behind commands of
 their own, as they were (an edit of a judge reran every action of its
@@ -215,8 +218,8 @@ check.py, the matching check's matching.py, the electromigration check's
 its package's main.py, the voltage check's voltages_main.py, the
 resistor current check's resistor_currents_main.py and the high-voltage
 wells' high_voltage_wells_main.py, and each imports its own report's
-module; the last two share pool.py, which holds the arguments and the
-pool's binding and no check's code. The voltage check reads the
+module; the last three share pool.py, which holds their command line and
+the pool's binding and no check's code. The voltage check reads the
 electromigration check's pool, through the pool's library alone, the
 electromigration package's `:simulation` (simulation.py, with the
 modules that it imports, entering.py and shapes.py), apart from the rest
@@ -245,6 +248,41 @@ tests of every picture's and block's layout that run them in their own
 process); a reader importing each report's module (five imports where
 one serves, and a reader of every report reruns with any of them
 anyway).
+
+**The checks that read the electromigration check's pool, that check
+among them, share one pair of rules and their tests one verdict on an
+opt-out, and the three that read it beside it one program's shape; what
+each reads, measures and judges is its own.** The four are the
+electromigration check, the voltage check, the resistor currents' and
+the high-voltage wells'. Their actions and tests are one pair of rules,
+`_pool_report` and `_pool_arguments`, by the check's key, and
+`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's program,
+whether it plans the pool, and what it reads beside the circuit, the
+block's spec and the pool. The three that read the pool beside the
+electromigration check run pool.py's `main` with their own `measure`,
+share pool_measuring.py's steps of measuring and holding.py's rule of
+tolerance; the four tests share pool_reading.py's verdict on an opt-out,
+which names the check by its key. So a fifth check that reads the pool,
+as 8b's guideline of a resistor's current, adds its key to `CHECKS` and
+`_POOL_CHECKS` and writes its report, its measuring and its `measure`,
+its verdict with a command of reading.py and its line of the sign-off
+table (`_TABLE_CHECKS`). *Rejected:* each check its own copy, as 6c left
+the voltage check's (four copies of the opt-out's verdict, two of the
+program and two pairs of rules, which differed only in their names); the
+electromigration check's program on pool.py (it plans the pool too, and
+the planning action runs it, so an edit of how a reader reads the pool
+would rerun every block's planning); its measuring on pool_measuring.py
+(its `declare` records the steered states too, every PDK gives its
+limits, its errors include `FingerError`, and its figures hold no
+tolerance); one skeleton of `measure_target` (the checks differ in what
+they read before the pool and in what stops them early: a skeleton would
+take a hook for each); one skeleton of the tests' verdicts beyond the
+opt-out (the electromigration test's steered states, a report that
+measured nothing, its children); a name for people beside the key in the
+opt-out's failure (two names for one check, where the key is what the
+target writes); the tolerance in one module with the measuring steps
+(the voltage test, which holds a node within its tolerance, would load
+the checks' measuring).
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
 opt-out a key of `unchecked`; no check adds an attribute of its own
@@ -693,7 +731,7 @@ LedareBlockInfo, ..."); the electromigration check's,
 `name_<pdk>_electromigration_plan_tool`, alike; and the matching check's
 program, `name_<pdk>_matching_tool`, matching.py with the block and its
 PDK's descriptor. The report rules (`_symmetry_report`, `_matching_report`,
-`_electromigration_report`) give their actions the files by their paths,
+`_pool_report`) give their actions the files by their paths,
 from the same providers and the pools, and nothing that the block lists
 ("A check's action measures, and its test judges by what the block
 lists"). The matching report's arguments include, as `--cells`, the cells
@@ -2292,11 +2330,11 @@ PDK's voltage figures allow, ..."), so that a use beyond a figure fails,
 or lists its shortfall.
 
 A value meets its figure within the tolerance of the analysis that gave
-it (`tolerance`): the held devices' `Op` converges each node to ngspice's
-reltol, 1e-6 for an `Op`, of its voltage, and its vntol, 1 µV, and each
-quantity is the difference of two terminals' voltages, V1 and V2, each
-with that error, so a value at most reltol × (|V1| + |V2|) + 2 vntol over
-the figure, at each state, meets it: 5.6 µV for a gate at
+it (holding.py's `tolerance`): the held devices' `Op` converges each node
+to ngspice's reltol, 1e-6 for an `Op`, of its voltage, and its vntol,
+1 µV, and each quantity is the difference of two terminals' voltages, V1
+and V2, each with that error, so a value at most reltol × (|V1| + |V2|) +
+2 vntol over the figure, at each state, meets it: 5.6 µV for a gate at
 3.63 V over a source at 0. reltol is read strictly from the option that
 the `Op`'s command says (simulator.py's `STATIC_RELTOL`), so that a change
 of the `Op`'s tolerance moves it, and vntol is ngspice's default
@@ -2545,9 +2583,9 @@ density"):
 - each resistor's worst over the DC states and conditions, every MOSFET
   corner with every passive corner, which matters here, as a resistor at
   its low corner draws more, held to its class's figure within the
-  operating point's reltol of itself (`tolerance`), an item a resistor,
-  `R1`, `X1:R1` (items.py, as every check names a device), with
-  `at_most`;
+  operating point's reltol of itself (holding.py's `tolerance`), an item
+  a resistor, `R1`, `X1:R1` (items.py, as every check names a device),
+  with `at_most`;
 - over the activities, each resistor's peak, the highest of an average,
   an RMS and a peak, reported with why no figure holds it: neither PDK's
   source says which its figure is.

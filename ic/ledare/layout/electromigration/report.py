@@ -1,17 +1,18 @@
 """The electromigration test's verdict on its check's report, from the
 report alone (`judge`): its target's opt-out, which must say what the spec
-declares (`opt_out_problem`), the spec's steered states, and a wire or cut
-over its limit on a net and layer that the target's `known_violations`
-doesn't list or bound for the check, each named as an item there, "vdd:
-m3" (`item`), and an entry that no longer falls short or names nothing
-(`known_problems`, `Known`, `known_wires`, by the check's key, `CHECK`;
-ic/ledare/listing.py); the wires in a child's cell whose
-child's own target lists them too, marked for a reader (`mark_inner`);
-the report for people (`summary`); and the check as its action measures it
-and its test judges it, in one process (`check`, `Placed`). Apart from the
-action's program, so that an edit of how the test judges reruns no
-action (decisions/verification.md, "No action's program contains a test's
-judging code")."""
+declares (ic/ledare/layout/signoff/pool_reading.py's `opt_out_verdict`, as
+every check that reads the check's pool holds its own), the spec's steered
+states, and a wire or cut over its limit on a net and layer that the
+target's `known_violations` doesn't list or bound for the check, each named
+as an item there, "vdd: m3" (`item`), and an entry that no longer falls
+short or names nothing (`known_problems`, `Known`, `known_wires`, by the
+check's key, `CHECK`; ic/ledare/listing.py); the wires in a child's cell
+whose child's own target lists them too, marked for a reader
+(`mark_inner`); the report for people (`summary`); and the check as its
+action measures it and its test judges it, in one process (`check`,
+`Placed`). Apart from the action's program, so that an edit of how the test
+judges reruns no action (decisions/verification.md, "No action's program
+contains a test's judging code")."""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from ic.ledare.layout import electromigration_report_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.check import measure_target
 from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.signoff import pool_reading
 from ic.ledare.layout.tech import NODE_LAYERS, Tech
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
@@ -33,6 +35,10 @@ from ic.ledare.spec.spec import Spec
 # The key that names the check in `known_violations` and `unchecked`
 # (ic/ledare/listing.bzl, `CHECKS`).
 CHECK = "electromigration"
+
+# What the check reads at the DC states and the activities that the spec
+# declares, as its opt-out's problem says.
+READS = "its wires' and cuts' currents"
 
 
 @dataclass(frozen=True)
@@ -69,7 +75,7 @@ def known_wires(arguments: Sequence[str]) -> dict[tuple[str, str], Known]:
     """`--known` arguments, the target's entries of `known_violations` for
     the check, "electromigration|<net>: <layer>|<at_most>|<why>"
     (ic/ledare/listing.py), by net and layer."""
-    return _wires(listing.known(arguments, (CHECK,))[CHECK])
+    return _wires(pool_reading.known(arguments, CHECK))
 
 
 def known_children(arguments: Sequence[str]) -> dict[str, dict[tuple[str, str], Known]]:
@@ -81,13 +87,6 @@ def known_children(arguments: Sequence[str]) -> dict[str, dict[tuple[str, str], 
         target: _wires(checks[CHECK])
         for target, checks in listing.known_children(arguments, (CHECK,)).items()
     }
-
-
-def opted_out(arguments: Sequence[str]) -> str:
-    """Why the target's `unchecked` says that the check has nothing to read,
-    from `--unchecked` arguments, "electromigration|<why>"; "" where it
-    doesn't name the check."""
-    return listing.unchecked(arguments, (CHECK,)).get(CHECK, "")
 
 
 @dataclass(frozen=True)
@@ -288,42 +287,6 @@ def summary(report: electromigration_report_pb2.ElectromigrationReport) -> str:
     return "\n".join(lines)
 
 
-def opt_out_problem(
-    report: electromigration_report_pb2.ElectromigrationReport,
-    no_check: str,
-    target: str,
-) -> str | None:
-    """What is wrong with why a target's `unchecked` says that the check has
-    nothing to read, `no_check` ("" where it doesn't name the check), given
-    what its block's spec declares, as `report` says
-    (`declare`): the check needs it where nothing declares a DC state or an
-    activity, and refuses it where the spec declares one, so that it can't
-    go stale. A report without declarations and refusals is of a block
-    without a spec, as a spec that neither declares nor refuses a hook fails
-    when its class is defined."""
-    hooks = list(report.declared)
-    if hooks and no_check:
-        return (
-            f"{target}'s unchecked names electromigration ({no_check!r}), but "
-            f"its spec declares {', '.join(hooks)}, which the check reads: remove "
-            "it from its BUILD.bazel"
-        )
-    if not hooks and not no_check:
-        why = (
-            "has a spec that declares no DC state and no activity "
-            f"(no_operating_point={report.no_operating_point!r}, "
-            f"no_activity={report.no_activity!r})"
-            if report.no_operating_point or report.no_activity
-            else "has no spec"
-        )
-        return (
-            f"{target} {why}, so the electromigration check has nothing to read: "
-            "its target says so, with why, in its BUILD.bazel: "
-            'unchecked = {"electromigration": "why"}'
-        )
-    return None
-
-
 def judge(
     report: electromigration_report_pb2.ElectromigrationReport,
     target: str,
@@ -333,31 +296,31 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s check action wrote, from the
     report alone: its target's opt-out (`no_check`, why its `unchecked`
-    names the check) must say what the spec declares (`opt_out_problem`),
-    and the spec of a block with a differential pair at its inputs must
-    say which of its hooks hold each input above the other, or why its use
-    doesn't (`steering`), either failing it whatever was measured, the
-    second unless the target opts out; what kept the check from measuring,
-    and current with no way out (`error`); and a shortfall must be what
-    `known` lists, the target's entries of `known_violations` for the
-    check, in a child's cell too, which it marks where the child's
-    own target lists it (`children`, by the child's target; `mark_inner`);
-    a listed one is stale where the check measures nothing. It marks
-    `report` as the target sees it: unchecked for the opt-out's reason, and
-    each listed layer with its entry."""
-    problem = opt_out_problem(report, no_check, target)
-    if problem is None and not no_check and report.steering:
-        problem = report.steering
-    if problem is not None:
-        return [problem]
-    if no_check:
-        report.unchecked = no_check
-    if report.unchecked:
-        return [
-            f"known_violations lists {item(net, layer)}, which the check doesn't "
-            f"measure on {report.pdk}: {report.unchecked}"
-            for net, layer in sorted(known)
-        ]
+    names the check) must say what the spec declares, failing it whatever
+    was measured, and a listed layer is stale where the check measures
+    nothing (`pool_reading.opt_out_verdict`); unless the target opts out,
+    the spec of a block with a differential pair at its inputs must say
+    which of its hooks hold each input above the other, or why its use
+    doesn't (`steering`), failing it whatever was measured; what kept the
+    check from measuring, and current with no way out (`error`); and a
+    shortfall must be what `known` lists, the target's entries of
+    `known_violations` for the check, in a child's cell too, which it marks
+    where the child's own target lists it (`children`, by the child's
+    target; `mark_inner`). It marks `report` as the target sees it:
+    unchecked for the opt-out's reason, and each listed layer with its
+    entry."""
+    verdict = pool_reading.opt_out_verdict(
+        report,
+        CHECK,
+        READS,
+        target=target,
+        no_check=no_check,
+        listed=[item(net, layer) for net, layer in sorted(known)],
+    )
+    if verdict is not None:
+        return verdict
+    if report.steering:
+        return [report.steering]
     if not report.states and not report.activities:
         # Nothing measured: the use, the layout or the circuit that the
         # check couldn't take as they are.
