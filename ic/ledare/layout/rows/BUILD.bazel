@@ -114,6 +114,7 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/signoff:taps",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "@pypi//numpy",
     ],
 )
 

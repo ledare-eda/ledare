@@ -5,13 +5,20 @@ ic/ledare/layout/signoff/taps.py)."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
+import random
 import unittest
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
+from unittest import mock
 
+import numpy as np
+
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows import building, native, taps, testing
 from ic.ledare.layout.rows.declarations import RowsError, row, tap
+from ic.ledare.layout.rows.planning import Row
 from ic.ledare.layout.signoff import taps as distance
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
@@ -28,12 +35,52 @@ def _placed(
     return native.place(tech, rows, devices, gaps=gaps)
 
 
+def _devices(tech: Tech, width: int) -> dict[str, circuit_pb2.Mosfet]:
+    """The inverter's transistors, MN's fingers `width` wide."""
+    devices = testing.inverter(tech.pdk)
+    devices["MN"].finger_width_nm = width
+    return devices
+
+
 def _measured(tech: Tech, placed: native.NativeRows, name: str) -> distance.Measured:
     """Row `name`'s tap distance in the placed rows, as the sign-off check
     measures it in a cell of their shapes."""
     (r,) = [r for r in placed.rows if r.declaration.name == name]
     distances = distance.Distances(distance.Drawing.of(placed.shapes))
     return distance.measure(tech, distances, r.active, "core")
+
+
+def _held(
+    tech: Tech,
+    rows: Sequence[native.Native],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    gaps: Sequence[int],
+) -> tuple[list[taps.Held], list[mos.Row], distance.Drawing]:
+    """How native placement holds `rows` placed at `gaps` (`check_distances`),
+    with the rows that it checks, bottom up, and their drawing."""
+    found: list[tuple[list[taps.Held], list[mos.Row], distance.Drawing]] = []
+
+    def recording(
+        tech: Tech,
+        planned: Sequence[Row],
+        placed: Sequence[mos.Row],
+        drawn: distance.Drawing,
+        breaks: Collection[int] = (),
+    ) -> list[taps.Held]:
+        held = taps.check_distances(tech, planned, placed, drawn, breaks)
+        found.append((held, list(placed), drawn))
+        return held
+
+    with mock.patch.object(native, "check_distances", recording):
+        native.place(tech, rows, devices, gaps=gaps)
+    (only,) = found
+    return only
+
+
+def _from(drawn: distance.Drawing, tap_row: mos.Row) -> distance.Distances:
+    """The distances in `drawn` to the contacts of `tap_row` alone."""
+    contacts = tuple(s.rect for s in tap_row.shapes if s.layer == "contact")
+    return distance.Distances(dataclasses.replace(drawn, contacts=contacts))
 
 
 class DistanceTest(unittest.TestCase):
@@ -98,6 +145,119 @@ class DistanceTest(unittest.TestCase):
         self.assertEqual((reach.lower, reach.upper), ("below", "above"))
         self.assertIn("of tap rows below and above", reach.reason)
         self.assertGreaterEqual(reach.most, above.offset - below.offset)
+
+    def test_two_tap_rows_may_move_apart_by_what_is_left_of_twice_it(self) -> None:
+        """The two tap rows that hold a row together may move apart by the
+        more of L - t - F and 2(L - t) - S, L its distance, t the module's
+        tolerance, F its furthest point's distance from both together and S
+        the greatest sum of a point's distances to each, so that each keeps
+        its distance, measured again, within L - t: for this row between
+        them, the second, and placed that much further apart, however the
+        gaps either side of it share it, the row is within L, as the module
+        measures it."""
+        tech = testing.tech("sky130A")
+        rows = (
+            tap("vss", name="above"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="below"),
+        )
+        limit = tech.tap_distance("core", lambda _: math.inf)
+        held, placed, drawn = _held(tech, rows, _devices(tech, 8000), (8000, 8000))
+        (h,) = held
+        below, n, above = placed
+        far = distance.Distances(drawn).furthest(n.active).distance
+        summed = distance.widest_sum(
+            _from(drawn, below), _from(drawn, above), n.active
+        ).distance
+        assert h.both is not None and h.summed is not None
+        self.assertEqual((h.both.distance, h.summed.distance), (far, summed))
+        t = distance.TOLERANCE_NM
+        slack = math.floor(2 * (limit - t) - summed)
+        self.assertGreater(slack, math.floor(limit - t - far))
+        (reach,) = _placed(tech, rows, (8000, 8000), width=8000).reaches
+        self.assertEqual(reach.most, above.active.y0 - below.active.y0 + slack)
+        for share in (0, slack // 2, slack):
+            with self.subTest(share=share):
+                wider = _placed(
+                    tech, rows, (8000 + share, 8000 + slack - share), width=8000
+                )
+                self.assertLessEqual(
+                    _measured(tech, wider, "n").furthest.distance, limit
+                )
+
+    def test_widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more(self) -> None:
+        """The premise of `holds`: placed again with its gaps widened, as a
+        lowering places the rows, each point of a row's diffusion is no
+        further from each tap row that holds it than it was and the gaps
+        between them widened. The rows move up whole, and the wells are
+        drawn again over the same runs of rows, from edge to edge of the
+        rows, so that a well that spans a widened gap stretches. Random
+        widenings, seeded, of rows held by tap rows either side of them and
+        on one side, in a well and outside wells, with wells beyond them."""
+        pictures = (
+            # A PMOS row between well taps, in one well, and NMOS rows
+            # between substrate taps, the well beyond the upper one.
+            ("tap vdd\nM3 | M4\ntap vdd\ntap vss\nM1 | M2\nM5 | M5\ntap vss", False),
+            # An NMOS row above a PMOS row, whose well runs down to its tap
+            # below it, and NMOS rows below that, the well between them and
+            # the upper tap row.
+            (
+                "tap vss\nM6 | M7\nM3 | M4\ntap vdd\nM1 | M2\nM5 | M5\ntap vss",
+                True,
+            ),
+        )
+        rng = random.Random("widened gaps")
+        stretched = False
+        regions: set[bool] = set()
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for picture, cascoded in pictures:
+                rows = testing.rows_of(picture, "up")
+                devices = testing.mirror_load(tech.pdk, cascoded=cascoded)
+                before = _held(tech, rows, devices, (0,) * (len(rows) - 1))
+                for k in range(4):
+                    gaps = [
+                        rng.randrange(0, 3000, tech.grid) for _ in range(len(rows) - 1)
+                    ]
+                    after = _held(tech, rows, devices, gaps)
+                    stretched |= any(
+                        b.height != a.height
+                        for b, a in zip(before[2].wells, after[2].wells, strict=True)
+                    )
+                    _, placed, drawn = before
+                    for h in before[0]:
+                        regions.add(
+                            distance.Distances(drawn).in_well(placed[h.row].active)
+                        )
+                        for j in h.sides:
+                            with self.subTest(
+                                name=name, picture=picture, k=k, row=h.row, tap=j
+                            ):
+                                self._lengthened_by_no_more(before, after, h.row, j)
+        self.assertTrue(stretched)
+        self.assertEqual(regions, {False, True})
+
+    def _lengthened_by_no_more(
+        self,
+        before: tuple[list[taps.Held], list[mos.Row], distance.Drawing],
+        after: tuple[list[taps.Held], list[mos.Row], distance.Drawing],
+        i: int,
+        j: int,
+    ) -> None:
+        """Each of a grid of the points of row `i`'s diffusion is no further
+        `after` from tap row `j`'s contacts than `before` and the gaps
+        between the two rows widened."""
+        (_, rows, drawn), (_, moved, wider) = before, after
+        active, there = rows[i].active, moved[i].active
+        self.assertEqual((there.x0, there.x1), (active.x0, active.x1))
+        widened = abs((there.y0 - moved[j].active.y0) - (active.y0 - rows[j].active.y0))
+        xs = np.linspace(active.x0, active.x1, 41)
+        ys = np.linspace(active.y0, active.y1, 9)
+        px, py = (a.ravel() for a in np.meshgrid(xs, ys))
+        was = _from(drawn, rows[j]).at(active, px, py)
+        now = _from(wider, moved[j]).at(there, px, py + (there.y0 - active.y0))
+        self.assertTrue(np.isfinite(was).all())
+        self.assertLessEqual(float((now - was).max()), widened + 1e-6)
 
     def test_a_well_within_1_um_holds_gf180_to_15_um(self) -> None:
         """On gf180mcuD, an NMOS row 17 um from its tap is allowed with a

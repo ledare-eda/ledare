@@ -60,7 +60,7 @@ class NativeTest(unittest.TestCase):
         # implants and wells, which span rows, by none. Each transistor row
         # may move as far from the tap that holds it alone as keeps its
         # diffusion's furthest point within its latch-up distance of the
-        # tap's contacts.
+        # tap's contacts, less the measure's tolerance.
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
@@ -91,7 +91,9 @@ class NativeTest(unittest.TestCase):
                 # The furthest point of each row's diffusion from the
                 # contacts of the tap row beside it alone, as the sign-off
                 # check measures it, and what is left of its latch-up
-                # distance at its space to an n-well.
+                # distance at its space to an n-well, less the tolerance by
+                # which the check may measure the rows placed again above
+                # their furthest point.
                 drawn = distance.Drawing.of(result.shapes)
                 spaces = distance.Distances(drawn)
                 by_name = {r.declaration.name: r for r in result.rows}
@@ -109,16 +111,16 @@ class NativeTest(unittest.TestCase):
                     )
                     far = alone.furthest(r.active).distance
                     limit, _, _ = distance.limit(tech, spaces, r.active, "core")
+                    slack = math.floor(limit - distance.TOLERANCE_NM - far)
                     expected.append(
                         native.Reach(
                             lower,
                             upper,
-                            by_name[upper].offset
-                            - by_name[lower].offset
-                            + math.floor(limit - far),
+                            by_name[upper].offset - by_name[lower].offset + slack,
                             f"row {r.declaration.name} within {tech.name}'s "
                             f"latch-up distance, {limit / 1000:g} um, of tap row "
-                            f"{t.declaration.name}",
+                            f"{t.declaration.name}: {lower} and {upper} at most "
+                            f"{slack / 1000:g} um further apart than placed",
                         )
                     )
                 self.assertEqual(result.reaches, tuple(expected))

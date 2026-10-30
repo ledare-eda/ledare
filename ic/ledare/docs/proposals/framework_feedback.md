@@ -767,6 +767,20 @@ history.
   fixture now joins them as `Layout.via` does. *Proposal:* a fixture of a
   check that reads connectivity draws its joins with Ledare's own
   primitives, as a block would, a stack of vias up two layers at least.
+- **A slack taken whole from a measure that errs high fails that measure
+  again** (!291). The tap distance's branch and bound gives a ceiling that
+  may be up to `TOLERANCE_NM` above a row's furthest point. 5a's reach let
+  the lowering move rows apart by L − F of that ceiling, and 5a-2's first
+  draft by 2L − S of it. A row 8 µm tall, placed again at that spread,
+  measured 1 to 3 nm beyond sky130A's 15 µm, so its own rows refused it,
+  though its furthest point was within the limit. 5a-2 now leaves the
+  tolerance in each reach (decisions/rows.md). Any later constraint that
+  the lowering takes from a check's measure has the same edge, wherever
+  the rows placed again, or the finished cell, are measured against it.
+  *Proposal:* the module refines its search below its tolerance where a
+  measure lands within that tolerance of the limit, so that a reach
+  needn't leave it; or `Furthest` states its tolerance beside its value,
+  so that whoever derives a slack from it sees the tolerance.
 
 ## Usability and ergonomics
 
@@ -999,6 +1013,17 @@ history.
   by what they read, `measure` of the cell's and of the circuit's, the
   sweep and a circuit's fixture calling the second alone, as the voltage
   check's fixture is a block of its own (`voltage_fixture`).
+- **A second tap row of a net needs its picture to join it** (!291).
+  5a-2's room fixture put a tap row of vss above TRACK's rows, as 5b's
+  blocks will do to meet the tap distance. `finish` then refused vss in two
+  pieces, though both rails carried `@vss`. It passed only once the
+  picture took both rails beyond their brackets to columns that join them
+  outside the rows (`V` and `W`). Each of 5b's blocks that gains a tap row
+  pays for those columns. A picture whose tap row a later change adds or
+  moves pays for them again. *Proposal:* `place_rows` joins the tap rows
+  of one net with a strap from rail to rail, beyond the rows on a side
+  that it states; or the rail's line takes a glyph that joins it to the
+  other tap rows of its net.
 
 ## Tooling and iteration time
 

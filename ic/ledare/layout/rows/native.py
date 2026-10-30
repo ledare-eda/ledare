@@ -1532,18 +1532,22 @@ def _reaches(
     """The latch-up distances between the rows, bottom up as ``offsets``
     and ``names`` are: for each transistor row, the rows that hold it within
     the PDK's latch-up distance for its devices as the gaps widen
-    (`taps.holds`), which may move this much further apart."""
+    (`taps.holds`), which may move this much further apart, as the reason
+    says."""
     found: list[Reach] = []
     for hold in held:
         taps = " and ".join(names[j] for j in hold.taps)
         rows = "tap row" if len(hold.taps) == 1 else "tap rows"
+        lower, upper = names[hold.lower], names[hold.upper]
         found.append(
             Reach(
-                names[hold.lower],
-                names[hold.upper],
+                lower,
+                upper,
                 offsets[hold.upper] - offsets[hold.lower] + hold.slack,
                 f"row {names[hold.row]} within {tech.name}'s latch-up distance, "
-                f"{hold.limit / 1000:g} um, of {rows} {taps}",
+                f"{hold.limit / 1000:g} um, of {rows} {taps}: {lower} and "
+                f"{upper} at most {hold.slack / 1000:g} um further apart than "
+                "placed",
             )
         )
     return tuple(found)
