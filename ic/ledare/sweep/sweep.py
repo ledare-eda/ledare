@@ -324,7 +324,14 @@ def _check_variant(
     # that a variant places all count, and a variant that places a child at
     # other sizes, which no test of its own checks, is reported, not refused
     # (its instances in `undeclared`, above).
-    report.matching.CopyFrom(matching.report(cell, schematic.package, pdk.name))
+    report.matching.CopyFrom(
+        matching.report(
+            cell,
+            schematic.package,
+            pdk.name,
+            sizes=matching.Sizes.of(pdk, pdk_lib.signoff(pdk).matching.sizes),
+        )
+    )
     report.electromigration.CopyFrom(
         electromigration_report(cell, schematic.package, pdk, instance, block.label)
     )

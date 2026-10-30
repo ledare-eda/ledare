@@ -1591,7 +1591,8 @@ draws, draws it in its action (`layout_matching_test`). Its test,
 module by the geometric properties that it declares, with the tolerances
 of proposals/done/matching.md: unit devices, gate direction and distance
 (the minimal preset's); current direction, interdigitation, dummies, the
-same diffusion lengths and the same metal (moderate's too); common
+same diffusion lengths, the same metal, no MIM above and the non-minimum
+size, where the PDK states its figure (moderate's too); common
 centroid, dispersion, compactness, the same well edges and no unrelated
 metal (precise's too). Its `MatchingReport` (`matching_report.proto`) has
 each rule's value, limit and verdict, what was measured in words, and,
@@ -1833,6 +1834,41 @@ test reads, and the catalogue's answers are a PDK's, where this rule is
 Ledare's on every PDK, as the proposal has it); the same metal's own
 verdict (a MIM over every member alike passes it, and its failure would
 name another rule than G.MIM's).
+
+**A matched group from moderate up asks for non-minimum sizes, a
+geometric intent of its own, `NON_MINIMUM_SIZE` (`NonMinimumSize`):
+GF180MCU's MP.9, every finger of every member at least twice its class's
+least L and W, where the PDK's sign-off file states the multiple; held on
+gf180mcuD alone (decided by the user, 2026-10-30).** GF180MCU's 10.6.2
+MP.9 reads "Do not use smallest design rule lines and widths. Minimum
+device dimensions (L and W) used for matched pair shall be 2 or 3X to the
+minimum design rules in that technology for those devices", a guideline
+that its deck doesn't code; gf180mcuD's answer gives the least of its "2
+or 3X", 2, and the descriptor the least L and W of each class and polarity
+(pdks_and_tools.md, "A PDK's matched sizes are a multiple of each device
+class's least L and W, ..."). The moderate and precise presets include the
+intent, as they include `NoMimAbove`, and the matching test holds it as
+"non-minimum size", at moderate in `RULES`, last: each finger of each
+member, as drawn (fingers.py), its width and its length each at least the
+multiple of its class's least; its value the smallest ratio of a finger's
+to its least, against the multiple. sky130A answers it unchecked, as
+SkyWater publishes no matched-pair size guideline: the test doesn't measure
+it there, and the sign-off table's matching line says why, as it names
+gf180mcuD's source, a guideline, where a group is checked (decision 5).
+A group short of
+it is listed as every matching rule is, "M1/M2: non-minimum size"; the
+blocks that lengthen their groups and those that list them, with their
+trade-offs, are blocks.md's and proposals/signoff.md's step 8b-4. As
+intents are part of a module's content, the intent renames every module
+with a moderate or a precise group, whose simulations rerun, a cost that
+the user accepted (proposals/signoff.md, decision 20). *Rejected:* every
+group, minimal too (24 groups, the bias mirrors' and the current DAC's
+switches' among them, whose mismatch is a small part of their block's
+error); a rule within "unit devices" (one intent carrying two rules, as
+decision 18 rejects for G.MIM); every PDK, twice sky130A's least too (a
+figure that SkyWater doesn't publish); listing every short group, or
+deciding each block apart (the user decided which to lengthen, from the
+probe's costs).
 
 ## The electromigration test
 
@@ -2938,11 +2974,16 @@ the PDK gives no figure for, a hook that the spec refuses, the supplies
 that the spec's tests state above the cap, and, since 8b, what the PDK's
 answers say that DRC's decks as they run and the matching test's rules
 leave out of its sources, `Signoff.left_out`, a sentence each, "Density
-isn't checked: its rules are a die's, ..." on the DRC line, "MP.9 isn't
-checked yet: ..." on gf180mcuD's matching line, where a group was checked:
+isn't checked: its rules are a die's, ..." on the DRC line, "MP.6 is held
+in part: ..." on gf180mcuD's matching line, where a group was checked:
 pdks_and_tools.md, "What a check leaves out of a PDK's sources is the
-PDK's answer, ..."); a figure that is a least, the tap contacts', as the
-worst value's ratio to it, below 1 where it falls short and at 1 too
+PDK's answer, ...", and, since 8b-4, the non-minimum size from each
+PDK's `matching` answer, on gf180mcuD's matching line its source, a
+guideline, and on sky130A's "Non-minimum size isn't checked: SkyWater
+publishes no matched-pair size guideline": "A PDK's matched sizes are a
+multiple of each device class's least L and W, ..."); a figure that is a
+least, the tap contacts', as the worst value's ratio to it, below 1 where
+it falls short and at 1 too
 ("Worst 1.1 of at least 3 %"), and a bound that the block accepts of it in
 the same terms ("at least 0.89 of the figure"); each hazard that nothing
 checks, with the PDK's reason; and, for a block without a layout, one
@@ -3388,10 +3429,8 @@ with room for two).
 * **The guidelines with a figure that the sign-off checks don't hold
   yet**: SKY130's preferred 100 µA per µm of a resistor's width, and
   GF180MCU's metal over a matched device's cuts on every side (CO.6iii,
-  Vn.3iii and Vn.4iii), and its matched devices' L and W against twice the
-  least (MP.9), a rule of the matching test.
-  [proposals/signoff.md](../proposals/signoff.md)'s steps 8b-3, 8c and
-  8b-4 build them, as decided.
+  Vn.3iii and Vn.4iii). [proposals/signoff.md](../proposals/signoff.md)'s
+  steps 8b-3 and 8c build them, as decided.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

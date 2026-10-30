@@ -627,6 +627,62 @@ class ShapesTest(unittest.TestCase):
         self.assertNotIn(matching.NO_MIM, with_plate(0))
         self.assertIn("same metal", with_plate(0))
 
+    def test_non_minimum_size(self) -> None:
+        """GF180MCU's MP.9, by gf180mcuD's sign-off file: fingers 0.5 um long,
+        1.79 times its least, 0.28 um, fall short of twice the least; at a
+        multiple of 1.5 they pass, the nearest their L. Where the PDK states
+        no multiple, the report has no such rule."""
+        block = _shapes_pair(self.pdk, level="moderate")
+        cell = _two(block)
+        cell.freeze()
+        answer = pdk_lib.signoff(self.pdk).matching.sizes
+        sizes = matching.Sizes.of(self.pdk, answer)
+        assert sizes is not None
+        self.assertEqual(sizes.multiple, 2)
+
+        def rule(at: matching.Sizes | None) -> list[verification_pb2.MatchingRule]:
+            report = matching.report(cell, block.package, self.pdk.name, sizes=at)
+            (group,) = report.groups
+            return [r for r in group.rules if r.rule == matching.NON_MINIMUM]
+
+        (short,) = rule(sizes)
+        self.assertFalse(short.passed)
+        self.assertAlmostEqual(short.value, 500 / 280)
+        self.assertEqual(short.limit, 2)
+        self.assertEqual(
+            short.detail,
+            "the L of MA and MB, 0.5 um, 1.79 times the least, 0.28 um: below 2 times",
+        )
+        (meets,) = rule(matching.Sizes(1.5, sizes.least))
+        self.assertTrue(meets.passed)
+        self.assertIn("the nearest, MA's L 0.5 um, 1.79 times 0.28 um", meets.detail)
+        self.assertEqual(rule(None), [])
+        sky130 = pdk_lib.load("sky130A")
+        self.assertIsNone(
+            matching.Sizes.of(sky130, pdk_lib.signoff(sky130).matching.sizes)
+        )
+
+    def test_a_rule_that_the_pdk_doesn_t_measure_isn_t_asked(self) -> None:
+        """Where the PDK states no multiple of the least, as sky130A, the
+        non-minimum size isn't measured, and a group that meets every other
+        rule of its level meets the level; where it is measured, a group
+        that falls short of it meets the level below."""
+        passing = [
+            verification_pb2.MatchingRule(rule=rule, passed=True)
+            for rule, level in matching.RULES.items()
+            if level in ("minimal", "moderate") and rule != matching.NON_MINIMUM
+        ]
+        self.assertEqual(
+            matching._meets(passing, "moderate", (matching.NON_MINIMUM,)),
+            "moderate",
+        )
+        self.assertEqual(matching._meets(passing, "moderate"), "minimal")
+        short = [
+            *passing,
+            verification_pb2.MatchingRule(rule=matching.NON_MINIMUM, passed=False),
+        ]
+        self.assertEqual(matching._meets(short, "moderate"), "minimal")
+
     def test_well_edges(self) -> None:
         """A PMOS pair in an n-well, one member near its edge and the other
         in its middle, falls short; centred in it, it doesn't. So does an
@@ -721,7 +777,12 @@ class PlacedTest(unittest.TestCase):
         report = _report(cell, parent.package, "gf180mcuD", tested=[self.cell])
         self.assertEqual([g.name for g in report.groups], ["X1:MA/MB", "X2:MA/MB"])
         x1, x2 = report.groups
-        self.assertEqual([r.rule for r in x1.rules], list(matching.RULES))
+        # Every rule but the non-minimum size, which `_report` holds no
+        # group to, as it gives the report no PDK's sizes.
+        self.assertEqual(
+            [r.rule for r in x1.rules],
+            [r for r in matching.RULES if r != matching.NON_MINIMUM],
+        )
         for group in (x1, x2):
             self.assertEqual([r.rule for r in group.rules if r.inner], SIDE_BY_SIDE)
             self.assertEqual(group.meets, "minimal")

@@ -36,6 +36,7 @@ _MATCHING = [
     "matching|M2/M1: dummies||nothing beside the row's ends",
     "matching|M2/M1: interdigitation||the same as common centroid, with $ and | "
     "and ' in its reason",
+    "matching|M2/M1: non-minimum size||a test of known mismatches at the least length",
 ]
 _SYMMETRY = [
     "symmetry|M2/M1: same coupling||side by side, the halves' drains couple "

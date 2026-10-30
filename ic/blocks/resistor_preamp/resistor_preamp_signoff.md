@@ -10,7 +10,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 |---|---|---|
 | DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | Magic's `drc(full)` with `maskhints=RPM`; KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: OK | Every rule met. `R1/R2` not checked: its members are resistors, which have no rules yet | The geometric intents of `M0/M5` (minimal), `M1/M2` (precise), `M6/M7` (minimal) and `R1/R2` (moderate) |
+| Matching: OK | Every rule met. `R1/R2` not checked: its members are resistors, which have no rules yet. Non-minimum size isn't checked: SkyWater publishes no matched-pair size guideline | The geometric intents of `M0/M5` (minimal), `M1/M2` (precise), `M6/M7` (minimal) and `R1/R2` (moderate) |
 | Symmetry: OK | Every rule met. `R1/R2` not compared: groups of resistors aren't compared yet | The parasitics of its mirrored pairs' nets, each against its mirror image's, and the same coupling of `M1/M2` |
 | Drops: OK | Within their limits. `R1/R2` not compared: groups of resistors aren't compared yet | The same drops of `M1/M2` across their wiring, at the DC state inputs_equal |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |

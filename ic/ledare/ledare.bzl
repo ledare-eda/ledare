@@ -2436,13 +2436,14 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_v
     private = ["//visibility:private"]
 
     # The check's program, which imports the block's code and its PDK's
-    # descriptor, and draws its children's cells, or another layout that
-    # the block keeps, in its process.
+    # descriptor and sign-off file, whose `matching` it holds the groups to,
+    # and draws its children's cells, or another layout that the block
+    # keeps, in its process.
     py_binary(
         name = name + "_tool",
         testonly = True,
         main_module = "ic.ledare.layout.matching",
-        deps = ["//ic/ledare/layout:matching"] + deps,
+        deps = ["//ic/ledare/layout:matching", "//ic/ledare/pdk:" + pdk + "_signoff"] + deps,
         tags = ["manual"],
         visibility = private,
     )

@@ -746,8 +746,8 @@ short of are those that `known_violations` in `BUILD.bazel` lists:
 |---|---|---|---|---|
 | `ota` | M1, M2 | moderate | minimal | interdigitation (centroids 15.1 / 13.7 µm apart, 0.55 of the group's extent), dummies |
 | `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies |
-| `ota_fast` | M1, M2 | moderate | minimal | interdigitation (3.68 / 2.32 µm, 0.57), dummies |
-| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies |
+| `ota_fast` | M1, M2 | moderate | minimal | interdigitation (3.68 / 2.32 µm, 0.57), dummies; on gf180mcuD non-minimum size (L 0.4 µm, 1.43 times its least) |
+| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies; on gf180mcuD non-minimum size (L 0.4 µm) |
 | `ota_low_offset` | M1, M2 | precise | minimal | dummies |
 | `ota_low_offset` | M3, M4 | precise | minimal | dummies |
 | all three | M6, M5 | minimal | minimal | |

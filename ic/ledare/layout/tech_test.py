@@ -713,7 +713,7 @@ class DescriptorTest(unittest.TestCase):
                     sorted(field.name for field, _ in answers.ListFields()),
                     sorted(
                         [hazard for hazard, _ in catalogue.hazards(answers)]
-                        + ["left_out"]
+                        + ["left_out", "matching"]
                     ),
                 )
 
@@ -791,15 +791,17 @@ class DescriptorTest(unittest.TestCase):
 
     def test_every_hazard_is_answered_alike(self) -> None:
         """Each field of `Signoff` but `left_out`, what the checks leave out,
-        is a hazard's message, so that a new hazard is answered as the others
-        are, by the same field numbers: a oneof `answer` of the hazard's
-        figures, if any, as `limits` (1), a deck's rules (2) and unchecked
-        (3); and `guideline` (4) and `source` (5)."""
+        and `matching`, the matching test's figures, is a hazard's message,
+        so that a new hazard is answered as the others are, by the same
+        field numbers: a oneof `answer` of the hazard's figures, if any, as
+        `limits` (1), a deck's rules (2) and unchecked (3); and `guideline`
+        (4) and `source` (5)."""
         signoff = pdk_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
         hazards = {name for name, _ in catalogue.hazards(pdk_pb2.Signoff())}
         self.assertEqual(
-            {field.name for field in signoff.fields} - hazards, {"left_out"}
+            {field.name for field in signoff.fields} - hazards,
+            {"left_out", "matching"},
         )
         for field in signoff.fields:
             if field.name not in hazards:
@@ -910,6 +912,21 @@ class DescriptorTest(unittest.TestCase):
                 for cut in cuts:
                     for layer in (*tech.cut(cut).below, tech.cut(cut).above):
                         tech.enclosure(layer, cut)
+
+    def test_matched_sizes(self) -> None:
+        """Every PDK answers the matching test's non-minimum size: by a
+        multiple of at least 1 of its classes' least, with its source, or
+        unchecked, with why."""
+        for name in _PDKS:
+            sizes = pdk_lib.signoff(pdk_lib.load(name)).matching.sizes
+            with self.subTest(pdk=name):
+                kind = sizes.WhichOneof("answer")
+                self.assertIn(kind, ("least_multiple", "unchecked"))
+                if kind == "least_multiple":
+                    self.assertGreaterEqual(sizes.least_multiple, 1)
+                    self.assertTrue(sizes.source)
+                else:
+                    self.assertTrue(sizes.unchecked.reason)
 
     def test_what_the_checks_leave_out_says_why(self) -> None:
         """Each omission that a PDK's answers name, of DRC's decks or of the

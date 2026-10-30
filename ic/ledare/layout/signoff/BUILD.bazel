@@ -809,6 +809,7 @@ py_library(
             "//ic/ledare/layout:eda",
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/layout:matching",
             "//ic/ledare/layout:operating_point",
             "//ic/ledare/layout:reading",
             "//ic/ledare/layout:verification_py_pb2",

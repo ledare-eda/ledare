@@ -145,3 +145,10 @@ left_out {
       "brings up to their coverage; a block alone can't be held to them"
   }
 }
+# SkyWater's periphery rules and device details state no size for matched
+# devices, so the matching test's non-minimum size isn't held on sky130A.
+matching {
+  sizes {
+    unchecked { reason: "SkyWater publishes no matched-pair size guideline" }
+  }
+}

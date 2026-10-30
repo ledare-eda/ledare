@@ -1,19 +1,25 @@
 # proto-file: ic/blocks/folded_cascode/folded_cascode.proto
 # proto-message: ic.blocks.folded_cascode.FoldedCascodeParameters
 
-# Worst cases over the spec's conditions, before layout, unless said.
+# Worst cases over the spec's conditions, before layout, unless said;
+# those of the input pair's, the mirror's and the tail's alternatives at
+# 0.5 um long, which they were until step 8b-4.
 
-# 120 uA per side: the unity-gain frequency, 93 MHz at tt, is what lets
-# the stage settle in at most 38.9 ns (falling, at ss, 125 C and 1.1 of
-# the supply), against the 50 ns limit. 96 um wide: 64 um wide, in 16
-# fingers 4 um wide as these are, the 3-sigma offset was 8.87 mV rather
-# than 7.31 mV and the stage settled in 43.2 ns; 128 um wide, in 32,
-# 6.44 mV and 36.9 ns, but the phase margin was 72.4 deg rather than
-# 75.3 deg.
+# 120 uA per side: the unity-gain frequency, 93 MHz at tt at 0.5 um, is
+# what lets the stage settle in at most 38.9 ns at 0.5 um (falling, at
+# ss, 125 C and 1.1 of the supply), and 41.0 ns at 0.56 um, against the
+# 50 ns limit. 96 um wide: 64 um wide, in 16 fingers 4 um wide as these
+# are, the 3-sigma offset was 8.87 mV rather than 7.31 mV and the stage
+# settled in 43.2 ns; 128 um wide, in 32, 6.44 mV and 36.9 ns, but the
+# phase margin was 72.4 deg rather than 75.3 deg.
 # 0.5 um long, as the pair's output resistance is in parallel with the
 # sinks' at the folding nodes (0.28 um long PMOS have a fifth of the
-# intrinsic gain). 24 fingers, six in each of the quad's four places.
-input { w { um: 96 } l { um: 0.5 } fingers: 24 }
+# intrinsic gain); 0.56 um, twice the least, as GF180MCU's MP.9 asks of a
+# matched pair (signoff.md, step 8b-4), with the mirror's and the tail's:
+# after layout the unity-gain frequency is at least 67.7 MHz and the phase
+# margin 73.5 deg, in the same cell. 24 fingers, six in each of the quad's
+# four places.
+input { w { um: 96 } l { um: 0.56 } fingers: 24 }
 # The sinks are 12 copies of this diode, 240 uA each from 20 uA of bias, at
 # 2.5 uA/um, 1 um long for their output resistance. Two fingers, so that
 # the diode, and its copies MB2 and MB6, are split either side of the
@@ -30,7 +36,9 @@ sink_ratio: 12
 # diode, hardly matters: 8 or 32 um wide, and with it MB4 and the tail, its
 # 12 copies (96 or 384 um), every result was within 0.22 dB, 0.55 ns and
 # 0.31 deg of these.
-p_bias { w { um: 16 } l { um: 0.5 } fingers: 2 }
+# 0.56 um long, as the input pair (MP.9, for the tail's group with its
+# diode).
+p_bias { w { um: 16 } l { um: 0.56 } fingers: 2 }
 tail_ratio: 12
 # 120 uA each, at 5 uA/um; the diode MB5 that biases them carries the bias
 # current at the same density, so that it has their gate-source voltage.
@@ -63,8 +71,8 @@ p_cascode_shift { w { um: 4 } l { um: 1 } fingers: 2 }
 # output's high end 62.1 dB of gain rather than 64.6 dB. 1 um long, the
 # 3-sigma offset was 6.48 mV rather than 7.31 mV, but the phase margin
 # 66.0 deg rather than 75.3 deg, as the mirror's gates load x, whose pole
-# is the mirror's.
-load { w { um: 64 } l { um: 0.5 } fingers: 8 }
+# is the mirror's. 0.56 um long, as the input pair (MP.9).
+load { w { um: 64 } l { um: 0.56 } fingers: 8 }
 # The sinks and the tail are copies of the bias diodes' fingers, so the
 # bias current sets their fingers' width at a given density. At 10 uA, with
 # every bias device half as wide and 24 copies, the gains were at most

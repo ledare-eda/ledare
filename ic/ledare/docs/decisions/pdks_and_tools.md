@@ -149,8 +149,10 @@ preference:
 `guideline` marks an answer whose source states it as a guideline.
 `DescriptorTest` (tech_test.py) finds the hazards by reflection
 (`signoff/catalogue.py`), each a field of `Signoff` whose message has an
-`answer`, so that `left_out`, which is none ("What a check leaves out of a
-PDK's sources is the PDK's answer, ..."), isn't one, as
+`answer`, so that `left_out` ("What a check leaves out of a PDK's sources
+is the PDK's answer, ...") and `matching` ("A PDK's matched sizes are a
+multiple of each device class's least L and W, ..."), which are none,
+aren't, as
 `requirements.lifetime` finds a requirement by its type, and fails a PDK whose two files leave one unset, its answer
 empty, figures empty or without their source, a deck that it doesn't run,
 without rules or, a deck of the hazard alone, with them, Magic's DRC, or
@@ -193,14 +195,17 @@ every check of the pool. The sign-off file is a `Signoff` too, in a
 library of its own, `//ic/ledare/pdk:<pdk>_signoff`, on which only the
 programs of the checks that read it depend (the sign-off checks' of the
 cell and the circuit, `//ic/ledare/layout/signoff:report`, which reads the
-well bias and lists the unchecked hazards, on both PDKs' files, and the
-resistor currents' and the high-voltage wells'), the tests that judge
+well bias and lists the unchecked hazards, on both PDKs' files, the
+resistor currents' and the high-voltage wells', each block's matching
+check's, which reads its PDK's `matching`, and the sweeps', which carry
+both files), the tests that judge
 their reports or print their sources, the DRC test, by which it tells a
 hazard's rules, and Ledare's tests. `pdk.signoff` loads both files into
 the whole catalogue, fails, naming that library, where the file isn't in
 the runfiles, and refuses a hazard answered in the other file
 (`pdk.whole`), which `DescriptorTest` holds each PDK to. So an edit of one
-of its answers reruns those checks' actions and those tests, and no
+of its answers reruns those checks' actions, every matching report of
+the PDK's blocks among them, and those tests, the sweep tests too, and no
 layout, DRC, LVS, extraction, planning or simulation, where an edit of the
 descriptor reruns every layout and every check of both PDKs, as the
 blocks' generators load both descriptors (proposals/framework_feedback.md,
@@ -520,17 +525,19 @@ file's comment naming the rule that holds each: MP.3, MP.7 and MP.8, which
 state no threshold, to tolerances of Ledare's own; MP.6 and MP.10 in part
 (no rule compares wires' widths and lengths; no unrelated metal holds
 other nets' metal over the gates, at precise, but not poly or diffusion,
-nor what lies under them); MP.9, matched sizes 2 or 3 times the least, not
-yet, which proposals/signoff.md's step 8b-4 checks. sky130A leaves out its
-density rules, which neither of its decks as run checks (sky130A_mr.drc
-has none; the PDK's met_min_ca_density.lydrc and Magic's `density` style,
-which do, aren't run). The sign-off file is a dependency of every program
-that reads a sign-off answer, so an edit of a reason reruns what an edit
-of any answer there does: every layout's sign-off report action on both
-PDKs (the action's program carries both files), the resistor current and
-high-voltage wells' report actions of the PDK's targets, the DRC and
-sign-off tests and the table checks, and no layout, DRC, LVS, extraction,
-planning or simulation.
+nor what lies under them); MP.9, matched sizes 2 or 3 times the least,
+the matching test holds from moderate up, at gf180mcuD's `matching`
+answer, below. sky130A leaves out its density rules, which neither of its
+decks as run checks (sky130A_mr.drc has none; the PDK's
+met_min_ca_density.lydrc and Magic's `density` style, which do, aren't
+run). The sign-off file is a dependency of every program that reads a
+sign-off answer, so an edit of a reason reruns what an edit of any answer
+there does: every layout's sign-off report action on both PDKs (the
+action's program carries both files), the resistor current and
+high-voltage wells' report actions of the PDK's targets, the matching
+report actions, since step 8b-4, as the matching test's program reads the
+file's `matching`, the DRC and sign-off tests and the table checks, and no
+layout, DRC, LVS, extraction, planning or simulation.
 *Rejected:* the reasons in the descriptor's comments, as the density's
 was (no reader of the table could find them); a reason beside each deck's
 option in `Verification` (the descriptor, which every program loads, and
@@ -542,6 +549,34 @@ third file per PDK that only the tables load, `<pdk>_left_out.textproto`
 sign-off file it reruns seconds' actions and tests of every layout; a file
 and a loader more a PDK for a few reasons, which change about as rarely as
 the answers beside them).
+
+**A PDK's matched sizes are a multiple of each device class's least L and
+W, which the matching test holds every finger of a matched group's members
+to from moderate up: GF180MCU's MP.9, 2, a guideline; SKY130's unchecked
+(decided by the user, 2026-10-30).** `Signoff.matching` (`MatchingFigures`)
+holds what the matching test reads of a PDK's sources, beside its own
+rules: no hazard, as `left_out` isn't, as the matching test, not the
+sign-off checks, holds it and the matching line of the sign-off table
+reports it. Its `sizes` (`MatchedSizes`) is a figure or unchecked with
+why, as a hazard's answer is: gf180mcuD's `least_multiple`, 2, the least
+of 10.6.2's MP.9, "Do not use smallest design rule lines and widths.
+Minimum device dimensions (L and W) used for matched pair shall be 2 or 3X
+to the minimum design rules in that technology for those devices", a
+guideline that its deck doesn't code, so `guideline` is set; the least L
+and W are the descriptor's (`MosfetCell.min_length_nm`,
+`min_finger_width_nm`), its DRC's least, so the answer states the multiple
+alone. sky130A answers it unchecked: SkyWater publishes no matched-pair
+size guideline, so the test doesn't measure the rule there, and the
+table's matching line says why (verification.md, "A matched group from
+moderate up asks for non-minimum sizes, ..."). `DescriptorTest` requires
+a multiple of at least 1 with its source, or a reason. It is in the PDK's
+sign-off file, which the matching test's program loads.
+*Rejected:* a hazard of the catalogue (the sign-off table would give it a
+line of its own beside the matching line, which reports it, and the
+sign-off checks' action doesn't hold it); figures of L and W per class
+(the descriptor's least states them, and MP.9 a multiple of them); twice
+SKY130's least too (a figure that SkyWater doesn't publish, which "Every
+PDK answers every hazard of `Signoff`, ..." refuses).
 
 **A PDK's high-voltage wells' rule is a well layer, a voltage, a marker,
 which every well on a net above the voltage needs over it, and the supply

@@ -223,6 +223,20 @@ class NoMimAbove(GroupIntent):
 
 
 @dataclass(frozen=True)
+class NonMinimumSize(GroupIntent):
+    """Require every finger of every member at least a multiple of its device
+    class's least width and length, which the PDK's sign-off file states:
+    GF180MCU's MP.9, "Do not use smallest design rule lines and widths.
+    Minimum device dimensions (L and W) used for matched pair shall be 2 or
+    3X to the minimum design rules in that technology for those devices",
+    twice; a PDK that states none, as SKY130, has it unchecked
+    (proposals/signoff.md, step 8b-4). Moderate and precise matching ask
+    for it."""
+
+    geometry = circuit_pb2.MatchGroup.NON_MINIMUM_SIZE
+
+
+@dataclass(frozen=True)
 class WiringDropMatch(GroupIntent):
     """Match wiring drops on shared nets at the Spec's operating point."""
 
@@ -246,6 +260,7 @@ _GEOMETRY: tuple[type[GroupIntent], ...] = (
     EqualDiffusionLengths,
     EqualMetalCoverage,
     NoMimAbove,
+    NonMinimumSize,
     CommonCentroid,
     EqualSecondMoments,
     CompactPlacement,
@@ -288,7 +303,7 @@ def moderate_match(
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (WiringDropMatch(),),
 ) -> tuple[Intent, ...]:
     """Moderate geometric matching and wiring drops, or the electrical override."""
-    return _match(members, 9, electrical, "moderate_match")
+    return _match(members, 10, electrical, "moderate_match")
 
 
 def precise_match(
@@ -300,7 +315,7 @@ def precise_match(
     ),
 ) -> tuple[Intent, ...]:
     """Precise geometry, wiring drops and per-unit coupling, unless overridden."""
-    return _match(members, 14, electrical, "precise_match")
+    return _match(members, 15, electrical, "precise_match")
 
 
 @dataclass(frozen=True)

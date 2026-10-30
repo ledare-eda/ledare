@@ -429,18 +429,37 @@ history.
   `layout_matching_test`, for a layout that a block keeps, and for a test's
   sizes of a block.
 - **A rule added to a matching level renames every module with a group
-  of it** (!301). A preset expands into its geometric intents before the
-  module is hashed (decisions.md, "Schematic intents combine additively
-  before hashing"), so G.MIM's intent, `NO_MIM_ABOVE`, which the moderate
-  and precise presets include since step 8b-1, gave every module with
-  such a group a new name: every golden of those blocks moved, by its
-  drawing alone, and 5,476 simulations reran, 5.1 h of action time, 16 min
-  on a 32-way machine, for a rule that finds nothing in any block. !301
-  first brought the rule with the same metal's intent to spare it, which
-  the user rejected (proposals/signoff.md, decision 18). *Proposal:* a
+  of it** (!301, !304). A preset expands into its geometric intents before
+  the module is hashed (decisions.md, "Schematic intents combine
+  additively before hashing"), so G.MIM's intent, `NO_MIM_ABOVE`, which
+  the moderate and precise presets include since step 8b-1, gave every
+  module with such a group a new name: every golden of those blocks moved,
+  by its drawing alone, and 5,476 simulations reran, 5.1 h of action time,
+  16 min on a 32-way machine, for a rule that finds nothing in any block.
+  MP.9's, `NON_MINIMUM_SIZE`, did it again in 8b-4: 5,603 simulations,
+  5.08 h, 15.8 min, with the Miller OTA's lengthened pair's. !301 first
+  brought G.MIM's rule with the same metal's intent to spare it, which the
+  user rejected (proposals/signoff.md, decision 18). *Proposal:* a
   group states its preset by name and version, which the checkers expand,
   so that a rule added to a level reruns the matching checks alone; or
   intents that no netlist reads kept out of a module's hash.
+- **A picture can't place a column by a distance, so it can't hold a
+  matched group's metal coverage** (!304). The matching test's same metal
+  holds the fractions of each member's gate area under each metal to 1 %
+  of each other, but a picture places a free column by orders and wire
+  length, so what covers a member is wherever its columns fall. The folded
+  cascode's tail diode MB3, two fingers without `m3` of their own, is
+  covered by the bias columns `bnc` and `bp`, which the lowering packs
+  against MB3's drain contact; at 0.56 µm, MP.9's length, its gate grows
+  60 nm under `bnc`'s column, 32.1 % of its area against M0's 21.3 %,
+  where 0.5 µm passed by coincidence, 24.0 against 23.3 %. No edit says
+  "60 nm further from `bp`": widening `bp`'s column moves `bnc`'s with
+  it, the edit tool refuses to reorder the two, the tail's row reordered
+  leaves MB3 bare (0 %), and lengthening only the pair and the mirror
+  moved the columns to 56 %. The block lists it. *Proposal:* a statement
+  of the same metal over a group, which the lowering holds as it holds
+  `clear(...)`: a column that crosses one member's gates placed so that it
+  crosses the others' alike, or kept off them all.
 - **A tap row draws one row of contacts** (!301). GF180MCU's LU.7 holds a
   region's tap contacts against its channels' area, which grows with a
   row's width as well as its length, where a tap's contacts grow with its
@@ -1975,6 +1994,14 @@ history.
   its condition; and a README's table of current results generated and
   checked as the qualification table is, or each figure naming its test,
   label and condition, so that a check can compare it with the report.
+- **A sweep of one variant simulates four conditions at a time** (!304).
+  `--workers` defaults to 4, each variant's, whatever the machine: 8b-4's
+  sweeps of the Miller OTA's and the folded cascode's lengthened pairs, one
+  variant each through layout, DRC, LVS and every post-layout test, ran 4
+  simulations at a time on a 32-way machine until restarted with
+  `--workers=28`, when they took 1.3 and 1.7 minutes. *Proposal:* the
+  workers default to the CPUs that the variants at once leave, as
+  `--jobs` defaults to what the CPUs and memory allow.
 - **A `schematic_only` sweep fails every test of a variant whose layout
   doesn't draw** (!303). A spec that measures its layout (`test_area`) has
   the sweep draw it, and where it can't, every test of the variant fails

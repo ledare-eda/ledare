@@ -579,9 +579,39 @@ message Signoff {
   // No hazard, but what the checks that sign-off checks leave out of the
   // source's rules, and why, which the sign-off table says on their lines
   // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
-  // one is a hazard, a message with an `answer`, which the hazards' readers
-  // find by it (ic/ledare/layout/signoff/hazards.py).
+  // one and `matching` is a hazard, a message with an `answer`, which the
+  // hazards' readers find by it (ic/ledare/layout/signoff/hazards.py).
   LeftOut left_out = 16;
+
+  // No hazard either, but what the matching test, whose rules are Ledare's
+  // own on every PDK, holds a PDK's matched devices to by the PDK's own
+  // figures (ic/ledare/layout/matching.py).
+  MatchingFigures matching = 17;
+}
+
+// The PDK's figures that the matching test reads, each a figure with its
+// source or unchecked with why. Only the matching test and the sign-off
+// table read it, in the PDK's sign-off file.
+message MatchingFigures {
+  // The rule "non-minimum size", from moderate up: GF180MCU's MP.9.
+  MatchedSizes sizes = 1;
+}
+
+// The least finger width and length of a matched group's transistors, as
+// a multiple of their class's and polarity's least
+// (`MosfetCell.min_finger_width_nm` and `min_length_nm`).
+message MatchedSizes {
+  oneof answer {
+    // At least 1: GF180MCU's MP.9, "2 or 3X to the minimum design rules",
+    // 2.
+    double least_multiple = 1;
+    Unchecked unchecked = 3;
+  }
+  // As a hazard's: GF180MCU's matched-pair rules are guidelines.
+  bool guideline = 4;
+  // Where `least_multiple` comes from ("GF180MCU design manual, 10.6.2
+  // (MP.9)"); required with it.
+  string source = 5;
 }
 
 // What a check of a layout leaves out of what the PDK's sources state,
@@ -601,7 +631,7 @@ message LeftOut {
 
 message Omission {
   // What is left out, in words, the subject of `reason`'s sentence, as the
-  // table names it: "Density", "MP.9".
+  // table names it: "Density", "MP.10".
   string what = 1;
   // The rest of the sentence: how far the check holds it, and why, "isn't
   // checked: its rules are a die's, ...", which the table writes after
