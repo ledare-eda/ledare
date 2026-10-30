@@ -849,6 +849,14 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
   `:inverter_picture_explain` prints what each element became, and the
   edit tool inserts and moves columns and lines (see [Reading and
   editing](pictures.md#reading-and-editing)).
+* The inverter's module keeps a second picture, `WELL_TAP`, `ROUTING`
+  with a well tap between the rows, which the file's function draws
+  instead where its parameters ask (`well_tap_between_rows`), as the
+  buffer's second stage does on sky130A, whose tap distance its PMOS
+  needs it for; the quote above leaves out that branch and
+  `place_inverter`, into which the file moves the rows. Rows are Python
+  values, which a parameter can choose between, and so is the picture
+  that routes them (see [layout.md](layout.md#rows)).
 * `layout.abut("left", "right")` keeps the boundary rule at those sides:
   every shape but the rails keeps its margin from them, so that a parent
   may abut the cell there, and the rails of cells abutted there meet
@@ -1427,9 +1435,15 @@ sources.
   }
   ```
 
-  Expose the sizes that a parent would choose, once a variant in another
-  package needs one: the inverter exposes its widths, which the buffer's
-  second stage sets, and not its length, which no variant elsewhere sets.
+  Expose the sizes and the layout's choices that a parent would make, once
+  a variant in another package needs one: the inverter exposes its widths,
+  which the buffer's second stage sets, and the well tap between its rows,
+  which that stage sets on sky130A, whose tap distance its PMOS needs it
+  for, and not its length, which no variant elsewhere sets. A field that
+  chooses only the layout gives one circuit two layouts, and cells are
+  named after their circuits, so one cell's hierarchy can't place both:
+  a buffer whose stages are one circuit, one with the well tap and one
+  without, fails to finish, two different cells of one name.
   The exposed fields are the block's public API, which other packages'
   variants depend on, and which the user decides on. The members of a
   oneof are exposed alike. A variant
@@ -1449,7 +1463,11 @@ sources.
       block = "//ic/blocks/inverter",
       parameters = {
           "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
-          "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
+          "sky130A": {
+              "well_tap_between_rows": True,
+              "wn": {"um": 2.52},
+              "wp": {"um": 6.3},
+          },
       },
       requirements_files = {
           "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
@@ -1609,7 +1627,8 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   "vin" and "vss" are. The wire is at a height that every pin it joins
   reaches: the first inverter's output and the second's input overlap for
   any second inverter that the inverter draws, up to 4.95 times as wide as
-  the first on gf180mcuD and 5.0 times on sky130A. Each via's pad on a pin
+  the first on gf180mcuD and, with the well tap between its rows that
+  `inverter_x3` has there, 5.1 times on sky130A. Each via's pad on a pin
   must fit within the pin's height, which an "m1" run of the least width,
   such as one at a resistor's head, doesn't: connect names such a pin, with
   its height and the pad's. The wire of a port of the block

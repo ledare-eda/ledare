@@ -501,8 +501,12 @@ block only where its measurements or layout differ.** A spec has one set
 of limits per PDK and a block one set of parameters per PDK, so the same
 circuit at other sizes, or for a use with other conditions and limits,
 needs a target of its own, which runs the whole suite there. Where the
-spec measures it as it measures the block, and the layout draws it alike,
-that target is a `ledare_variant` of the block: a declared parameter set,
+spec measures it as it measures the block, and the block's layout
+generator draws it, though its parameters may choose another of its
+layout's arrangements (the StrongARM's stated `pins`, the inverter's well
+tap that `inverter_x3` sets on sky130A; layout_library.md, "A child's
+layout never depends on its parent, ..."), that target is a
+`ledare_variant` of the block: a declared parameter set,
 with requirements of its own and every check of its block, at its
 parameters and requirements, under its own name
 (`current_mirror_ratio1_sky130A_postlayout`). It has no code: its `name`
@@ -514,13 +518,15 @@ with the block (the current mirror's five, the voltage divider's
 `units2_2`); a variant for one parent's use lives with that parent, which
 names it as its child (the buffer's second stage, `inverter_x3`). How it
 may differ from its block is the next entry's.
-Where how a target is measured or drawn differs, it is a `ledare_block`
-of its own, declared in the first one's package: `ota_low_offset`
+Where how a target is measured differs, or it needs a layout generator
+of its own, it is a `ledare_block` of its own, declared in the first
+one's package: `ota_low_offset`
 measures its offset's drift and its offset under gradients, which the
 OTA's spec doesn't, and draws its own layout, while `ota_fast`, which the
 OTA's spec measures as it needs, is a variant (blocks.md, "ota_fast is a
 variant of the OTA; ..."). Such a block has its own spec,
-parameters and, if its picture differs, layout generator in its `srcs`,
+parameters and, if it draws with one of its own, layout generator in its
+`srcs`,
 and the first block's library in its `deps` for the schematic and the
 bench. Declarations in one package can use each other's targets. Each
 file is in one block's `srcs`, so that it has one owner and one purity

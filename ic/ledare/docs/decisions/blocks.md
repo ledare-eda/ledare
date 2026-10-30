@@ -617,24 +617,46 @@ a reserved name as it does any unknown one).
 
 **Where one picture draws a block on both PDKs, its tap rows go on both;
 where each PDK has a picture of its own, a tap row goes only on the PDK
-that needs it.** A PDK needs a tap row where its tap distance does
-(proposals/signoff.md, step 5): sky130A's 6 µm, and gf180mcuD's figures
-only where a row is beyond them. The user decided it on step 5b: the
-low-offset OTA, whose one picture draws both PDKs, has its two tap rows on
-both (5b-1, !287), though gf180mcuD's 20 µm needs neither, its cell 3.5 %
-larger; the Miller OTA, which has a picture per PDK, has its well tap
-between the tail and the pair on sky130A alone (5b-2, !293). A picture
-that serves both PDKs stays one, as a picture per PDK costs every later
-edit twice and fills explain's comparison of the PDKs with their
-differences (the low-offset OTA's crossing entry rejects one), which a
-few percent of gf180mcuD's area doesn't outweigh. Where the pictures are
-already a PDK's each, a tap row on a PDK that doesn't need it saves no
-edit, and costs area, extracted resistors and the reruns of its
-simulations after layout for nothing. *Rejected:* the same tap rows on
-both PDKs always (the Miller OTA's gf180mcuD cell 2071 µm² rather than
-1977, 1.47 µm taller, for a row that its 20 µm doesn't need); a picture
-per PDK to save gf180mcuD's area (two pictures where one serves, for
-3.5 % of the low-offset OTA's).
+that needs it; and where a block needs a second picture for a tap row, a
+parameter chooses it on that PDK alone.** A PDK needs a tap row where its
+tap distance does (proposals/signoff.md, step 5): sky130A's 6 µm, and
+gf180mcuD's figures only where a row is beyond them. The user decided it
+on step 5b: the low-offset OTA, whose one picture draws both PDKs, has its
+two tap rows on both (5b-1, !287), though gf180mcuD's 20 µm needs neither,
+its cell 3.5 % larger; the Miller OTA, which has a picture per PDK, has
+its well tap between the tail and the pair on sky130A alone (5b-2, !293);
+and, on 2026-10-30 (5b-5), the inverter, whose one picture draws it on
+both PDKs, has a second with a well tap between its rows, which only
+inverter_x3, three times as wide, needs, and only on sky130A, where
+inverter_x3 sets the field of the inverter's parameters that chooses it
+("The inverter draws a well tap between its rows where its parameters ask,
+..."). A picture that serves both PDKs stays one, as a picture per PDK
+costs every later edit twice and fills explain's comparison of the PDKs
+with their differences (the low-offset OTA's crossing entry rejects one),
+which a few percent of gf180mcuD's area doesn't outweigh. Where the
+pictures are already a PDK's each, a tap row on a PDK that doesn't need it
+saves no edit, and costs area, extracted resistors and the reruns of its
+simulations after layout for nothing. So too where a block needs a second
+picture for a tap row: the second picture is there whether it draws one
+PDK or both, so that reason doesn't separate them, and drawn on the PDK
+that needs it alone it costs the other nothing: gf180mcuD saves 8.9 % of
+inverter_x3's area and of the buffer's. The parameter is stated, by the
+variant that a parent places, not derived from the descriptor's tap
+distance (below). *Rejected:* the same tap rows on both PDKs always (the
+Miller OTA's gf180mcuD cell 2071 µm² rather than 1977, 1.47 µm taller, for
+a row that its 20 µm doesn't need; inverter_x3's and the buffer's 8.9 %
+larger, 1.21 µm taller, for one that its 15 µm doesn't); a picture per PDK
+to save gf180mcuD's area (two pictures where one serves, for 3.5 % of the
+low-offset OTA's); the tap row in a block's one picture where only some of
+its sizes need it (the inverter's own cell 9.7 % larger on sky130A and
+20 % on gf180mcuD, for a row that its PMOS, 2.38 µm from its tap, doesn't
+need); the choice derived from the descriptor's tap distance, the second
+picture where the rows find one tap row too far (it would give one layout
+per circuit on each PDK, so never two cells of one name, but the cell
+would move at 5c, as the descriptor gives sky130A 15 µm until then, and
+the layout would need to ask the rows, before placing them, whether one
+tap row holds the PMOS, or a figure of the PDK's in the layout, which the
+inverter's entry rejects as a bound on `wp`).
 
 ## StrongARM and double tail
 
@@ -2123,8 +2145,11 @@ only: the input's from its gates, left of `vdd`'s strap, and the output's
 from its PMOS's drain. At one edge, a chain's pins overlap: the buffer's
 `connect` joins its first inverter's output to its second's input for any
 second inverter that the inverter draws, up to 4.95 times as wide as the
-first on gf180mcuD and 5.0 times on sky130A, and not at 5.05, where the
-second's gates stand above the first's top (`buffer_layout_test`). On
+first on gf180mcuD, and not at 5.05, and on sky130A, where the second has
+the well tap between its rows that inverter_x3 has there ("The inverter
+draws a well tap between its rows where its parameters ask, ..."), up to
+5.1 times, and not at 5.2, where the second's gates stand above the
+first's top (`buffer_layout_test`). On
 gf180mcuD the PMOS stands 20 nm further below its tap than the rules ask
 for that: a wide NMOS's drain via, which the output's column pulls up,
 pushes the gates' via up, and without the 20 nm the pins overlap only up
@@ -2159,6 +2184,48 @@ the picture (nothing low is left to order it below once the source's feed
 is gone, and a feed back would undo what landing the straps on the rails
 removed), and the 20 nm on both PDKs (sky130A reaches 5.0 without them,
 and they would cost it 0.115 µm of height, as its rules ask less there).
+
+**The inverter draws a well tap between its rows where its parameters
+ask, which inverter_x3 does on sky130A, so that its PMOS has a tap on
+each side.** inverter_x3's PMOS, 6.3 µm wide on sky130A, is 6.575 µm from
+its one tap row at its furthest, beyond sky130A's 6 µm
+(proposals/signoff.md, decision 4), and the buffer's with it, which places
+it. The second picture, `WELL_TAP`, is `ROUTING` with a well tap between
+the PMOS and the NMOS (`well`), its rail landing on `vdd`'s strap: the
+PMOS's gates strap to a via above it, an `m2` column crosses its rail to
+the via below, to which the NMOS's gates strap, as a join's `m1` straps
+can't cross it, and the input's column, crossing the rail on `m3`, reaches
+down to there, so that its pin starts by the NMOS's gates as `ROUTING`'s
+does. inverter_x3's PMOS is then 3.715 µm from its taps, 0.62 of 6 µm, in
+a cell 0.525 µm taller, 29.76 µm² rather than 28.44 (4.7 %), and the
+buffer's cell is 61.18 µm² rather than 58.46. After layout inverter_x3's
+delay is 0.6 % longer, the buffer's slower edge 1.1 %, and its cycle takes
+0.3 % more energy. The choice is a field of `InverterParameters`,
+`well_tap_between_rows`, which the inverter exposes to variants in other
+packages and inverter_x3 sets on sky130A alone (All blocks, "Where one
+picture draws a block on both PDKs, ..."): it is the parent's, by its
+use's PDK and the stage's widths, and the layout doesn't take it from the
+descriptor's tap distance, which that entry rejects. inverter_x3 stays a
+variant of the inverter: a parameter that chooses an arrangement of the
+block's own layout for the consumer that needs it, as the StrongARM's
+stated `pins` do, makes a variant, not another block (layout_library.md,
+"A child's layout never depends on its parent, ..."; schematics.md, "A
+block at other sizes, or for another use, is a variant of it, ..."). The
+well tap doesn't change the circuit, whose hash names the cell, so one
+cell can't place the inverter at one size both with it and without: a
+buffer whose second stage has the first's widths and the well tap fails to
+finish, with two cells of one name (`buffer_layout_test`). With it the
+buffer's stages join up to a second stage 5.1 times the first on sky130A.
+At 5.15 times their pins join too, at 15 µm, but the rows' reach rule
+(rows.md, "As a lowering spreads the rows, ...") refuses that stage at
+6 µm, though the cell drawn at 15 µm measures 5.97 µm. *Rejected:* the
+input's column from the via above the well tap (its pin then starts above
+the tap row, and the stages join only up to 3.55 times); the PMOS folded
+into two fingers, which needs no tap row (another circuit, which moves the
+buffer's spec before layout too, and `ROUTING` doesn't take it: the
+drains' contacts no longer stand in one column); a bound on `wp` in the
+layout that chose the picture (a figure of one PDK's in a layout that
+draws both, which a parent couldn't override).
 
 ## Deferred
 

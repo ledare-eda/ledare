@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -82,4 +83,22 @@ picture_explain(
     name = "inverter_picture_explain",
     layout = "inverter_layout:inverter_layout",
     parameters = ":inverter_parameters",
+)
+
+# The well tap between the rows, which no target of the inverter's own
+# draws, on each PDK: inverter_x3 sets it on sky130A alone (the buffer's
+# BUILD.bazel), whose layout test draws it there at 6 um.
+py_test(
+    name = "inverter_layout_test",
+    size = "small",
+    srcs = ["inverter_layout_test.py"],
+    deps = [
+        ":inverter",
+        ":inverter_parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/signoff",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
 )

@@ -833,6 +833,35 @@ history.
   comment at line 28, column 100, covers column 138's run"); or the
   formatter keeps the bands' comments right of the picture's rightmost
   column.
+- **A placed block's cell is cached by the PDK's name, so a parent drawn
+  with another descriptor places its children as drawn with the first**
+  (!297). `LayoutGenerator` keys its cache by the parameters and
+  `pdk.name`, and `Layout.instance` takes a child's cell from it. 5b-5's
+  test draws its cells with a copy of sky130A's descriptor at 6 µm, as
+  5c will draw them: drawn so, the buffer placed its stages' cells that
+  an earlier draw at 15 µm had cached, and a check that it is the same
+  cell at 6 µm passed whatever the stages' rows did at 6 µm. A stage at
+  the range's end, which the reach at 6 µm refuses, passed it; drawn
+  itself at 6 µm, it failed. It mixes both ways: a draw at 6 µm made
+  first is what later draws at 15 µm place. The test now draws each stage
+  itself. *Proposal:* the cache keyed by the `Pdk` itself rather than its
+  name, which is enough, as `pdk.load` caches the descriptors that it
+  loads, so that a copy is another key.
+- **A parameter that changes only the layout makes two cells of one
+  name** (!297). Cells are named after their circuit's hash
+  (layout_library.md, "A layout is a cell per module, ..."), and the
+  inverter's `well_tap_between_rows` changes its layout but not its
+  circuit, as the StrongARM's stated `pins` do theirs. So a buffer whose
+  second stage has the first's widths and the well tap fails to finish:
+  "two different cells are named inverter_a18e6074aa0c", which names
+  neither the instances nor the parameter that differs. No declared
+  target meets it, but sweeps.md's example of the buffer's sweep did,
+  whose first stage at inverter_x3's widths lacked the tap that
+  inverter_x3 sets, and the review found it only by running the example.
+  *Proposal:* a cell's name includes the layout's parameters that the
+  circuit doesn't, and LVS pairs it with the circuit's subcircuit by its
+  module; or, until then, the error names both instances and the fields
+  in which their parameters differ.
 
 ## Usability and ergonomics
 
@@ -1129,6 +1158,15 @@ history.
   the summaries and notes name a position by the nearest header column
   and an offset, as element names do, and a line by the nearest named
   line, so that an edit outside them leaves the pins as they were.
+- **A picture that a variant in another package chooses has no explain**
+  (!297). `picture_explain` takes its layout as a module of the package of
+  the parameters that it explains, so the inverter's binary explains
+  `ROUTING` at the inverter's parameters, and no binary or test explains
+  `WELL_TAP`, which only inverter_x3, in the buffer's package, sets:
+  neither package can name the other's layout and parameters together, and
+  `--layout` changes the layout alone. *Proposal:* `picture_explain` takes
+  a layout's label and module, as `ledare_block` names its generator, or a
+  binary takes `--parameters=<target>`.
 
 ## Tooling and iteration time
 

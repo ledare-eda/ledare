@@ -295,7 +295,10 @@ the sizes of the buffer's stages, the inverter and its variant
 pdk: "sky130A"
 variants { name: "base" }
 variants { name: "second_wide" parameters: "second { wn { um: 3.0 } wp { um: 7.5 } }" }
-variants { name: "first_x3" parameters: "first { wn { um: 2.52 } wp { um: 6.3 } }" }
+variants {
+  name: "first_x3"
+  parameters: "first { wn { um: 2.52 } wp { um: 6.3 } well_tap_between_rows: true }"
+}
 ```
 
 A variant that changes a child's field, unless to another child's
@@ -307,16 +310,18 @@ the benches of every test of its spec, as that test does, and classifies
 their modules with the block's children on the process and the blocks
 that it depends on, which its arguments carry. The table then has a
 column, `undeclared`, of how many such modules each variant places, and
-lists them after it (this sweep took six minutes, with
+lists them after it (this sweep took a minute and a half, with
 `--jobs=2 --workers=2`):
 
 ```
 variant      size µm   DRC  LVS  sym  match  em  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold
-base         5.2x11.3  0    ok   -    -      -   -           58.5µm^2 / 58.5µm^2  390fJ / 415fJ  401fJ / 425fJ  182ps / 233ps  190ps / 272ps  1.62V / 1.62V  654µV / 804µV   60.9 / 63.2  988mV / 988mV
-second_wide  5.2x13.0  0    ok   -    -      -   1           67.2µm^2 / 67.2µm^2  401fJ / 428fJ  413fJ / 439fJ  180ps / 243ps  183ps / 268ps  1.62V / 1.62V  730µV / 1.19mV  60.9 / 63.7  988mV / 988mV
-first_x3     5.2x11.3  0    ok   -    -      -   -           58.5µm^2 / 58.5µm^2  405fJ / 436fJ  420fJ / 449fJ  136ps / 191ps  153ps / 226ps  1.62V / 1.62V  654µV / 804µV   57.5 / 60.6  651mV / 651mV
+base         5.2x11.8  0    ok   -    -      ok  -           61.2µm^2 / 61.2µm^2  390fJ / 416fJ  401fJ / 426fJ  182ps / 235ps  190ps / 275ps  1.62V / 1.62V  626µV / 768µV   62.4 / 64.5  988mV / 988mV
+second_wide  5.2x13.5  0    ok   -    -      ok  1           69.9µm^2 / 69.9µm^2  401fJ / 429fJ  413fJ / 440fJ  180ps / 245ps  183ps / 271ps  1.62V / 1.62V  698µV / 1.14mV  62.6 / 64    988mV / 988mV
+first_x3     5.2x11.8  0    ok   -    -      ok  -           61.2µm^2 / 61.2µm^2  405fJ / 438fJ  420fJ / 451fJ  136ps / 194ps  153ps / 228ps  1.62V / 1.62V  626µV / 768µV   58.7 / 62.9  651mV / 651mV
 
-Worst value over the spec's conditions: schematic / post-layout. '!n': fails at n conditions.
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
+
+On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is capped there, the highest that sky130A's voltage figures allow them, where its models of them are valid (SkyWater's device details: the operating voltages where the SPICE models are valid): static_levels states 1.1 of nominal.
 
 Undeclared: cells that no target declares, which the block's children test would fail for. To adopt a variant that places one, make it a target first: a child's module at other parameters as a ledare_variant of the child, which the block names in children, and another block's module that is no child by naming its target in children (sweeps.md, "Children"):
   second_wide: X2: made by ic.blocks.inverter.inverter:inverter at parameters that are no child's: they differ from second (//ic/blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; wp.um: 7.5, not 6.3
@@ -327,11 +332,19 @@ compared with `second`, the child whose field the variant changed, and
 otherwise with the child whose parameters differ from it in the fewest
 fields. `first_x3` places none: its first stage is at `inverter_x3`'s
 parameters, a declared target's, which the buffer names as its second
-child. `report.textproto` has each instance in the variant's
-`undeclared`: its path, by which the children test names it (in a bench,
-after what declares the bench), how many more instances its module has,
-the generator that made it, the nearest child, by its field and target,
-and how their parameters differ. If the benches can't be built at a
+child, but only with the well tap between its rows that `inverter_x3`
+sets on sky130A. Without it, the first stage is `inverter_x3`'s circuit
+drawn without the tap, and the layout fails to draw: the well tap
+changes the layout but not the circuit, whose hash names the cell, so a
+cell can't place one circuit drawn both ways ("two different cells are
+named inverter_d46d8e1fde92"; decisions/blocks.md, "The inverter draws a
+well tap between its rows where its parameters ask, ..."). So does any
+stage at another stage's widths that differs from it in the tap alone.
+`report.textproto` has each instance in the variant's `undeclared`: its
+path, by which the children test names it (in a bench, after what
+declares the bench), how many more instances its module has, the
+generator that made it, the nearest child, by its field and target, and
+how their parameters differ. If the benches can't be built at a
 variant's parameters, as when a bench of a test, run or not, raises
 there, `undeclared_error` says why, the column says `error`, and the
 variant's checks run all the same.

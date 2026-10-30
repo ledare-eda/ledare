@@ -10,7 +10,9 @@ that Ledare works on every PDK.
   spec's activity.
 * `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
   `Layout.place_rows` and routed from its [routing
-  picture](../../ledare/docs/pictures.md), `ROUTING` (see [Layout](#layout)).
+  picture](../../ledare/docs/pictures.md), `ROUTING`, or, where the
+  parameters ask for a well tap between the rows, `WELL_TAP` (see
+  [Layout](#layout)).
 * `inverter_spec.py`: output levels, switching threshold and gain over corners,
   temperatures and supply; delay driving 10 fF over corners, and the
   energy that a cycle of the input, a rising and a falling edge, takes
@@ -23,11 +25,13 @@ that Ledare works on every PDK.
   the energy and the area (`InverterRequirements`), with where each comes
   from (see [What it costs](#what-it-costs)).
 * `inverter.proto`: the parameters, of which the widths, `wn` and `wp`,
-  are exposed to variants in other packages (`(ledare.variant)`): a parent
-  that drives another load declares the inverter at its own widths, with
-  the requirements of that load (see "Variants" in
-  [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)).
-  They are the inverter's public API, which the buffer's second stage,
+  and the well tap between the rows, `well_tap_between_rows`, are exposed
+  to variants in other packages (`(ledare.variant)`): a parent that drives
+  another load declares the inverter at its own widths, with the
+  requirements of that load (see "Variants" in
+  [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)),
+  and with the well tap where its PDK's tap distance needs it. They are
+  the inverter's public API, which the buffer's second stage,
   `inverter_x3`, sets ([buffer](../buffer#its-stages)). The length, `l`,
   isn't exposed, as no variant in another package sets it: only this
   package may decide that the inverter supports another channel length.
@@ -41,8 +45,8 @@ pin. Each pin reaches only the edge where the schematic says a parent
 joins it. Both are at the top so that a parent joins one inverter's
 output to the next one's input where their pins overlap, as the buffer
 does with `Layout.connect`: for any second stage that the inverter
-draws, up to 4.95 times as wide as the first on gf180mcuD and 5.0 times
-on sky130A ([buffer](../buffer)). `vdd`'s strap
+draws, up to 4.95 times as wide as the first on gf180mcuD and, with the
+well tap below, 5.1 times on sky130A ([buffer](../buffer)). `vdd`'s strap
 stands between the two pins, which keeps the input's column from running
 beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on
 gf180mcuD (decisions/blocks.md, "Inverter").
@@ -81,6 +85,33 @@ derives: in a wide NMOS, the drain's via, which y's column pulls up,
 pushes the gates' via up, and these 20 nm keep the buffer's stages
 joining up to a second stage 4.95 times as wide as the first
 ([buffer](../buffer)), rather than 4.9.
+
+Each point of each row's diffusion is within the PDK's latch-up distance
+of a tap, which sky130A holds blocks to at 6 µm from step 5c of
+proposals/signoff.md (decision 4; until then its descriptor gives 15 µm):
+at its own widths the PMOS is 2.38 µm from its tap at its furthest on
+sky130A and 2.99 µm on gf180mcuD. A PMOS too wide for its one tap row to
+hold within it needs a tap on each side: at 6 µm the rows hold one up to
+5.67 µm wide on sky130A, 2.7 times the parameters' widths, and refuse one
+of 5.78 µm, 6.055 µm from its tap at its furthest. With
+`well_tap_between_rows` set, the layout draws its second picture,
+`WELL_TAP`, `ROUTING` with a well tap between the rows (`well`), its rail
+landing on `vdd`'s strap. The PMOS's gates strap to a via above it, an m2
+column crosses its rail to the via below, to which the NMOS's gates
+strap, and the input's column, crossing the rail on m3, reaches down to
+there, so that its pin starts by the NMOS's gates, as in `ROUTING`. The
+buffer's second stage, `inverter_x3`, sets it on sky130A, where its
+6.3 µm PMOS was 6.575 µm from its tap, and is 3.715 µm with it, in a
+cell 0.525 µm taller ([buffer](../buffer#its-stages)). It is a parameter, set
+by the parent that needs it on the PDK that needs it, as a picture chosen
+by the descriptor's tap distance, 15 µm on sky130A until step 5c of that
+proposal, would draw another cell then (decisions/blocks.md, "The
+inverter draws a well tap between its rows where its parameters ask,
+..."). At the inverter's own widths it would cost 9.7 % of the cell on
+sky130A and 20 % on gf180mcuD, for a row that neither needs.
+`inverter_layout_test` draws it on both PDKs, at three times the widths:
+no target draws it on gf180mcuD. `//ic/framework_tests:inverter_picture_test`
+checks that the edit tools keep both pictures' routing.
 
 The layout passes DRC and LVS on both PDKs. Its current spec results,
 before and after layout, are in the generated

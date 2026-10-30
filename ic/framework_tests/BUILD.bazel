@@ -138,6 +138,26 @@ py_test(
     ],
 )
 
+# The inverter's two pictures (ic/blocks/inverter), ROUTING at its widths
+# and WELL_TAP at inverter_x3's, with the well tap. Small: it expands each
+# again for each edit that the edit tools accept on it, in about a second.
+py_test(
+    name = "inverter_picture_test",
+    size = "small",
+    srcs = ["inverter_picture_test.py"],
+    deps = [
+        "//ic/blocks/inverter",
+        "//ic/blocks/inverter:inverter_parameters",
+        "//ic/blocks/inverter:inverter_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # Small: it draws the switch on both PDKs at its widths and at least
 # width, and expands the picture again for each edit that the edit tools
 # accept on it.
