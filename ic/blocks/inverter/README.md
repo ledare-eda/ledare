@@ -159,21 +159,26 @@ power" in [the blocks' README](../README.md#area-and-power).
 
 The electromigration test (`:inverter_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the inverter's activity
-(`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply (1.083
-on sky130A): its
-input cycling without pause at its use's rate, a rising and a falling
-edge a period, into its 10 fF. No use gives the inverter a rate, so its
-requirements state the fastest clock of any block here, the SAR ADC's
-comparator's, at which a buffer of that clock would cycle: 200 MHz on
-gf180mcuD and 500 MHz on sky130A; and no product states its lifetime, so
-125 °C and 90 °C, the uses' of the other blocks (`requirements/`). Its
-transient runs two periods, the first from the initial operating point,
-the input low, as at each period's end, and measures the second.
+(`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply (1.083 on
+sky130A): its input cycling without pause at its use's rate, a rising and
+a falling edge a period, into its 10 fF, from a gate, in place of the
+driver that no use states: four copies of itself, the first taking the
+bench's 20 ps edges (`COPIES` of ic/blocks/drivers.py). No use gives the
+inverter a rate, so its requirements state the fastest clock of any block
+here, the SAR ADC's comparator's, at which a buffer of that clock would
+cycle: 200 MHz on gf180mcuD and 500 MHz on sky130A; and no product states
+its lifetime, so 125 °C and 90 °C, the uses' of the other blocks
+(`requirements/`). Its transient runs two periods, the first from the
+initial operating point, the input low, as at each period's end, and
+measures the second.
 
-It carries little: at worst 0.07 of its limit on gf180mcuD, the sources'
-`m1` straps to the supplies' rails, 0.050 mA/µm on average at ss and 1.1
-of the supply, as the slow corner's edges pass current through both
-transistors the longest; and 0.09 on sky130A, the same wires' RMS. The
+It carries little: at worst 0.075 of its limit on gf180mcuD, the sources'
+`m1` straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1
+of the supply; and 0.086 on sky130A, the same wires' RMS, 0.526 mA/µm at
+ff. Driven by the 20 ps edges themselves, as until !285, they carried as
+much at ss, where the slow corner's edges pass current through both
+transistors the longest (0.075 and 0.089), and its input's `m2` 0.058 of
+its RMS limit on sky130A, 0.046 from the copies. The
 output's metal between its pin and the drains carries the load's charge
 both ways, and on gf180mcuD is held to the bidirectional limit by its
 average in the direction with the higher peak; each drain's strap and
@@ -181,6 +186,35 @@ contacts carry one half of the period, one way, which the steady limit
 holds tighter.
 Three times as wide into the buffer's 100 fF, `inverter_x3` carries six
 to seven times as much, at 0.55 and 0.45 of its limits
-([buffer](../buffer#electromigration)). The test's pool simulates 15
+([buffer](../buffer#electromigration)).
+
+Its activity's driver is a gate because an ideal source holds the input
+at the rails, where a gate's output is kicked past them through the
+overlap of its own transistors' gates, and the gate that it drives kicks
+it back; the voltage test reads that transient too (proposals/signoff.md,
+step 7). Four copies, each a fanout of one, give the sharpest edge that an
+inverter like it gives, the fewest after which one more moves its gates'
+worst by less than the 3.8 mV and 2.1 mV to which the transient converges
+them, and the even lengths settle there (a probe of the activity, outside
+git; decisions/specs.md, "A logic block's activity drives its input from
+gates, ..."):
+
+| Copies | gf180mcuD, at 3.63 V | sky130A, at 1.949 V |
+|---|---|---|
+| None, the 20 ps edges | 3.63 V | 1.949 V |
+| 1 | 3.775 V | 2.119 V |
+| 2 | 3.831 V | 2.134 V |
+| 3 | 3.775 V | 2.119 V |
+| 4 | 3.771 V | 2.115 V |
+| 5 | 3.771 V | 2.115 V |
+| 6 | 3.770 V | 2.116 V |
+
+Its output's worst falls as its input's edge slows, its drain to source
+from 3.90 V to 3.74 V on gf180mcuD and from 2.08 V to 2.06 V on sky130A
+with four copies. So with a gate's edge its gates exceed their figures
+too, where the ideal edges held them at the supply: the voltage test
+reports 8 items over their figures on gf180mcuD, at 1.1 of the supply
+alone, and 9 on sky130A, 3 of them at 1.8 V too, where the 20 ps edges
+gave 2 and 5, and one to six copies give as many. The test's pool simulates 15
 transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s
 on gf180mcuD.

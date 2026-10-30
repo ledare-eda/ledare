@@ -1281,16 +1281,18 @@ def ledare_block(
       ic/ledare/pdk/pdk.proto), at the supplies that the use's requirements
       state for its lifetime: the highest supply against each class of the
       block's devices, and each device's terminals at each DC state that the
-      spec declares, at every condition of the electromigration check's
-      pool, from whose simulations it reads them, simulating none of its
-      own; but for the shortfalls that `known_violations` lists for
-      `voltages`, or, where its target's `unchecked` names `voltages`, that
-      it is unchecked (see ic/ledare/layout/signoff/voltages.py). It reads
-      the VoltagesReport of `name_<pdk>_voltages_report`, which its own
-      program writes (`name_<pdk>_voltages_tool`), from the LedareBlockInfo
-      of `name`, the layout's circuit and the electromigration check's pool;
-      and its arguments (`name_<pdk>_voltages_arguments`) from the report and
-      the LedareBlockInfo of `name`.
+      spec declares and over each of its activities' periods, at every
+      condition of the electromigration check's pool, from whose simulations
+      it reads them, simulating none of its own, the activities' reported
+      and not yet judged; but for the shortfalls that `known_violations`
+      lists for `voltages`, or, where its target's `unchecked` names
+      `voltages`, that it is unchecked (see
+      ic/ledare/layout/signoff/voltages.py). It reads the VoltagesReport of
+      `name_<pdk>_voltages_report`, which its own program writes
+      (`name_<pdk>_voltages_tool`), from the LedareBlockInfo of `name`, the
+      layout's circuit and the electromigration check's pool; and its
+      arguments (`name_<pdk>_voltages_arguments`) from the report and the
+      LedareBlockInfo of `name`.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -2615,9 +2617,10 @@ def _voltages_report_impl(ctx):
 # ic/ledare/layout/signoff/voltages_main.py): of the circuit that the layout
 # action drew and its process, from the layout's LedareLayoutInfo; with the
 # block's label, generator, spec, parameters and requirements on the
-# process, from its LedareBlockInfo; and the DC states' simulations, from
-# the electromigration check's pool, which it plans nothing of. Not what
-# the block lists (`known_violations`, `unchecked`), which its test reads.
+# process, from its LedareBlockInfo; and the DC states' and the activities'
+# simulations, from the electromigration check's pool, which it plans
+# nothing of. Not what the block lists (`known_violations`, `unchecked`),
+# which its test reads.
 _voltages_report = rule(
     implementation = _voltages_report_impl,
     attrs = {
@@ -2897,9 +2900,10 @@ def _layout_checks(name, block, pdk):
 
     # The voltages across each device's terminals against the PDK's figures,
     # at its use's supplies: the highest against each class, and each device
-    # at the DC states, read from the electromigration check's pool, which
-    # simulates them; see ic/ledare/layout/signoff/voltages.py. Its program
-    # is the check's own, which plans nothing.
+    # at the DC states and over the activities' periods, read from the
+    # electromigration check's pool, which simulates them; see
+    # ic/ledare/layout/signoff/voltages.py. Its program is the check's own,
+    # which plans nothing.
     voltages = name + "_voltages"
     py_binary(
         name = voltages + "_tool",

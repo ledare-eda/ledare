@@ -969,14 +969,49 @@ either end of an input range where the end that draws more differs by
 PDK, as the comparators' READMEs measure them ("Electromigration"). How
 often a use drives its block is a requirement, as the comparators'
 `clock_period` and the logic blocks' `rate` are. The electromigration
-test simulates every activity at its use's conditions, and the children
-test checks the blocks that every activity's testbench places.
+and voltage tests simulate every activity at its use's conditions, and
+the children test checks the blocks that every activity's testbench
+places.
 *Rejected:* a period that the framework chooses, its stop or the number
 of periods before it (a parameter that the spec's bench knows, chosen
 quietly); the check's own testbench for a block that switches (the
 spec's bench drives it as its use does); one activity of alternating
 decisions (each side's nodes discharge every other period, half of what a
 run of one decision puts through them).
+
+**A logic block's activity drives its input from gates, copies of the
+gate that the input drives, in place of the driver that no use states; the
+tests' benches keep their ideal edges.** An ideal source holds its node at
+the rails, where a gate's output is kicked past them through the overlap
+of its own transistors' gates, and the gate that it drives kicks it back;
+and its edge is one that the bench picks. A use drives a logic input from a
+gate, but none states which. So the inverter's and the buffer's activities
+place a chain of `COPIES` copies of the inverter that their input drives
+(ic/blocks/drivers.py's `drive`: the inverter itself, the buffer's first
+stage), the first taking the bench's 20 ps edges and the last driving the
+input, so that the block sees the edge of a gate that gates drive
+(proposals/signoff.md, step 7). A copy is a fanout of one, the sharpest
+edge that a gate like the input's gives; the chain is the block's own code,
+or its child's, so that it adds no dependency. Four copies, the fewest after
+which one more moves what the block sees by less than the transient's
+tolerance, and an even number, so that the input rises when the source
+does: the inverter's README measures one to six ("Electromigration"), every
+length with as many items over their figures. The tests keep their ideal
+edges, as their limits are stated from them ("the delay from a 20 ps input
+edge"), and the comparators' clocks keep theirs, 2 % of a period: no use
+states what drives them, their use's SAR logic is no block, and the
+buffer, the one block here that cycles at their clock's rate, would make
+each comparator's parameters hold a buffer's, as a child that only its
+activities' testbenches place, and every one of its actions depend on the
+buffer's code. *Rejected:* a rise time for the ideal source (a figure that
+the bench picks by hand, and an ideal ramp holds its node at the rails
+still); fewer copies (the result moves with their number, two the
+furthest); the use's own driver, which only inverter_x3's use names, the
+buffer's first stage, and which its spec, the inverter's, can't place (a
+variant names no children of its own); the tests' benches driven alike
+(their limits and the qualification tables would move with a stimulus that
+their requirements don't state); the comparators' clocks driven by the
+buffer, as a child (above).
 
 **A block with a differential pair at its inputs declares its steered
 states, the hooks that hold each input above the other, or says why its

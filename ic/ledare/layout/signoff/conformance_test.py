@@ -339,8 +339,8 @@ class ConformanceTest(unittest.TestCase):
     def test_the_voltage_check_finds_its_fixture(self) -> None:
         """The voltage check, which reads no layout, as the descriptor
         answers its hazard: by its figures, every one of them exceeded in
-        the fixture's DC states, and the use's supply beyond a class's; or as
-        unchecked."""
+        the fixture's DC states and at a time of its activities' periods,
+        and the use's supply beyond a class's; or as unchecked."""
         answer = self.pdk.descriptor.signoff.voltages
         signoff = report.report("voltages", self.pdk)
         # The fixture puts each quantity that the check holds beyond its
@@ -364,6 +364,7 @@ class ConformanceTest(unittest.TestCase):
                     answer.limits, [d for _, _, d in devices], fixture.supply_v
                 ),
                 *voltages.terminal_findings(answer.limits, devices, fixture.states),
+                *voltages.transient_findings(answer.limits, devices, fixture.periods),
             ]
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no quantity to")

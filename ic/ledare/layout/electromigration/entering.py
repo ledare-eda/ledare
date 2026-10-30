@@ -65,26 +65,40 @@ class Waveforms:
         stop: float,
     ) -> Waveforms:
         """`currents` at `times`, a transient's, from `start`, where each is
-        interpolated, to `stop`, the transient's last time."""
-        if not times[0] <= start < stop <= times[-1] * (1 + 1e-9):
-            raise ElectromigrationError(
-                f"the period from {start:g} s to {stop:g} s isn't within the "
-                f"transient's {times[0]:g} s to {times[-1]:g} s"
-            )
-        keep = times > start
-        kept = np.concatenate([[start], times[keep]])
-        return Waveforms(
-            kept,
-            {
-                device: {
-                    terminal: np.concatenate(
-                        [[float(np.interp(start, times, values))], values[keep]]
-                    )
-                    for terminal, values in terminals.items()
-                }
-                for device, terminals in currents.items()
-            },
+        interpolated, to `stop`, the transient's last time (`period`)."""
+        return Waveforms(*period(times, currents, start, stop))
+
+
+# Each terminal of each device's waveform, by the device's name in the
+# block's flat netlist and the terminal, at each time of a transient.
+Series = Mapping[str, Mapping[str, npt.NDArray[np.float64]]]
+
+
+def period(
+    times: npt.NDArray[np.float64], series: Series, start: float, stop: float
+) -> tuple[npt.NDArray[np.float64], dict[str, dict[str, npt.NDArray[np.float64]]]]:
+    """The times of a transient, `times`, from `start`, to `stop`, its last
+    time, and `series` at them, each interpolated at `start`, linearly, as
+    a waveform is between a transient's times: the period that an
+    activity's transient ends with, whose currents the electromigration
+    check holds (`Waveforms`) and whose voltages the voltage check
+    (ic/ledare/layout/signoff/voltages.py). Raises ElectromigrationError
+    for a period that isn't within the transient."""
+    if not times[0] <= start < stop <= times[-1] * (1 + 1e-9):
+        raise ElectromigrationError(
+            f"the period from {start:g} s to {stop:g} s isn't within the "
+            f"transient's {times[0]:g} s to {times[-1]:g} s"
         )
+    keep = times > start
+    return np.concatenate([[start], times[keep]]), {
+        device: {
+            terminal: np.concatenate(
+                [[float(np.interp(start, times, values))], values[keep]]
+            )
+            for terminal, values in terminals.items()
+        }
+        for device, terminals in series.items()
+    }
 
 
 # What the check reads of a DC state, or of a period of an activity.

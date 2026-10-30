@@ -7,8 +7,9 @@
         [--simulation-manifest=<path> --simulation-results=<path> ...]
         --report=<path>
 
-`report` reads the circuit that the block's layout action drew, and its DC
-states' terminals' voltages from the electromigration check's pool,
+`report` reads the circuit that the block's layout action drew, and its
+terminals' voltages at its DC states and over its activities' periods from
+the electromigration check's pool,
 `:<block>_<pdk>_electromigration_simulations`, which it plans none of, so
 that the check simulates nothing of its own (given no pool, as tests and
 scratch code run it, it simulates them itself), and writes its
@@ -24,16 +25,15 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from ic.ledare import arguments, parameters
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.simulation import (
-    Voltages,
+    VoltageReadings,
     catalog,
     simulated_voltages,
     voltages,
@@ -89,9 +89,7 @@ def run_report(args: argparse.Namespace) -> bool:
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     spec = _spec(args, pdk, package) if args.spec else None
 
-    def read(
-        spec: Spec[Any, Any], conditions: Sequence[Condition]
-    ) -> Mapping[At, Voltages]:
+    def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageReadings:
         if not args.simulation_manifest:
             return simulated_voltages(spec, conditions)
         found = catalog(spec, conditions)

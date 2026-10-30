@@ -1,6 +1,7 @@
 """Tests voltages_reading.py, the voltage test's verdict, on reports made
 up for it: the target's opt-out, an item over its figure, listed or not,
-and an entry that is stale or names nothing measured."""
+an entry that is stale or names nothing measured, and the activities'
+items, reported and not judged yet."""
 
 from __future__ import annotations
 
@@ -72,6 +73,31 @@ def _report() -> voltages_report_pb2.VoltagesReport:
 
 def _entry(at_most: float | None, why: str = "why") -> listing.Entry:
     return listing.Entry(why, at_most)
+
+
+def _switching() -> voltages_report_pb2.VoltagesReport:
+    """The block of `_report`, which also switches: over its activity's
+    period its gate is within its figure, its drain over it, an item that
+    the DC state holds within, and an item that only the activity has."""
+    report = _report()
+    report.activities.append("cycling")
+    for item, volts in (("M1: V_GS", 1.9), ("M1: V_DS", 2.2), ("M2: V_DS", 2.0)):
+        device, _, quantity = item.partition(": ")
+        report.transients.append(
+            voltages_report_pb2.VoltageFinding(
+                item=item,
+                device=device,
+                quantity=quantity,
+                volts=volts,
+                limit_v=1.95,
+                ratio=volts / 1.95,
+                over=volts > 1.95,
+                state="cycling",
+                condition="ss, 90 °C, vdd 1.949 V",
+                time_s=0.25e-9,
+            )
+        )
+    return report
 
 
 class JudgeTest(unittest.TestCase):
@@ -184,11 +210,74 @@ class JudgeTest(unittest.TestCase):
             voltages_reading.known(["electromigration|vdd: m1|1.2|why"])
 
 
+class TransientsTest(unittest.TestCase):
+    """The activities' items, which the test reports and doesn't judge
+    until their count goes to the user (signoff.md, step 7)."""
+
+    def test_not_judged_yet(self) -> None:
+        """The DC state's item fails as before; the activity's two items
+        over their figures don't, listed or not."""
+        self.assertIn("step 7", voltages_reading.TRANSIENTS_UNJUDGED)
+        problems = voltages_reading.judge(_switching(), TARGET, "", {})
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("M1: V_GS is over its figure"))
+
+    def test_an_entry_of_what_only_an_activity_puts_over(self) -> None:
+        """An entry that only the activity's period would hold, whether the
+        DC state measures it within or not at all, says that the test
+        doesn't judge it yet."""
+        problems = voltages_reading.judge(
+            _switching(),
+            TARGET,
+            "",
+            {"M1: V_GS": _entry(1.1), "M1: V_DS": _entry(1.2), "M2: V_DS": _entry(1.1)},
+        )
+        self.assertEqual(
+            problems,
+            [
+                "known_violations lists M1: V_DS, which the voltage check measures "
+                "over the activities' periods of block on sky130A, and which there "
+                f"is {voltages_reading.TRANSIENTS_UNJUDGED}",
+                "known_violations lists M2: V_DS, which the voltage check measures "
+                "over the activities' periods of block on sky130A, and which there "
+                f"is {voltages_reading.TRANSIENTS_UNJUDGED}",
+            ],
+        )
+
+    def test_judged_once_the_user_decides(self) -> None:
+        """With the activities judged, as step 7b makes them, an item is
+        held by its worst at the DC states or over the periods: the drain,
+        within at DC, over in the activity, fails unlisted, and passes
+        listed, every finding of a listed item marked, at DC too."""
+        problems = voltages_reading.known_problems(
+            _switching(), {"M1: V_GS": _entry(1.1)}, unjudged=""
+        )
+        self.assertEqual(
+            [p.split(",")[0] for p in problems],
+            ["M1: V_DS is over its figure", "M2: V_DS is over its figure"],
+        )
+        report = _switching()
+        listed = {
+            "M1: V_GS": _entry(1.1),
+            "M1: V_DS": _entry(1.2),
+            "M2: V_DS": _entry(1.1),
+        }
+        self.assertEqual(
+            voltages_reading.known_problems(report, listed, unjudged=""), []
+        )
+        self.assertEqual(
+            [(f.item, f.known) for f in report.transients if f.item == "M1: V_DS"],
+            [("M1: V_DS", "why")],
+        )
+        self.assertEqual(
+            [(f.item, f.known) for f in report.terminals if f.item == "M1: V_DS"],
+            [("M1: V_DS", "why")],
+        )
+
+
 class SummaryTest(unittest.TestCase):
     def test_what_it_says(self) -> None:
-        report = _report()
-        report.activities.append("cycling")
-        report.activities_unchecked = "not built (signoff.md, step 7)"
+        report = _switching()
         lines = voltages_reading.summary(report).splitlines()
         self.assertEqual(
             lines[0],
@@ -200,9 +289,23 @@ class SummaryTest(unittest.TestCase):
         )
         self.assertEqual(lines[2], "    core: supply, 1.949 V, 1 of 1.95 V (its V_GS)")
         self.assertIn("  1 item over their figures", lines)
+        over = lines.index(
+            "  Over the periods of the activities cycling, at tt, 90 °C, vdd "
+            "1.949 V, the worst of each quantity:"
+        )
         self.assertEqual(
-            lines[-1],
-            "  The activities cycling: unchecked: not built (signoff.md, step 7)",
+            lines[over + 1 :],
+            [
+                "    M1: V_GS, 1.9 V, 0.974 of 1.95 V; cycling at ss, 90 °C, vdd "
+                "1.949 V, 0.25 ns into its period",
+                "    M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd "
+                "1.949 V, 0.25 ns into its period",
+                f"  2 items over their figures, {voltages_reading.TRANSIENTS_UNJUDGED}",
+                "    M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd "
+                "1.949 V, 0.25 ns into its period",
+                "    M2: V_DS, 2 V, 1.03 of 1.95 V; cycling at ss, 90 °C, vdd "
+                "1.949 V, 0.25 ns into its period",
+            ],
         )
         unchecked = voltages_report_pb2.VoltagesReport(
             cell="block", pdk="sky130A", unchecked="no spec"

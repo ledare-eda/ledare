@@ -6,9 +6,11 @@ the check, or more over it than the entry accepts, and an entry that no
 longer falls short or names nothing that the check holds to a figure
 (`known_problems`), each item as `known_violations` names it, "M3: V_GS" or
 "core: supply" (ic/ledare/listing.py); and the report for people
-(`summary`). Apart from the action's program, voltages_main.py, so that an
-edit of how the test judges reruns no action (decisions/verification.md,
-"No action's program contains a test's judging code")."""
+(`summary`). It doesn't judge the activities' items yet, which it reports
+(`TRANSIENTS_UNJUDGED`). Apart from the action's program, voltages_main.py,
+so that an edit of how the test judges reruns no action
+(decisions/verification.md, "No action's program contains a test's judging
+code"), as the step that judges the activities' items will."""
 
 from __future__ import annotations
 
@@ -21,6 +23,22 @@ from ic.ledare.pdk import pdk_pb2
 # The key that names the check in `known_violations` and `unchecked`
 # (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
 CHECK = "voltages"
+
+# Why the test reports the activities' items, over their figures or within,
+# and doesn't fail on them yet: a transient is held to the figures that
+# hold DC, a shortfall listed with why (signoff.md, decision 7), and the
+# count of what the switching blocks' activities exceed goes to the user
+# before any block lists one (step 7). Until then the test judges the use's
+# supply and the DC states alone, and `judge` and `summary` both read this.
+# Step 7b deletes it, with `known_problems`' and `judged`'s `unjudged`, the
+# branch for an entry of what only an activity puts over its figure
+# (`reported`), and `_over`'s `why`: an item is then held by its worst at a
+# DC state or over a period (`judged`), an edit of this library alone, which
+# reruns no action.
+TRANSIENTS_UNJUDGED = (
+    "reported, not judged: their count goes to the user before the switching "
+    "blocks list them (signoff.md, step 7)"
+)
 
 # What a kind of figures is, for people, as the sign-off table says it.
 _KINDS = {
@@ -92,30 +110,65 @@ def describe(finding: voltages_report_pb2.VoltageFinding) -> str:
             text += f" (its {', '.join(finding.bound)})"
     if finding.state:
         text += f"; {finding.state} at {finding.condition}"
+    if finding.HasField("time_s"):
+        text += f", {finding.time_s * 1e9:.4g} ns into its period"
     return text
+
+
+def judged(
+    report: voltages_report_pb2.VoltagesReport, unjudged: str
+) -> list[voltages_report_pb2.VoltageFinding]:
+    """What the test holds to what the target lists, an item by its worst,
+    the first of the use's supply, the DC states and, unless `unjudged`
+    says why not, the activities, where it is over its figure, or as
+    bad."""
+    found: dict[str, voltages_report_pb2.VoltageFinding] = {}
+    held = [*report.supplies, *report.terminals]
+    if not unjudged:
+        held += list(report.transients)
+    for finding in held:
+        first = found.get(finding.item)
+        if first is None or (finding.over, finding.ratio) > (first.over, first.ratio):
+            found[finding.item] = finding
+    return list(found.values())
 
 
 def known_problems(
     report: voltages_report_pb2.VoltagesReport,
     known: Mapping[str, listing.Entry],
+    unjudged: str,
 ) -> list[str]:
     """What fails `report` by what `known` lists, by item: an item over its
     figure that it doesn't list, or more over it than the entry accepts; and
     an entry of an item that is within its figure, that the check holds to
-    none, or that the report doesn't have. Marks each listed item in
-    `report` with its entry."""
+    none, that the report doesn't have, or that only the activities' periods
+    could put over its figure while `unjudged` says why the test doesn't
+    judge them (`judge` gives `TRANSIENTS_UNJUDGED`). Marks every finding of
+    a listed item in `report` with its entry, at a DC state and over a
+    period alike."""
     problems: list[str] = []
-    found = {f.item: f for f in [*report.supplies, *report.terminals]}
+    found = {f.item: f for f in judged(report, unjudged)}
+    reported = {f.item for f in report.transients} if unjudged else set()
     for listed, entry in sorted(known.items()):
+        for marked in [*report.supplies, *report.terminals, *report.transients]:
+            if marked.item == listed:
+                marked.known = entry.why
+                marked.at_most = entry.at_most or 0.0
         finding = found.get(listed)
+        if listed in reported and (finding is None or not finding.over):
+            # What only the activities' periods could put over its figure.
+            problems.append(
+                f"known_violations lists {listed}, which the voltage check "
+                f"measures over the activities' periods of {report.cell} on "
+                f"{report.pdk}, and which there is {unjudged}"
+            )
+            continue
         if finding is None:
             problems.append(
                 f"known_violations lists {listed}, which the voltage check "
                 f"doesn't measure in {report.cell} on {report.pdk}"
             )
             continue
-        finding.known = entry.why
-        finding.at_most = entry.at_most or 0.0
         if finding.unchecked:
             problems.append(
                 f"known_violations lists {listed}, which no figure holds: "
@@ -132,7 +185,7 @@ def known_problems(
                 f"{entry.at_most or 0:g} that known_violations accepts: "
                 f"{describe(finding)}"
             )
-    for finding in [*report.supplies, *report.terminals]:
+    for finding in found.values():
         if finding.over and finding.item not in known:
             problems.append(
                 f"{finding.item} is over its figure, which known_violations "
@@ -152,10 +205,11 @@ def judge(
     check) must say what the spec declares (`opt_out_problem`), failing it
     whatever was measured; what kept the check from measuring (`error`);
     and a shortfall must be what `known` lists, the target's entries of
-    `known_violations` for the check (`known_problems`); a listed one is
-    stale where the check measures nothing. It marks `report` as the target
-    sees it: unchecked for the opt-out's reason, and each listed item with
-    its entry."""
+    `known_violations` for the check (`known_problems`), the activities'
+    items reported and not judged while `TRANSIENTS_UNJUDGED` says why, as
+    `summary` reports them; a listed one is stale where the check measures
+    nothing. It marks `report` as the target sees it: unchecked for the
+    opt-out's reason, and each listed item with its entry."""
     problem = opt_out_problem(report, no_check, target)
     if problem is not None:
         return [problem]
@@ -169,13 +223,48 @@ def judge(
         ]
     if report.error:
         return [report.error]
-    return known_problems(report, known)
+    return known_problems(report, known, TRANSIENTS_UNJUDGED)
+
+
+def _worst(
+    findings: Sequence[voltages_report_pb2.VoltageFinding],
+) -> list[voltages_report_pb2.VoltageFinding]:
+    """Each quantity's worst of `findings`, by ratio, then volts."""
+    worst: dict[str, voltages_report_pb2.VoltageFinding] = {}
+    for finding in findings:
+        best = worst.get(finding.quantity)
+        if best is None or (finding.ratio, finding.volts) > (best.ratio, best.volts):
+            worst[finding.quantity] = finding
+    return list(worst.values())
+
+
+def _over(
+    findings: Sequence[voltages_report_pb2.VoltageFinding], why: str
+) -> list[str]:
+    """How many of `findings` are over their figures, and each, worst first,
+    with what the target lists of it; `why` says why they don't fail."""
+    over = sorted(
+        (f for f in findings if f.over), key=lambda f: (-f.ratio, -f.volts, f.item)
+    )
+    lines = [
+        f"  {len(over)} item{'' if len(over) == 1 else 's'} over their figures"
+        + (f", {why}" if why and over else "")
+    ]
+    for finding in over:
+        known = (
+            f"; known, at most {finding.at_most:g}: {finding.known}"
+            if finding.known
+            else ""
+        )
+        lines.append(f"    {describe(finding)}{known}")
+    return lines
 
 
 def summary(report: voltages_report_pb2.VoltagesReport) -> str:
     """What `report` says, for people: the use's highest supply against
-    each class, each quantity's worst at the DC states, every item over its
-    figure, and what the check left out."""
+    each class, each quantity's worst at the DC states and over the
+    activities' periods, every item over its figure, worst first, and what
+    the check left out."""
     head = f"Voltages of {report.cell} on {report.pdk}"
     if report.unchecked:
         return f"{head}: unchecked: {report.unchecked}"
@@ -189,27 +278,14 @@ def summary(report: voltages_report_pb2.VoltagesReport) -> str:
         f"  At the DC states, {states}"
         + (f", at {report.conditions}" if report.states else "")
         + (", the worst of each quantity:" if report.terminals else ""),
+        *(f"    {describe(finding)}" for finding in _worst(report.terminals)),
+        *_over([*report.supplies, *report.terminals], ""),
     ]
-    worst: dict[str, voltages_report_pb2.VoltageFinding] = {}
-    for finding in report.terminals:
-        best = worst.get(finding.quantity)
-        if best is None or (finding.ratio, finding.volts) > (best.ratio, best.volts):
-            worst[finding.quantity] = finding
-    lines += [f"    {describe(finding)}" for finding in worst.values()]
-    over = [f for f in [*report.supplies, *report.terminals] if f.over]
-    lines.append(
-        f"  {len(over)} item{'' if len(over) == 1 else 's'} over their figures"
-    )
-    for finding in over:
-        known = (
-            f"; known, at most {finding.at_most:g}: {finding.known}"
-            if finding.known
-            else ""
-        )
-        lines.append(f"    {describe(finding)}{known}")
     if report.activities:
-        lines.append(
-            f"  The activities {', '.join(report.activities)}: unchecked: "
-            f"{report.activities_unchecked}"
-        )
+        lines += [
+            f"  Over the periods of the activities {', '.join(report.activities)}, "
+            f"at {report.conditions}, the worst of each quantity:",
+            *(f"    {describe(finding)}" for finding in _worst(report.transients)),
+            *_over(list(report.transients), TRANSIENTS_UNJUDGED),
+        ]
     return "\n".join(lines)

@@ -32,7 +32,9 @@ charges its capacitances, so the check simulates a copy of the activity's
 testbench with the block's devices placed in it instead, each terminal
 through a 0 V source, whose current ngspice saves, as it does every
 source of a testbench (proposals/done/electromigration.md, "Over a period
-of activity").
+of activity"), and the voltage check each terminal's voltage there, the
+source's net on the device's side, which the transient saves too
+(`metered_voltages`).
 """
 
 from __future__ import annotations
@@ -333,6 +335,24 @@ def metered_currents(
     return {
         name: {
             terminal: np.real(result.i(f"VMETERED{k}_{terminal}")).astype(np.float64)
+            for terminal in nets
+        }
+        for k, (name, _, nets) in enumerate(_flat_devices(bench, dut))
+    }
+
+
+def metered_voltages(
+    bench: Block, dut: Block, result: Result
+) -> dict[str, dict[str, npt.NDArray[np.float64]]]:
+    """The voltage of each terminal of each device of `dut`, in volts, at
+    each time of `result`, a transient of `metered(bench, dut)`: the net of
+    each terminal's 0 V source on the device's side, `metered<k>_<terminal>`,
+    a net of the testbench, which the transient saves; by the device's name
+    in `dut`'s flat netlist and terminal, as `metered_currents` gives their
+    currents."""
+    return {
+        name: {
+            terminal: np.real(result.v(f"metered{k}_{terminal}")).astype(np.float64)
             for terminal in nets
         }
         for k, (name, _, nets) in enumerate(_flat_devices(bench, dut))
