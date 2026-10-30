@@ -1590,6 +1590,40 @@ history.
   Ledare's patches, which no check uses, for probes and for showing that
   a patch's test fails without it.
 
+- **A tap row adds a resistor network to its net that carries next to no
+  current** (!287). Extraction gives every net between devices a resistor
+  network ("Extraction keeps every resistor", verification.md), a tap
+  row's rail and contacts among them, though the contacts carry only the
+  well's or the substrate's current, which the models leave at nothing,
+  and a rail that no source straps to carries only what flows along it
+  beside the rails that its columns also join. On sky130A the low-offset
+  OTA's two new tap rows, 85 µm long, added 3,696 resistors between them,
+  about 1,850 each: vdd's network grew by 43 % and vss's by 46 %, the
+  netlist by 28 % (16,962 resistors against 13,266), and its spec's 74
+  solves after layout took 1,780 CPU-s rather than 1,180, the longest
+  128 s rather than 125 (as the disk cache recorded them, at other
+  loads). A third tap row, above the bias transistor, would have added
+  1,687 more for a margin of the tap distance, so it went. Each of step
+  5b's other merge requests adds tap rows as long as its rows, and pays
+  the same. *Proposal:*
+  extraction joins the contacts of a tap row that no source straps to into
+  its rail at the nodes where its columns land, rather than giving each
+  its resistors, as they carry no current of their own; or a figure of
+  what a layout's extracted networks cost a solve, which its author sees
+  beside its area.
+
+- **Nothing says how far each row is from its taps** (!287). The sign-off
+  report gives the worst device alone where none falls short, as 5a
+  decided, so finding which of the low-offset OTA's rows the sky130A 6 µm
+  needs tap rows for (four, the worst 10.62 µm), and how far each was from
+  them as the tap rows went in, took a scratch probe that draws the layout
+  and measures every run with taps.py, as each of step 5b's merge requests
+  will. The rows know each row's furthest point and the tap rows that hold
+  it (`taps.Held`), but say neither. *Proposal:* `layout.describe()` gives
+  each transistor row's furthest point, its distance and the tap rows that
+  hold it, against the PDK's figure, so that a probe at another figure
+  needs only a copy of the descriptor.
+
 ## Deferred
 
 Tooling to author and edit pictures, which the user has deferred.
