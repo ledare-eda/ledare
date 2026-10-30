@@ -1807,6 +1807,23 @@ at 3.5 % of the cell); two rows of contacts in the taps above and below
 (a tap that the rows don't draw); the middle rail as tall as the others
 (0.52 µm taller for a rail that carries nothing).
 
+**The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the
+least, as GF180MCU's MP.9 asks of a matched group from moderate up, its
+width kept (decided by the user, 2026-10-30).** The matching test holds
+MP.9 as its "non-minimum size" (verification.md, "A matched group from
+moderate up asks for non-minimum sizes, ..."), which the pair, 0.5 µm
+long, 1.79 times GF180MCU's 0.28 µm, fell short of; the mirror, 1 µm,
+meets it, and the bias mirror is minimal, which doesn't ask for it. At
+0.56 µm every expectation of the spec passes after layout: the unity-gain
+frequency at least 89.5 MHz rather than 94.3, the phase margin 67.1°
+rather than 66.6°; the cell is 2073 µm² rather than 2046 (1.3 %). The
+README's "The input pair at twice the least on gf180mcuD" gives the
+figures. *Rejected:* listing the shortfall (the user lengthened the
+blocks whose schematic met its spec at 0.56 µm); the pair's W scaled
+with its L, its W/L kept (the probe's sweep scaled the bias mirror's
+too, which needn't lengthen: 2233 µm², for a unity-gain frequency before
+layout of 95.3 MHz rather than 91.3).
+
 ## Folded cascode
 
 **The folded cascode's pairs cross the axis each in the channel of its
@@ -1864,6 +1881,34 @@ per µm in one strap; a design error, which the electromigration test now
 fails); taller rails
 (`rail_widths`), which leave a landing one cut at each level where the
 strap's width allows one.
+
+**The folded cascode's input pair, its mirror and its tail's group are
+0.56 µm long on gf180mcuD, twice the least, as GF180MCU's MP.9 asks of a
+matched group from moderate up, their widths kept, and the tail's group
+lists the same metal (decided by the user, 2026-10-30).** The pair (M1/M2,
+precise), the mirror (M9/M10, precise) and the tail with its diode
+(M0/MB3, moderate) were 0.5 µm long, 1.79 times GF180MCU's least; at
+0.56 µm every expectation of the spec passes after layout, the unity-gain
+frequency at least 67.7 MHz and the phase margin 73.5°, DRC and LVS
+pass, and the cell is the same, 40.74 × 79.93 µm. But M0/MB3 falls short
+of the same metal, a tolerance of Ledare's own, 1 % of the gate area: MB3,
+the tail's diode, two fingers, has no `m3` of its own, so its coverage is
+wherever the bias columns, `bnc`'s and `bp`'s, which the lowering places
+by wire length against MB3's drain contact, cross its gate, and M0's, of
+24 fingers, is the supplies' and the ports' straps' near the axis. At
+0.5 µm they covered 24.0 % of MB3's gate area and 23.3 % of M0's, which
+passed by coincidence; at 0.56 µm MB3's gate grows away from that contact,
+under `bnc`'s column, 32.1 % against 21.3 %. The block lists it, with that
+reason. *Rejected:* a picture edit that keeps them within 1 % (a picture
+places a free column by orders and wire length, not by a distance;
+widening `bp`'s column moves `bnc`'s with it, 180 nm over MB3 either way,
+and the edit tool refuses to reorder the two); the tail's row reordered,
+`MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no `m3` over it, 0 % against
+21.3 %, the same cell, DRC and LVS clean); only the pair and the mirror
+lengthened (the rows' new widths move the columns, MB3 at 56 % against
+23.3 %); wider supply straps, for more of M0's area (untried: they move
+other groups' metal and the README's figures); listing MP.9 for the three
+groups instead (they lengthen with the spec met at no area).
 
 ## Preamplifier
 

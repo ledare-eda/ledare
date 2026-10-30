@@ -42,7 +42,15 @@ Moderate, also:
   plate, as GF180MCU's G.MIM and G.MIMTM, its MIM options A's and B's, ask
   of "sensitive matching analog circuitry", a guideline that Ledare holds on
   every PDK (`NO_MIM_ABOVE`, decided by the user, 2026-10-30), which a MIM
-  over every member alike, as the same metal allows, would break.
+  over every member alike, as the same metal allows, would break;
+* non-minimum size: every finger of every member, as drawn, its width and
+  its length each at least the PDK's multiple of its class's and
+  polarity's least (`MosfetCell.min_finger_width_nm`, `min_length_nm`), as
+  GF180MCU's MP.9 asks of matched pairs, twice, where the PDK's sign-off
+  file states the multiple (`MatchedSizes`, `Sizes`); a PDK that answers it
+  unchecked, as SKY130 does, has it left out of the report, which the
+  sign-off table's matching line says why (`NON_MINIMUM_SIZE`, decided by
+  the user, 2026-10-30).
 
 Precise, also:
 
@@ -154,6 +162,7 @@ from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 
@@ -177,9 +186,10 @@ RULES: dict[str, Level] = {
     "compactness": "precise",
     "same well edges": "precise",
     "no unrelated metal": "precise",
-    # Moderate's too, last, as its intent's number is, which orders a group's
-    # rules (circuit/canonical.py).
+    # Moderate's too, last, as their intents' numbers are, which order a
+    # group's rules (circuit/canonical.py).
     "no MIM above": "moderate",
+    "non-minimum size": "moderate",
 }
 
 # The tolerances, from proposals/done/matching.md's measurements: each between
@@ -221,6 +231,39 @@ MIM = "capm"
 
 # GF180MCU's G.MIM and G.MIMTM, the rule of `NO_MIM_ABOVE`.
 NO_MIM = "no MIM above"
+
+# GF180MCU's MP.9, the rule of `NON_MINIMUM_SIZE`.
+NON_MINIMUM = "non-minimum size"
+
+
+@dataclass(frozen=True)
+class Sizes:
+    """What the non-minimum size holds a matched group's fingers to: the
+    least width and length of each device class and polarity, by its name
+    and `Polarity`, from the descriptor, and the multiple of them that the
+    PDK's sign-off file states."""
+
+    multiple: float
+    least: Mapping[tuple[str, int], tuple[int, int]]
+
+    @staticmethod
+    def of(pdk: Pdk, answer: pdk_pb2.MatchedSizes) -> Sizes | None:
+        """`pdk`'s, by `answer`, its sign-off file's `matching.sizes`; None
+        where it doesn't state a multiple, so that the rule isn't held."""
+        if answer.WhichOneof("answer") != "least_multiple":
+            return None
+        least: dict[tuple[str, int], tuple[int, int]] = {}
+        for c in pdk.descriptor.device_classes:
+            for polarity, cell in (
+                (circuit_pb2.NMOS, c.nmos),
+                (circuit_pb2.PMOS, c.pmos),
+            ):
+                if cell.cell:
+                    least[c.name, polarity] = (
+                        cell.min_finger_width_nm,
+                        cell.min_length_nm,
+                    )
+        return Sizes(answer.least_multiple, least)
 
 
 @dataclass(frozen=True)
@@ -804,6 +847,52 @@ def _no_mim(
     return rule, {name: fraction * 100 for name, fraction in under.items()}
 
 
+def _non_minimum(
+    members: Sequence[_Member],
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+    sizes: Sizes,
+) -> matching_report_pb2.MatchingRule:
+    """The rule: every finger's width and length against the multiple of
+    its class's least; its value the least ratio of a finger's to its
+    class's least, which must reach the multiple."""
+    worst: tuple[float, str, str, int, int] | None = None
+    short: dict[str, tuple[float, str, int, int]] = {}
+    for m in members:
+        mosfet = mosfets[m.name]
+        least_w, least_l = sizes.least[mosfet.device_class, mosfet.polarity]
+        for f in m.fingers:
+            for what, size, least in (
+                ("L", f.length, least_l),
+                ("W", f.width, least_w),
+            ):
+                ratio = size / least
+                if worst is None or ratio < worst[0]:
+                    worst = (ratio, m.name, what, size, least)
+                if ratio < sizes.multiple and (
+                    m.name not in short or ratio < short[m.name][0]
+                ):
+                    short[m.name] = (ratio, what, size, least)
+    assert worst is not None
+    ratio, name, what, size, least = worst
+    if not short:
+        detail = (
+            f"every finger's L and W at least {sizes.multiple:g} times its "
+            f"class's least: the nearest, {name}'s {what} {_um(size)}, "
+            f"{ratio:.2f} times {_um(least)}"
+        )
+    else:
+        alike: dict[tuple[float, str, int, int], list[str]] = defaultdict(list)
+        for name, shortest in sorted(short.items(), key=lambda item: _natural(item[0])):
+            alike[shortest].append(name)
+        parts = [
+            f"the {what} of {in_words(names)}, {_um(size)}, {r:.2f} times the "
+            f"least, {_um(lst)}"
+            for (r, what, size, lst), names in alike.items()
+        ]
+        detail = f"{'; '.join(parts)}: below {sizes.multiple:g} times"
+    return _rule(NON_MINIMUM, ratio, sizes.multiple, "", not short, detail)
+
+
 def _common_centroid(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     apart = _apart(members)
     k = 0 if apart[0] >= apart[1] else 1
@@ -996,9 +1085,11 @@ def _measure(
     group: Group,
     rules: Sequence[str],
     related: frozenset[str],
+    sizes: Sizes | None = None,
 ) -> tuple[dict[str, matching_report_pb2.MatchingRule], dict[str, _Parts]]:
     """`rules` of `group` of the cell placed at `path` in `measured`, and
-    the quantities that each one's verdict depends on."""
+    the quantities that each one's verdict depends on; the non-minimum size
+    by `sizes`, which a group that asks for it has."""
     mosfets = _mosfets(group.module)
     members = [
         _Member(
@@ -1042,6 +1133,9 @@ def _measure(
             out[rule], parts[rule] = _same_metal(members, metal)
         elif rule == NO_MIM:
             out[rule], parts[rule] = _no_mim(members, metal)
+        elif rule == NON_MINIMUM:
+            assert sizes is not None
+            out[rule] = _non_minimum(members, mosfets, sizes)
         elif rule == "common centroid":
             out[rule] = _common_centroid(members)
         elif rule == "dispersion":
@@ -1073,14 +1167,24 @@ def _related(group: Group, every: Sequence[Group]) -> frozenset[str]:
     )
 
 
-def _meets(rules: Sequence[matching_report_pb2.MatchingRule], level: str) -> str:
-    """The highest level up to `level` whose rules all pass, or "none"."""
+def _meets(
+    rules: Sequence[matching_report_pb2.MatchingRule],
+    level: str,
+    unmeasured: Collection[str] = (),
+) -> str:
+    """The highest level up to `level` whose rules all pass, or "none"; a
+    rule of `unmeasured`, which the PDK states no figure of, as sky130A the
+    non-minimum size, isn't asked of any level."""
     passed = {r.rule: r.passed for r in rules}
     meets = "none"
     if level == "custom":
         return "custom" if all(passed.values()) else "none"
     for candidate in LEVELS:
-        if all(passed.get(rule, False) for rule in _rules(candidate)):
+        if all(
+            passed.get(rule, False)
+            for rule in _rules(candidate)
+            if rule not in unmeasured
+        ):
             meets = candidate
         else:
             break
@@ -1093,6 +1197,7 @@ def report(
     pdk: str,
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
+    sizes: Sizes | None = None,
 ) -> matching_report_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
@@ -1104,7 +1209,10 @@ def report(
     one of them. `foreign` are the modules that other blocks' code made, by
     name, with whose code each is (`foreign_modules`): a cell of one that
     isn't one of `tested` is listed as `untested`, which fails the test. A
-    sweep gives neither `tested` nor `foreign`."""
+    sweep gives neither `tested` nor `foreign`. `sizes` is what the PDK
+    holds the non-minimum size to (`Sizes.of`); where it is None, the PDK
+    states no multiple and a group's rule of it isn't measured or
+    reported."""
     out = matching_report_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
     checked = [g for g in every if not _unchecked(g)]
@@ -1139,8 +1247,10 @@ def report(
         if entry.unchecked:
             continue
         related = _related(group, every)
-        rules = group.rules
-        results, parts = _measure(measured[""], group.path, group, rules, related)
+        rules = tuple(r for r in group.rules if r != NON_MINIMUM or sizes)
+        results, parts = _measure(
+            measured[""], group.path, group, rules, related, sizes
+        )
         head, _, rest = group.path.partition("/")
         failing = [rule for rule in rules if not results[rule].passed]
         if head in own and failing:
@@ -1148,13 +1258,15 @@ def report(
             # instance that holds the group, by itself: those that fall
             # short there by as much are that cell's, which its own test
             # measures.
-            alone, alone_parts = _measure(measured[head], rest, group, failing, related)
+            alone, alone_parts = _measure(
+                measured[head], rest, group, failing, related, sizes
+            )
             for rule in failing:
                 results[rule].inner = not alone[rule].passed and not _adds(
                     parts[rule], alone_parts[rule]
                 )
         entry.rules.extend(results[rule] for rule in rules)
-        entry.meets = _meets(entry.rules, group.level)
+        entry.meets = _meets(entry.rules, group.level, () if sizes else (NON_MINIMUM,))
     return out
 
 
@@ -1162,7 +1274,9 @@ def _adds(here: _Parts, alone: _Parts) -> bool:
     """Whether a placed block's group falls further short of a rule where
     it is placed (`here`) than in the cell that holds it by itself
     (`alone`): whether any quantity that the rule's verdict depends on is
-    larger there, beyond rounding."""
+    larger there, beyond rounding. The non-minimum size's value, a ratio
+    that is worse where it is smaller, is the fingers' own, the same
+    wherever the group is placed, so it never adds."""
     return any(
         value > alone.get(name, 0.0) + ROUNDING * max(1.0, abs(alone.get(name, 0.0)))
         for name, value in here.items()
@@ -1256,6 +1370,7 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
         cell,
         schematic.package,
         pdk.name,
+        sizes=Sizes.of(pdk, pdk_lib.signoff(pdk).matching.sizes),
         tested=tested_cells(args.tested, cell, pdk, Path),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]

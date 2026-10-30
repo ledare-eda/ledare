@@ -60,6 +60,7 @@ from ic.ledare.layout import (
     drc_check,
     eda,
     gds,
+    matching,
     operating_point,
     reading,
     verification_pb2,
@@ -402,6 +403,30 @@ class ConformanceTest(unittest.TestCase):
             if answer is not None and answer.WhichOneof("answer") == "deck":
                 with self.subTest(hazard=hazard):
                     self.assertIn(hazard, fixtures.FIXTURES)
+
+    def test_the_matched_sizes_are_the_fixture_s(self) -> None:
+        """The matched sizes' fixture, a moderate pair of the least NMOS,
+        falls short of the matching test's non-minimum size where the PDK
+        states a multiple of the least, gf180mcuD's MP.9, by its length;
+        sky130A answers it unchecked, so its report has no such rule."""
+        fixture = fixtures.matched_sizes(self.pdk)
+        sizes = matching.Sizes.of(self.pdk, self.answers.matching.sizes)
+        report = matching.report(
+            fixture.cell, fixture.circuit, self.pdk.name, sizes=sizes
+        )
+        (group,) = report.groups
+        found = [r for r in group.rules if r.rule == matching.NON_MINIMUM]
+        if sizes is None:
+            self.assertEqual(found, [])
+            self.assertEqual(
+                self.answers.matching.sizes.WhichOneof("answer"), "unchecked"
+            )
+            return
+        (rule,) = found
+        self.assertFalse(rule.passed)
+        self.assertEqual(rule.limit, self.answers.matching.sizes.least_multiple)
+        self.assertLess(rule.value, rule.limit)
+        self.assertIn("the L of M1 and M2", rule.detail)
 
     def test_the_voltage_check_finds_its_fixture(self) -> None:
         """The voltage check, which reads no layout, as the descriptor

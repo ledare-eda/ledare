@@ -47,6 +47,10 @@ py_library(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/layout/electromigration",
         "//ic/ledare/pdk",
+        # The PDKs' sign-off files, whose `matching` the matching report
+        # holds a variant's groups to.
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:session_cache",
         "//ic/ledare/spec",

@@ -49,6 +49,17 @@ _OTA_FAST_MISMATCHES = {"matching": {
     "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead, and would put x's and out's drains on both sides of the axis"},
 }}
 
+# GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
+# the fast OTA's pair and load (0.4 um) fall short of on gf180mcuD,
+# listed for what lengthening them failed, as 8b-2's probe measured
+# (proposals/signoff.md, step 8b-4).
+_FAST_MP9 = "the unity-gain frequency: the pair and the load 0.4 um long against MP.9's 0.56 um, twice the least; at 0.56 um, with W kept or W/L kept, the unity-gain frequency fell short of its 194 MHz at one condition before layout (191 and 190 MHz, from 218 MHz) (proposals/signoff.md, step 8b-4)"
+
+_OTA_FAST_GF180 = {"matching": _OTA_FAST_MISMATCHES["matching"] | {
+    "M1/M2: non-minimum size": {"why": _FAST_MP9},
+    "M3/M4: non-minimum size": {"why": _FAST_MP9},
+}}
+
 # The low-offset OTA's precise quads, whose picture keeps other nets' metal
 # off both (README.md, "Matching").
 _PAIR_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair's quad would meet this rule, but its rows end on the tail, so the dummies' gates, on vss, would need routing that the picture doesn't draw; a parameter and a sweep after layout would have to show that worth its area"
@@ -90,7 +101,7 @@ ledare_variant(
     block = ":ota",
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": _OTA_FAST_MISMATCHES,
+        "gf180mcuD": _OTA_FAST_GF180,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
     layout_golden = "golden/ota_fast_layout_golden.textproto",

@@ -127,6 +127,7 @@ _MISMATCHES = {
         "M2/M1: current direction": {"why": "the pair shares its source, between its halves"},
         "M2/M1: dummies": {"why": "nothing beside the row's ends"},
         "M2/M1: interdigitation": {"why": "the same as common centroid, with $ and | and ' in its reason"},
+        "M2/M1: non-minimum size": {"why": "a test of known mismatches at the least length"},
     },
     "symmetry": {
         "M2/M1: same coupling": {"why": "side by side, the halves' drains couple unalike to the source they share"},
@@ -862,6 +863,7 @@ check_arguments_test(
             "current direction",
             "dummies",
             "interdigitation",
+            "non-minimum size",
         ]
     ],
     files = ["--report"],

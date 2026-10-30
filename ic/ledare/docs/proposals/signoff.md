@@ -32,12 +32,13 @@ one program's shape (!299), 5c, sky130A's 6 µm in its descriptor
 the two lines of the sign-off table that 2e left unbuilt (!301), after
 step 8b's probe of the guidelines, whose figures the user decided on
 (decisions 14 to 18), 6b-2, the sweep tables and READMEs that quoted
-sky130A at 1.1 of the supply (!302), and 8b-2, the redundant cuts on both
+sky130A at 1.1 of the supply (!302), 8b-2, the redundant cuts on both
 PDKs, with as many mcons as fit along a tap row's strips (!303, decision
-19); and, beside the steps, the sign-off table's fourth rating,
-Unsupported, for what the PDK or Ledare doesn't support checking, apart
-from Unchecked, which stays for what the block leaves unchecked, as the
-user asked, its word and what it covers as !305 proposed them and the
+19), 8b-4, GF180MCU's MP.9 as the matching test's non-minimum size
+(!304, decision 20); and, beside the steps, the sign-off table's fourth
+rating, Unsupported, for what the PDK or Ledare doesn't support checking,
+apart from Unchecked, which stays for what the block leaves unchecked, as
+the user asked, its word and what it covers as !305 proposed them and the
 user approved (!305, decision 9).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
@@ -149,7 +150,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
 | Floating gates | The circuit's validation | | |
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
-| Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9 not yet (step 8b-4) | |
+| Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9, non-minimum size, from moderate up, at twice the least since step 8b-4 (decision 20) | Non-minimum size unchecked: SkyWater publishes no matched-pair size guideline |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
 | Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
@@ -1226,6 +1227,7 @@ Some uncoded entries are guidelines whose figure a block can meet:
 | GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | A hazard of its own, held on the matched devices' cuts, which the rows draw at 0.12 µm there (decision 15, step 8c) |
 | SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline |
 | GF180MCU G.MIM, G.MIMTM | No sensitive matched circuitry under a MIM | A rule of the matching test, "no MIM above", of a geometric intent of its own that the moderate and precise presets include (step 8b-1, decision 18) |
+| GF180MCU MP.9 | Matched devices' L and W "2 or 3X" the least | A rule of the matching test, "non-minimum size", of a geometric intent of its own that the moderate and precise presets include, at twice each class's least on gf180mcuD (step 8b-4, decision 20) |
 
 Each one that is a hazard is answered on both PDKs, by the guideline's
 figure or as unchecked. G.MIM, which needs no figure, joins the matching
@@ -1234,9 +1236,9 @@ guidelines MP.1 to MP.13, the matching test's rules already cover most:
 orientation, centroid, dummies and well distance. MP.12, an identical DC
 bias, is the symmetry test's drops in part. MP.3, MP.6, MP.7 and MP.8
 have no threshold, and MP.9 (L and W 2 to 3 times the least) gives a
-range rather than a figure. A guideline with a figure fails like a
-rule unless the block lists it, and the sign-off table marks it as a
-guideline (decision 5).
+range, whose least, twice, gf180mcuD's answer holds. A guideline with a
+figure fails like a rule unless the block lists it, and the sign-off
+table marks it as a guideline (decision 5).
 
 **Built** in step 8b-1 (!301): the tap contacts and the contact coverage,
 each a hazard of its own with its conformance fixture, and G.MIM as the
@@ -1256,6 +1258,15 @@ if need be, Ledare's reading (decisions/verification.md, "The redundant
 cuts hold each connection by one cut ..."); and the rows' tap strips,
 which hold as many mcons as fit (decisions/rows.md, "A tap row's strips
 carry as many cuts between them as fit, ...").
+
+**Built** in step 8b-4 (!304): MP.9 as the matching test's "non-minimum
+size", the rule of a geometric intent of its own, `NonMinimumSize`, that
+the moderate and precise presets include, at twice each class's least L
+and W from gf180mcuD's sign-off file, sky130A answering it unchecked
+(decision 20; decisions/verification.md, "A matched group from moderate
+up asks for non-minimum sizes, ..."); the sign-off table's matching line
+names its source on gf180mcuD, a guideline, and on sky130A why it isn't
+checked.
 
 ## What the PDKs don't publish enough to check
 
@@ -2164,9 +2175,42 @@ order in which they're built, below the list.
      figures at the capped supply, which 6b-2 left to it (its README's
      123 µA "at 1.1 of the supply" among them). After !299's
      restructuring of the check.
-   - 8b-4: GF180MCU's MP.9, matched devices' L and W at least twice the
-     least, a rule of the matching test, as the user decided on 2026-10-30
-     after 8b-2's probe of today's groups, split from 8b-2.
+   - 8b-4 is **built** (!304), split from 8b-2: GF180MCU's MP.9 as the
+     matching test's "non-minimum size", a geometric intent of its own,
+     `NonMinimumSize`, in the moderate and precise presets, every finger's
+     L and W at least twice its class's least, from gf180mcuD's sign-off
+     file (`MatchingFigures.sizes`, 10.6.2 MP.9), sky130A answering it
+     unchecked (decision 20; decisions/verification.md, "A matched group
+     from moderate up asks for non-minimum sizes, ..."); its conformance
+     fixture, a moderate pair of the least NMOS, found on gf180mcuD and
+     unchecked on sky130A; gf180mcuD's MP.9 omission gone. Of the 15 short
+     groups from moderate up, the Miller OTA's input pair and the folded
+     cascode's pair, mirror and tail's group are lengthened to 0.56 µm, W
+     kept, every expectation of their specs passing after layout, and the
+     StrongARM's 3, the double tail's 4, the preamplifier's 2 and the fast
+     OTA's 2 are listed, each for what its lengthening failed in 8b-2's
+     probe, before layout, at 0.56 µm with W kept and with W/L kept: the
+     StrongARM resolved no decision in its bench's threshold scan with W
+     kept, and with W/L kept its energy (1.94 against 1.89 pJ) and area
+     (323 against 321 µm²) exceeded their budgets, its decision taking
+     905 ps rather than 526, within its 1.5 ns; the double tail decided
+     wrongly at one condition and its precharge fell short at one with W
+     kept, its decision taking 1.35 ns rather than 0.50, and with W/L
+     kept its energy exceeded its budget at 11 conditions (4.16 pJ, from
+     2.48), its cell 291 µm² rather than 205; the preamplifier's picture
+     couldn't draw it with W kept, two gate contacts at one x, and before
+     layout its bandwidth fell short at 3 conditions, its outputs' common
+     mode at 15 and its recovery at 11, and with W/L kept its rows
+     exceeded the tap distance and its recovery fell short at 3; the fast
+     OTA's unity-gain frequency fell short of its 194 MHz at one condition,
+     191 MHz with W kept and 190 with W/L, from 218. The Miller OTA and the
+     folded cascode met their specs at 0.56 µm. The folded cascode lists
+     its tail group's same metal, which its picture's bias columns met at
+     0.5 µm by coincidence (decisions/blocks.md). The intent renames every
+     module with a moderate or a precise group, whose simulations rerun:
+     5,603, 5.08 h of action time, measured with the Miller OTA's
+     lengthened pair and before the folded cascode's, whose gf180mcuD
+     simulations reran once more.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8).
 
@@ -2210,7 +2254,7 @@ it reads, and what else is in flight:
 | 8b-1 (!301, built) | 8 | After a probe of the guidelines (step 8), decided by the user (decisions 14 to 18): the tap contacts (LU.7, per region) and the contact coverage (licon.12, li.2), each a hazard with its fixture; G.MIM in the matching test, a geometric intent of its own, which renames every module with a moderate or precise group (decision 18); the Miller OTA's third well tap on gf180mcuD; and the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table read stated them: the DRC line's reason that density isn't checked, and the matching line's matched-pair guidelines that its rules hold to tolerances of Ledare's own, in part or not at all, GF180MCU's MP.3, MP.7 and MP.8, MP.6 and MP.10, and MP.9, not yet, both in the PDKs' sign-off files (`left_out`); and the goldens, qualification and sign-off tables that they move | 5a, 6c |
 | 8b-2 (!303, built) | 8 | The redundant cuts (SKY130's x.18, "a second cut fits", and GF180MCU's notes on single cuts, decision 19) with its fixture; `tap_row` putting as many mcons as fit, which moved six sky130A layouts, the inverter's, inverter_x3's, the buffer's, current_mirror_ratio1's, ota_fast's and resistor_preamp's, with their goldens and the tables that they move; MP.9 went to 8b-4 | 8b-1 |
 | 8b-3 | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
-| 8b-4 | 8 | GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, after 8b-2's probe of today's groups, which gf180mcuD's `left_out` names unchecked until then | 8b-2 |
+| 8b-4 (!304, built) | 8 | GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, a geometric intent of its own from moderate up, gf180mcuD's alone (decision 20): the Miller OTA's and the folded cascode's short groups lengthened, the folded cascode's tail group listing its same metal, the StrongARM's, the double tail's, the preamplifier's and the fast OTA's short groups listed; the renamed modules' goldens and every table that they move | 8b-2 |
 | 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-4 |
 
@@ -2230,7 +2274,8 @@ added, when the user answered the questions that step 1's probe raised
 answered the question that step 5a's review raised; 7 again on
 2026-10-30, when the user saw step 7b's listing (step 7c); and 14 to 17
 on 2026-10-30, when the user saw step 8b's probe of the guidelines, 18
-the same day, on !301's review, and 19 on !303's.
+the same day, on !301's review, 19 on !303's, and 20 the same day, on
+8b-2's probe of the matched groups.
 
 1. **One attribute lists what any check finds that a block accepts,
    and one what a check has nothing to read in**:
@@ -2523,3 +2568,30 @@ the same day, on !301's review, and 19 on !303's.
     of its layouts has a single cut with room for two); more cuts only
     where the stack put one (it moved three layouts, not six, but left
     long strips with fewer cuts than fit).
+20. **GF180MCU's MP.9 is the matching test's "non-minimum size", a
+    geometric intent of its own, `NonMinimumSize`, which the moderate and
+    precise presets include; held on gf180mcuD at twice each class's least
+    L and W, the multiple in its sign-off file, sky130A answering it
+    unchecked, as SkyWater publishes no matched-pair size guideline; the
+    Miller OTA's and the folded cascode's short groups lengthened to
+    0.56 µm, and the StrongARM's, the double tail's, the preamplifier's
+    and the fast OTA's listed**, decided on 2026-10-30, on 8b-2's probe of
+    the matched groups: 24 short on gf180mcuD, all on L, 15 from moderate
+    up, the lengthened blocks those whose schematic sweeps at 0.56 µm met
+    their specs (step 8's text gives what the others failed). The DAC
+    comparator, which places the StrongARM, lists nothing: its groups fall
+    short in the StrongARM's own cell, which the StrongARM's test reports.
+    The folded cascode lists its tail group's same metal at 0.56 µm,
+    decided the same day, after its picture's edits and its tail's row
+    reordered couldn't hold it (decisions/blocks.md). The intent renames
+    every module with such a group, whose simulations rerun, as decision
+    18's did, a cost that the user accepted. *Rejected:* every group,
+    minimal too (24 groups, the bias mirrors' and the current DAC's
+    switches' among them, whose mismatch is a small part of their block's
+    error, which minimal leaves them to); a rule within "unit devices"
+    (one intent carrying two rules, which a group couldn't ask for apart);
+    every PDK, twice sky130A's least too (a figure that SkyWater doesn't
+    publish); listing every short group (two blocks lengthen with their
+    specs met, the Miller OTA at 1.3 % more area and the folded cascode at
+    none), or deciding each block apart (the probe's sweeps measured every
+    one at once).

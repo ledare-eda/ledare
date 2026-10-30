@@ -564,6 +564,36 @@ def left_out(omissions: Iterable[pdk_pb2.Omission]) -> list[str]:
     return [f"{o.what} {o.reason}" for o in omissions]
 
 
+def matching_left_out(answers: pdk_pb2.Signoff) -> list[pdk_pb2.Omission]:
+    """What the matching line says of a PDK's sources beside its rules,
+    where they held a group: what they leave out (`left_out.matching`), and
+    the non-minimum size by the PDK's answer (`matching.sizes`): the
+    source that it holds, and whether its source states it as a guideline
+    (decision 5), or why it isn't checked, where the PDK answers it
+    unchecked and the test doesn't measure it."""
+    omissions = list(answers.left_out.matching)
+    sizes = answers.matching.sizes
+    kind = sizes.WhichOneof("answer")
+    if kind == "unchecked":
+        omissions.append(
+            pdk_pb2.Omission(
+                what="Non-minimum size",
+                reason=f"isn't checked: {sizes.unchecked.reason}",
+            )
+        )
+    elif kind == "least_multiple":
+        omissions.append(
+            pdk_pb2.Omission(
+                what="Non-minimum size",
+                reason=(
+                    f"holds {sizes.least_multiple:g} times each class's least L "
+                    f"and W, from {_qualified(sizes.source, sizes.guideline)}"
+                ),
+            )
+        )
+    return omissions
+
+
 def drc_line(
     report: verification_pb2.DrcReport,
     answers: pdk_pb2.Signoff,
@@ -1226,7 +1256,7 @@ def lines(
             drc_line(drc, answers, listed, verdict),
             lvs_line(need(reports.lvs, "lvs")),
             matching_line(
-                need(reports.matching, "matching"), listed, answers.left_out.matching
+                need(reports.matching, "matching"), listed, matching_left_out(answers)
             ),
             *symmetry_lines(need(reports.symmetry, "symmetry"), listed),
         ]

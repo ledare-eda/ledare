@@ -350,8 +350,8 @@ lists):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | dummies |
-| M3, M4 | moderate | minimal | interdigitation (centroids 1.6 µm apart, 0.67 of the group's extent), dummies |
+| M1, M2 | precise | minimal | dummies, non-minimum size (L 0.4 µm, 1.43 times its least) |
+| M3, M4 | moderate | minimal | interdigitation (centroids 1.6 µm apart, 0.67 of the group's extent), dummies, non-minimum size (L 0.28 µm, its least) |
 | M5, M0 | minimal | minimal | |
 
 The quad meets common centroid (0 nm apart), dispersion, compactness

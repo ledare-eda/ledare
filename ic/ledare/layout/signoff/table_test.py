@@ -33,6 +33,12 @@ _DECLARED = ["the DC state midway"]
 _CONDITIONS = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V"
 _NO_ACTIVITY = "biased at DC"
 _UNFINISHING = frozenset({"antenna", "drc", "postlayout", "tap_distance"})
+# What sky130A's matching line says of the non-minimum size, which it
+# answers unchecked.
+_SIZES = (
+    "Non-minimum size isn't checked: SkyWater publishes no matched-pair size guideline"
+)
+
 # What sky130A's answers say its decks leave out, on the DRC line.
 _DENSITY = (
     "Density isn't checked: its rules are a die's, in windows of 700 um, which "
@@ -323,7 +329,7 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(
             found["Matching"].result,
-            "Every rule met. `R1/R2` not checked: its members are resistors",
+            f"Every rule met. `R1/R2` not checked: its members are resistors. {_SIZES}",
         )
         self.assertEqual(
             found["Drops"].by,
@@ -482,14 +488,50 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(found.status, table.OK)
         self.assertIn("MP.3, MP.7 and MP.8 state no threshold", found.result)
-        self.assertIn("MP.9 isn't checked yet", found.result)
+        self.assertNotIn("MP.9", found.result)
         self.assertIn("MP.10 is held in part", found.result)
+        self.assertNotIn("Non-minimum size", found.result)
+        # sky130A answers the non-minimum size unchecked, which the line
+        # says as what the rules leave out.
+        sky130 = table.matching_left_out(pdk_lib.signoff(pdk_lib.load("sky130A")))
+        self.assertIn(
+            _SIZES,
+            table.matching_line(
+                matching, table.Listed((), (), _UNFINISHING), sky130
+            ).result,
+        )
+
+    def test_the_non_minimum_size_names_its_source_and_a_guideline(self) -> None:
+        """gf180mcuD's matching line names the source of the multiple that
+        the non-minimum size holds, and that it states it as a guideline, as
+        every guideline's line says (decision 5); an answer that isn't one
+        says no such thing."""
+        answers = pdk_pb2.Signoff()
+        answers.CopyFrom(pdk_lib.signoff(pdk_lib.load("gf180mcuD")))
+        matching = _reports().matching
+        assert matching is not None
+
+        def line() -> str:
+            return table.matching_line(
+                matching,
+                table.Listed((), (), _UNFINISHING),
+                table.matching_left_out(answers),
+            ).result
+
+        self.assertIn(
+            "Non-minimum size holds 2 times each class's least L and W, from "
+            "GF180MCU design manual, 10.6.2 (MP.9), a guideline",
+            line(),
+        )
+        answers.matching.sizes.guideline = False
+        self.assertIn("10.6.2 (MP.9)", line())
+        self.assertNotIn("(MP.9), a guideline", line())
         # Where no group is checked, the rules hold nothing, and the line
         # says nothing of them.
         empty = table.matching_line(
             verification_pb2.MatchingReport(cell="toy", pdk="gf180mcuD"),
             table.Listed((), (), _UNFINISHING),
-            omissions,
+            table.matching_left_out(answers),
         )
         self.assertEqual(empty.result, "No matched group")
 
@@ -585,7 +627,7 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(
             found["Matching"].result,
             "Every other rule met. Accepts `M1/M2: dummies`: no room. `R1/R2` not "
-            "checked: its members are resistors",
+            f"checked: its members are resistors. {_SIZES}",
         )
         self.assertIn(
             "Worst 1.1 of 1.95 V, `M3: V_DS` and `M4: V_DS`. Accepts `M3: V_DS` and "

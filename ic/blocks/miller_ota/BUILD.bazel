@@ -30,7 +30,7 @@ _DUMMIES = "each interdigitated row's end fingers, one of each member, end its d
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.314 against 0.275 fF on gf180mcuD)"
+_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.300 against 0.261 fF on gf180mcuD)"
 
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
 # each kept clear of other nets' metal, without dummies or a common

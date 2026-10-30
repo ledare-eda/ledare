@@ -356,6 +356,14 @@ message MatchGroup {
     // underneath MIM", which the moderate and precise presets ask for
     // (decided by the user, 2026-10-30).
     NO_MIM_ABOVE = 14;
+    // Every finger of every member at least a multiple of its class's least
+    // L and W, which the PDK's sign-off file states: GF180MCU's MP.9, "Do
+    // not use smallest design rule lines and widths. Minimum device
+    // dimensions (L and W) used for matched pair shall be 2 or 3X to the
+    // minimum design rules in that technology for those devices", which the
+    // moderate and precise presets ask for (decided by the user,
+    // 2026-10-30).
+    NON_MINIMUM_SIZE = 15;
   }
   enum Electrical {
     ELECTRICAL_UNSPECIFIED = 0;

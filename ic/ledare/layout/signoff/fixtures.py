@@ -34,8 +34,9 @@ from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.parts import Mosfet, Part
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, supply
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
 # The antenna's wire: long enough that a least gate on it is far over every
 # PDK's limit for m1, by its sidewall: on sky130A, 8.6 of Magic's 400; on
@@ -429,6 +430,40 @@ def redundant_cuts(pdk: Pdk) -> Fixture:
     x = end - ends - size
     y = tech.snap_down(rail.cy - size // 2)
     layout.add(via.name, Rect(x, y, x + size, y + size), "b")
+    return Fixture(layout.finish(), block.package)
+
+
+def matched_sizes(pdk: Pdk) -> Fixture:
+    """A matched group from moderate up of devices shorter than twice the
+    least, which the matching test's non-minimum size finds where the PDK
+    states GF180MCU's MP.9 (`MatchingFigures.sizes`): two of the least NMOS
+    (`_least`), each a row of its own either side of the substrate's tap, a
+    moderate group, their sources strapped to the tap's rail, their drains
+    and gates ports of their own."""
+    netlist = Netlist()
+    for name, n in (("M1", "1"), ("M2", "2")):
+        netlist.add(name, _least(pdk), d=f"d{n}", g=f"g{n}", s="b", b="b")
+    netlist.add_intents(*moderate_match(("M1", "M2")))
+    block = netlist.build("matched_sizes", [inp("g1"), inp("g2"), out("d1"), out("d2")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row("M1", name="first", sd="down"),
+        tap("b", name="ground"),
+        row("M2", name="second", sd="up"),
+    )
+    width = Tech(pdk).width("m1")
+    rail = native.pins["ground.rail"].rect
+    for rows, n in (("first", "1"), ("second", "2")):
+        for key, region in native.pins.items():
+            if key.startswith(f"{rows}.b.sd."):
+                x, end = region.rect.cx, region.rect
+                y = end.y0 + width // 2 if rail.cy > end.cy else end.y1 - width // 2
+                layout.wire("b", "m1", (x, y), (x, rail.cy))
+        for net in (f"d{n}", f"g{n}"):
+            (pin,) = [
+                s for k, s in native.pins.items() if k.startswith(f"{rows}.{net}.")
+            ]
+            layout.pin(net, "m1", pin.rect)
     return Fixture(layout.finish(), block.package)
 
 

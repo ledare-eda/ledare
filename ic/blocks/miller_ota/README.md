@@ -262,10 +262,12 @@ and 80.34 MHz; see [Before and after](#before-and-after)). The spec
 checks the phase margin at the output's ends too (`test_output_swing`),
 from the simulations of their gains: at least 74.41° (low) and 73.46°
 (high) before layout and, in the picture's layout, 73.76° and 72.89°
-after it, at sf and 125 °C; on GF180MCU 68.25° and 67.88° before and
-66.67° and 66.32° after, at sf, 125 °C and 2.97 V, where its midpoint's
-is 68.17° and 66.59°. The stronger passive-corner checks below use the
-same gain, speed, current and area limits.
+after it, at sf and 125 °C; on GF180MCU, its input pair 0.56 µm long,
+68.79° and 68.40° before and 67.23° and 66.86° after, where its
+midpoint's is 68.71° and 67.15° (68.25°, 67.88°, 66.67° and 66.32°,
+and 68.17° and 66.59°, at 0.5 µm, at sf, 125 °C and 2.97 V). The stronger
+passive-corner checks below use the same gain, speed, current and area
+limits.
 
 The fixed selected geometry passes all 5048 functional measurements across
 the four passive corners, before and after layout, with no simulation
@@ -602,7 +604,7 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **64.01 × 31.96 µm (2046 µm²) on gf180mcuD**, its
+section 3 and step 7): **64.85 × 31.96 µm (2073 µm²) on gf180mcuD**, its
 supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
 electromigration limits (see [Electromigration](#electromigration)), its
 frames aligned at their bottom rails (see [The bottom rails on one
@@ -610,6 +612,8 @@ line](#the-bottom-rails-on-one-line)), `out`'s lane to CC on `m4` at its
 least (see [`out`'s lane on m4](#outs-lane-on-m4)), a third well tap in
 its second stage for GF180MCU's LU.7 (see [The third well tap of
 gf180mcuD's second stage](#the-third-well-tap-of-gf180mcuds-second-stage)),
+its input pair 0.56 µm long for GF180MCU's MP.9 (see [The input pair at
+twice the least on gf180mcuD](#the-input-pair-at-twice-the-least-on-gf180mcud)),
 and **40.32 × 31.33 µm
 (1263 µm²) on sky130A**, with a well tap between the tail and the pair,
 which holds every diffusion within sky130A's 6 µm of a tap (see [The well
@@ -667,10 +671,11 @@ What they draw, and why:
   `frame="core"`), but `x` and `y`, which have no mirror image.
 * **Only the pair's and the mirror's own nets' metal crosses their rows**
   (`clear("input")`, `clear("load")`): the tail's columns, mirror images,
-  and `vdd`'s straps, the pair's bulk's, the pair's (`m3` over 16.5 % of
-  each member's gate area on gf180mcuD, where the straps are 0.9 µm wide,
-  V 0.85 µm further in, left of `vdd`'s step, and D as its image; 19.5 %
-  with the frames aligned at their tops, 12.5 % at the least widths), and
+  and `vdd`'s straps, the pair's bulk's, the pair's (`m3` over 15.2 % of
+  each member's gate area on gf180mcuD, the pair 0.56 µm long, where the
+  straps are 0.9 µm wide, V 0.85 µm further in, left of `vdd`'s step, and
+  D as its image; at 0.5 µm 16.5 %, 19.5 % with the frames aligned at
+  their tops, 12.5 % at the least widths), and
   on sky130A `y`'s the mirror's.
 * **M8's drain joins its gates in its row** (`ibias.sd+g`), and `ibias`'s
   column on the axis lands on the tail's gates' access: composition.md's
@@ -973,8 +978,9 @@ and 39 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
 15.1 % more, against 3500 µm²; 2021 µm² since the frames align at their
-bottom rails, 1977 µm² since `out`'s lane is `m4`, and 2046 µm² since the
-second stage's third well tap. The supplies'
+bottom rails, 1977 µm² since `out`'s lane is `m4`, 2046 µm² since the
+second stage's third well tap, and 2073 µm² since the input pair is
+0.56 µm long. The supplies'
 widths and the rails make it 2.33 µm taller and 0.45 µm wider
 (2097 µm²), four rails 0.52 µm taller in each frame; `out`'s three
 tracks in the second stage's channels, 0.62 µm wider each, 1.56 µm
@@ -1289,6 +1295,34 @@ the user decided on 2026-10-30:
 
 *Rejected:* listing the shortfall, a guideline's trade-off; the rail at
 `rail_width` (0.52 µm taller for a rail that carries nothing).
+
+### The input pair at twice the least on gf180mcuD
+
+GF180MCU's MP.9 asks that a matched pair's L and W be 2 or 3 times the
+least, which the matching test holds at twice the least for groups from
+moderate up since proposals/signoff.md's step 8b-4 (`non-minimum size`).
+The input pair, precise, 0.5 µm long, was 1.79 times GF180MCU's
+0.28 µm; the mirror, 1 µm, meets it, and the bias mirror, minimal,
+isn't held to it. The pair is 0.56 µm long, its width kept, as the user
+decided on 2026-10-30, every expectation passing after layout
+(qualification.md):
+
+| After layout, gf180mcuD | 0.5 µm | 0.56 µm |
+|---|---:|---:|
+| Unity-gain frequency | 94.28 MHz | 89.52 MHz |
+| Phase margin | 66.59° | 67.15° |
+| DC gain | 79.30 dB | 80.23 dB |
+| 3-sigma offset (its 95 % bound) | 6.381 mV (7.668) | 6.297 mV (7.568) |
+| Systematic offset | 226.9 µV | 203.9 µV |
+| Rising slew rate | 95.68 V/µs | 95.60 V/µs |
+| Rising settling | 38.57 ns | 39.17 ns |
+| Cell | 64.01 × 31.96 µm, 2046 µm² | 64.85 × 31.96 µm, **2073 µm² (+1.3 %)** |
+
+sky130A's pair, 0.5 µm long, is 3.3 times its least, and sky130A doesn't
+hold the rule (SkyWater publishes no matched-pair size guideline).
+*Rejected:* listing the shortfall, a trade-off the spec doesn't need;
+the pair's W scaled with its L (2233 µm² in the probe's sweep, with the
+bias mirror's).
 
 ### The rows engine's layouts
 
@@ -1830,7 +1864,7 @@ lists):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.08 µm on gf180mcuD) |
+| M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.32 µm on gf180mcuD) |
 | M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm) |
 | M8, M5, M7 | minimal | minimal | |
 
@@ -1839,9 +1873,10 @@ PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
 centroids are 3.12 and 2.56 µm apart on sky130A (0.27 and 0.29 of the
 group's extent), half of each member's fingers with their source on the
 left, and each member's gates under the same metal, their own nets':
-in the pictures, the tail's columns and `vdd`'s straps over 16.5 % of
-each of the pair's members' gate area on gf180mcuD (19.5 % with the
-frames aligned at their tops, 12.5 % at the least widths) and the
+in the pictures, the tail's columns and `vdd`'s straps over 15.2 % of
+each of the pair's members' gate area on gf180mcuD, the pair 0.56 µm
+long (at 0.5 µm 16.5 %, 19.5 % with the frames aligned at their tops,
+12.5 % at the least widths) and the
 tail's over 5.62 % on sky130A, none over the mirror's on gf180mcuD, and
 on sky130A `y`'s, on the axis, over 0.25 % of
 each of the mirror's (the rows engine's layouts: 11 % and 8.25 % on
@@ -1881,7 +1916,8 @@ compares the coupling of each member's drain to the nets that the
 members share, per finger: the pair's drains, `x` and `y`, have no
 mirror image, and the pictures collect them on a track each in the
 channel below the pair, `x`'s between `y`'s and `tail`'s, so `x` couples 0.242 fF per finger to `tail` and `y`
-0.215 fF on sky130A (0.314 and 0.275 fF on gf180mcuD, 0.315 and 0.275
+0.215 fF on sky130A (0.300 and 0.261 fF on gf180mcuD, its pair 0.56 µm
+long, and at 0.5 µm 0.314 and 0.275 fF, 0.315 and 0.275
 with the frames aligned at their tops, 0.316 and 0.279 at the least
 widths; the rows engine's
 twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of

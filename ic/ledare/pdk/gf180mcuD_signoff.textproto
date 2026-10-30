@@ -195,9 +195,9 @@ left_out {
   #   (minimal) and current direction (moderate);
   # - MP.8, cross-coupled or interleaved: interdigitation (moderate) and
   #   common centroid (precise);
-  # - MP.9, L and W 2 or 3 times the least: nothing yet; step 8b-4 of
-  #   signoff.md checks matched devices' against twice the least, as the
-  #   user decided on 8b-2's probe of today's groups (2026-10-30);
+  # - MP.9, L and W 2 or 3 times the least: non-minimum size (moderate), at
+  #   twice the least, by `matching` below (decided by the user,
+  #   2026-10-30);
   # - MP.10, no unrelated conductors over or under them: in part, no
   #   unrelated metal (precise), other nets' metal over the gates at most
   #   1 % of their area; not poly or salicided diffusion, nor what lies
@@ -223,16 +223,24 @@ left_out {
       "lengths"
   }
   matching {
-    what: "MP.9"
-    reason:
-      "isn't checked yet: matched devices' L and W 2 or 3 times the least, "
-      "which step 8b-4 checks against twice the least"
-  }
-  matching {
     what: "MP.10"
     reason:
       "is held in part: no unrelated metal, at precise, holds other nets' "
       "metal over the gates to 1 % of their area; not poly or salicided "
       "diffusion, nor what lies under them"
+  }
+}
+# The design manual's 10.6.2, MP.9: "Do not use smallest design rule lines
+# and widths. Minimum device dimensions (L and W) used for matched pair
+# shall be 2 or 3X to the minimum design rules in that technology for those
+# devices", a guideline that the deck doesn't code, which the matching
+# test's non-minimum size holds from moderate up, at the least of its "2 or
+# 3X", of each class's least L and W, the descriptor's (decided by the user,
+# 2026-10-30).
+matching {
+  sizes {
+    source: "GF180MCU design manual, 10.6.2 (MP.9)"
+    guideline: true
+    least_multiple: 2
   }
 }
