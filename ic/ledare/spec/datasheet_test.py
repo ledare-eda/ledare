@@ -98,6 +98,51 @@ class DatasheetTest(unittest.TestCase):
         )
         self.assertNotIn("UNVERIFIED", text)
 
+    def test_it_states_the_cap_on_the_supplies_once_a_pdk(self) -> None:
+        """Where the cap lowers a test's supplies, the table says so after
+        its rows, once for a PDK's reports before and after layout; a cap
+        that lowers none, as gf180mcuD's 1.1 of nominal, goes unsaid."""
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        text_format.Parse(
+            """
+            supply_cap {
+              device_class: "core" nominal: 1.8 highest: 1.95
+              scale: 1.0833333333333333 kind: MODEL_VALIDITY source: "the models"
+              capped { test: "test_delay" stated: 1.1 }
+              capped { test: "test_static_levels" stated: 1.1 }
+            }
+            """,
+            schematic,
+        )
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        uncapped = spec_report_pb2.SpecReport()
+        uncapped.CopyFrom(schematic)
+        uncapped.pdk = "gf180mcuD"
+        uncapped.ClearField("supply_cap")
+        text_format.Merge(
+            """
+            supply_cap {
+              device_class: "core" nominal: 3.3 highest: 3.63 scale: 1.1
+              kind: RELIABILITY source: "the manual"
+            }
+            """,
+            uncapped,
+        )
+        text = datasheet.render([schematic, extracted, uncapped])
+        stated = (
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' "
+            "nominal 1.8 V, is capped there, the highest that sky130A's voltage "
+            "figures allow them, where its models of them are valid (the "
+            "models): delay and static_levels state 1.1 of nominal."
+        )
+        self.assertEqual(text.count(stated), 1)
+        self.assertNotIn("On gf180mcuD", text)
+        self.assertIn(stated, datasheet.render([schematic]))
+        self.assertNotIn("capped", datasheet.render([uncapped]))
+
     def test_post_layout_without_lvs_is_unverified(self) -> None:
         extracted = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED

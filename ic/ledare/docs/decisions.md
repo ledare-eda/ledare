@@ -251,8 +251,11 @@ spec declares, read from the electromigration check's simulations, each
 a magnitude against a figure that the PDK publishes, GF180MCU's for a
 device's life, SKY130's where its models are valid. So a sky130A use
 states supplies of at most 1.083 of nominal, 1.95 V, or lists the
-shortfall. [Details](decisions/verification.md#the-voltage-check);
-[figures](decisions/pdks_and_tools.md#sign-off).
+shortfall, and a supply that a spec's test states above the figure is
+simulated at it, which the spec's report states.
+[Details](decisions/verification.md#the-voltage-check);
+[figures](decisions/pdks_and_tools.md#sign-off);
+[tests' supplies](decisions/specs.md#expectations).
 
 **The extracted netlist retains schematic net names and wiring
 parasitics.** Benches probe the circuit alike before and after layout;

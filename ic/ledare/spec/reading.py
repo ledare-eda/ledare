@@ -42,6 +42,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, listing
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.reports import CHECKS, summarize
 
@@ -86,6 +87,50 @@ def describe_condition(condition: spec_report_pb2.Condition) -> str:
     if condition.sample:
         parts.append(f"sample {condition.sample}")
     return ", ".join(parts)
+
+
+# What a PDK's voltage figures are, in words, by their kind.
+_KINDS = {
+    pdk_pb2.VoltageFigures.RELIABILITY: "its limits for their life",
+    pdk_pb2.VoltageFigures.MODEL_VALIDITY: "where its models of them are valid",
+}
+
+
+def _listed(items: Sequence[str]) -> str:
+    """ "a", "a and b", "a, b and c", of one item or more."""
+    if len(items) == 1:
+        return items[0]
+    return f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
+    """The cap on the supplies that `report`'s tests state, and the tests
+    whose supplies it lowered, as the qualification table and the spec test
+    say it: "On sky130A, a supply above 1.95 V, 1.083 of the core devices'
+    nominal 1.8 V, is capped there, the highest that sky130A's voltage
+    figures allow them, where its models of them are valid (<source>): delay
+    and static_levels state 1.1 of nominal."; None where the cap lowers no
+    test's supply."""
+    cap = report.supply_cap
+    if not cap.capped:
+        return None
+    stated: dict[tuple[float, ...], list[str]] = {}
+    for test in cap.capped:
+        stated.setdefault(tuple(test.stated), []).append(
+            test.test.removeprefix("test_")
+        )
+    which = "; ".join(
+        f"{_listed(tests)} {'state' if len(tests) > 1 else 'states'} "
+        f"{_listed([f'{scale:g}' for scale in scales])} of nominal"
+        for scales, tests in stated.items()
+    )
+    kind = _KINDS.get(cap.kind, "its figures for them")
+    return (
+        f"On {report.pdk}, a supply above {cap.highest:.4g} V, {cap.scale:.4g} of "
+        f"the {cap.device_class} devices' nominal {cap.nominal:.4g} V, is capped "
+        f"there, the highest that {report.pdk}'s voltage figures allow them, "
+        f"{kind} ({cap.source}): {which}."
+    )
 
 
 def merge(
@@ -236,6 +281,9 @@ def print_summary(
         else "before layout"
     )
     print(f"Spec report for {report.block} on {report.pdk} ({report.module}), {when}:")
+    capped = describe_supply_cap(report)
+    if capped is not None:
+        print(f"  {capped}")
     for summary in report.expectations:
         worst = summary.worst
         status = "PASS" if summary.passed else "FAIL"

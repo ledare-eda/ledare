@@ -37,6 +37,7 @@ from ic.ledare.sim import kernel
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
     STATIC_RELTOL,
+    TRANSIENT_RELTOL,
     VNTOL,
     Ac,
     Dc,
@@ -377,12 +378,15 @@ class SolverTest(unittest.TestCase):
                 first = analysis.command().splitlines()[0]
                 self.assertEqual(first, f"option reltol={reltol}")
 
-    def test_the_operating_points_tolerance_as_a_number(self) -> None:
-        """What a check reads of an `Op`'s tolerance is what its command
-        says, read strictly, so that another option in the string fails
-        rather than giving its value."""
+    def test_the_static_and_transient_tolerances_as_numbers(self) -> None:
+        """What a check reads of an `Op`'s tolerance, and of a transient's,
+        is what its command says, read strictly, so that another option in
+        the string fails rather than giving its value."""
         self.assertEqual(Op().command().splitlines()[0], "option reltol=1e-6")
         self.assertEqual(STATIC_RELTOL, 1e-6)
+        # A transient's, as its command says it.
+        self.assertEqual(Tran(0.1, 1.0).command().splitlines()[0], "option reltol=1e-3")
+        self.assertEqual(TRANSIENT_RELTOL, 1e-3)
         for option in ("option reltol=1e-6 abstol=1e-12", "option abstol=1e-12"):
             with self.subTest(option=option):
                 with self.assertRaisesRegex(ValueError, "sets reltol alone"):

@@ -42,8 +42,8 @@ from ic.ledare.spec.conditions import (
     Condition,
     corners,
     passive_corners,
-    supplies,
     temperatures,
+    use_supplies,
 )
 from ic.ledare.spec.spec import (
     DcState,
@@ -72,10 +72,11 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
     activities that `spec` declares: every combination of a MOSFET corner
     (`corners()`) and a corner of the resistors and capacitors
     (`passive_corners()`), the typical ones first, at each supply that the
-    use states, at the junction temperature that it states. None (`[]`)
-    where the spec declares neither. Raises ElectromigrationError for a
-    PDK whose descriptor gives no limits, RequirementError for a use that
-    states no lifetime (`requirements.lifetime`), and TechError for one
+    use states, never capped (`use_supplies`), as the voltage check holds
+    them to the PDK's figures, at the junction temperature that it states.
+    None (`[]`) where the spec declares neither. Raises ElectromigrationError
+    for a PDK whose descriptor gives no limits, RequirementError for a use
+    that states no lifetime (`requirements.lifetime`), and TechError for one
     that no limits cover."""
     if not declared(type(spec)):
         return []
@@ -92,7 +93,7 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
         corners()
         * passive_corners()
         * temperatures(use.temperature.celsius)
-        * supplies(*use.supply_scales)
+        * use_supplies(*use.supply_scales)
     )
     return list(stated.resolve(spec.pdk))
 

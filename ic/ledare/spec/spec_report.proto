@@ -9,6 +9,7 @@ syntax = "proto3";
 package ledare;
 
 import "ic/ledare/layout/lvs_report.proto";
+import "ic/ledare/pdk/pdk.proto";
 
 message SpecReport {
   // Bazel label of the block, e.g. "//ic/blocks/inverter:inverter".
@@ -45,6 +46,40 @@ message SpecReport {
   // generator's determinism (test "determinism") or of the fingers' places
   // (test "places") that failed or raised.
   repeated TestError errors = 6;
+
+  // The highest supply at which the spec's tests simulate on the PDK, at
+  // which a supply that a test states above it is simulated; unset where the
+  // PDK's descriptor gives no figure for it (ic/ledare/spec/conditions.py,
+  // `supply_cap`).
+  SupplyCap supply_cap = 9;
+}
+
+// The highest supply that the PDK's voltage figures allow the devices whose
+// nominal supply a test's supplies are scales of, and the tests whose stated
+// supplies it lowers.
+message SupplyCap {
+  // The devices' class ("core") and its nominal supply, in volts.
+  string device_class = 1;
+  double nominal = 2;
+  // The highest supply, in volts: the least of the class's figures that a
+  // supply bounds (SUPPLY_BOUNDED in ic/ledare/spec/conditions.py).
+  double highest = 3;
+  // `highest` over `nominal`, the scale at which a capped test simulates.
+  double scale = 4;
+  // What the figures are, and where they come from, as the descriptor
+  // answers `signoff.voltages`.
+  VoltageFigures.Kind kind = 5;
+  string source = 6;
+  // Each of the run's tests that states a supply above `highest`, in the
+  // order of their names.
+  repeated CappedTest capped = 7;
+}
+
+message CappedTest {
+  string test = 1;
+  // The scales of the nominal supply above the cap that it states, in
+  // increasing order, each simulated at `SupplyCap.scale`.
+  repeated double stated = 2;
 }
 
 message Condition {

@@ -417,7 +417,14 @@ class InverterSpec(
   as `condition[name]`) and `monte_carlo(n)`. A dimension that a test
   doesn't name takes its nominal value: the typical corners, 27 °C and
   the nominal supply; so a test whose figure a resistor or a capacitor
-  moves names the passive corners that it measures at.
+  moves names the passive corners that it measures at. A supply above the
+  highest that the PDK's voltage figures allow the core devices is
+  simulated at that: `pvt`'s and `supplies(1.1)`'s 1.1 of nominal at
+  1.95 V, 1.083 of it, on sky130A, where its models are valid, and at
+  3.63 V, 1.1, on gf180mcuD; the spec's report and its table say so
+  ([decisions/specs.md](decisions/specs.md#expectations)). A use's
+  supplies (`lifetime`, above) aren't capped: the voltage test holds
+  them to the figures.
 * `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks.
   Keep labels stable: reports track them over time. A label names what is

@@ -74,6 +74,7 @@ from ic.ledare.schematic.schematic import Generator
 from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
+from ic.ledare.spec.reading import describe_supply_cap
 from ic.ledare.sweep import sweep_pb2
 
 
@@ -730,8 +731,10 @@ def table(report: sweep_pb2.SweepReport) -> str:
     """A table of the variants: layout size, DRC, LVS, symmetry, matching
     and electromigration, how many cells that no target declares each
     places, if any does, or "error" if they couldn't be found, and each
-    expectation's worst value in the schematic and post-layout; then those
-    cells' instances, and why they couldn't be found."""
+    expectation's worst value in the schematic and post-layout; then the cap
+    on the supplies that the spec's tests state, where it lowers any, as the
+    qualification table says it, once; then those cells' instances, and why
+    they couldn't be found."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
         for spec_report in (variant.schematic, variant.extracted):
@@ -800,6 +803,14 @@ def table(report: sweep_pb2.SweepReport) -> str:
         "statistic of Monte Carlo samples, its one-sided confidence bound, which "
         "its limit is checked against. '!n': fails at n conditions."
     )
+    # The cap on the supplies, alike for every variant before and after
+    # layout, as they run one spec on one PDK.
+    capped = dict.fromkeys(
+        found
+        for variant in report.variants
+        for spec_report in (variant.schematic, variant.extracted)
+        if (found := describe_supply_cap(spec_report)) is not None
+    )
     instances = (
         [
             "",
@@ -814,7 +825,15 @@ def table(report: sweep_pb2.SweepReport) -> str:
         if listed
         else []
     )
-    return "\n".join([*lines, "", legend, *instances])
+    return "\n".join(
+        [
+            *lines,
+            "",
+            legend,
+            *(line for found in capped for line in ("", found)),
+            *instances,
+        ]
+    )
 
 
 # Memory, in GB, of a variant's worker process (with the layout libraries)

@@ -51,6 +51,7 @@ py_library(
         "//ic/ledare/sim:session_cache",
         "//ic/ledare/spec",
         "//ic/ledare/spec:prefixes",
+        "//ic/ledare/spec:reading",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",

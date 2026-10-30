@@ -91,7 +91,7 @@ from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import preparation as preparation_lib
 from ic.ledare.spec import preparation_pb2, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
-from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ic.ledare.spec.reports import summarize
 
 
@@ -233,6 +233,32 @@ def shard(cases: Sequence[Case], count: int, index: int) -> list[Case]:
     return [case for case in cases if case.name in selected]
 
 
+def record_supply_cap(
+    spec: spec_lib.Spec, report: spec_report_pb2.SpecReport, tests: Sequence[str]
+) -> None:
+    """Records in `report` the cap on the supplies that `spec`'s tests state
+    on its PDK (`conditions.supply_cap`), and which of `tests`, the methods
+    that the run runs, state a supply above it; nothing where the PDK's
+    descriptor gives no figure for it. Each shard of a check records it
+    alike, so that their merged report has it as each has."""
+    cap = supply_cap(spec.pdk, SUPPLY_CLASS)
+    if cap is None:
+        return
+    recorded = report.supply_cap
+    recorded.device_class = cap.supply_class
+    recorded.nominal = cap.nominal
+    recorded.highest = cap.highest
+    recorded.scale = cap.scale
+    recorded.kind = cap.kind
+    recorded.source = cap.source
+    for name in sorted(tests):
+        declared = spec_lib.conditions_of(getattr(type(spec), name))
+        assert declared is not None
+        stated = declared.above_cap(spec.pdk)
+        if stated:
+            recorded.capped.add(test=name, stated=stated)
+
+
 class SpecRun:
     """Runs a spec's tests and collects the report."""
 
@@ -246,6 +272,9 @@ class SpecRun:
     ) -> None:
         self.spec = spec
         self.report = report
+        record_supply_cap(
+            spec, report, [name for name in self.tests() if not tests or name in tests]
+        )
         self.catalog = preparation_lib.Catalog(spec, tests if prepared is None else ())
         self.prepared = prepared
         self.results = results or preparation_lib.Results()
