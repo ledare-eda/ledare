@@ -331,6 +331,17 @@ history.
 
 ## Footguns
 
+- **A condition made by `replace` escapes the cap on its supply** (!284).
+  `Conditions.resolve` caps a stated supply at the highest that the PDK's
+  voltage figures allow (decisions/specs.md, "A supply that a test states
+  is capped at the highest that the PDK's voltage figures allow, ..."),
+  but `Condition` is a plain dataclass, which a spec or a bench can make
+  with `replace(condition, supply_scale=...)`, as the low-offset OTA's
+  spec does for its nominal follower, at 1.0, and the current DAC's bench
+  test at 1.1 on gf180mcuD. One above the cap would simulate there, and
+  the report's cap wouldn't name it. Nothing does today. *Proposal:* a
+  `Condition` that caps its own supply when made, from its PDK, so that
+  no path around `resolve` reaches beyond the figures.
 - **A package's `__init__.py` is in every program that imports any of its
   modules** (!282). Python runs it first, so the electromigration
   package's, which re-exported `check.measure_layout` and

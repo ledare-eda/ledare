@@ -18,6 +18,7 @@ from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.requirements_test_pb2 import Requirements
 from ic.ledare.schematic.schematic import (
     Block,
@@ -36,14 +37,17 @@ from ic.ledare.spec import (
     spec_report_pb2,
 )
 from ic.ledare.spec.conditions import (
+    SUPPLY_CLASS,
     Condition,
     corners,
     nominal,
     passive_corners,
     pvt,
     supplies,
+    supply_cap,
     sweep,
     temperatures,
+    use_supplies,
 )
 from ic.ledare.spec.spec import (
     CONFIDENCE,
@@ -63,6 +67,18 @@ from ic.ledare.spec.spec import (
 
 def _sky130() -> pdk_lib.Pdk:
     return pdk_lib.load("sky130A")
+
+
+def _gf180() -> pdk_lib.Pdk:
+    return pdk_lib.load("gf180mcuD")
+
+
+def _unchecked(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
+    """`pdk`, its descriptor answering the voltage hazard unchecked."""
+    descriptor = pdk_pb2.Pdk()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.signoff.voltages.unchecked.reason = "a fixture's"
+    return pdk_lib.Pdk(descriptor)
 
 
 def _empty_block() -> Block:
@@ -131,6 +147,93 @@ class ConditionsTest(unittest.TestCase):
             passive_corners("ht")
         with self.assertRaisesRegex(ValueError, "reserved"):
             sweep("passive_corner", 1)
+
+
+class SupplyCapTest(unittest.TestCase):
+    """A supply that a test states above the highest that the PDK's voltage
+    figures allow its devices is capped there."""
+
+    def test_pvt_on_sky130A_simulates_at_1_95_V(self) -> None:
+        """1.1 of 1.8 V, 1.98 V, is beyond SKY130's models of its core
+        devices, so it comes down to 1.95 V, 1.083 of nominal; 0.9 and 1.0
+        stay."""
+        conditions = list(pvt.resolve(_sky130()))
+        self.assertEqual(len(conditions), 45)
+        self.assertEqual(sorted({c.vdd for c in conditions}), [0.9 * 1.8, 1.8, 1.95])
+        highest = [c for c in conditions if c.vdd == 1.95]
+        self.assertEqual(len(highest), 15)
+        self.assertEqual(highest[0].supply_scale, 1.95 / 1.8)
+        self.assertEqual(highest[0].describe(), "tt, -40 °C, vdd 1.95 V")
+        self.assertEqual(highest[0].proto().supply, 1.95)
+        self.assertEqual(pvt.above_cap(_sky130()), [1.1])
+
+    def test_gf180mcuD_allows_1_1_of_its_supply_exactly(self) -> None:
+        """1.1 of 3.3 V meets the 3.63 V of gf180mcuD's figures, so `pvt`
+        simulates there as it states, to the bit."""
+        conditions = list(pvt.resolve(_gf180()))
+        self.assertEqual(sorted({c.supply_scale for c in conditions}), [0.9, 1.0, 1.1])
+        self.assertEqual(pvt.above_cap(_gf180()), [])
+        cap = supply_cap(_gf180(), SUPPLY_CLASS)
+        assert cap is not None
+        self.assertEqual((cap.highest, cap.scale), (3.63, 1.1))
+        self.assertEqual(cap.kind, pdk_pb2.VoltageFigures.RELIABILITY)
+
+    def test_the_cap_is_the_descriptors(self) -> None:
+        """The cap reads the PDK's figures, the least of a class's that a
+        supply bounds, of either polarity: sky130A's where its models are
+        valid, with their source, its 5 V devices' gate's 5.5 V below their
+        V_DS's 11 V, and gf180mcuD's for their life, its 6 V devices' 6 V;
+        none where the descriptor answers the hazard unchecked, which leaves
+        every supply as stated."""
+        cap = supply_cap(_sky130(), SUPPLY_CLASS)
+        assert cap is not None
+        self.assertEqual(
+            (cap.supply_class, cap.nominal, cap.highest), ("core", 1.8, 1.95)
+        )
+        self.assertEqual(cap.kind, pdk_pb2.VoltageFigures.MODEL_VALIDITY)
+        self.assertIn("SkyWater's device details", cap.source)
+        for pdk, highest in ((_sky130(), 5.5), (_gf180(), 6.0)):
+            thick = supply_cap(pdk, "thick_oxide")
+            assert thick is not None
+            self.assertEqual((thick.nominal, thick.highest), (5.0, highest))
+        unchecked = _unchecked(_sky130())
+        self.assertIsNone(supply_cap(unchecked, SUPPLY_CLASS))
+        self.assertEqual([c.vdd for c in supplies(1.1).resolve(unchecked)], [1.1 * 1.8])
+        self.assertEqual(supplies(1.1).above_cap(unchecked), [])
+
+    def test_a_use_s_supplies_are_never_capped(self) -> None:
+        """The electromigration and voltage checks simulate a use's supplies
+        as it states them, as the voltage check holds them to the figures;
+        no test states them."""
+        self.assertEqual(
+            [c.vdd for c in use_supplies(1.1).resolve(_sky130())], [1.1 * 1.8]
+        )
+        self.assertEqual(use_supplies(1.1).above_cap(_sky130()), [])
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            sweep("use_supply_scale", 1.1)
+
+    def test_a_stated_supply_at_or_below_the_cap_stays(self) -> None:
+        """1.083 of 1.8 V, 1.9494 V, is within 1.95 V."""
+        (condition,) = supplies(1.083).resolve(_sky130())
+        self.assertEqual(condition.supply_scale, 1.083)
+        self.assertEqual(supplies(0.9, 1.083).above_cap(_sky130()), [])
+
+    def test_two_supplies_that_the_cap_makes_one_are_one_condition(self) -> None:
+        """Two above the cap, or one at it and one above it, in either
+        order."""
+        at = 1.95 / 1.8
+        for stated in ((1.0, 1.1, 1.2), (1.0, at, 1.1), (1.0, 1.1, at)):
+            with self.subTest(stated=stated):
+                conditions = list(
+                    (corners("ss", "ff") * supplies(*stated)).resolve(_sky130())
+                )
+                self.assertEqual(
+                    [(c.corner, round(c.vdd, 9)) for c in conditions],
+                    [("ss", 1.8), ("ss", 1.95), ("ff", 1.8), ("ff", 1.95)],
+                )
+        self.assertEqual(supplies(1.0, 1.2, 1.1).above_cap(_sky130()), [1.1, 1.2])
+        self.assertEqual(supplies(at, 1.1).above_cap(_sky130()), [1.1])
+        self.assertEqual(len(supplies(at, 1.1)), 2)
 
 
 class ExpectTest(unittest.TestCase):
@@ -386,6 +489,48 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("simulation failed", failures[0])
         self.assertEqual(len(report.errors), 1)
+
+    def test_the_report_states_the_cap(self) -> None:
+        """The report states the cap on the PDK's supplies, from its figures,
+        and the tests whose stated supplies it lowers; the spec test and the
+        table say it."""
+        run, report = self._run()
+        cap = report.supply_cap
+        self.assertEqual(
+            (cap.device_class, cap.nominal, cap.highest, cap.scale),
+            ("core", 1.8, 1.95, 1.95 / 1.8),
+        )
+        self.assertEqual(cap.kind, pdk_pb2.VoltageFigures.MODEL_VALIDITY)
+        self.assertEqual(
+            [(c.test, list(c.stated)) for c in cap.capped], [("test_raises", [1.1])]
+        )
+        run.run_test("test_raises")
+        self.assertEqual(report.errors[0].condition.supply, 1.95)
+        report.pdk = "sky130A"
+        self.assertEqual(
+            reading.describe_supply_cap(report),
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' "
+            "nominal 1.8 V, is capped there, the highest that sky130A's voltage "
+            "figures allow them, where its models of them are valid (SkyWater's "
+            "device details: the operating voltages where the SPICE models are "
+            "valid): raises states 1.1 of nominal.",
+        )
+        # A run of tests that state no supply above the cap states it alone.
+        selected = spec_report_pb2.SpecReport()
+        runner.SpecRun(
+            _ExampleSpec(_empty_block(), _sky130(), NoParameters()),
+            selected,
+            tests=["test_threshold"],
+        )
+        self.assertEqual(selected.supply_cap.highest, 1.95)
+        self.assertEqual(list(selected.supply_cap.capped), [])
+        self.assertIsNone(reading.describe_supply_cap(selected))
+        # A PDK that gives no figure states none.
+        none = spec_report_pb2.SpecReport()
+        runner.SpecRun(
+            _ExampleSpec(_empty_block(), _unchecked(_sky130()), NoParameters()), none
+        )
+        self.assertFalse(none.HasField("supply_cap"))
 
 
 @generator(parameters=NoParameters, ports=[inp("a"), out("y"), ground("vss")])

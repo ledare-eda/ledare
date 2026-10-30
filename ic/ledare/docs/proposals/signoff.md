@@ -13,7 +13,8 @@ and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
 and DRC's, with a listing that marks a block unfinished (!281), step 3,
 the invariants (!274), step 4, SKY130's antenna rules (!279), 6a, the
 voltages at DC (!282), 5a, the tap distance by its context, with
-GF180MCU's LU table (!283), and 8a, the well bias (!286).
+GF180MCU's LU table (!283), 8a, the well bias (!286), and 6b-1, every
+stated supply capped (!284).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1646,6 +1647,22 @@ order in which they're built, below the list.
    1.949 V, 0.9997 of 1.95 V. No electromigration listing moves: none
    lists a shortfall on sky130A. The caps of the specs' stated supplies
    are 6b-1's.
+
+   6b-1 is **built** (!284): `Conditions.resolve` caps each supply that a
+   test states above the least of the core class's figures that a supply
+   bounds, which the descriptor gives (`supply_cap`, `SUPPLY_BOUNDED`, which
+   the voltage check's part 1 reads too), at that figure, compared in
+   volts, so that `pvt`'s 1.1 stays on gf180mcuD, where 3.63 V is the
+   figure, and simulates at 1.95 V on sky130A, as the inverter's, the
+   buffer's, inverter_x3's, the double tail's and the low-offset OTA's own
+   `supplies(…, 1.1)` do; no other spec states a scale above it. A spec
+   check's report states the cap, with the figures' kind and source, and
+   the tests whose supplies it lowers (`SpecReport.supply_cap`), and so do
+   the spec test's summary, the qualification table and a sweep's table,
+   in a sentence. The uses' supplies, which the electromigration and
+   voltage checks simulate, are a dimension of their own,
+   `use_supplies(…)`, which is never capped. The inverter's and the Miller
+   OTA's tables are regenerated.
 7. **Voltages in transients**: the pool's activity benches keep the
    terminals' voltages too.
    - The benches first get realistic edges: a driver in the bench,
@@ -1706,7 +1723,7 @@ it reads, and what else is in flight:
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 6a (!282, built) | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
-| 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
+| 6b-1 (!284, built) | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture. A candidate to go with it, as it changes the descriptors anyway, pending the user's decision: the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
 | 7 | 7 | Transients: the activity readers keeping the voltages; the benches' realistic edges first, then the count of what remains, to the user, before the switching targets' excursions are listed | 6b-1 |

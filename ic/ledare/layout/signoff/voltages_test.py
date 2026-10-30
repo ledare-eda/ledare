@@ -39,7 +39,7 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ic.ledare.spec.spec import Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -198,6 +198,20 @@ class SupplyTest(unittest.TestCase):
             ["core: supply"],
         )
         self.assertTrue(voltages.supply_findings(_limits(GF180), [PMOS], 4.0)[0].over)
+
+    def test_the_cap_on_a_tests_supplies_is_this_figure(self) -> None:
+        """On each PDK, the cap on the supplies that a test states
+        (`conditions.supply_cap`) is the figure to which this part holds a
+        use's highest supply, of the core class's NMOS and PMOS alike."""
+        for pdk in (SKY130, GF180):
+            with self.subTest(pdk=pdk.name):
+                cap = supply_cap(pdk, SUPPLY_CLASS)
+                assert cap is not None
+                (found,) = voltages.supply_findings(
+                    _limits(pdk), [NMOS, PMOS], cap.highest
+                )
+                self.assertEqual(found.limit_v, cap.highest)
+                self.assertFalse(found.over)
 
     def test_a_figure_of_0(self) -> None:
         """sky130A's 5 V devices' models allow no forward bias: any beyond

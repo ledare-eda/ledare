@@ -85,9 +85,11 @@ def _reltol(option: str) -> float:
 # their commands say, so that a change of it moves it: for a check that
 # holds a node's voltage at an operating point to a figure, which a node
 # that ngspice puts at the figure exactly may pass by as much
-# (ic/ledare/layout/signoff/voltages.py). A transient's, from step 7 of
-# proposals/signoff.md, will be read from `_DEFAULT_RELTOL` alike.
+# (ic/ledare/layout/signoff/voltages.py).
 STATIC_RELTOL = _reltol(_STATIC_RELTOL)
+# A transient's, alike, from the option that `Tran`'s command says: for the
+# same check's activities, whose every time point ngspice converges to it.
+TRANSIENT_RELTOL = _reltol(_DEFAULT_RELTOL)
 # ngspice's absolute tolerance of a node's voltage, `vntol`, in volts: its
 # default, as no deck and no PDK's `spiceinit` sets it, which a test of
 # this module checks of every deck and both PDKs' descriptors.

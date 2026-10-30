@@ -68,7 +68,7 @@ from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.requirements import RequirementError
 from ic.ledare.sim.simulator import STATIC_RELTOL, VNTOL
-from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.conditions import SUPPLY_BOUNDED, Condition
 from ic.ledare.spec.spec import (
     Spec,
     activities,
@@ -100,11 +100,6 @@ PASSIVE = {"V_AB": "across"}
 SUPPLY = "supply"
 
 QUANTITIES = (*MOSFET, *PASSIVE, SUPPLY)
-
-# The figures that the highest supply bounds: all but the bodies' forward
-# bias, a fraction of a volt, which nodes within the supplies keep below
-# the supply alone, so that only part 2's states hold it.
-_BOUNDED = ("gate_source", "gate_drain", "gate_body", "drain_source", "reverse_bias")
 
 # Why the activities go unchecked, until signoff.md's step 7 reads their
 # transients.
@@ -284,10 +279,11 @@ def supply_findings(
 ) -> list[voltages_report_pb2.VoltageFinding]:
     """Part 1: `supply_v`, the use's highest supply, against each class of
     `devices`, in the descriptor's order: the least of the figures that it
-    bounds (`_BOUNDED`, and a passive's across it) of the kinds of device of
-    the class that `devices` hold, and the quantities whose figure that is
-    (`bound`); unchecked, with the reasons, where the descriptor gives none
-    of them."""
+    bounds (`SUPPLY_BOUNDED`, all but the bodies' forward bias, which only
+    part 2's states hold, and a passive's across it) of the kinds of device
+    of the class that `devices` hold, and the quantities whose figure that
+    is (`bound`); unchecked, with the reasons, where the descriptor gives
+    none of them."""
     used: dict[tuple[str, str], set[str]] = {}
     for device in devices:
         of = kind(device)
@@ -313,7 +309,7 @@ def supply_findings(
                 bounded += [
                     (quantity, getattr(figures_of, field))
                     for quantity, field in fields.items()
-                    if field in _BOUNDED or group != "mosfets"
+                    if field in SUPPLY_BOUNDED or group != "mosfets"
                 ]
             finding = voltages_report_pb2.VoltageFinding(
                 item=item(name, SUPPLY),

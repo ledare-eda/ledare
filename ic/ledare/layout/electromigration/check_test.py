@@ -325,7 +325,10 @@ class CheckTest(unittest.TestCase):
     def test_every_corner_at_the_uses_supplies(self) -> None:
         """The use's supplies and temperature, and every combination of a
         MOSFET corner and a passive corner, the typical ones first, are the
-        conditions that the check simulates, and nothing else; each figure
+        conditions that the check simulates, and nothing else; its supplies
+        as it states them, 1.2 of nominal too, which a test's would be capped
+        at gf180mcuD's 3.63 V, as a use's are never capped (`use_supplies`):
+        the voltage check holds them to the figures; each figure
         is named with the one at which it is worst, here the highest supply
         and the passive corner, of those that put the most through it, that
         comes first: ll and lh, whose resistors draw alike, put the same,

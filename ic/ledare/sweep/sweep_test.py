@@ -967,6 +967,40 @@ class TableTest(unittest.TestCase):
         table = sweep.table(sweep_pb2.SweepReport(variants=[variant]))
         self.assertEqual(table.splitlines()[1].split()[6], "-")
 
+    def test_table_states_the_cap_on_the_supplies_once(self) -> None:
+        """Where the cap lowers a test's supplies, the table says so after its
+        legend, as the qualification table does, once for the variants'
+        reports before and after layout; nothing where it lowers none."""
+        capped = text_format.Parse(
+            """
+            pdk: "sky130A"
+            supply_cap {
+              device_class: "core" nominal: 1.8 highest: 1.95
+              scale: 1.0833333333333333 kind: MODEL_VALIDITY source: "the models"
+              capped { test: "test_speed" stated: 1.1 }
+            }
+            """,
+            spec_report_pb2.SpecReport(),
+        )
+        variants = [
+            sweep_pb2.VariantReport(name="a", schematic=capped, extracted=capped),
+            sweep_pb2.VariantReport(name="b", schematic=capped),
+        ]
+        table = sweep.table(sweep_pb2.SweepReport(variants=variants))
+        stated = (
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' "
+            "nominal 1.8 V, is capped there, the highest that sky130A's voltage "
+            "figures allow them, where its models of them are valid (the "
+            "models): speed states 1.1 of nominal."
+        )
+        self.assertEqual(table.count(stated), 1)
+        self.assertTrue(table.endswith("\n\n" + stated))
+        del capped.supply_cap.capped[:]
+        uncapped = sweep_pb2.VariantReport(name="a", schematic=capped)
+        self.assertNotIn(
+            "capped", sweep.table(sweep_pb2.SweepReport(variants=[uncapped]))
+        )
+
     def test_symmetry_counts_rules_compared(self) -> None:
         """`sym` counts the rules that the groups fall short of, not their
         comparisons or the groups, and those left unchecked; it says `-`

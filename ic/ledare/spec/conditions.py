@@ -16,6 +16,18 @@ so that a condition takes one of each, whose sections the PDK's descriptor
 gives each MOSFET corner and, with it, each passive corner
 (`Corner.passive_corners`). A test that names no passive corner simulates
 with typical resistors and capacitors, at every MOSFET corner that it names.
+
+A supply that a test states above the highest that the PDK's voltage figures
+allow the devices of its class is capped there (`supply_cap`), on any PDK:
+`pvt`'s 1.1 of the nominal supply, and any scale of `supplies`, simulate at
+1.95 V on sky130A, 1.083 of its 1.8 V, beyond which SKY130's models of its
+core devices aren't valid, and at 1.1 of 3.3 V on gf180mcuD, its figure for
+their life (ic/ledare/docs/decisions/specs.md, "A supply that a test states
+is capped at the highest that the PDK's voltage figures allow, ..."). A spec
+check's report states the cap, and which tests' supplies it lowered
+(`SpecReport.supply_cap`). A use's supplies (`use_supplies`), which the
+electromigration and voltage checks simulate, are never capped: the voltage
+check holds them to the figures.
 """
 
 from __future__ import annotations
@@ -23,6 +35,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.gradient import Gradient
 from ic.ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
@@ -38,8 +51,14 @@ ALL_PASSIVE_CORNERS = ("tt", "ll", "hh", "hl", "lh")
 
 NOMINAL_TEMPERATURE_C = 27.0
 
+# The device class whose nominal supply a condition's supply is a scale of,
+# and whose figures cap it (`supply_cap`).
+SUPPLY_CLASS = "core"
+
 # A partial assignment of dimensions. Keys are "corner", "passive_corner",
-# "temperature_c", "supply_scale", "sample" or block-specific names.
+# "temperature_c", "supply_scale" (a test's, which the cap lowers),
+# "use_supply_scale" (a use's, which it never does), "sample" or
+# block-specific names.
 Assignment = tuple[tuple[str, float | str], ...]
 
 
@@ -54,7 +73,7 @@ class Condition:
     # The supply voltage as a fraction of the nominal supply.
     supply_scale: float = 1.0
     # The device class whose nominal supply `vdd` is relative to.
-    supply_class: str = "core"
+    supply_class: str = SUPPLY_CLASS
     # For Monte Carlo conditions, the sample number (from 1); otherwise 0.
     sample: int = 0
     # What varies randomly between Monte Carlo samples.
@@ -195,10 +214,18 @@ class Conditions:
         return Conditions(self.assignments + other.assignments)
 
     def __len__(self) -> int:
+        """The number of assignments, which can exceed the number of
+        conditions that `resolve` yields, where the cap makes two of them
+        one."""
         return len(self.assignments)
 
     def resolve(self, pdk: Pdk) -> Iterator[Condition]:
-        """The conditions of this set for `pdk`."""
+        """The conditions of this set for `pdk`: each supply that a test
+        states (`supplies`) above the PDK's cap at the cap (`supply_cap`),
+        and each condition at the cap once, so that two that the cap makes
+        one are one; a use's supplies (`use_supplies`) as stated."""
+        cap = supply_cap(pdk, SUPPLY_CLASS)
+        at_cap: list[Condition] = []
         for assignment in self.assignments:
             corner = "tt"
             passive_corner = TYPICAL_PASSIVE_CORNER
@@ -216,6 +243,10 @@ class Conditions:
                     temperature_c = float(value)
                 elif key == "supply_scale":
                     supply_scale = float(value)
+                    if cap is not None and cap.lowers(supply_scale):
+                        supply_scale = cap.scale
+                elif key == "use_supply_scale":
+                    supply_scale = float(value)
                 elif key == "sample":
                     sample = int(value)
                 elif key == "mismatch":
@@ -224,7 +255,7 @@ class Conditions:
                     process = bool(value)
                 else:
                     values[key] = float(value)
-            yield Condition(
+            condition = Condition(
                 pdk=pdk,
                 corner=corner,
                 temperature_c=temperature_c,
@@ -235,6 +266,105 @@ class Conditions:
                 values=tuple(sorted(values.items())),
                 passive_corner=passive_corner,
             )
+            if cap is not None and supply_scale == cap.scale:
+                if condition in at_cap:
+                    continue
+                at_cap.append(condition)
+            yield condition
+
+    def above_cap(self, pdk: Pdk) -> list[float]:
+        """The supplies that this set's tests state (`supplies`) and that
+        `resolve` caps on `pdk`, as scales of the nominal supply, in
+        increasing order; none where it caps none."""
+        cap = supply_cap(pdk, SUPPLY_CLASS)
+        if cap is None:
+            return []
+        stated = {
+            float(value)
+            for assignment in self.assignments
+            for key, value in assignment
+            if key == "supply_scale"
+        }
+        return sorted(scale for scale in stated if cap.lowers(scale))
+
+
+# The voltage figures of a MOSFET (`TerminalVoltages` in pdk.proto) that the
+# supply bounds at DC, as no DC node of a circuit of MOSFETs, resistors and
+# capacitors leaves the span of its sources: all but the body's forward bias,
+# a fraction of a volt, which a lower supply doesn't keep a node within. The
+# least of a class's is the highest supply that its devices allow, at which a
+# test's stated supplies are capped (`supply_cap`), and to which the voltage
+# check holds a use's highest supply (its part 1,
+# ic/ledare/layout/signoff/voltages.py's `supply_findings`).
+SUPPLY_BOUNDED = (
+    "gate_source",
+    "gate_drain",
+    "gate_body",
+    "drain_source",
+    "reverse_bias",
+)
+
+
+@dataclass(frozen=True)
+class SupplyCap:
+    """The highest supply at which a test simulates on a PDK: the highest
+    that the PDK's voltage figures allow the devices whose nominal supply a
+    condition's scale is of (`Condition.supply_class`)."""
+
+    supply_class: str
+    # The class's nominal supply and the highest, in volts.
+    nominal: float
+    highest: float
+    # What the figures are, limits for a device's life or where the PDK's
+    # models are valid, and where they come from, as the descriptor says.
+    kind: pdk_pb2.VoltageFigures.Kind
+    source: str
+
+    @property
+    def scale(self) -> float:
+        """The cap as a scale of the nominal supply, at which a condition's
+        supply is the highest exactly."""
+        return self.highest / self.nominal
+
+    def lowers(self, scale: float) -> bool:
+        """Whether a stated `scale` is above the cap, by its supply: so a
+        figure that a stated supply meets exactly, as 1.1 of 3.3 V meets
+        gf180mcuD's 3.63 V, leaves it as stated."""
+        return self.nominal * scale > self.highest
+
+
+def supply_cap(pdk: Pdk, supply_class: str) -> SupplyCap | None:
+    """The cap on the supplies that a test states on `pdk`, of the devices of
+    `supply_class` (a condition's, `SUPPLY_CLASS`): the highest supply that the
+    PDK's voltage figures allow them (`signoff.voltages`), the least of
+    those that a supply bounds (`SUPPLY_BOUNDED`), of either polarity, so a
+    figure of the PDK's, never a constant of Ledare's; None where its
+    descriptor gives none of them, answering the hazard by a deck or
+    unchecked, or each of those figures unchecked."""
+    devices = pdk.device_class(supply_class)
+    answer = pdk.descriptor.signoff.voltages
+    if answer.WhichOneof("answer") != "limits":
+        return None
+    given = [
+        figure.at_most.volts
+        for mosfets in answer.limits.mosfets
+        if mosfets.device_class == supply_class
+        for polarity in ("nmos", "pmos")
+        if mosfets.HasField(polarity)
+        for figure in (
+            getattr(getattr(mosfets, polarity), field) for field in SUPPLY_BOUNDED
+        )
+        if figure.HasField("at_most")
+    ]
+    if not given:
+        return None
+    return SupplyCap(
+        supply_class,
+        devices.nominal_supply,
+        min(given),
+        answer.limits.kind,
+        answer.source,
+    )
 
 
 nominal = Conditions(((),))
@@ -272,8 +402,20 @@ def temperatures(*celsius: float) -> Conditions:
 
 
 def supplies(*scales: float) -> Conditions:
-    """Supply voltages, as fractions of the nominal supply, e.g. 0.9, 1.0, 1.1."""
+    """Supply voltages, as fractions of the nominal supply, e.g. 0.9, 1.0, 1.1;
+    one above the highest that the PDK's voltage figures allow is capped
+    there (`supply_cap`)."""
     return Conditions(tuple((("supply_scale", float(s)),) for s in scales))
+
+
+def use_supplies(*scales: float) -> Conditions:
+    """The supplies that a use states for its chip's life (`ledare.Lifetime`),
+    as fractions of the nominal supply, which `resolve` never caps: the
+    electromigration and voltage checks simulate them as stated, as the
+    voltage check holds them to the PDK's figures, where a use states at most
+    the cap or lists its shortfall. Not for a spec's tests, whose supplies
+    are `supplies`."""
+    return Conditions(tuple((("use_supply_scale", float(s)),) for s in scales))
 
 
 def sweep(name: str, *values: float) -> Conditions:
@@ -283,6 +425,7 @@ def sweep(name: str, *values: float) -> Conditions:
         "passive_corner",
         "temperature_c",
         "supply_scale",
+        "use_supply_scale",
         "sample",
         "mismatch",
         "process",
@@ -311,7 +454,9 @@ def monte_carlo(
     )
 
 
-# The usual set of corners, extreme temperatures and supply variation.
+# The usual set of corners, extreme temperatures and supply variation: the
+# supply at 0.9 to 1.1 of nominal, capped as every stated supply is (on
+# sky130A at 1.083 of it).
 pvt = (
     corners() * temperatures(-40, NOMINAL_TEMPERATURE_C, 125) * supplies(0.9, 1.0, 1.1)
 )

@@ -1722,7 +1722,10 @@ and a passive corner (specs.md, "A use states where its chip runs for its
 lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only; ..."):
 `corners() * passive_corners()`, the typical ones first, a bench of the
 pool each for the DC states and one for the activities (`conditions_of`,
-`catalog`). It takes, wire by wire, the worst of every state and activity
+`catalog`). The use's supplies are simulated as it states them, never
+capped as a test's are (`use_supplies`; specs.md, "A supply that a test
+states is capped at the highest that the PDK's voltage figures allow,
+..."). It takes, wire by wire, the worst of every state and activity
 at every condition, as wear follows the largest current that a block
 sustains, which the corners and the supply move, and not alike for every
 net: the MOSFET corners a transistor's, the passive corners a resistor's,
@@ -2197,6 +2200,12 @@ figures are each class's and polarity's, ..."), in two parts
   forward and reverse bias, and a resistor's or a capacitor's across it,
   each a magnitude, each's worst, the earliest where several are as bad,
   an item a device and a quantity, `M3: V_GS`, `R1: V_AB`.
+
+Both parts read the use's supplies as it states them: the pool simulates
+them uncapped (`use_supplies`), where a test's above a figure are capped
+(specs.md, "A supply that a test states is capped at the highest that the
+PDK's voltage figures allow, ..."), so that a use beyond a figure fails,
+or lists its shortfall.
 
 A value meets its figure within the tolerance of the operating point that
 gave it (`tolerance`): the held devices' `Op` converges each node to

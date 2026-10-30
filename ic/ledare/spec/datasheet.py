@@ -27,7 +27,7 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare.spec import prefixes, spec_report_pb2
-from ic.ledare.spec.reading import describe_condition, merge
+from ic.ledare.spec.reading import describe_condition, describe_supply_cap, merge
 from ic.ledare.sweep import sweep_pb2
 
 _PREFIXES = (
@@ -152,6 +152,13 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
         "samples gives its estimate and its one-sided confidence bound, which "
         "the limit is checked against."
     )
+    # The cap on the supplies of each PDK whose tests it lowers: alike before
+    # layout and after it.
+    for capped in dict.fromkeys(
+        found for found in map(describe_supply_cap, reports) if found is not None
+    ):
+        lines.append("")
+        lines.append(capped)
     if any(
         report.netlist == spec_report_pb2.SpecReport.EXTRACTED and not _verified(report)
         for report in reports

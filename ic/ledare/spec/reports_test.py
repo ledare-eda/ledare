@@ -208,7 +208,8 @@ class ReportActionTest(unittest.TestCase):
         report = _read(_check(Path(tempfile.mkdtemp()), _FailingSpec))
         raised = [e for e in report.errors if e.test == "test_raises"]
         (error,) = raised
-        self.assertAlmostEqual(error.condition.supply, 1.1 * 1.8)
+        # The 1.1 of nominal that it states, capped at sky130A's 1.95 V.
+        self.assertEqual(error.condition.supply, 1.95)
         self.assertIn("RuntimeError: the measurement failed", error.message)
         # Its traceback names files by paths that don't say where it ran.
         self.assertIn('ic/ledare/spec/reports_test.py", line', error.message)
@@ -360,7 +361,14 @@ class SpecTestTest(unittest.TestCase):
             "test_threshold [ff, 27 °C, vdd 1.8 V] threshold = 0.7 V, limit <= 0.6",
             printed,
         )
-        self.assertIn("test_raises [tt, 27 °C, vdd 1.98 V]: Traceback", printed)
+        # The 1.1 of nominal that test_raises states is capped at 1.95 V,
+        # which the summary says.
+        self.assertIn("test_raises [tt, 27 °C, vdd 1.95 V]: Traceback", printed)
+        self.assertIn(
+            "  On sky130A, a supply above 1.95 V, 1.083 of the core devices' "
+            "nominal 1.8 V, is capped there",
+            printed,
+        )
         self.assertIn("RuntimeError: the measurement failed", printed)
         self.assertIn(
             "test_nothing [tt, 27 °C, vdd 1.8 V]: made no expectations", printed

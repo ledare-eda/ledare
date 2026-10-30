@@ -72,6 +72,52 @@ or capacitor moves, and a test's conditions chosen for it); a default
 chosen by the framework per block (a parameter this important decided
 quietly); the passive corners tied to the MOSFET corners (pdks_and_tools.md).
 
+**A supply that a test states is capped at the highest that the PDK's
+voltage figures allow, which the report states.** A test's supplies,
+`supplies(…)` and `pvt`'s 0.9 to 1.1, are scales of the nominal supply of
+a condition's class of devices, `core`. One above the least of that
+class's figures that a supply bounds, of either polarity, which the
+descriptor gives (`SUPPLY_BOUNDED`), the figure to which the voltage
+check holds a use's highest supply (verification.md, "A block's devices
+are held to the PDK's voltage figures at its use's supplies, ..."), is
+simulated at that figure, on any PDK
+(`Conditions.resolve` and `supply_cap` in ic/ledare/spec/conditions.py;
+decided by the user: proposals/signoff.md, decision 3):
+- on sky130A at 1.95 V, 1.083 of 1.8 V, beyond which SKY130's models of
+  its core devices aren't valid;
+- on gf180mcuD at 3.63 V, the gate's figure for its life, which 1.1 of
+  3.3 V meets exactly, so that `pvt` keeps its 1.1.
+
+A stated supply is compared with the figure in volts, the figure's unit.
+Two stated supplies that the cap brings to one, both above it or one at
+it, are one condition. Each spec check's report states the cap, with the
+figures' kind and source, and each test whose stated supplies it lowers
+(`SpecReport.supply_cap`), and where it lowers any, the spec test's
+summary, the qualification table and a sweep's table say so in a sentence.
+A use's supplies (`ledare.Lifetime`, "A use states where its chip runs for
+its lifetime, ...") are never capped: the electromigration and voltage
+checks simulate them as stated, as the voltage check holds them to the
+figures, where a use states at most the figure or lists its shortfall.
+They are a dimension of their own, `use_supplies(…)`, which `resolve`
+never caps, where a test's are `supplies(…)`.
+*Rejected:* leaving sky130A's voltages unchecked (SkyWater gives no limit
+for a device's life, but a result outside its models' ranges means
+nothing); capping `pvt` alone (the specs that state their own supplies
+would simulate their core devices at 1.98 V); refusing a stated scale
+beyond the figure (each spec would state another PDK's tolerance, or its
+own cap); a cap of the framework's, a constant in conditions.py or 1.083
+in `pvt` (a figure that the PDK publishes, decided quietly, and wrong on
+the next PDK); the figure read by pdk.py's `DeviceClass` (DRC's, LVS's
+and extraction's programs load pdk.py and no spec, so every layout's
+checks would rerun for code that they don't run); the use's supplies
+capped too (the voltage check would never see a supply beyond the
+figure, which a use could then neither fail on nor list); a use's
+supplies kept uncapped by a keyword of `resolve` at the call that
+resolves them (a caller that left it out would cap them without a
+word); the cap in each measurement's condition (repeated in every one,
+where the report's cap and its tests say which conditions it moved:
+those at its supply).
+
 ## A spec's class
 
 **A spec derives from `Spec` directly, never from another spec.**

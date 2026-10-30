@@ -32,6 +32,7 @@ py_library(
         "//ic/ledare/layout:names",
         "//ic/ledare/layout:parasitics",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
         "//ic/ledare/sim:session_py_pb2",
@@ -84,7 +85,8 @@ py_library(
 
 # Reading a spec check's reports: the spec test, which judges a check by
 # them, and how they are described and combined, for it and the datasheet.
-# It imports no block code and no PDK, so that the test is small.
+# It imports no block code and no PDK, but the descriptor's message, which a
+# report's cap on the supplies names, so that the test is small.
 py_library(
     name = "reading",
     srcs = ["reading.py"],
@@ -93,6 +95,7 @@ py_library(
         ":spec_report_py_pb2",
         "//ic/ledare:arguments",
         "//ic/ledare:listing",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -163,6 +166,8 @@ py_test(
         "//ic/ledare/layout:inverter_case",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
@@ -287,7 +292,10 @@ py_test(
 proto_library(
     name = "spec_report_proto",
     srcs = ["spec_report.proto"],
-    deps = ["//ic/ledare/layout:lvs_report_proto"],
+    deps = [
+        "//ic/ledare/layout:lvs_report_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
 )
 
 py_proto_library(
