@@ -337,15 +337,15 @@ class LinesTest(unittest.TestCase):
             found["Contact coverage"].by,
             "SkyWater's periphery rules, licon.12 and li.2, a guideline",
         )
-        # The PDK's reason, for what nothing checks.
+        # The PDK's reason alone, for what nothing checks.
         self.assertEqual(
             found["Well bias"],
             table.Line(
                 "Well bias",
                 "",
-                "Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "
+                "SkyWater's latch-up rules are under NDA (known_issues, "
                 '"Latchup and soft design rules")',
-                table.UNCHECKED,
+                table.UNSUPPORTED,
             ),
         )
         # Every item at the worst ratio, to two significant figures, by
@@ -377,11 +377,13 @@ class LinesTest(unittest.TestCase):
         """OK where its check identified no issue, also where it checked part
         of what the line names (the voltages without `V_GB`, the matching
         without the resistors' group); Not OK where it identified one, also
-        one that the block accepts; Unchecked where nothing checked it (decided
-        by the user, 2026-10-30)."""
+        one that the block accepts; Unchecked where the block leaves it
+        unchecked; Unsupported where nothing could check it in the block
+        (decided by the user, 2026-10-30)."""
         statuses = {check: line.status for check, line in _results(_reports()).items()}
         self.assertEqual(
-            {status for check, status in statuses.items()}, {table.OK, table.UNCHECKED}
+            {status for check, status in statuses.items()},
+            {table.OK, table.UNSUPPORTED},
         )
         for check in (
             "DRC",
@@ -394,7 +396,7 @@ class LinesTest(unittest.TestCase):
         ):
             self.assertEqual(statuses[check], table.OK, check)
         for check in ("Well bias", "Aging", "The chip's"):
-            self.assertEqual(statuses[check], table.UNCHECKED, check)
+            self.assertEqual(statuses[check], table.UNSUPPORTED, check)
         reports = _reports()
         reports.drc = _drc(
             verification_pb2.DrcRule(name="M1.1", description="M1.1", violations=1)
@@ -492,18 +494,37 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(empty.result, "No matched group")
 
     def test_a_heading_counts_each_rating(self) -> None:
-        """Every rating, in the user's order, also where none is of it."""
-        self.assertEqual(
-            table.heading(
-                "gf180mcuD",
-                [
-                    table.Line("DRC", "", "", table.OK),
-                    table.Line("LVS", "", "", table.OK),
-                    table.Line("Aging", "", "", table.UNCHECKED),
-                ],
-            ),
-            "## gf180mcuD: 2 OK, 1 Unchecked, 0 Not OK",
+        """The block's three ratings, in the user's order, then, after a
+        semicolon, what isn't about the block, each only where a line is of
+        it (decided by the user, 2026-10-30)."""
+
+        def heading(*statuses: str) -> str:
+            return table.heading(
+                "gf180mcuD", [table.Line("DRC", "", "", s) for s in statuses]
+            )
+
+        ok, unchecked, not_ok, unsupported = (
+            table.OK,
+            table.UNCHECKED,
+            table.NOT_OK,
+            table.UNSUPPORTED,
         )
+        for statuses, text in (
+            (
+                (ok, ok, unchecked, not_ok, unsupported, unsupported),
+                "2 OK, 1 Unchecked, 1 Not OK; 2 Unsupported",
+            ),
+            # A count of 0 isn't listed.
+            ((ok, not_ok, unsupported), "1 OK, 1 Not OK; 1 Unsupported"),
+            ((unchecked, unsupported), "1 Unchecked; 1 Unsupported"),
+            # None of the block's: no semicolon.
+            ((unsupported, unsupported), "2 Unsupported"),
+            # None Unsupported, which the chip's line rules out today: no
+            # semicolon either.
+            ((not_ok, ok), "1 OK, 1 Not OK"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(heading(*statuses), f"## gf180mcuD: {text}")
 
     def test_a_placed_blocks_shortfall_is_an_issue(self) -> None:
         """Where every group is unchecked, but a block that it places falls
@@ -613,6 +634,256 @@ class LinesTest(unittest.TestCase):
             ),
         )
 
+    def test_what_the_block_leaves_unchecked_is_its_own(self) -> None:
+        """Unchecked, as the block could change it: what its BUILD.bazel's
+        `unchecked` lists, as the drops above, also where the report says
+        why the check had nothing to read, a spec that declares no DC state
+        and no activity, whose test needs the BUILD.bazel to list it
+        (`_opted_out`); and a block without a spec, or without a layout."""
+        reports = _reports()
+        reports.electromigration = verification_pb2.ElectromigrationReport(
+            cell="toy",
+            pdk="sky130A",
+            no_operating_point="a fixture",
+            no_activity="it simulates nothing",
+            unchecked="its spec declares no DC state and no activity: a fixture; "
+            "it simulates nothing",
+        )
+        listed = _results(reports, unchecked=("electromigration|a fixture",))
+        self.assertEqual(
+            listed["Electromigration"],
+            table.Line(
+                "Electromigration",
+                "",
+                "Unchecked, as its BUILD.bazel lists: a fixture",
+                table.UNCHECKED,
+            ),
+        )
+        # Not listed, the report's reason fails the line, as it fails the
+        # test: Not OK.
+        self.assertEqual(_results(reports)["Electromigration"].status, table.NOT_OK)
+        without = _results(_reports(), spec=False)
+        self.assertEqual(without["Spec"].status, table.UNCHECKED)
+        self.assertEqual(
+            _results(table.Reports(spec=_reports().spec), layout=False)["Layout"],
+            table.Line(
+                "Layout",
+                "",
+                "None, so DRC, LVS and every check of a layout don't apply",
+                table.UNCHECKED,
+            ),
+        )
+
+    def test_what_nothing_could_check_in_the_block_is_unsupported(self) -> None:
+        """Unsupported, its reason alone, where the PDK or Ledare doesn't
+        support checking it in what the block has: a hazard that the PDK
+        answers unchecked, or doesn't answer; what Ledare has no rules for
+        yet, a matched group of resistors, which neither the
+        matching nor the symmetry test checks; and a line checked in part,
+        where no source gives a figure for anything that it measured."""
+        answers = pdk_lib.signoff(pdk_lib.load("sky130A"))
+        answers.ClearField("aging")
+        reports = _reports()
+        resistors = verification_pb2.MatchingGroup(
+            name="R1/R2", level="moderate", unchecked="its members are resistors"
+        )
+        reports.matching = verification_pb2.MatchingReport(
+            cell="toy", pdk="sky130A", groups=[resistors]
+        )
+        reports.symmetry = verification_pb2.SymmetryReport(
+            cell="toy",
+            pdk="sky130A",
+            typical_state="the DC state midway",
+            groups=[
+                verification_pb2.GroupParasitics(
+                    group="R1/R2",
+                    level="moderate",
+                    not_checked="groups of resistors aren't compared yet",
+                )
+            ],
+        )
+        electromigration = reports.electromigration
+        voltages = reports.voltages
+        resistor_currents = reports.resistor_currents
+        assert electromigration is not None and voltages is not None
+        assert resistor_currents is not None
+        for net in electromigration.nets:
+            del net.layers[1:]
+        for finding in voltages.supplies:
+            finding.quantity = "supply"
+        for finding in [*voltages.supplies, *voltages.terminals]:
+            finding.limit_v, finding.ratio = 0, 0
+            finding.unchecked = "SkyWater's ranges give none"
+        resistor_currents.resistors.add(
+            item="R1",
+            device_class="poly_high",
+            width_um=1,
+            ma=0.01,
+            ma_per_um=0.01,
+            state="midway",
+            unchecked="no figure",
+        )
+        found = {
+            line.check: line
+            for line in table.lines(
+                _BLOCK,
+                "sky130A",
+                answers,
+                reports,
+                table.Listed(unfinishing=_UNFINISHING),
+                layout=True,
+                spec=True,
+            )
+        }
+        self.assertEqual(
+            found["Aging"],
+            table.Line("Aging", "", "Unanswered by the PDK", table.UNSUPPORTED),
+        )
+        self.assertEqual(
+            found["Matching"].result,
+            "No group checked. `R1/R2` not checked: its members are resistors",
+        )
+        self.assertEqual(
+            found["Symmetry"].result,
+            "No mirrored pairs, and no group compared by a parasitic rule but "
+            "the drops. `R1/R2` not compared: groups of resistors aren't "
+            "compared yet",
+        )
+        # The group that isn't compared may ask for the drops too.
+        self.assertEqual(
+            found["Drops"].result,
+            "No compared group asks for the same drops. `R1/R2` not compared: "
+            "groups of resistors aren't compared yet",
+        )
+        self.assertEqual(
+            found["Electromigration"].result,
+            "No current in a wire or a cut that a source limits. `li` unchecked: "
+            'no source limits it. No activity: "biased at DC", as the spec says',
+        )
+        self.assertTrue(
+            found["Voltages"].result.startswith(
+                "`supply`, `reverse V_DB`, `V_GB` and `V_GS` unchecked: SkyWater's "
+                "ranges give none"
+            ),
+            found["Voltages"].result,
+        )
+        self.assertEqual(found["Resistor currents"].result, "`R1` unchecked: no figure")
+        for check in (
+            "Well bias",
+            "Aging",
+            "Matching",
+            "Symmetry",
+            "Drops",
+            "Electromigration",
+            "Voltages",
+            "Resistor currents",
+            "The chip's",
+        ):
+            self.assertEqual(found[check].status, table.UNSUPPORTED, check)
+
+    def test_a_group_that_the_symmetry_check_doesn_t_compare(self) -> None:
+        """Named on the symmetry line and the drops' with why, whatever else
+        they compared: a group of resistors, and one whose members are in
+        parallel, on the same nets, which the extracted netlist can't tell
+        apart. Rated on what they compared, Unsupported where that is
+        nothing."""
+        parallel = verification_pb2.GroupParasitics(
+            group="M3/M4",
+            level="precise",
+            not_checked="M3 and M4 are in parallel, on the same nets, which the "
+            "extracted netlist can't tell apart",
+        )
+        reports = _reports()
+        assert reports.symmetry is not None
+        reports.symmetry.groups.append(parallel)
+        found = _results(reports)
+        self.assertEqual(
+            found["Drops"].result,
+            "Within their limits. `M3/M4` not compared: M3 and M4 are in "
+            "parallel, on the same nets, which the extracted netlist can't tell "
+            "apart",
+        )
+        self.assertTrue(
+            found["Symmetry"].result.startswith("Every rule met. `M3/M4` not "),
+            found["Symmetry"].result,
+        )
+        for check in ("Symmetry", "Drops"):
+            self.assertEqual(found[check].status, table.OK, check)
+        reports.symmetry = verification_pb2.SymmetryReport(
+            cell="toy",
+            pdk="sky130A",
+            typical_state="the DC state midway",
+            groups=[parallel],
+        )
+        alone = _results(reports)
+        self.assertEqual(
+            alone["Symmetry"].result,
+            "No mirrored pairs, and no group compared by a parasitic rule but "
+            "the drops. `M3/M4` not compared: M3 and M4 are in parallel, on the "
+            "same nets, which the extracted netlist can't tell apart",
+        )
+        for check in ("Symmetry", "Drops"):
+            self.assertEqual(alone[check].status, table.UNSUPPORTED, check)
+
+    def test_a_report_s_own_reason_is_the_pdk_s(self) -> None:
+        """A check's report that says why it had nothing to read, which the
+        block's BUILD.bazel doesn't list, and its test passes: the PDK's
+        reason, that it answers the hazard unchecked, alone, Unsupported."""
+        reports = _reports()
+        voltages = reports.voltages
+        assert voltages is not None
+        voltages.unchecked = "sky130A answers it unchecked: no figures"
+        self.assertEqual(
+            table.voltages_line(voltages, _BLOCK, table.Listed()),
+            table.Line(
+                "Voltages",
+                "",
+                "sky130A answers it unchecked: no figures",
+                table.UNSUPPORTED,
+            ),
+        )
+
+    def test_a_line_unchecked_through_the_block_and_the_pdk(self) -> None:
+        """Rated by whether the block could change it: the resistor currents
+        of a spec that refuses DC states, whose activities no figure holds,
+        Unchecked, as a DC state would hold them; a hazard that the PDK
+        answers unchecked, which the block's BUILD.bazel lists too,
+        Unsupported, as nothing the block did would check it."""
+        reports = _reports()
+        resistor_currents = reports.resistor_currents
+        assert resistor_currents is not None
+        resistor_currents.ClearField("states")
+        resistor_currents.declared[:] = ["the activity cycling"]
+        resistor_currents.no_operating_point = "clocked"
+        resistor_currents.activities.append("cycling")
+        resistor_currents.transients_unchecked = "no figure holds them"
+        resistor_currents.transients.add(
+            item="R1", ma=0.1, ma_per_um=0.1, state="cycling", unchecked="no figure"
+        )
+        line = _results(reports)["Resistor currents"]
+        self.assertEqual(
+            line.result,
+            "Over the activity cycling, unchecked: no figure holds them. No DC "
+            'state: "clocked", as the spec says',
+        )
+        self.assertEqual(line.status, table.UNCHECKED)
+        wells = reports.high_voltage_wells
+        assert wells is not None
+        del wells.declared[:]
+        wells.no_operating_point, wells.no_activity = "none", "none"
+        found = table.lines(
+            _BLOCK,
+            "gf180mcuD",
+            pdk_lib.signoff(pdk_lib.load("gf180mcuD")),
+            reports,
+            table.Listed((), ("high_voltage_wells|capacitors only",), _UNFINISHING),
+            layout=True,
+            spec=True,
+        )
+        (hazard,) = [line for line in found if line.check == "High-voltage wells"]
+        self.assertEqual(hazard.status, table.UNSUPPORTED)
+        self.assertTrue(hazard.result.startswith("GF180MCU marks 5/6 V wells"))
+
     def test_a_block_without_a_layout(self) -> None:
         found = _results(table.Reports(spec=_reports().spec), layout=False)
         self.assertEqual(
@@ -651,9 +922,8 @@ class LinesTest(unittest.TestCase):
         )
         (wells,) = [line for line in found if line.check == "High-voltage wells"]
         self.assertEqual(wells.by, "")
-        self.assertTrue(
-            wells.result.startswith("Unchecked: GF180MCU marks 5/6 V wells by their")
-        )
+        self.assertTrue(wells.result.startswith("GF180MCU marks 5/6 V wells by their"))
+        self.assertEqual(wells.status, table.UNSUPPORTED)
 
     def test_the_drc_tests_verdict_by_key(self) -> None:
         """A count of the decks' violations that doesn't add up fails DRC's
@@ -762,6 +1032,7 @@ class LinesTest(unittest.TestCase):
             ),
             found["Well bias"].result,
         )
+        self.assertEqual(found["Well bias"].status, table.NOT_OK)
 
     def test_a_report_that_the_block_has_must_be_there(self) -> None:
         reports = _reports()
@@ -878,7 +1149,7 @@ class MainTest(unittest.TestCase):
         )
         self.assertRegex(
             text,
-            r"## sky130A: \d+ OK, \d+ Unchecked, 0 Not OK\n\n"
+            r"## sky130A: \d+ OK; \d+ Unsupported\n\n"
             r"\| Check \| Result \| What checked it \|\n\|---\|---\|---\|\n",
         )
         self.assertIn("| Tap distance: OK | Worst 0.32 of 15 µm, `M3` | ", text)

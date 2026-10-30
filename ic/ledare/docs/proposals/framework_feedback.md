@@ -948,6 +948,21 @@ history.
   read probes `//ic/ledare/...` with it before it is planned; or each of
   the descriptor's figures that a fixture may break has a comment naming
   the fixtures that sit near it.
+- **A report's `unchecked` doesn't say whose reason it is** (!305). The
+  pool checks' reports put a block without a spec, a spec that declares no
+  DC state and no activity, and a PDK that answers the hazard unchecked in
+  one string (`pool_measuring.unchecked`), and the electromigration report
+  the block's opt-out with the first two. Rating a line Unchecked where
+  the block could change it and Unsupported where nothing could meant
+  tracing each path: `lines` gives a hazard that the PDK answers unchecked
+  `_unanswered_line`'s line, and each test fails a block with nothing to
+  read that its BUILD.bazel doesn't list, so `_opted_out`'s second branch,
+  the report's own reason, which its docstring said was the PDK's or a
+  block's without a spec, reaches a table's line in no case, and takes
+  only the PDK's reason, from a line function called by itself. The table
+  rates it Unchecked, as nothing shows it. *Proposal:* the reports say
+  whose reason it is, the block's or the PDK's, in a field of its own, so
+  that the table rates by it rather than by the path that brought it.
 
 ## Usability and ergonomics
 
@@ -1970,6 +1985,23 @@ history.
   area's (`--tests`) measured. *Proposal:* a `schematic_only` sweep
   reports a layout that doesn't draw as the failure of the tests that
   measure it, and runs the others.
+- **`cquery rdeps` over the blocks' packages gives the whole closure,
+  then crashes** (!305). Confirming that a change of table.py reruns only
+  the tables' binaries and checks meant asking which targets depend on
+  it. `rdeps(<the 23 packages' :*>, //ic/ledare/layout/signoff:table)`
+  needs `--keep_going`, as the DAC comparator's `name` and the fixtures'
+  deliberate failures fail analysis (!286's entry), and with it printed
+  7,587 targets, abseil's among them: the universe's closure, not what
+  depends on table.py. The same over three block packages that analyse
+  cleanly then failed with Bazel's IllegalStateException, "query-requested
+  node ... //ic/blocks/dac_comparator:dac_comparator ... was unavailable in
+  the query environment graph", a target outside the query. What answered
+  it was `deps(<the packages' :*> - <the tables' targets>) intersect
+  //ic/ledare/layout/signoff:table`, empty, with the tables' targets'
+  `deps` as the control that finds it. *Proposal:* a script in tools/
+  that lists the targets of named packages that depend on a label, by
+  that intersection a package at a time, which a merge request's "what
+  reruns" cites.
 
 ## Deferred
 

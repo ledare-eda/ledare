@@ -2,58 +2,58 @@
 
 # Sign-off of //ic/blocks/voltage_divider:voltage_divider_units2_2
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 11 OK, 11 Unchecked, 0 Not OK
+## gf180mcuD: 10 OK; 12 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
 | DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: Unchecked | No group checked. `R0/R1/R2/R3` not checked: its members are resistors, which have no rules yet | The geometric intents of `R0/R1/R2/R3` (moderate) |
-| Symmetry: Unchecked | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare. `R0/R1/R2/R3` not compared: groups of resistors aren't compared yet |  |
-| Drops: OK | No matched group asks for the same drops |  |
+| Matching: Unsupported | No group checked. `R0/R1/R2/R3` not checked: its members are resistors, which have no rules yet | The geometric intents of `R0/R1/R2/R3` (moderate) |
+| Symmetry: Unsupported | No mirrored pairs, and no group compared by a parasitic rule but the drops. `R0/R1/R2/R3` not compared: groups of resistors aren't compared yet |  |
+| Drops: Unsupported | No compared group asks for the same drops. `R0/R1/R2/R3` not compared: groups of resistors aren't compared yet |  |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
 | Tap distance: OK | None falls short | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
-| Voltages: Unchecked | `supply` and `V_AB` unchecked: GF180MCU's electrical specifications give its 1 kOhm/sq poly resistor no voltage. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
+| Voltages: Unsupported | `supply` and `V_AB` unchecked: GF180MCU's electrical specifications give its 1 kOhm/sq poly resistor no voltage. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Resistor currents: OK | Worst 0.19 of 1 mA per µm, `R0`, `R1`, `R2` and `R3` | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life): each resistor's current per µm of its width at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
-| High-voltage wells: Unchecked | Unchecked: GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
+| High-voltage wells: Unsupported | GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: OK | Worst 0.69 of its limit, 5 items, `bottom1: contact`, `out: contact`, `top1: contact` and 2 more. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
-| Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
+| Contact coverage: Unsupported | GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
-| Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
-| Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
-| Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |
-| Self-heating: Unchecked | Unchecked: GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C |  |
-| Substrate injection: Unchecked | Unchecked: GF180MCU publishes no data on injection into the substrate |  |
+| Aging: Unsupported | GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
+| Stress migration: Unsupported | GF180MCU publishes no rules for stress migration |  |
+| Density gradients: Unsupported | GF180MCU has no rule for density gradients |  |
+| Self-heating: Unsupported | GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C |  |
+| Substrate injection: Unsupported | GF180MCU publishes no data on injection into the substrate |  |
 | Spec: OK | All 4 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
-| The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
+| The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 12 OK, 10 Unchecked, 0 Not OK
+## sky130A: 11 OK; 11 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
 | DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | Magic's `drc(full)` with `maskhints=RPM`; KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: Unchecked | No group checked. `R0/R1/R2/R3` not checked: its members are resistors, which have no rules yet | The geometric intents of `R0/R1/R2/R3` (moderate) |
-| Symmetry: Unchecked | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare. `R0/R1/R2/R3` not compared: groups of resistors aren't compared yet |  |
-| Drops: OK | No matched group asks for the same drops |  |
+| Matching: Unsupported | No group checked. `R0/R1/R2/R3` not checked: its members are resistors, which have no rules yet | The geometric intents of `R0/R1/R2/R3` (moderate) |
+| Symmetry: Unsupported | No mirrored pairs, and no group compared by a parasitic rule but the drops. `R0/R1/R2/R3` not compared: groups of resistors aren't compared yet |  |
+| Drops: Unsupported | No compared group asks for the same drops. `R0/R1/R2/R3` not compared: groups of resistors aren't compared yet |  |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
 | Tap distance: OK | None falls short | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
-| Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
+| Well bias: Unsupported | SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: OK | Worst 0.39 of 5 V, `poly_high: supply`. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | SkyWater's device details: the operating voltages where the SPICE models are valid (model validity, not limits for a device's life): the use's highest supply, 1.949 V, against each class, and each device at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Resistor currents: OK | Worst 0.52 of 0.5 mA per µm, `R0`, `R1`, `R2` and `R3` | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life): each resistor's current per µm of its width at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | High-voltage wells: OK | No `nwell` | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi` |
 | Electromigration: OK | Worst 0.31 of its limit, `vin: via1` and `vss: via1`. `contact` and `li` unchecked: no source limits them. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
-| Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
+| Tap contacts: Unsupported | SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Contact coverage: OK | Worst 0.10 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
-| Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
-| Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
-| Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |
-| Self-heating: Unchecked | Unchecked: SkyWater gives no thermal resistances |  |
-| Substrate injection: Unchecked | Unchecked: SkyWater publishes no data on injection into the substrate |  |
+| Aging: Unsupported | SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
+| Stress migration: Unsupported | SkyWater publishes no rules for stress migration |  |
+| Density gradients: Unsupported | SkyWater has no rule for density gradients |  |
+| Self-heating: Unsupported | SkyWater gives no thermal resistances |  |
+| Substrate injection: Unsupported | SkyWater publishes no data on injection into the substrate |  |
 | Spec: OK | All 4 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
-| The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
+| The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
