@@ -7,8 +7,9 @@
 It runs the checks of the hazards of the PDK's catalogue that read the
 drawn cell and the circuit alone, on those that the block's layout action
 wrote, the tap distance (tap_distance.py), the tap contacts
-(tap_contacts.py) and the contact coverage (contact_coverage.py), of the
-cell, and the well bias (well_bias.py), of the circuit, and writes their
+(tap_contacts.py), the contact coverage (contact_coverage.py) and the
+redundant cuts (redundant_cuts.py), of the cell, and the well bias
+(well_bias.py), of the circuit, and writes their
 SignoffReport, binary,
 whether or not the layout passes, with the hazards that the PDK answers as
 unchecked, in its descriptor or its sign-off file (`pdk.signoff`). Its test, `:<block>_<pdk>_signoff`, is
@@ -33,6 +34,7 @@ from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.fingers import Finger, FingerError
 from ic.ledare.layout.signoff import (
     contact_coverage,
+    redundant_cuts,
     report,
     report_pb2,
     tap_contacts,
@@ -109,6 +111,10 @@ def measure(
         )
     )
     _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)
+    found.findings.extend(
+        redundant_cuts.findings(cell, package, Tech(pdk), signoff.redundant_cuts)
+    )
+    _checked(found, redundant_cuts.HAZARD, signoff.redundant_cuts)
     return found
 
 
@@ -116,6 +122,7 @@ _Answer = (
     pdk_pb2.TapDistance
     | pdk_pb2.TapContacts
     | pdk_pb2.ContactCoverage
+    | pdk_pb2.RedundantCuts
     | pdk_pb2.WellBias
 )
 

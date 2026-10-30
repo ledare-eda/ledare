@@ -4,13 +4,13 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 11 OK, 9 Unchecked, 2 Not OK
+## gf180mcuD: 12 OK, 8 Unchecked, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
 | DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: Not OK | Every other rule met. Accepts `M1/M2: common centroid` and `M3/M4: common centroid`: interdigitated in one mirrored row, two places per member (M1 M2 \| M1 M2, M3 M4 \| M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows. Accepts `M1/M2: dummies` and `M3/M4: dummies`: each interdigitated row's end fingers, one of each member, end its diffusion; the pictures draw the rows without dummies, as the rows engine drew them, which proposals/done/composition.md decided that its ports keep (section 6): with a dummy at each end of every row the pair and the mirror meet this rule, but in the rows engine's layouts the pair's dummies' gates were routed to vdd and the cell was 3.4 % larger on gf180mcuD and 3.3 % on sky130A, and nothing that the spec measures rewards them (README.md, finding 8). MP.3, MP.7 and MP.8 state no threshold: the distance, the compactness, the gate and the current direction, the interdigitation and the common centroid hold them, to tolerances of Ledare's own. MP.6 is held in part: by the symmetry test's mirrored parasitics, drops and coupling, where declared; no rule compares the wires' widths and lengths. MP.9 isn't checked yet: matched devices' L and W 2 or 3 times the least, which step 8b-2 checks against twice the least, after its probe. MP.10 is held in part: no unrelated metal, at precise, holds other nets' metal over the gates to 1 % of their area; not poly or salicided diffusion, nor what lies under them | The geometric intents of `M1/M2` (precise), `M3/M4` (precise) and `M5/M7/M8` (minimal) |
+| Matching: Not OK | Every other rule met. Accepts `M1/M2: common centroid` and `M3/M4: common centroid`: interdigitated in one mirrored row, two places per member (M1 M2 \| M1 M2, M3 M4 \| M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows. Accepts `M1/M2: dummies` and `M3/M4: dummies`: each interdigitated row's end fingers, one of each member, end its diffusion; the pictures draw the rows without dummies, as the rows engine drew them, which proposals/done/composition.md decided that its ports keep (section 6): with a dummy at each end of every row the pair and the mirror meet this rule, but in the rows engine's layouts the pair's dummies' gates were routed to vdd and the cell was 3.4 % larger on gf180mcuD and 3.3 % on sky130A, and nothing that the spec measures rewards them (README.md, finding 8). MP.3, MP.7 and MP.8 state no threshold: the distance, the compactness, the gate and the current direction, the interdigitation and the common centroid hold them, to tolerances of Ledare's own. MP.6 is held in part: by the symmetry test's mirrored parasitics, drops and coupling, where declared; no rule compares the wires' widths and lengths. MP.9 isn't checked yet: matched devices' L and W 2 or 3 times the least, which step 8b-4 checks against twice the least. MP.10 is held in part: no unrelated metal, at precise, holds other nets' metal over the gates to 1 % of their area; not poly or salicided diffusion, nor what lies under them | The geometric intents of `M1/M2` (precise), `M3/M4` (precise) and `M5/M7/M8` (minimal) |
 | Symmetry: Not OK | Every other rule met. Accepts `M1/M2: same coupling`: the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.314 against 0.275 fF on gf180mcuD). Not compared as mirror images, as the pairs give them none: `x` and `y` | The parasitics of its mirrored pairs' nets, each against its mirror image's, and the same coupling of `M1/M2` and `M3/M4` |
 | Drops: OK | Within their limits | The same drops of `M1/M2` and `M3/M4` across their wiring, at the DC state idle |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
@@ -22,7 +22,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: OK | Worst 0.86 of its limit, `vdd: m3` | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 1.1 of at least 3 %, `n-well of M1` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |
@@ -31,7 +31,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: OK | All 17 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 | The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 11 OK, 9 Unchecked, 2 Not OK
+## sky130A: 12 OK, 8 Unchecked, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -49,7 +49,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: OK | Worst 0.60 of its limit, `vss: via1`. `contact` and `li` unchecked: no source limits them | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Contact coverage: OK | Worst 0.13 of 10 squares, `vdd: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
 | Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |

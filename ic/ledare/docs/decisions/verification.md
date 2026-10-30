@@ -4,7 +4,7 @@ DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current and high-voltage
 wells' checks, floating conductors, the report of the checks of what
 sign-off checks, the sign-off table, the tap distance, the well bias, the
-tap contacts and the contact coverage.
+tap contacts, the contact coverage and the redundant cuts.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -3041,34 +3041,38 @@ whose body breaks its rule ("The well bias is held on the circuit,
 ..."); and, since 8b, of the tap contacts and of the contact coverage,
 each region and each net's layer that falls short, or the nearest ("The
 tap contacts are held per region, ...", "The contact coverage reads each
-net's runs without a cut, ..."). Its program is Ledare's, the same for every block, with every PDK's
-descriptor, as DRC's carries every PDK's decks; it holds no judging code,
-not the catalogue that the DRC test judges by: report.py and catalogue.py
-both find the hazards through a library of their own, `:hazards`. The
-test, reading.py's `signoff`, reads `known_violations` under each hazard's
-key:
-- an item of the tap distance or the well bias is a device as the
-  failure prints it, in the form of every item that names a device ("A
-  check's accepted shortfalls are entries of `known_violations`, ..."):
-  "M3", or a dummy that a cell reports, "dummy1"; "X1:M3" of a placed
-  block. listing.bzl checks it by the rule that the voltage check's items
-  share (`_device_problem`). One of the tap contacts is a region,
-  "substrate" or an n-well by the first of its devices, "n-well of M7"
-  (`_region_item`), and one of the contact coverage a net and a layer,
-  "vdd: diff", "vss: li", as the electromigration check's (`_net_and_layer`).
-  Its entry states `at_most` where the check holds a PDK's figure, the tap
+net's runs without a cut, ..."), and of the redundant cuts, each net's
+cut layer with a connection by one cut where two fit ("The redundant cuts
+hold each connection by one cut ..."). Its program is Ledare's, the same
+for every block, with every PDK's descriptor, as DRC's carries every PDK's
+decks; it holds no judging code, not the catalogue that the DRC test
+judges by: report.py and catalogue.py both find the hazards through a
+library of their own, `:hazards`. The test, reading.py's `signoff`, reads
+`known_violations` under each hazard's key:
+- an item of the tap distance or the well bias is a device as the failure
+  prints it, in the form of every item that names a device ("A check's
+  accepted shortfalls are entries of `known_violations`, ..."): "M3", or a
+  dummy that a cell reports, "dummy1"; "X1:M3" of a placed block.
+  listing.bzl checks it by the rule that the voltage check's items share
+  (`_device_problem`). One of the tap contacts is a region, "substrate" or
+  an n-well by the first of its devices, "n-well of M7" (`_region_item`),
+  and one of the contact coverage a net and a layer, "vdd: diff", "vss:
+  li", as the electromigration check's (`_net_and_layer`), and one of the
+  redundant cuts a net and a cut's layer, "vdd: mcon", alike. Its entry
+  states `at_most` where the check holds a PDK's figure, the tap
   distance's, the tap contacts' and the contact coverage's, and none of
-  the well bias, a rule;
+  the well bias or the redundant cuts, rules;
 - none takes an opt-out: a cell without a transistor, or for the well
   bias a resistor, or for the contact coverage diffusion or the conductor
-  that it holds, has nothing that they hold, and its report no finding of
-  it;
+  that it holds, or for the redundant cuts the cuts that it holds, has
+  nothing that they hold, and its report no finding of it;
 - a listed shortfall of the tap distance marks the block unfinished, as
   DRC's does ("A block that lists what a foundry or its use rejects is
   unfinished, ..."): LU.3 and LU.4 are GF180MCU's rules, which its deck
   doesn't code and a foundry rejects all the same (decided by the user,
-  !283); one of the well bias, the tap contacts or the contact coverage,
-  guidelines that no foundry rejects, is a trade-off that a finished
+  !283); one of the well bias, the tap contacts, the contact coverage or
+  the redundant cuts, guidelines that no foundry rejects, is a trade-off
+  that a finished
   block may accept, with why ("The well bias is held on the circuit,
   ...");
 - what kept a check from measuring the cell is in the report's `errors`,
@@ -3183,7 +3187,7 @@ foundry rejects an uncoded guideline, and a block breaks its letter on
 purpose, with why).
 
 
-## The tap contacts and the contact coverage
+## The tap contacts, the contact coverage and the redundant cuts
 
 **The tap contacts are held per region: each n-well's taps' contacts, the
 n-wells that touch as one, against the area of the channels in it, and the
@@ -3279,14 +3283,61 @@ far from one); the old KLayout deck's licon.12, every diffusion wider than
 5.7 µm beside a gate whatever its contacts (sky130A.lydrc, which reads no
 contact, and isn't the deck that Ledare runs).
 
+**The redundant cuts hold each connection by one cut where the shapes
+that it lands on have room for two, the single one moved if need be,
+Ledare's reading of "a second cut fits": SKY130's x.18 and GF180MCU's
+notes on single cuts (proposals/signoff.md, step 8; gf180mcuD's decided by
+the user, 2026-10-30).** x.18, flagged RR, "Recommended rule at any IP
+level", reads: "Use redundant mcon, via, via2, via3 and via4"; "Locations
+where additional vias/contacts can be added to existing single
+vias/contacts will be identified by this rule"; "Single via under
+areaid.core and areaid.standarc are excluded from the single via check",
+markers that Ledare draws neither of. GF180MCU's contact and via pages
+advise the same without a rule, 7.12's note 2, "For better yield and
+reliability try to avoid single contacts on any layer", and 7.14's note 3,
+of vias. Neither states a figure; each PDK's answer names the cuts that it
+holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it
+names, ..."). A redundant cut is a second beside the first, a double via.
+ic/ledare/layout/signoff/redundant_cuts.py, in the sign-off checks'
+action, reads the cell flat:
+- a connection is a piece of the cut's conductor below and one of its
+  conductor above, each the layer's shapes of one net that touch, with the
+  cuts between them; one by a single cut is held;
+- two cuts fit where each lies within one of the shapes that the single
+  cut lands on, of each conductor, by the descriptor's enclosures of the
+  cut, its ends on either pair of opposite sides, the layer's space apart
+  along x or along y and as far from every other cut of the layer: room
+  for the single cut and a second, by the descriptor's cut sizes, spaces
+  and enclosures. That the single cut may move is Ledare's reading of "can
+  be added to": a tap's strip one cut long centres its cut, leaving room
+  for two and none beside it;
+- an item is a net and the cut's layer, "vdd: mcon", as the contact
+  coverage names its items, at its first such connection from the bottom
+  left, with how many it has; a finding has no value, as the rule states
+  no figure, and a listed one is a trade-off, as both are recommendations.
+
+What the probe found and the check finds today is proposals/signoff.md's
+step 8b-2: none on today's 49 layouts. *Rejected:* a second cut beside the
+single one where it stands (the tap strips that the probe found would
+pass); a second cut anywhere in the two pieces' overlap (12 of the current
+DAC's `vss` via1s on sky130A join an m1 and an m2 that cross again
+elsewhere, with room for one cut there: another path, not a second cut
+beside the single one); a place across two shapes of a conductor, or
+nearer another cut on a diagonal than along x or y, which DRC may pass and
+the check doesn't measure (it would merge shapes and measure corners);
+gf180mcuD unchecked, as the proposal first had it (its notes ask for what
+x.18 asks, without a rule ID, and no gf180mcuD layout has a single cut
+with room for two).
+
 ## Deferred
 
 * **The guidelines with a figure that the sign-off checks don't hold
-  yet**: SKY130's redundant cuts (x.18) and its preferred 100 µA per µm of
-  a resistor's width, and GF180MCU's metal over a matched device's cuts on
-  every side (CO.6iii, Vn.3iii and Vn.4iii).
-  [proposals/signoff.md](../proposals/signoff.md)'s steps 8b-2, 8b-3 and
-  8c build them, as decided.
+  yet**: SKY130's preferred 100 µA per µm of a resistor's width, and
+  GF180MCU's metal over a matched device's cuts on every side (CO.6iii,
+  Vn.3iii and Vn.4iii), and its matched devices' L and W against twice the
+  least (MP.9), a rule of the matching test.
+  [proposals/signoff.md](../proposals/signoff.md)'s steps 8b-3, 8c and
+  8b-4 build them, as decided.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

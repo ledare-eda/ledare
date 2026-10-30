@@ -892,6 +892,25 @@ class DescriptorTest(unittest.TestCase):
                     self.assertIn(conductor.layer, conductors)
                     self.assertGreater(conductor.at_most_squares, 0)
 
+    def test_redundant_cut_rules(self) -> None:
+        """A PDK that answers the redundant cuts by the cuts that it holds
+        names cuts of its layout, each once, whose conductors below and
+        above the layout encloses them by, so that the check can say where
+        two fit."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            answer = pdk_lib.signoff(pdk).redundant_cuts
+            if answer.WhichOneof("answer") != "limits":
+                continue
+            with self.subTest(pdk=name):
+                cuts = list(answer.limits.cuts)
+                self.assertTrue(cuts)
+                self.assertEqual(len(cuts), len(set(cuts)))
+                tech = Tech(pdk)
+                for cut in cuts:
+                    for layer in (*tech.cut(cut).below, tech.cut(cut).above):
+                        tech.enclosure(layer, cut)
+
     def test_what_the_checks_leave_out_says_why(self) -> None:
         """Each omission that a PDK's answers name, of DRC's decks or of the
         matching test's rules, says what and why."""

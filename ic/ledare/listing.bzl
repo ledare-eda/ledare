@@ -400,6 +400,21 @@ CHECKS = {
         spec = True,
         unfinished = True,
     ),
+    # A connection by one cut where two fit, a hazard of the catalogue that
+    # Ledare's check answers by the PDK's rule, which states no figure
+    # (ic/ledare/layout/signoff/redundant_cuts.py, SKY130's x.18, GF180MCU's
+    # notes on single cuts): an item is a net and the cut's layer, "vdd:
+    # mcon". A cell without cuts has none, which no opt-out needs to say. A
+    # guideline, so a listed shortfall is a trade-off.
+    "redundant_cuts": struct(
+        figure = False,
+        item = _net_and_layer,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # Each resistor's current per um of its width against the PDK's figure,
     # at the DC states that the electromigration check's pool simulates
     # (ic/ledare/layout/signoff/resistor_currents.py): a hazard of the

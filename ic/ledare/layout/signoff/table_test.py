@@ -118,7 +118,7 @@ def _reports() -> table.Reports:
                     unit="squares",
                 ),
             ],
-            checked=["tap_distance", "contact_coverage"],
+            checked=["tap_distance", "contact_coverage", "redundant_cuts"],
         ),
         matching=verification_pb2.MatchingReport(
             cell="toy",
@@ -383,9 +383,17 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(
             {status for check, status in statuses.items()}, {table.OK, table.UNCHECKED}
         )
-        for check in ("DRC", "LVS", "Matching", "Voltages", "Tap distance", "Spec"):
+        for check in (
+            "DRC",
+            "LVS",
+            "Matching",
+            "Voltages",
+            "Tap distance",
+            "Redundant cuts",
+            "Spec",
+        ):
             self.assertEqual(statuses[check], table.OK, check)
-        for check in ("Well bias", "Aging", "Redundant cuts", "The chip's"):
+        for check in ("Well bias", "Aging", "The chip's"):
             self.assertEqual(statuses[check], table.UNCHECKED, check)
         reports = _reports()
         reports.drc = _drc(

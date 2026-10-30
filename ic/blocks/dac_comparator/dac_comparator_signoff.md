@@ -4,13 +4,13 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 8 OK, 13 Unchecked, 1 Not OK
+## gf180mcuD: 9 OK, 12 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
 | DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: Not OK | Every other rule met. `XC:M1/M2` (interdigitation, dummies and common centroid), `XC:M3/M4` (current direction, interdigitation and dummies) and `XC:M5/M6` (current direction, interdigitation and dummies) fall short as in XC's cell by itself, which its block's own test checks. `XN:C0/C1/C2/C3/C4/CD` not checked: its members are capacitors, which have no rules yet. `XP:C0/C1/C2/C3/C4/CD` not checked: its members are capacitors, which have no rules yet. MP.3, MP.7 and MP.8 state no threshold: the distance, the compactness, the gate and the current direction, the interdigitation and the common centroid hold them, to tolerances of Ledare's own. MP.6 is held in part: by the symmetry test's mirrored parasitics, drops and coupling, where declared; no rule compares the wires' widths and lengths. MP.9 isn't checked yet: matched devices' L and W 2 or 3 times the least, which step 8b-2 checks against twice the least, after its probe. MP.10 is held in part: no unrelated metal, at precise, holds other nets' metal over the gates to 1 % of their area; not poly or salicided diffusion, nor what lies under them | The geometric intents of `XC:M1/M2` (precise), `XC:M3/M4` (moderate), `XC:M5/M6` (moderate), `XC:M7/M8` (minimal), `XC:M9/M10` (minimal), `XN:C0/C1/C2/C3/C4/CD` (precise) and `XP:C0/C1/C2/C3/C4/CD` (precise) |
+| Matching: Not OK | Every other rule met. `XC:M1/M2` (interdigitation, dummies and common centroid), `XC:M3/M4` (current direction, interdigitation and dummies) and `XC:M5/M6` (current direction, interdigitation and dummies) fall short as in XC's cell by itself, which its block's own test checks. `XN:C0/C1/C2/C3/C4/CD` not checked: its members are capacitors, which have no rules yet. `XP:C0/C1/C2/C3/C4/CD` not checked: its members are capacitors, which have no rules yet. MP.3, MP.7 and MP.8 state no threshold: the distance, the compactness, the gate and the current direction, the interdigitation and the common centroid hold them, to tolerances of Ledare's own. MP.6 is held in part: by the symmetry test's mirrored parasitics, drops and coupling, where declared; no rule compares the wires' widths and lengths. MP.9 isn't checked yet: matched devices' L and W 2 or 3 times the least, which step 8b-4 checks against twice the least. MP.10 is held in part: no unrelated metal, at precise, holds other nets' metal over the gates to 1 % of their area; not poly or salicided diffusion, nor what lies under them | The geometric intents of `XC:M1/M2` (precise), `XC:M3/M4` (moderate), `XC:M5/M6` (moderate), `XC:M7/M8` (minimal), `XC:M9/M10` (minimal), `XN:C0/C1/C2/C3/C4/CD` (precise) and `XP:C0/C1/C2/C3/C4/CD` (precise) |
 | Symmetry: OK | Every rule met | The parasitics of its mirrored pairs' nets, each against its mirror image's |
 | Drops: OK | No matched group asks for the same drops |  |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
@@ -22,7 +22,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches |  |
 | Tap contacts: OK | Worst 6.8 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |
@@ -31,7 +31,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: Unchecked | None: nothing judges the block, so no other block can use it |  |
 | The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 7 OK, 14 Unchecked, 1 Not OK
+## sky130A: 8 OK, 13 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -49,7 +49,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches |  |
 | Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Contact coverage: OK | Worst 0.12 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
 | Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |

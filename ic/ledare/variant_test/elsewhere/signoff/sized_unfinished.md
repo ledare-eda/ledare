@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 9 OK, 12 Unchecked, 1 Not OK
+## gf180mcuD: 10 OK, 11 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -22,7 +22,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a fixture of variants, which simulates nothing: its spec declares no DC state and no activity |  |
 | Tap contacts: OK | Worst 9.7 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |

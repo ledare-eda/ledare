@@ -389,6 +389,49 @@ def contact_coverage(pdk: Pdk) -> Fixture:
     return Fixture(layout.finish(), block.package)
 
 
+# How long the redundant cuts' fixture draws its pad of m1 and m2, beyond
+# the one cut that joins them and its ends' enclosures, in pitches of that
+# cut: room for as many more.
+PAD_PITCHES = 3
+
+
+def redundant_cuts(pdk: Pdk) -> Fixture:
+    """A connection by one cut where more fit: the least NMOS over its
+    substrate tap, as the tap contacts' fixture draws it, and its tap's rail
+    run on beyond the tap's end on m1 as a pad, under a pad of m2 as long,
+    the two joined by one cut at the far end, the pads as tall as the rail,
+    which holds a via's pad either way, and as long as the cut, its ends'
+    enclosures and PAD_PITCHES of its pitches. All of the tap's net, so that
+    nothing floats."""
+    netlist = Netlist()
+    netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
+    block = netlist.build("redundant_cuts", [inp("g")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row("M1", name="nmos", sd="down"), tap("b", name="ground")
+    )
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    rail = native.pins["ground.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("nmos.b.sd."):
+            x = region.rect.cx
+            layout.wire("b", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("nmos.g.")]
+    layout.pin("g", "m1", gate.rect)
+    via = tech.cut_between("m1", "m2")
+    ends = max(tech.enclosure(layer, via.name).ends for layer in ("m1", "m2"))
+    size, pitch = via.size_nm, via.size_nm + via.space_nm
+    end = tech.snap_up(rail.x1 + 2 * ends + size + PAD_PITCHES * pitch)
+    pad = Rect(rail.x1, rail.y0, end, rail.y1)
+    layout.add("m1", pad, "b")
+    layout.add("m2", pad, "b")
+    x = end - ends - size
+    y = tech.snap_down(rail.cy - size // 2)
+    layout.add(via.name, Rect(x, y, x + size, y + size), "b")
+    return Fixture(layout.finish(), block.package)
+
+
 # The fixture of each hazard that has one, by its field of `Signoff`.
 FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "antenna": _antenna,
@@ -396,6 +439,7 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "well_bias": well_bias,
     "tap_contacts": tap_contacts,
     "contact_coverage": contact_coverage,
+    "redundant_cuts": redundant_cuts,
 }
 
 

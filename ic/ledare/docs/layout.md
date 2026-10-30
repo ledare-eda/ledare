@@ -517,7 +517,7 @@ The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the
 layout action drew to the hazards of the PDK's catalogue that Ledare's
 checks answer from them: the tap distance, the well bias, the tap
-contacts and the contact coverage. Each
+contacts, the contact coverage and the redundant cuts. Each
 transistor's diffusion, the run of each of its fingers (below), is held
 to what the PDK's rules allow it, at its space to an n-well, by its
 furthest point from the nearest contact of a tap of its region, around
@@ -584,6 +584,20 @@ on into the shapes of its net that touch it where no cut does, so an L of
 li is measured from its nearest cut around the corner. The rows contact
 every source and drain along it and draw li only over cuts, so today's
 blocks meet both by far.
+
+The redundant cuts hold each connection by one cut, between a piece of its
+conductor below and one above, where the shapes that it lands on have
+room for two, the single one moved if need be: SKY130's x.18, "Use
+redundant mcon, via, via2, via3 and via4", and GF180MCU's notes on single
+contacts and vias, recommendations, by a net and the cut's layer:
+
+```text
+  redundant_cuts: vss: mcon: breaks the rule, at (0.00, 0.09) um; a connection by one mcon, between li and m1, with room for two
+    (SkyWater's periphery rules, x.18, a guideline)
+```
+
+The rows fill a tap's strips with as many cuts as fit, so today's blocks
+have none.
 
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`

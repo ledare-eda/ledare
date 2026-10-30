@@ -451,6 +451,18 @@ history.
   would have taken about 0.94 µm and no edit of the picture. *Proposal:*
   `tap(..., contact_rows=n)`, n rows of contacts in one tap row, which
   `rail_width` and the tap distance read as one.
+- **A strap stack's cuts are drawn before its straps take their extents**
+  (!303). `_strap_stack` (mos.py) puts the cuts between two strap layers
+  in the pad over the contacts below, and `tap_row` then runs each strap
+  from end to end of the tap, so a tap one contact long kept one mcon in
+  strips 0.68 µm long, with room for two, which SKY130's x.18 asks for;
+  and a long tap's strips kept one or two fewer than fit, in three blocks.
+  8b-2 refills a tap's (`_strip_cuts`). The rows' sources, drains and gate
+  heads draw their stacks the same way, at the extents that they keep, so
+  nothing finds them short today; a strap that a later change lengthens
+  would keep its stack's cuts. *Proposal:* the cuts between two straps
+  drawn from the straps' final shapes, in one place, as many as fit, so
+  that every strap that the rows draw holds x.18 by construction.
 
 ## Footguns
 
@@ -1760,6 +1772,20 @@ history.
   readers load"). *Proposal:* the
   extracted netlist's marks, which extract.py writes and the runner
   reads, in a module of their own that eda.py imports.
+- **A sign-off answer's message in pdk.proto reruns every spec's
+  planning** (!303). The sign-off answers are in a file that only their
+  readers load (decisions/pdks_and_tools.md, "A sign-off answer is in a
+  file that only its readers load, ..."), but their messages are in
+  pdk.proto, which every program that draws or simulates loads: 8b-2's
+  `RedundantCuts`, which only the sign-off checks read, reran 1,293
+  planning actions (1.30 h of action time), 678 merges (0.48 h), and every
+  layout, DRC, LVS, extraction and report, in a build of every table, of
+  which only the six layouts that `tap_row` moved simulated anything. 8b-3
+  and 8c, each with a sign-off message of its own, would pay it again.
+  *Proposal:* the messages of the answers that only checks read in a proto
+  of their own, beside the sign-off files, which the descriptor's
+  `Signoff` doesn't import, so that a new hazard's message reruns the
+  checks that read it alone.
 - **An action's CPU time is in no log** (!277). Measuring what making the
   checks report actions cost took `--run_under=/usr/bin/time` for the
   tests, and for the actions their command lines from `bazel aquery`,
@@ -1934,6 +1960,16 @@ history.
   its condition; and a README's table of current results generated and
   checked as the qualification table is, or each figure naming its test,
   label and condition, so that a check can compare it with the report.
+- **A `schematic_only` sweep fails every test of a variant whose layout
+  doesn't draw** (!303). A spec that measures its layout (`test_area`) has
+  the sweep draw it, and where it can't, every test of the variant fails
+  at its preparation, its schematic's too: 8b-2's probe of the
+  preamplifier at L = 0.56 µm, whose picture can't draw it (two columns at
+  one x) or whose rows the tap distance refuses, lost all 152 of its
+  tests' conditions, which a second sweep that named the tests but the
+  area's (`--tests`) measured. *Proposal:* a `schematic_only` sweep
+  reports a layout that doesn't draw as the failure of the tests that
+  measure it, and runs the others.
 
 ## Deferred
 

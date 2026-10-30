@@ -28,8 +28,9 @@ answers needs a fixture, as nothing else checks the claim.
 
 The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
-distance's since step 5a, the well bias's since 8a and the tap contacts'
-and the contact coverage's since 8b, and the unchecked
+distance's since step 5a, the well bias's since 8a, the tap contacts'
+and the contact coverage's since 8b-1 and the redundant cuts' since 8b-2,
+and the unchecked
 hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
@@ -360,6 +361,23 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(sorted(found), sorted(["b: diff", f"b: {lowest}"]))
         self.assertGreaterEqual(found["b: diff"], fixtures.UNCONTACTED_NM / 1000)
         self.assertGreaterEqual(found[f"b: {lowest}"], fixtures.STUB_WIDTHS)
+
+    def test_the_redundant_cuts_are_the_pad_s(self) -> None:
+        """The redundant cuts' fixture's one connection by a single cut where
+        more fit is its pad's, between m1 and m2, where Ledare's check
+        answers the hazard: sky130A's x.18, and gf180mcuD's notes on single
+        cuts."""
+        _, signoff, _ = self._reports("redundant_cuts")
+        found = [f for f in signoff.findings if f.hazard == "redundant_cuts"]
+        answer = self.answers.redundant_cuts
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, [])
+            self.assertIn("redundant_cuts", [u.hazard for u in signoff.unchecked])
+            return
+        via = Tech(self.pdk).cut_between("m1", "m2").name
+        (finding,) = found
+        self.assertEqual(finding.item, f"b: {via}")
+        self.assertIn(f"a connection by one {via}", finding.context)
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

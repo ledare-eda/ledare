@@ -557,8 +557,9 @@ message Signoff {
   // diffusion and li that no contact covers within a distance (SKY130's
   // licon.12 and li.2);
   ContactCoverage contact_coverage = 9;
-  // a connection by one cut where two fit (SKY130's x.18).
-  Hazard redundant_cuts = 10;
+  // a connection by one cut where two fit (SKY130's x.18, GF180MCU's notes
+  // on single cuts).
+  RedundantCuts redundant_cuts = 10;
 
   // What the PDKs don't publish enough to check (signoff.md, "What the
   // PDKs don't publish enough to check") and no other check covers, each
@@ -801,6 +802,33 @@ message ConductorSquares {
   // SKY130's li.2, "Max ratio of length to width of LI without licon or
   // mcon", 10.
   double at_most_squares = 2;
+}
+
+// A connection by one cut where its two conductors have room for two
+// (SKY130's x.18; GF180MCU's 7.12 note 2 and 7.14 note 3), which Ledare's
+// check reads from the drawn cell (ic/ledare/layout/signoff/
+// redundant_cuts.py). Only that check and the tests read it, in the PDK's
+// sign-off file.
+message RedundantCuts {
+  oneof answer {
+    RedundantCutRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: SKY130's x.18 is flagged RR, "Recommended rule at
+  // any IP level", and GF180MCU's notes number no rule.
+  bool guideline = 4;
+  // Where `limits` come from ("SkyWater's periphery rules, x.18"); required
+  // with them.
+  string source = 5;
+}
+
+// The cuts that the rule holds, each a cut of the descriptor's layout, by
+// its name: SKY130's x.18, "Use redundant mcon, via, via2, via3 and via4",
+// "mcon" to "via4" and "capm_via", which is via3's layer; GF180MCU's every
+// contact and via. A rule that states no figure.
+message RedundantCutRules {
+  repeated string cuts = 1;
 }
 
 // What the voltage check holds the voltages across each device's terminals

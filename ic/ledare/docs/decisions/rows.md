@@ -133,6 +133,24 @@ most of the StrongARM's wiring); starting a new well where the bulk net
 changes (wells on different nets need their space between them, as a row
 outside wells gives them).
 
+**A tap row's strips carry as many cuts between them as fit, from end to
+end of the tap, at no area (decided by the user, 2026-10-30).** `tap_row`
+(mos.py) draws a tap's contacts along it and the strap stack over them up
+to `m1`, then runs each strap layer from end to end of the tap, and
+`_strip_cuts` then draws as many cuts between two strap layers as fit in
+the row of the stack's cuts, within both strips by the cut's enclosures,
+where more fit than the stack's: sky130A's mcons between `li` and `m1`,
+which the stack drew over the contacts alone, so that a tap one contact
+long had one mcon in strips with room for two, which the redundant cuts'
+check finds (verification.md, "The redundant cuts hold each connection by
+one cut ..."). gf180mcuD's taps contact `m1` directly, with no cut between
+straps. The layouts that it moved are proposals/signoff.md's step 8b-2.
+*Rejected:* more cuts only where the stack put one (it would leave a long
+strip with fewer cuts than fit, against the proposal's "as many as fit",
+which the user confirmed after !303's review); redrawing every strip's
+cuts (it would re-centre cuts in layouts that gain none); a second row of
+cuts (the strips are one cut tall).
+
 **A row's taps hold it within its devices' tap distance by the module
 that the sign-off check holds a finished cell to: each point of its
 diffusion to the contacts of the nearest tap rows that reach it, around
