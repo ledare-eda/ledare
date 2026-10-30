@@ -96,84 +96,47 @@ _SHORTFALLS = {
     "sky130A": _SKY130A["1.5"],
 }
 
-# What the activities' transients put beyond the voltage figures that hold
-# DC (decisions/verification.md, "A switching block lists each excursion of
-# its activities, ..."), by PDK: each item that the voltage test finds over
-# its figure, a device and a quantity, with its `at_most`, two of its
-# tolerances above its worst ratio, rounded up to a hundredth
-# (voltages_reading.py's `at_most`), as the test's failure prints it. They
+# What the activities' transients put beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each node that its
+# activities kick past a rail, ..."), by PDK: each node that puts items over
+# their figures, as the voltage test's failure prints it, with an `at_most`
+# for each cause of its items, "forward bias" or "overshoot", the largest over
+# its items of that cause, each two of its tolerances above its worst ratio,
+# rounded up to a hundredth (voltages_reading.py's `at_most`), of which
+# ic/blocks/voltages.bzl makes an entry each with its cause's reason. They
 # depend on the activities' ideal clock edges, 2 % of a period, as no use
 # states what drives the clocks: a gate's edge adds items (README.md,
-# "Electromigration"), so the entries are no bound, and they change when a
-# use states the driver and the bench drives the clocks from it. The reasons
-# are ic/blocks/voltages.bzl's.
+# "Electromigration"), so the entries are no bound, and they change when a use
+# states the driver and the bench drives the clocks from it.
 _EXCURSIONS = {
     "gf180mcuD": {
-        "M10: V_DS": 1.09,
-        "M10: V_GB": 1.03,
-        "M10: V_GD": 1.08,
-        "M10: V_GS": 1.09,
-        "M3: V_DS": 1.02,
-        "M4: V_DS": 1.02,
-        "M5: V_DS": 1.08,
-        "M5: V_GB": 1.07,
-        "M5: V_GD": 1.06,
-        "M5: V_GS": 1.07,
-        "M6: V_DS": 1.08,
-        "M6: V_GB": 1.07,
-        "M6: V_GD": 1.06,
-        "M6: V_GS": 1.07,
-        "M7: V_DS": 1.08,
-        "M7: V_GB": 1.08,
-        "M7: V_GD": 1.08,
-        "M7: V_GS": 1.08,
-        "M8: V_DS": 1.08,
-        "M8: V_GB": 1.08,
-        "M8: V_GD": 1.08,
-        "M8: V_GS": 1.08,
-        "M9: V_DS": 1.09,
-        "M9: V_GB": 1.03,
-        "M9: V_GD": 1.08,
-        "M9: V_GS": 1.09,
+        "fn": {"overshoot": 1.07},
+        "fp": {"overshoot": 1.07},
+        "outn": {"overshoot": 1.08},
+        "outp": {"overshoot": 1.08},
+        "tail2": {"overshoot": 1.09},
     },
     "sky130A": {
-        "M10: V_DS": 1.16,
-        "M10: V_GD": 1.16,
-        "M10: V_GS": 1.16,
-        "M10: forward V_DB": 3.08,
-        "M10: forward V_SB": 3.37,
-        "M10: reverse V_DB": 1.04,
-        "M11: forward V_DB": 3.37,
-        "M1: reverse V_DB": 1.08,
-        "M2: reverse V_DB": 1.08,
-        "M3: V_DS": 1.03,
-        "M3: forward V_DB": 1.51,
-        "M3: reverse V_DB": 1.03,
-        "M4: V_DS": 1.03,
-        "M4: forward V_DB": 1.51,
-        "M4: reverse V_DB": 1.03,
-        "M5: V_DS": 1.16,
-        "M5: V_GD": 1.15,
-        "M5: V_GS": 1.08,
-        "M5: reverse V_DB": 1.16,
-        "M6: V_DS": 1.16,
-        "M6: V_GD": 1.15,
-        "M6: V_GS": 1.08,
-        "M6: reverse V_DB": 1.16,
-        "M7: V_DS": 1.16,
-        "M7: V_GD": 1.16,
-        "M7: V_GS": 1.16,
-        "M7: reverse V_DB": 1.16,
-        "M8: V_DS": 1.16,
-        "M8: V_GD": 1.16,
-        "M8: V_GS": 1.16,
-        "M8: reverse V_DB": 1.16,
-        "M9: V_DS": 1.16,
-        "M9: V_GD": 1.16,
-        "M9: V_GS": 1.16,
-        "M9: forward V_DB": 3.08,
-        "M9: forward V_SB": 3.37,
-        "M9: reverse V_DB": 1.04,
+        "fn": {
+            "forward bias": 1.51,
+            "overshoot": 1.08,
+        },
+        "fp": {
+            "forward bias": 1.51,
+            "overshoot": 1.08,
+        },
+        "outn": {
+            "forward bias": 3.08,
+            "overshoot": 1.16,
+        },
+        "outp": {
+            "forward bias": 3.08,
+            "overshoot": 1.16,
+        },
+        "tail2": {
+            "forward bias": 3.37,
+            "overshoot": 1.16,
+        },
     },
 }
 

@@ -216,6 +216,10 @@ too, where the ideal edges held them at the supply: the voltage test
 reports 8 items over their figures on gf180mcuD, at 1.1 of the supply
 alone, and 9 on sky130A, 3 of them at 1.8 V too, where the 20 ps edges
 gave 2 and 5, and one to six copies give as many. `known_violations` lists
-each (`_EXCURSIONS` in BUILD.bazel). The test's pool simulates 15
-transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s on
-gf180mcuD.
+the two nodes that put them there on each PDK, each with a bound for each
+cause of its items, a forward bias or an overshoot (`_EXCURSIONS` in
+BUILD.bazel): its input `a`, kicked to 3.77 V and to −0.11 V on gf180mcuD,
+2.12 V and −0.09 V on sky130A, which puts 6 and 4 of the items over their
+figures; and its output `y`, the other 2 and 5. The test's pool simulates
+15 transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s
+on gf180mcuD.

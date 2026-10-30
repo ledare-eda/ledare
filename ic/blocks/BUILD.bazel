@@ -30,8 +30,9 @@ py_library(
     deps = ["//ic/ledare/schematic"],
 )
 
-# The reasons that `excursions` gives the switching blocks' listed
-# excursions, by PDK, cause and stimulus (voltages_test.bzl).
+# The entries that `excursions` makes of the nodes that the switching
+# blocks list, one for each cause that a node bounds, with its reason by
+# PDK, cause and stimulus (voltages_test.bzl).
 voltages_bzl_test_suite(name = "voltages_bzl")
 
 # The switched-capacitor stage in front of the SAR ADC stepping without

@@ -204,11 +204,47 @@ def _device_and_quantity(item):
     """
     device, separator, quantity = item.rpartition(": ")
     if not separator or not device or device != device.strip() or " " in device or quantity not in _VOLTAGE_QUANTITIES:
-        return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\"; the quantities are %s" % ", ".join(_VOLTAGE_QUANTITIES)
+        return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\", nor a node and a cause, \"fn: overshoot\"; the quantities are %s" % ", ".join(_VOLTAGE_QUANTITIES)
     problem = _device_problem(device)
     if problem:
         return "names %s, which %s" % (device, problem)
     return None
+
+def _node_problem(node):
+    """What is wrong with `node` as the voltage check names a node, or None.
+
+    A node is a net of the target's own module, a port's among them, by its
+    name, "fn", "M1.d", and one inside a placed block that no port of it
+    carries out by the path of its instances, joined by "/" alone, and ":",
+    "X1:mid", "X1/X3:mid", as a device is named; not by a cell's path
+    ("X1/mid").
+    """
+    path, colon, name = node.rpartition(":")
+    if " " in node or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path or "." in path)):
+        return "isn't a node as the check names it: a net of the block's own module by its name, \"fn\", and one inside a placed block by the path of its instances and \":\", \"X1:mid\" or \"X1/X3:mid\", not by a cell's path (\"X1/mid\")"
+    return None
+
+# What puts a voltage check's item over its figure at a node, by which a
+# node's entry bounds it (`CAUSES` in ic/ledare/layout/signoff/
+# voltages_reading.py).
+_VOLTAGE_CAUSES = ["forward bias", "overshoot"]
+
+def _voltage_item(item):
+    """What is wrong with `item` as the voltage check lists a shortfall, or None.
+
+    A shortfall is listed by the node that puts it over its figure and the
+    cause, "fn: overshoot", "X1:mid: forward bias", each cause of a node with
+    a bound of its own (decided by the user on 2026-10-30), or, where no node
+    does, by its item, a device and a quantity, "M3: V_GS", or a class and
+    its supply, "core: supply" (`_device_and_quantity`).
+    """
+    node, separator, cause = item.rpartition(": ")
+    if separator and cause in _VOLTAGE_CAUSES:
+        problem = _node_problem(node)
+        return "names %s, which %s" % (node, problem) if problem else None
+    if not separator:
+        return "isn't a node and a cause, \"fn: overshoot\", as the check lists what a node puts over its figure; the causes are %s" % ", ".join(_VOLTAGE_CAUSES)
+    return _device_and_quantity(item)
 
 def _device_item(item):
     """What is wrong with `item` as a device, or None.
@@ -381,10 +417,12 @@ CHECKS = {
     # figures, at the use's supplies (ic/ledare/layout/signoff/voltages.py):
     # a hazard of the catalogue that Ledare's check answers, which a target
     # with nothing that declares a DC state or an activity opts out of, as
-    # its use states no lifetime.
+    # its use states no lifetime. An item is the node that puts what falls
+    # short over its figure and the cause, or, where no node does, a device
+    # and a quantity, or a class and its supply (`_voltage_item`).
     "voltages": struct(
         figure = True,
-        item = _device_and_quantity,
+        item = _voltage_item,
         layout = True,
         opt_out = True,
         deck = False,

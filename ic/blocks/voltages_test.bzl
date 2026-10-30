@@ -1,5 +1,6 @@
-"""Unit tests of voltages.bzl: the reason that `excursions` gives each item,
-by its PDK, its cause and its stimulus."""
+"""Unit tests of voltages.bzl: the entries that `excursions` makes of each
+node, one for each cause that it bounds, each with its PDK's reason for
+the cause and its stimulus."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load(":voltages.bzl", "excursions")
@@ -7,32 +8,32 @@ load(":voltages.bzl", "excursions")
 def _reasons_impl(ctx):
     env = unittest.begin(ctx)
     found = excursions({
-        "gf180mcuD": {"M1: V_GS": 1.08, "X1:MP: V_DS": 1.04},
+        "gf180mcuD": {
+            "X1:mid": {"overshoot": 1.04},
+            "fn": {"overshoot": 1.08},
+        },
         "sky130A": {
-            "MN: V_GS": 1.09,
-            "MN: reverse V_DB": 1.06,
-            "MP: forward V_DB": 1.07,
-            "X1:MP: forward V_SB": 1.15,
+            "outp": {"forward bias": 3.38, "overshoot": 1.16},
+            "tail": {"overshoot": 1.09},
         },
     }, "ideal clocks")
     asserts.equals(env, ["gf180mcuD", "sky130A"], sorted(found))
-    asserts.equals(env, 1.08, found["gf180mcuD"]["M1: V_GS"]["at_most"])
-    asserts.equals(env, 1.07, found["sky130A"]["MP: forward V_DB"]["at_most"])
+    asserts.equals(env, ["X1:mid: overshoot", "fn: overshoot"], sorted(found["gf180mcuD"]))
+    asserts.equals(env, ["outp: forward bias", "outp: overshoot", "tail: overshoot"], sorted(found["sky130A"]))
 
-    # A forward bias by its quantity, a placed block's device too; any other
-    # quantity, a reverse bias among them, past the rail.
-    for item in ("MP: forward V_DB", "X1:MP: forward V_SB"):
-        forward = found["sky130A"][item]["why"]
-        asserts.true(env, "forward-biasing" in forward, forward)
-        asserts.true(env, "decisions 3 and 7;" in forward, forward)
-        asserts.true(env, "rather than answered unchecked" in forward, forward)
-    for item in ("MN: reverse V_DB", "MN: V_GS"):
-        why = found["sky130A"][item]["why"]
-        asserts.true(env, "kicked past the rail" in why, why)
-        asserts.true(env, "decisions 3, 7 and 11;" in why, why)
-    for item in ("M1: V_GS", "X1:MP: V_DS"):
-        why = found["gf180mcuD"][item]["why"]
-        asserts.true(env, "past 3.63 V" in why, why)
+    # Each cause of a node has its own bound and its own reason.
+    asserts.equals(env, 3.38, found["sky130A"]["outp: forward bias"]["at_most"])
+    asserts.equals(env, 1.16, found["sky130A"]["outp: overshoot"]["at_most"])
+    forward = found["sky130A"]["outp: forward bias"]["why"]
+    asserts.true(env, "forward-biases" in forward, forward)
+    asserts.true(env, "decisions 3 and 7;" in forward, forward)
+    asserts.false(env, "kicked past a rail" in forward, forward)
+    past = found["sky130A"]["outp: overshoot"]["why"]
+    asserts.true(env, "kicked past a rail" in past, past)
+    asserts.true(env, "decisions 3, 7 and 11;" in past, past)
+    asserts.false(env, "forward-biases" in past, past)
+    for entry in found["gf180mcuD"].values():
+        asserts.true(env, "past 3.63 V" in entry["why"], entry["why"])
 
     # Each with the stimulus that it depends on, and nothing that a test's
     # line of arguments can't hold.
@@ -40,8 +41,8 @@ def _reasons_impl(ctx):
         for entry in found[pdk].values():
             asserts.true(env, "a gate's edge adds items" in entry["why"], entry["why"])
             asserts.false(env, "|" in entry["why"] or "\n" in entry["why"], entry["why"])
-    gates = excursions({"sky130A": {"MP: forward V_DB": 1.07}}, "gates")
-    why = gates["sky130A"]["MP: forward V_DB"]["why"]
+    gates = excursions({"sky130A": {"y": {"forward bias": 1.07}}}, "gates")
+    why = gates["sky130A"]["y: forward bias"]["why"]
     asserts.true(env, "copies of the gate that it drives" in why, why)
     return unittest.end(env)
 

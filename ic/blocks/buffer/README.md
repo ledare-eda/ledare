@@ -219,9 +219,14 @@ kicked furthest, to 3.77 V and 2.12 V, the copies' output and the first
 stage's own kick back, and the second stage's to 3.73 V and 2.06 V, which
 the first stage's output gives it
 ([inverter](../inverter#electromigration); proposals/signoff.md, step 7).
-`known_violations` lists each, and inverter_x3's 8 and 8
-(`_BUFFER_EXCURSIONS` and `_INVERTER_X3_EXCURSIONS` in BUILD.bazel). The
-children test checks that each stage's lifetime is the buffer's, as
-`_SHARED` and the inverter's requirement files state one chip's; and the
-buffer's `rate_test` that the rate of all three is the SAR ADC's
-comparator clock, which they copy.
+`known_violations` lists the three nodes that put them there on each PDK,
+each with a bound for each cause of its items, a forward bias or an
+overshoot (`_BUFFER_EXCURSIONS` in BUILD.bazel): `mid`, between the
+stages, which puts 8 of the items over their figures on gf180mcuD and 9 on
+sky130A; the input `a`, 6 and 4; and the output `y`, 2 and 4. inverter_x3
+lists the two that put its 8 and 8 there (`_INVERTER_X3_EXCURSIONS`): its
+input `a`, 6 and 4, and its output `y`, 2 and 4. The children test checks
+that each stage's lifetime is the buffer's, as `_SHARED` and the
+inverter's requirement files state one chip's; and the buffer's
+`rate_test` that the rate of all three is the SAR ADC's comparator clock,
+which they copy.

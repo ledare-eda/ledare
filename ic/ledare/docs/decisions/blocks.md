@@ -205,9 +205,10 @@ the `requirements/` directory of the block whose use it states, beside
 that block's requirement files: the SAR ADC's budget, as the converter is
 no block yet, with the capacitor array that it is for. A file of reasons
 that several blocks' listings share lives in `ic/blocks`, as no one block
-owns it: `ic/blocks/voltages.bzl`, whose `excursions` gives the switching
-blocks' excursions their reasons (verification.md, "A switching block
-lists each excursion of its activities, ...").
+owns it: `ic/blocks/voltages.bzl`, whose `excursions` gives the nodes
+that the switching blocks list their reasons (verification.md, "A
+switching block lists each node that its activities kick past a rail,
+...").
 Values compose by plain dicts and small functions, such as one for a
 shared default, with nothing like GCL's inheritance or late binding, so
 that a value is what its dict says; a wrong one fails when the block's

@@ -1061,22 +1061,35 @@ voltages.py). Each figure holds a magnitude: the gate to the source, the
 drain and the body, the drain to the source, each body junction's
 forward and reverse bias, and a resistor's or a capacitor's across it;
 one that the PDK doesn't give (SKY130's gate to body) is reported
-unchecked with why. It passes if what exceeds its figure is exactly what
-`known_violations` lists for `voltages`, a device and a quantity,
-`M3: V_GS`, or a class and its supply, `core: supply`, with the worst ratio
-that it accepts and why; a target that opts out of the electromigration
-test opts out of it too, `unchecked = {"voltages": "why"}`. It also
-holds each device's terminals at every time of each activity's period to
-the same figures, an item by its worst at a DC state or over a period.
-Where it fails, it prints what the target would list to accept what it
-found, each item with its `at_most`, two of its tolerances above its
-ratio, rounded up to a hundredth, in the form in which the switching
-blocks state theirs, `_EXCURSIONS` in their BUILD.bazel, which
-`excursions` of ic/blocks/voltages.bzl makes entries of, with the reason
-of each PDK and cause and the stimulus that they depend on; a block that
-lists another item gives it a why
+unchecked with why. It also holds each device's terminals at every time
+of each activity's period to the same figures, an item by its worst at a
+DC state or over a period. An item over its figure, a device and a
+quantity, `M3: V_GS`, is put there by a node, the net of a terminal that
+an activity kicks past a rail, `fn` or `X1:mid`, or by two that are as far
+beyond, as mirror images are, either of which covers it, by a forward
+bias, a junction's (`forward V_DB`), or an overshoot, any other quantity.
+It passes if `known_violations` lists for `voltages`, for each item over
+its figure, a node that covers it and its cause, `fn: overshoot`, with the
+worst ratio of the items of that cause that it covers that it accepts and
+why, and no node and cause that cover none; an item that no node puts
+there, or a class over its figure against the supply, `core: supply`, is
+listed by its item. A target that opts out of the electromigration test
+opts out of it too, `unchecked = {"voltages": "why"}`. Its summary groups
+the items over their figures by the nodes that cover them, then by where
+and when. Where it fails, it prints what the target would list to accept
+what it found: a small cover of the items by their nodes for each cause,
+each node with an `at_most` for each cause, the largest over its items of
+that cause of each one's ratio and two of its tolerances, rounded up to a
+hundredth, `"fn": {"forward bias": 1.51, "overshoot": 1.08}`, in the form
+in which the switching blocks state theirs, `_EXCURSIONS` in their
+BUILD.bazel, of which `excursions` of ic/blocks/voltages.bzl makes an
+entry for each cause, with its cause's reason and the stimulus that it
+depends on; and each item that no node puts there, which a block lists
+with a why of its own
 ([decisions/verification.md](decisions/verification.md#the-voltage-check),
-"A switching block lists each excursion of its activities, ...").
+"A switching block lists each node that its activities kick past a rail,
+..." and "A finding keeps every node that may put it where it is worst,
+...").
 
 Two more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
@@ -1144,8 +1157,10 @@ at any of its conditions; `well_bias`, a device whose body isn't on
 a net of a port of the role that the PDK's rules ask for, in
 `tap_distance`'s form, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
-and `voltages`, a device and a quantity, `M3: V_GS`, or a class and its
-supply, `core: supply`, and `resistor_currents`, a resistor, `R1`, which
+and `voltages`, the node that puts a shortfall over its figure and its
+cause, `fn: overshoot`, `X1:mid: forward bias`, or, where no node does, a
+device and a quantity, `M3: V_GS`, or a class and its supply, `core:
+supply`, and `resistor_currents`, a resistor, `R1`, which
 hold a figure; of which `electromigration`, `voltages`,
 `resistor_currents`, `high_voltage_wells` and `drops` can be unchecked.
 The BUILD file fails to load, saying why, on a check that isn't there, a
