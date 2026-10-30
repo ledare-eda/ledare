@@ -231,6 +231,14 @@ for the extra capacitance on `x` and `y`.
 
 ## Results
 
+The figures of this section are of sky130A's layout before its well tap
+between the tail and the pair (see [The well tap between the tail and the
+pair](#the-well-tap-between-the-tail-and-the-pair)), and on sky130A at
+1.1 of the supply, which a use's supplies were before step 6b-1 of
+[proposals/signoff.md](../../ledare/docs/proposals/signoff.md) capped
+them at 1.95 V; that proposal's step 6b-2 refreshes them. The spec's
+current figures are in [qualification.md](qualification.md).
+
 The ordinary block spec uses nominal passive models. The independent
 passive characterization additionally uses `ll`, `lh`, `hl` and `hh`
 sections from the pinned SKY130 model library, retaining all five MOS
@@ -592,8 +600,11 @@ supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
 electromigration limits (see [Electromigration](#electromigration)), its
 frames aligned at their bottom rails (see [The bottom rails on one
 line](#the-bottom-rails-on-one-line)), `out`'s lane to CC on `m4` at its
-least (see [`out`'s lane on m4](#outs-lane-on-m4)), and **40.32 × 30.76 µm
-(1240 µm²) on sky130A**. At the least widths, as the port drew them,
+least (see [`out`'s lane on m4](#outs-lane-on-m4)), and **40.32 × 31.33 µm
+(1263 µm²) on sky130A**, with a well tap between the tail and the pair,
+which holds every diffusion within sky130A's 6 µm of a tap (see [The well
+tap between the tail and the pair](#the-well-tap-between-the-tail-and-the-pair)).
+At the least widths, as the port drew them,
 they were 1934 and 1240 µm², 11.2 % and 14.1 % smaller than the rows
 engine's layouts, 2177 and 1443 µm², which the sections after [Before
 and after](#before-and-after) describe as they were.
@@ -628,7 +639,8 @@ core's beyond its bracket, on `m3` beside `vss`'s strap W, to the second
 stage's, taken on to the step on `m1`. On sky130A the core is
 one stack, the second stage split across its axis in rows of its own, M7
 above the tail and M6 below the mirror, as
-the rows engine drew it there, and the compensation a frame beside it,
+the rows engine drew it there, with a well tap between the tail and the
+pair (`well_tail`), and the compensation a frame beside it,
 the core's ground rail and RZ's tap's rail level (`align=("ground",
 "rz")`); its wires are on `m4`, the metal above CC's bottom plate: `out`
 over the tap rows between the pair and the mirror, `y` from the axis
@@ -737,24 +749,25 @@ What they draw, and why:
   sky130A `out`'s a pair either side of the axis. The inputs' pins are
   their whole columns (`@inn↕`, `@inp↕`, pictures.md, "Whole columns"),
   from their gates through their crossing's vias to the top edge,
-  13.08 µm tall on gf180mcuD and 12.94 µm on sky130A, as the rows
+  13.135 µm tall on gf180mcuD and 13.57 µm on sky130A, as the rows
   engine's ran from the pair's gates. Unmarked, a port's pin is the one
   wire that its label touches, here the column from the crossing's top
   via to the edge, 0.33 and 0.315 µm tall, shorter than the pad of the
   via that a parent's `Layout.connect` lands on a pin. The mark changes
   the pins alone: the metal drawn is the same, and so are the spec's
   figures after layout ([qualification.md](qualification.md)). A
-  parent's `connect` joins the three top-edge pins on gf180mcuD with a
-  trunk across the cell, but not on sky130A: there the compensation's
+  parent's `connect` joins the three top-edge pins with a trunk across
+  the cell on both PDKs: a scratch parent that places the block, the
+  inputs and `ibias` its ports, joins each at y = 25.92 µm on gf180mcuD
+  and 30.63 µm on sky130A, the trunk's middle, as `connect` returns it
+  (measured at !293; no test pins it). On sky130A the compensation's
   `m4` stands just below the top edge, CC's `n` plate to y = 29.965 µm
-  and `out`'s column to 30.165 µm, 0.305 µm short of the edge at
-  30.47 µm, less than an `m4` wire and its spacing, so a trunk across
-  the cell finds no room. A trunk that ends at the pin, from a block
-  beside the cell on the left, joins on both PDKs; a parent that runs
-  these nets across the cell, as one that exports them does, draws its
-  own route on sky130A (proposals/framework_feedback.md, "On sky130A, a
-  parent's `connect` across the Miller OTA finds no room for its
-  top-edge pins").
+  and `out`'s column to 30.165 µm, 0.875 µm short of the edge at
+  31.04 µm. Until the well tap between the tail and the pair stood the
+  edge 0.57 µm higher, it was 0.305 µm short, less than an `m4` wire and
+  its spacing, and the trunk found no room on sky130A
+  (proposals/framework_feedback.md, "A parent's `connect` across a block
+  needs a free `m4` lane below the edge that its pins reach, ...").
 
 Neither picture's labels depend on a device's finger count, so neither
 refuses one by name, as the folded cascode's and the resistor-load
@@ -1152,6 +1165,83 @@ least too, a further 10.9 µm² less (1966.4 µm²), but only with arrays
 over the overlap of `out`'s 0.9 µm strap and a narrower track as well:
 the square of the narrower leaves each landing one cut of `via2`, 1.05
 of its limit.
+
+### The well tap between the tail and the pair
+
+sky130A holds its blocks to 6 µm from a tap, SkyWater's distance where
+the chip doesn't mark them low tap density
+([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+decision 4; its descriptor gives Magic's 15 µm until that proposal's
+step 5c). The sky130A core's tail row, M5 with M8, the middle of its three
+PMOS rows between its top tap row and the well tap below the pair, was
+8.18 µm from its taps (8.29 µm by step 1's probe, 10.19 µm by the rows'
+measure before step 5a). A well tap between the tail and the pair
+(`well_tail`), its rail landing on `vdd`'s straps D and V, holds it (5b-2,
+!293). gf180mcuD's tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47
+of it, and its picture is its own, so it has none
+([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "Where one
+picture draws a block on both PDKs, its tap rows go on both, ...").
+`miller_ota_layout_test` draws the sky130A cell with a copy of the
+descriptor at 6 µm and measures it with the sign-off check's findings:
+the same cell as at 15 µm, every diffusion within 6 µm.
+
+* **The tap distance** of each sky130A row, its furthest point's, by the
+  sign-off module (ic/ledare/layout/signoff/taps.py):
+
+  | Row | Before | After |
+  |---|---:|---:|
+  | M7, the source | 4.56 µm | 4.56 µm |
+  | M5, M8, the tail | **8.18 µm, 1.36 of 6** | 4.85 µm |
+  | M1, M2, the pair | 4.97 µm | 2.91 µm |
+  | M3, M4, the mirror | 4.35 µm | 4.35 µm |
+  | M6, the driver | 5.21 µm | **5.21 µm, 0.87 of 6** |
+
+  The worst is then the driver's, where it was, between the substrate
+  tap and the ground tap; no row goes in for margin. The sign-off
+  report, at the descriptor's 15 µm: `M6: 5.210 um, 0.35 of 15 um`
+  (`M5: 8.176 um, 0.55 of 15 um`).
+* **The cell**: 40.32 × 31.33 µm, 1263 µm², from 40.32 × 30.76 µm,
+  1240 µm²: 0.57 µm taller, 23 µm² (1.9 %) more, the tail's 370 nm gap
+  to the pair now 310 nm either side of the tap row.
+* **Extraction**: 3071 resistors (2792, +10 %), `vdd`'s network 965
+  (686, +41 %), the tap row's rail and contacts being `vdd`'s, and 1621
+  capacitors (1464). The rail stands between the tail's gates' access,
+  on `ibias`, and the pair's, on the inputs: each input couples 0.99 fF
+  to `ibias` (1.38) and 3.04 fF to `vdd` (2.51), 8.34 fF in all (8.15).
+* **The spec after layout** ([qualification.md](qualification.md)):
+  every requirement passes. What moved, before in brackets: the phase
+  margin 73.50° (73.44°), at the output's low and high ends 73.76° and
+  72.89° (73.69°, 72.84°), the unity-gain frequency 80.31 MHz (80.35),
+  the gain at the output's low end 54.81 dB (54.82), still the tightest
+  margin, 0.62 dB, the slew rates 86.63 and 142.3 V/µs (86.52, 141.9),
+  the falling step's settling 25.48 ns (25.43), the offset without
+  mismatch −285.3 µV (−284.5), the mean offset 289.4 µV, its bound
+  971.8 µV (290.4, 972.8), and the supply current 290.9 µA (290.8). The
+  DC gains at the midpoint and the high end, the 3-sigma offset and the
+  rising step's settling are as they were.
+* **Matching and symmetry**: the pair's gates under `m3` alike, 5.62 % of
+  each member's, as before; its well-edge sums 0.218 each (0.219); its
+  drains to `tail` as before, the known shortfall. 0 of 215 parasitics
+  differ from their mirror images'; the nearest the tolerance is still
+  the inputs' coupling to `vss`, 0.61 of it (0.60).
+* **Electromigration**: the rail shares `vdd`'s current between D and
+  V: `vdd`'s `m1`, `m2`, `via1` and `via2` carry 0.15, 0.30, 0.53 and
+  0.32 of their limits (0.16, 0.34, 0.56, 0.34). The worst is as it was,
+  `vss`'s `via1` at 0.60.
+* **Drawing**: in 3 lowerings completing 1 order, as before. The
+  framework tests' size variants draw, and refuse, as before
+  (`miller_ota_size_variants_golden`).
+* **Simulating it**: the spec after layout is 67 solver actions, 654 CPU-s,
+  the longest 11.8 s (493 CPU-s and 13.0 s before, as the disk cache
+  records them, at other loads).
+
+*Rejected:* a tap row above the tail instead, between it and M7's row,
+which would hold the tail too, but leave the pair at 4.97 µm and its
+gates' access beside the tail's; the same tap row on gf180mcuD, which
+its 20 µm doesn't need: 64.01 × 32.36 µm, 2071 µm² rather than 1977, 1.47 µm
+taller, as its rail is 0.9 µm tall (`rail_width`) and the core's inputs'
+crossing then sets the cell's top edge, and `ibias`'s coupling to the
+inputs, 0.68 of the symmetry test's tolerance, its nearest.
 
 ### The rows engine's layouts
 
@@ -1724,7 +1814,8 @@ sums are 0.223 and 0.235 on gf180mcuD, 0.0119 apart against a tolerance
 of 0.0147 (0.222 and 0.233 with the frames aligned at their tops, 0.228
 and 0.240 at the least widths; 0.13 and 0.14 in the rows
 engine's layout, whose core's well
-reached further past the pair), 0.219 each on sky130A. They meet no
+reached further past the pair), 0.218 each on sky130A (0.219 without its
+well tap between the tail and the pair). They meet no
 unrelated metal, as the pictures keep their rows clear (`clear`), and in
 the rows engine's layouts each was in a group whose columns were clear:
 `vss`'s and `out`'s columns, which crossed the pair's gates (14.1 % of

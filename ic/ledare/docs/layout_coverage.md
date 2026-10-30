@@ -315,9 +315,11 @@ wire primitives. [Framework feedback][feedback] records the last two.
 straight column through its vias, including one that reaches only one
 edge. The Miller OTA’s input pins and the inverter-stage chain use it;
 the former short-pin limitation has been fixed. A parent’s `connect`
-still needs an unobstructed horizontal M4 lane: the Miller OTA’s SKY130
-compensation obstructs a trunk across the cell even with the full pins,
-so a parent must route locally. A small step between joined runs can
+still needs an unobstructed horizontal M4 lane below the edge that the
+pins reach, which a block’s own metal there can take: the Miller OTA’s
+SKY130 compensation left none across the cell, so that a parent had to
+route locally, until its tap row stood the cell 0.57 µm taller (!293).
+A small step between joined runs can
 also be forced to a full spacing, which named-rail alignment avoids in
 the Miller OTA but does not fix generally. [Whole columns][whole-columns]
 and [framework feedback][feedback] document the support and remaining gaps.

@@ -615,6 +615,27 @@ from misreading data written before it, which a block's parameters never
 are, and Python's text_format, which reads the parameter files, rejects
 a reserved name as it does any unknown one).
 
+**Where one picture draws a block on both PDKs, its tap rows go on both;
+where each PDK has a picture of its own, a tap row goes only on the PDK
+that needs it.** A PDK needs a tap row where its tap distance does
+(proposals/signoff.md, step 5): sky130A's 6 µm, and gf180mcuD's figures
+only where a row is beyond them. The user decided it on step 5b: the
+low-offset OTA, whose one picture draws both PDKs, has its two tap rows on
+both (5b-1, !287), though gf180mcuD's 20 µm needs neither, its cell 3.5 %
+larger; the Miller OTA, which has a picture per PDK, has its well tap
+between the tail and the pair on sky130A alone (5b-2, !293). A picture
+that serves both PDKs stays one, as a picture per PDK costs every later
+edit twice and fills explain's comparison of the PDKs with their
+differences (the low-offset OTA's crossing entry rejects one), which a
+few percent of gf180mcuD's area doesn't outweigh. Where the pictures are
+already a PDK's each, a tap row on a PDK that doesn't need it saves no
+edit, and costs area, extracted resistors and the reruns of its
+simulations after layout for nothing. *Rejected:* the same tap rows on
+both PDKs always (the Miller OTA's gf180mcuD cell 2071 µm² rather than
+1977, 1.47 µm taller, for a row that its 20 µm doesn't need); a picture
+per PDK to save gf180mcuD's area (two pictures where one serves, for
+3.5 % of the low-offset OTA's).
+
 ## StrongARM and double tail
 
 **The comparators keep their plain input pairs.** The StrongARM and the
@@ -1205,11 +1226,10 @@ line joined to the upper row's (`x.g↕`), are strapped to that row's own
 between them. The worst diffusion on sky130A is then the pair's lower
 row's, 5.92 µm from its taps, where it was 10.62 µm. One picture draws
 both PDKs, so gf180mcuD, whose 20 µm its four tap rows met, has the two as
-well: its cell is 1.11 µm taller, 924 µm² rather than 893 (3.5 %), and its
-worst 6.22 µm. *Rejected:* a picture per PDK, the two tap rows on sky130A
-alone (as the crossing's entry rejects it: two pictures, every edit made
-twice and explain's comparison of the PDKs filled with their differences,
-for 3.5 % of gf180mcuD's area); a third, between the pair's lower row's
+well ("Where one picture draws a block on both PDKs, its tap rows go on
+both, ..."): its cell is 1.11 µm taller, 924 µm² rather than 893 (3.5 %),
+and its worst 6.22 µm. *Rejected:* a picture per PDK, the two tap rows on
+sky130A alone (that entry rejects it); a third, between the pair's lower row's
 tracks and the bias transistor (the pair's lower row 4.52 µm from its taps
 rather than 5.92, a margin that cost a third of the resistors that the tap
 rows add to sky130A's extraction, 1,687 of 5,383); the load's lower row's
@@ -1652,7 +1672,7 @@ crosses the core's columns there, below the inputs' crossing, which goes
 above it: 2160 µm²); `y` into RZ by its lane J (RZ's terminal, level
 with the bottom rails' line, stands within 0.2 µm of where `vss`'s run
 below holds `y`'s, and a step between two lines' runs needs 0.56 µm);
-the core's gap between its tail and its pair stated `at_least(825)`,
+the core's gap below its tail stated `at_least(825)`,
 which keeps the size variant with M8's fingers doubled drawing (the cell
 2047 µm², 26 more; 800 fails): a number that holds one size's proof,
 where the general fix is framework_feedback.md's ("`draw` can't order an
@@ -1660,6 +1680,28 @@ access's escape"). So that variant no longer draws on gf180mcuD, as on
 sky130A: aligned at the tops, the routing held the core's gap below its
 tail 1.11 µm wide, which kept the access to M8's gates apart from its
 diode's bus.
+
+**The Miller OTA's sky130A core has a well tap between the tail and the
+pair, which holds every diffusion within sky130A's 6 µm of a tap.**
+sky130A holds blocks to 6 µm (proposals/signoff.md, decision 4), which the
+tail's row, M5 with M8, the middle of the sky130A core's three PMOS rows
+between its top tap row and the well tap below the pair, didn't meet:
+8.18 µm. A well tap between the tail and the pair (`well_tail`), its rail
+landing on `vdd`'s straps D and V, holds it at 4.85 µm and the pair at
+2.91; the worst is then the driver's 5.21 µm, as before, between the
+substrate tap and the ground tap. It stands between the tail's gates'
+access, on `ibias`, and the pair's, on the inputs, which cross it on their
+columns, and shields them: each input couples 0.99 fF to `ibias` rather
+than 1.38. The cell is 0.57 µm taller, 1263 µm² rather than 1240 (1.9 %).
+gf180mcuD, whose tap rows meet its 20 µm, has none, as the block has a
+picture per PDK ("Where one picture draws a block on both PDKs, its tap
+rows go on both, ..."). The README's "The well tap between the tail and
+the pair" gives the figures. *Rejected:* a tap row above the tail
+instead, between it and M7's row (it would hold the tail too, but leave
+the pair at 4.97 µm and its gates' access beside the tail's); the same tap
+row on gf180mcuD (that entry rejects it: 2071 µm² rather than 1977, 1.47 µm
+taller); another tap row for margin (the worst, the driver's, is where it
+was).
 
 ## Folded cascode
 
