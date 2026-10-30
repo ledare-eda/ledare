@@ -253,6 +253,19 @@ def _device_item(item):
     """
     return _device_problem(item)
 
+def _region_item(item):
+    """What is wrong with `item` as a tap contacts' region, or None.
+
+    An item is the substrate, "substrate", or an n-well by the first of the
+    devices in it, as `_device_problem` names a device, "n-well of M7",
+    "n-well of XC:M3".
+    """
+    if item == "substrate":
+        return None
+    if not item.startswith("n-well of ") or _device_problem(item[len("n-well of "):]):
+        return "isn't a region as the check names it, \"substrate\" or an n-well by the first of its devices, \"n-well of M7\", a placed block's device by the path of its instances and \":\", \"n-well of X1:M3\""
+    return None
+
 def _net(item):
     """What is wrong with `item` as a net that a well is on, or None.
 
@@ -301,6 +314,22 @@ CHECKS = {
         deck = True,
         spec = False,
         unfinished = True,
+    ),
+    # How far a source or drain, and a conductor that the PDK names, run
+    # without a contact, a hazard of the catalogue that Ledare's check
+    # answers with the PDK's figures (ic/ledare/layout/signoff/
+    # contact_coverage.py, SKY130's licon.12 and li.2): an item is a net and
+    # the layer, "vdd: diff", "vss: li". A cell without diffusion or the
+    # conductor has nothing at risk, which no opt-out needs to say. A
+    # guideline, so a listed shortfall is a trade-off.
+    "contact_coverage": struct(
+        figure = True,
+        item = _net_and_layer,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
     # The PDK's DRC decks' rules, but those of a hazard that a deck answers.
     "drc": struct(
@@ -390,6 +419,23 @@ CHECKS = {
     "symmetry": struct(
         figure = False,
         item = _symmetry_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # Each region's tap contacts against its channels, a hazard of the
+    # catalogue that Ledare's check answers with the PDK's figure, a least
+    # (ic/ledare/layout/signoff/tap_contacts.py, GF180MCU's LU.7): an item is
+    # a region, the substrate or an n-well by the first of its devices, by
+    # the figure's worst ratio to its value. A cell without a transistor has
+    # no channel, which no opt-out needs to say. A guideline, which no
+    # foundry rejects, so a listed shortfall is a trade-off, as the well
+    # bias's is.
+    "tap_contacts": struct(
+        figure = True,
+        item = _region_item,
         layout = True,
         opt_out = False,
         deck = False,

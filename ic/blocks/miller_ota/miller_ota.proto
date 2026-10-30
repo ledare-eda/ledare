@@ -58,7 +58,9 @@ message MillerOtaParameters {
   ledare.Length wire_width = 23;
   // How tall the layout draws the tap rows' m1 rails, which the rows'
   // sources strap to and the supplies' straps land on (place_frames's
-  // rail_widths). Unset, the least that holds a via's pad; set, more than
+  // rail_widths), but those that carry no current, which stay at the least
+  // (UNLOADED in miller_ota_layout.py: gf180mcuD's middle well tap of the
+  // second stage). Unset, the least that holds a via's pad; set, more than
   // 0.
   ledare.Length rail_width = 24;
 }

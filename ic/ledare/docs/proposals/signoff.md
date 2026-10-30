@@ -27,8 +27,11 @@ its check (!295), 5b-5, the well tap between inverter_x3's rows on
 sky130A (!297), 5b-4, the power switch's tap rows (!296), 6d, the
 checks that read the electromigration check's pool sharing one pair of
 rules and one verdict on an opt-out, and the three that read it beside it
-one program's shape (!299), and 5c, sky130A's 6 µm in its descriptor
-(!300).
+one program's shape (!299), 5c, sky130A's 6 µm in its descriptor
+(!300), and 8b-1, the tap contacts, the contact coverage and G.MIM, with
+the two lines of the sign-off table that 2e left unbuilt (!301), after
+step 8b's probe of the guidelines, whose figures the user decided on
+(decisions 14 to 18).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -131,12 +134,14 @@ publish enough to check goes on a list of its own. What it proposes:
 | Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | Magic's `antennacheck`, a deck of DRC's action since step 4: neither DRC deck as run has antenna rules |
 | Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/layout/signoff/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows and the test, at SkyWater's 6 µm outside areaid.ld, since step 5c. Magic's `drc(full)` holds LU.2, LU.2.1 and LU.3 at 15 µm, as Magic writes the marker only over the GDS that it outputs. KLayout's deck checks neither |
 | Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/layout/signoff/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
+| Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
+| Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
 | Floating gates | The circuit's validation | | |
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
-| Matching and symmetry | The matching and symmetry tests, from intents | | |
+| Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9 not yet (step 8b-2) | |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
 | Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
@@ -1204,13 +1209,13 @@ Some uncoded entries are guidelines whose figure a block can meet:
 
 | Guideline | Figure | Check |
 |---|---|---|
-| GF180MCU LU.7 | Tap contact area over 3 % of the channel area | `tap_contacts`, from the cell, over the area that the table's figure gives |
+| GF180MCU LU.7 | Tap contact area over 3 % of the channel area | `tap_contacts`, from the cell, in each n-well and in the substrate (decision 14) |
 | SKY130 licon.12 (NC) | Source or drain no wider than 5.7 µm without a contact | `contact_coverage`, from the cell |
 | SKY130 li.2 (NC) | li1 without licon or mcon, its length at most 10 times its width | `contact_coverage` |
 | SKY130 x.18 (RR, "recommended at any IP level") | Redundant mcon, via, via2 to via4 | `redundant_cuts`: a connection by one cut where two fit |
-| GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | `redundant_cuts`' message, or a hazard of its own |
+| GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | A hazard of its own, held on the matched devices' cuts, which the rows draw at 0.12 µm there (decision 15, step 8c) |
 | SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline |
-| GF180MCU G.MIM | No sensitive matched circuitry under a MIM | A rule of the matching test, for matched groups from moderate up |
+| GF180MCU G.MIM, G.MIMTM | No sensitive matched circuitry under a MIM | A rule of the matching test, "no MIM above", of a geometric intent of its own that the moderate and precise presets include (step 8b-1, decision 18) |
 
 Each one that is a hazard is answered on both PDKs, by the guideline's
 figure or as unchecked. G.MIM, which needs no figure, joins the matching
@@ -1222,6 +1227,16 @@ have no threshold, and MP.9 (L and W 2 to 3 times the least) gives a
 range rather than a figure. A guideline with a figure fails like a
 rule unless the block lists it, and the sign-off table marks it as a
 guideline (decision 5).
+
+**Built** in step 8b-1 (!301): the tap contacts and the contact coverage,
+each a hazard of its own with its conformance fixture, and G.MIM as the
+matching test's "no MIM above", the rule of a geometric intent of its own
+that the moderate and precise presets include, as the user decided
+(decision 18; decisions/verification.md, "A matched group from moderate up
+asks for no MIM above its gates, ..."). How far the matching rules hold
+the matched-pair guidelines is said on the sign-off table's matching line,
+from gf180mcuD's sign-off file (`left_out`). Step 8 gives 8b's probe and
+what the user decided on it.
 
 ## What the PDKs don't publish enough to check
 
@@ -2015,6 +2030,74 @@ order in which they're built, below the list.
      unchecked on sky130A.
 
    No other block's body breaks the rule on either PDK.
+
+   8b's probe measured each guideline of [Guidelines with a
+   figure](#guidelines-with-a-figure) on the 49 layouts of today's blocks,
+   from their built cells, circuits and resistor current reports, in a
+   scratch program that the checks replace:
+
+   | Guideline | Kind | Falls short |
+   |---|---|---|
+   | GF180MCU LU.7, tap contacts over 3 % of the channels' area | Guideline (drm_16) | Per region, each n-well and the substrate: the Miller OTA's second stage, M7's well, 80 contacts against 144 µm² of channel, 2.69 %, 0.90 of the figure; the power switch's well 0.99 before !296's tap rows, 2.97 after. Over the whole cell, nothing (the Miller OTA 1.58) |
+   | SKY130 licon.12, 5.7 µm of source or drain without a licon | NC, a guideline | Nothing: the rows contact every source and drain along its width, the worst stretch 0.225 µm, 0.04 |
+   | SKY130 li.2, 10 squares of li without a licon or mcon | NC, a guideline | Nothing: li stands only over cuts, the worst 1.5 squares, 0.15 |
+   | SKY130 x.18, redundant mcon and vias | RR, "recommended at any IP level" | 10 mcons where a second fits in the drawn metal: the inverter's tap strips, 0.68 µm of li and m1 over one licon, which `tap_row` gives one mcon each, in the inverter (2), inverter_x3 (3) and the buffer (5). 1,301 of 16,375 connections are a single cut, almost all at least-width crossings that no second cut fits |
+   | GF180MCU CO.6iii, Vn.3iii and Vn.4iii, metal over cuts by 0.12 µm on every side | Guideline (drm_16) | Every layout: 12,422 of 12,758 contacts (the least enclosure 20 nm), all 5,081 on matched devices' sources and drains, 94 % of the vias' metal below and 59 % above. The descriptor's enclosures at 0.12 µm draw 17 of the 25 layouts, every cut meeting it, at 1.9 % to 16.8 % more area; 8 need a picture edit |
+   | GF180MCU G.MIM, no matched circuitry under a MIM | Guideline, no figure | Nothing: no channel and no resistor under a MIM in any block |
+   | SKY130 res_high_po, 100 µA per µm preferred | Guideline | The resistor-load preamplifier's loads, 386 µA/µm, 3.9 of it; the voltage divider's 345, 3.5; its two-and-two variant's 258, 2.6 |
+
+   What fixing each would cost: the voltage divider's `unit_length` 5 →
+   19 µm, its current down to 29 µA, 79.6 µm² against its use's 68.4
+   (its sweep: DRC and LVS clean, the ratio met), and the two-and-two's
+   14 µm, 73.9 µm²; the preamplifier's loads twelve strips of 23.18 µm a
+   load, the same 2.19 kΩ, which its picture can't draw, at a schematic
+   bandwidth of 786 MHz against 980, where layout has taken 980 to 779 and
+   the limit is 732. The user decided on the probe (decisions 14 to 17):
+   LU.7 per region, with a third well tap in the Miller OTA; CO.6iii and
+   the vias' on matched devices only, step 8c; the dividers lengthened,
+   their use's area to 80 µm²; the preamplifier listed. x.18 reads "a
+   second cut fits", and `tap_row` puts as many mcons as fit, at no area.
+   So 8b is three merge requests, and 8c a chain of its own:
+
+   - 8b-1 is **built** (!301): `Signoff.tap_contacts` and
+     `Signoff.contact_coverage` messages of their own, `TapContacts`
+     (`TapContactArea`, gf180mcuD's LU.7, 3 %, a guideline; sky130A
+     unchecked) and `ContactCoverage` (`ContactCoverageRules`, sky130A's
+     licon.12, 5.7 µm, and li.2, 10 squares of `li`, guidelines;
+     gf180mcuD unchecked); their checks in the sign-off checks' action,
+     ic/ledare/layout/signoff/tap_contacts.py and contact_coverage.py,
+     each region's contacts against its channels, a least
+     (`SignoffFinding.at_least`), and each net's widest stretch of
+     diffusion or li that no contact reaches (decisions/verification.md,
+     "The tap contacts are held per region, ..." and "The contact
+     coverage reads each net's runs without a cut, ..."); their keys in `CHECKS`, a
+     listed shortfall a trade-off, as both are guidelines; their
+     conformance fixtures, an NMOS of 30 least widths and lengths over its
+     tap, about 1 % of its channel, and a source run on 10 µm beyond its
+     contacts with a stub of li 20 widths long; G.MIM, "no MIM above", a
+     geometric intent of its own in the moderate and precise presets, which
+     renamed every module with such a group and reran its simulations
+     (decision 18; decisions/verification.md, "A matched group from
+     moderate up asks for no MIM above its gates, ..."); the Miller OTA's
+     third well tap on gf180mcuD, between M7's rows (decision 14); and the
+     two lines of [The sign-off table](#the-sign-off-table) that 2e left
+     unbuilt, from `Signoff.left_out`, what a check leaves out of a PDK's
+     sources and why: the DRC line's density on both PDKs and, on
+     gf180mcuD's matching line where a group was checked, how far its rules
+     hold the matched-pair guidelines: MP.3, MP.7 and MP.8 to tolerances of
+     Ledare's own, MP.6 and MP.10 in part, MP.9 not yet
+     (decisions/pdks_and_tools.md, "What a check leaves out of a PDK's
+     sources is the PDK's answer, ...").
+   - 8b-2: `redundant_cuts`, x.18 as "a second cut fits", SKY130's;
+     `tap_row` puts as many mcons as fit along its strip, which the
+     inverter, inverter_x3 and the buffer redraw; gf180mcuD answers it
+     unchecked. Beside it, GF180MCU's MP.9, matched devices' L and W at
+     least twice the least, a rule of the matching test, as the user
+     decided on 2026-10-30, after a probe of today's groups.
+   - 8b-3: SKY130's preferred 100 µA per µm in the resistor current check,
+     marked a guideline; the voltage dividers lengthened (decision 16) and
+     the preamplifier listed (decision 17). After !299's restructuring of
+     the check.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8).
 
@@ -2055,8 +2138,11 @@ it reads, and what else is in flight:
 | 5b-5 (!297, built) | 5 | A well tap between inverter_x3's rows on sky130A, in a second picture of the inverter's that a field of its parameters chooses (decision 13), the buffer following it, with their goldens, the README's tables and the sign-off tables that it moves; a layout test that draws the stages' sky130A cells at 6 µm and measures them and the buffer | 5a-2 |
 | 5c (!300, built) | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves; the blocks' copies of the layout test that draws their sky130A cells at 6 µm go, as the sign-off test holds the cells to it from then. As built, with Ledare's fixtures that 6 µm refuses drawn at 15 µm through one test helper, the reaches' fixtures held to 6 µm, and the layout generators' cache keyed by the `Pdk`, not its name | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
-| 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers; and the sign-off tables that it moves. With them, the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table reads states them (framework_feedback.md, "What a check leaves out is sometimes in a comment alone"): the DRC line's reason that density isn't checked, a comment in gf180mcuD.textproto beside `decks=all,-density`, and the matching line's matched-pair guidelines that no threshold checks, GF180MCU's MP.3 and MP.6 to MP.8, in no descriptor ("What the PDKs don't publish enough to check") | 5a, 6c |
-| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b |
+| 8b-1 (!301, built) | 8 | After a probe of the guidelines (step 8), decided by the user (decisions 14 to 18): the tap contacts (LU.7, per region) and the contact coverage (licon.12, li.2), each a hazard with its fixture; G.MIM in the matching test, a geometric intent of its own, which renames every module with a moderate or precise group (decision 18); the Miller OTA's third well tap on gf180mcuD; and the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table read stated them: the DRC line's reason that density isn't checked, and the matching line's matched-pair guidelines that its rules hold to tolerances of Ledare's own, in part or not at all, GF180MCU's MP.3, MP.7 and MP.8, MP.6 and MP.10, and MP.9, not yet, both in the PDKs' sign-off files (`left_out`); and the goldens, qualification and sign-off tables that they move | 5a, 6c |
+| 8b-2 | 8 | SKY130's redundant cuts (x.18, "a second cut fits") with its fixture; `tap_row` putting as many mcons as fit; the inverter's, inverter_x3's and the buffer's layouts and tables that it moves; and, after a probe of today's groups, GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, which gf180mcuD's `left_out` names unchecked until then | 8b-1 |
+| 8b-3 | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves | 8b-1, !299 |
+| 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
+| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-3 |
 
 So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
 comes before step 5 because:
@@ -2071,8 +2157,10 @@ The user decided these on the proposal; each is recorded in decisions/
 when its step is built. Decisions 3, 4 and 7 were amended, and 11
 added, when the user answered the questions that step 1's probe raised
 ([What it would find today](#what-it-would-find-today)); 12 when the user
-answered the question that step 5a's review raised; and 7 again on
-2026-10-30, when the user saw step 7b's listing (step 7c).
+answered the question that step 5a's review raised; 7 again on
+2026-10-30, when the user saw step 7b's listing (step 7c); and 14 to 17
+on 2026-10-30, when the user saw step 8b's probe of the guidelines, and
+18 the same day, on !301's review.
 
 1. **One attribute lists what any check finds that a block accepts,
    and one what a check has nothing to read in**:
@@ -2284,3 +2372,55 @@ answered the question that step 5a's review raised; and 7 again on
     narrow, and its 300 µm alternative at least width
     ([decisions/blocks.md](../decisions/blocks.md), "Where one picture
     draws a block on both PDKs, its tap rows go on both, ...").
+    The user kept the parameter on 2026-10-30, after 5c's 6 µm took away
+    its other reason, that sky130A's descriptor gave 15 µm.
+14. **GF180MCU's LU.7 is held per region, each n-well's taps' contacts
+    against its own channels and the substrate's against the rest, and the
+    Miller OTA gets a third well tap row in its gf180mcuD picture**, decided
+    on 2026-10-30, on step 8b's probe: per region, M7's well fell short,
+    80 contacts against 144 µm² of channel, 2.69 %, 0.90 of the 3 %, where
+    over the whole cell every block passed. The tap between M7's rows
+    gives it 4.03 %, at 3.5 % of the cell's area. *Rejected:* the whole
+    cell, as LU.7's "Total" may read (a well's taps don't collect the
+    substrate's current); listing the Miller OTA's shortfall.
+15. **GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, metal over contacts and
+    vias by 0.12 µm on every side "for minimum contact resistance
+    variation", are held on matched devices only: the check holds the
+    cuts of devices with a matching intent, and the rows draw 0.12 µm
+    there**, decided on 2026-10-30, on step 8b's probe, which found every
+    gf180mcuD layout short, 12,422 of its 12,758 contacts and most vias;
+    with the descriptor's enclosures at 0.12 µm, 17 of the 25 layouts drew
+    at 1.9 % to 16.8 % more area, and 8 needed a picture edit. Its own
+    chain, 8c, after 8b, with its cost measured first. *Rejected:* every
+    cut, drawn so by the descriptor (the area and the 8 pictures, for
+    what the guideline says is resistance variation); every gf180mcuD
+    target listing it (one reason for every block, which is Ledare's);
+    `redundant_cuts`' message, as this proposal first filed it (another
+    PDK's guideline of another quantity).
+16. **The voltage dividers are lengthened for SKY130's preferred
+    100 µA per µm: `unit_length` 5 → 19 µm (voltage_divider) and 14 µm
+    (voltage_divider_units2_2), and their use's `max_area` raised to
+    80 µm²**, decided on 2026-10-30, on step 8b's probe: at 345 and
+    258 µA per µm they are 3.5 and 2.6 times the guideline. The longer
+    units draw 29 µA where they drew about 100, at 79.6 and 73.9 µm²,
+    where the use allowed 68.4. Step 8b-3. *Rejected:* listing them; wider
+    strips (the parameter is the PDK's least width, and the area grows as
+    its square).
+17. **The resistor-load preamplifier is listed for SKY130's preferred
+    100 µA per µm, with the reason: twelve strips a load, which its
+    picture can't draw, would by estimate take its bandwidth below its
+    732 MHz limit**, decided on 2026-10-30, on step 8b's probe: its loads
+    carry 386 µA per µm, 3.9 of the guideline; twelve strips of 23.18 µm
+    a load keep their 2.19 kΩ at 96 µA per µm, but their schematic
+    bandwidth is 786 MHz, where layout has taken the three strips' 980 to
+    779, so after layout about 625 MHz, an estimate, as no layout of them
+    could be drawn to extract. Step 8b-3.
+18. **G.MIM is a geometric intent of its own, `NoMimAbove`, which the
+    moderate and precise presets include, and the matching test holds it as
+    its rule, "no MIM above"**, decided on 2026-10-30, on !301's review,
+    where 8b-1 had brought the rule with the same metal's intent. The user
+    accepted the cost: every module with a moderate or a precise group is
+    renamed, as intents are part of a module's content, and every
+    simulation of those blocks reruns. *Rejected:* the rule brought by the
+    same metal (it renamed and reran nothing, but made one intent carry two
+    rules, which a group couldn't ask for apart).

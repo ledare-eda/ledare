@@ -6,8 +6,10 @@
 
 It runs the checks of the hazards of the PDK's catalogue that read the
 drawn cell and the circuit alone, on those that the block's layout action
-wrote, the tap distance (tap_distance.py), of the cell, and the well bias
-(well_bias.py), of the circuit, and writes their SignoffReport, binary,
+wrote, the tap distance (tap_distance.py), the tap contacts
+(tap_contacts.py) and the contact coverage (contact_coverage.py), of the
+cell, and the well bias (well_bias.py), of the circuit, and writes their
+SignoffReport, binary,
 whether or not the layout passes, with the hazards that the PDK answers as
 unchecked, in its descriptor or its sign-off file (`pdk.signoff`). Its test, `:<block>_<pdk>_signoff`, is
 ic/ledare/layout/reading.py's `signoff`, which judges the report by what
@@ -26,9 +28,18 @@ from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
+from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import from_library
-from ic.ledare.layout.fingers import FingerError
-from ic.ledare.layout.signoff import report, report_pb2, tap_distance, well_bias
+from ic.ledare.layout.fingers import Finger, FingerError
+from ic.ledare.layout.signoff import (
+    contact_coverage,
+    report,
+    report_pb2,
+    tap_contacts,
+    tap_distance,
+    taps,
+    well_bias,
+)
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -54,11 +65,24 @@ def measure(
     cell = from_library(library)
     signoff = pdk_lib.signoff(pdk) if answers is None else answers
     found = report.report(cell.name, pdk.name, signoff)
+    # The transistors' fingers and the taps, which the tap distance and the
+    # tap contacts both read, found once; fingers that can't be recognised
+    # are the error of each check that runs and reads them.
+    distances = taps.Distances(taps.Drawing.of(s for _, s in cell.flat()))
+    fingers: list[Finger] = []
+    finger_error: FingerError | None = None
     try:
-        found.findings.extend(tap_distance.findings(cell, package, Tech(pdk)))
+        fingers = fingers_lib.fingers(cell, package)
     except FingerError as error:
-        found.errors.add(hazard=tap_distance.HAZARD, reason=str(error))
+        finger_error = error
+    if finger_error is not None and _runs(pdk.descriptor.signoff.tap_distance):
+        found.errors.add(hazard=tap_distance.HAZARD, reason=str(finger_error))
     else:
+        found.findings.extend(
+            tap_distance.findings(
+                cell, package, Tech(pdk), fingers=fingers, distances=distances
+            )
+        )
         _checked(found, tap_distance.HAZARD, signoff.tap_distance)
     try:
         found.findings.extend(well_bias.findings(package, signoff.well_bias))
@@ -66,17 +90,46 @@ def measure(
         found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
     else:
         _checked(found, well_bias.HAZARD, signoff.well_bias)
+    if finger_error is not None and _runs(signoff.tap_contacts):
+        found.errors.add(hazard=tap_contacts.HAZARD, reason=str(finger_error))
+    else:
+        found.findings.extend(
+            tap_contacts.findings(
+                cell,
+                package,
+                signoff.tap_contacts,
+                fingers=fingers,
+                distances=distances,
+            )
+        )
+        _checked(found, tap_contacts.HAZARD, signoff.tap_contacts)
+    found.findings.extend(
+        contact_coverage.findings(
+            cell, package, pdk.descriptor, signoff.contact_coverage
+        )
+    )
+    _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)
     return found
 
 
-def _checked(
-    found: report_pb2.SignoffReport,
-    hazard: str,
-    answer: pdk_pb2.TapDistance | pdk_pb2.WellBias,
-) -> None:
+_Answer = (
+    pdk_pb2.TapDistance
+    | pdk_pb2.TapContacts
+    | pdk_pb2.ContactCoverage
+    | pdk_pb2.WellBias
+)
+
+
+def _runs(answer: _Answer) -> bool:
+    """Whether the descriptor's `answer` has Ledare's check of its hazard
+    run: by what the check reads (`limits`)."""
+    return answer.WhichOneof("answer") == "limits"
+
+
+def _checked(found: report_pb2.SignoffReport, hazard: str, answer: _Answer) -> None:
     """Records in `found` that the check of `hazard` ran without error,
     where the descriptor's `answer` has it run."""
-    if answer.WhichOneof("answer") == "limits":
+    if _runs(answer):
         found.checked.append(hazard)
 
 

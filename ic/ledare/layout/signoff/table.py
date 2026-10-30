@@ -122,7 +122,8 @@ _INTRO = (
     "BUILD.bazel accepts, and Unchecked where nothing checked it; a check of "
     "part of what its line names is rated on that part. A ratio is the worst "
     "value's to the figure that holds it, to two significant figures, and "
-    "names every item at it."
+    "names every item at it: the most that the value may be, or, where it "
+    "says at least, the least, below 1 where it falls short."
 )
 
 
@@ -357,12 +358,24 @@ def _fails(problems: Sequence[str]) -> str:
     return "Fails: " + "; ".join(problems)
 
 
+def _bound(at_most: float, least: bool) -> str:
+    """The bound that an entry accepts, `at_most`, the worst ratio to the
+    check's figure: of a figure that is a least (`least`), whose ratio is the
+    figure's to the value, as the value's least ratio to the figure, as the
+    table gives a least's ratios ("at least 0.89 of the figure")."""
+    if least:
+        return f"at least {ratio(1 / at_most)} of the figure"
+    return f"at most {at_most:g}"
+
+
 def _accepts(
-    entries: Mapping[str, listing.Entry], detail: Mapping[str, str] | None = None
+    entries: Mapping[str, listing.Entry],
+    detail: Mapping[str, str] | None = None,
+    least: bool = False,
 ) -> list[str]:
     """What the block accepts of a check, `entries` by item, a sentence a
-    reason, its items by the bound that they accept, each with its
-    `detail`."""
+    reason, its items by the bound that they accept (`_bound`), each with
+    its `detail`."""
     by_why: dict[str, dict[float | None, list[str]]] = {}
     for item, entry in sorted(entries.items()):
         note = (detail or {}).get(item, "")
@@ -375,7 +388,7 @@ def _accepts(
             + (
                 ""
                 if at_most is None
-                else f" ({'each ' if len(items) > 1 else ''}at most {at_most:g})"
+                else f" ({'each ' if len(items) > 1 else ''}{_bound(at_most, least)})"
             )
             for at_most, items in sorted(
                 bounds.items(), key=lambda bound: bound[0] or 0.0
@@ -386,13 +399,16 @@ def _accepts(
 
 
 def _listing(
-    check: str, listed: Listed, detail: Mapping[str, str] | None = None
+    check: str,
+    listed: Listed,
+    detail: Mapping[str, str] | None = None,
+    least: bool = False,
 ) -> list[str]:
-    """What the block lists of `check`: what it accepts (`_accepts`), and
-    that listing it marks the block unfinished, where it does
-    (`_unfinished`)."""
+    """What the block lists of `check`: what it accepts (`_accepts`, of a
+    figure that is a least where `least`), and that listing it marks the
+    block unfinished, where it does (`_unfinished`)."""
     entries = listed.entries(check)
-    return _accepts(entries, detail) + _unfinished(check, entries, listed)
+    return _accepts(entries, detail, least) + _unfinished(check, entries, listed)
 
 
 def _opted_out(check: str, listed: Listed, unchecked: str) -> str:
@@ -513,6 +529,13 @@ def _rules_result(
     return _join(_listing(key, listed, detail)), NOT_OK
 
 
+def left_out(omissions: Iterable[pdk_pb2.Omission]) -> list[str]:
+    """What a check leaves out of the PDK's sources, as its answers say
+    (`LeftOut`), a sentence each, its `what` the subject of its `reason`:
+    "Density isn't checked: its rules are a die's, ..."."""
+    return [f"{o.what} {o.reason}" for o in omissions]
+
+
 def drc_line(
     report: verification_pb2.DrcReport,
     answers: pdk_pb2.Signoff,
@@ -521,13 +544,18 @@ def drc_line(
 ) -> Line:
     """DRC: the decks that ran, but those of a hazard alone (`WHOLE`), and
     the rules of no hazard that a deck answers, by the DRC test's
-    `verdict` (`drc_verdict`)."""
+    `verdict` (`drc_verdict`), with what the decks as they ran leave out,
+    as the PDK's answers say (`LeftOut.drc`)."""
     found = [f for f in reading.drc_findings(report, answers) if f.key == reading.DRC]
     decks = [deck for deck in report.decks if deck.kind not in catalogue.WHOLE]
+    result, status = _rules_result(
+        reading.DRC, found, verdict.get(reading.DRC, []), listed
+    )
     return Line(
         "DRC",
         "; ".join(_deck(deck) for deck in decks),
-        *_rules_result(reading.DRC, found, verdict.get(reading.DRC, []), listed),
+        _join([result, *left_out(answers.left_out.drc)]),
+        status,
     )
 
 
@@ -575,9 +603,16 @@ def lvs_line(report: verification_pb2.LvsReport) -> Line:
     return _failing("LVS", by, problems)
 
 
-def matching_line(report: verification_pb2.MatchingReport, listed: Listed) -> Line:
+def matching_line(
+    report: verification_pb2.MatchingReport,
+    listed: Listed,
+    omissions: Iterable[pdk_pb2.Omission] = (),
+) -> Line:
     """The matching test: each matched group's geometric intents at its
-    level, as the drawn cell meets them."""
+    level, as the drawn cell meets them, with what its rules leave out of
+    the PDK's guidelines, `omissions` (`LeftOut.matching`), where they held
+    a group."""
+    left = left_out(omissions)
     if not report.error:
         matching_reading.mark_known(
             report, matching_reading.known_rules(listed.known_of(_MATCHING))
@@ -619,7 +654,10 @@ def matching_line(report: verification_pb2.MatchingReport, listed: Listed) -> Li
     # or a placed block's, is an issue whatever else is unchecked.
     if not (entries or inner) and all(group.unchecked for group in report.groups):
         status, lead = UNCHECKED, "No group checked"
-    return Line("Matching", by, _join([lead, *parts]), status)
+        # What the rules leave out of the source's guidelines is said where
+        # they held a group.
+        left = []
+    return Line("Matching", by, _join([lead, *parts, *left]), status)
 
 
 def _drops(group: verification_pb2.GroupParasitics) -> bool:
@@ -830,17 +868,24 @@ def signoff_line(
         return Line(name, by, "None falls short", OK)
     parts = []
     held = [f for f in findings if f.limit]
-    worst = _worst((f.item, f.ratio, f.ratio > 1) for f in held)
+    worst = _worst((f.item, f.ratio, reading.falls_short(f)) for f in held)
+    least = [f for f in held if f.at_least]
+    if least:
+        # A least, the value's ratio to it, the worst the lowest.
+        top = ratio(min(f.value / f.limit for f in least))
+        at = [f for f in least if ratio(f.value / f.limit) == top]
+        worst = top, sorted({f.item for f in at}, key=_natural)
     if worst:
-        limits = {(f.limit, f.unit) for f in held if f.item in worst[1]}
+        limits = {(f.limit, f.unit, f.at_least) for f in held if f.item in worst[1]}
+        limit, unit, at_least = next(iter(limits))
         of = (
-            f"{next(iter(limits))[0]:g} {_unit(next(iter(limits))[1])}"
+            f"{'at least ' if at_least else ''}{limit:g} {_unit(unit)}"
             if len(limits) == 1
             else "their figures"
         )
         parts.append(_at_worst(worst, of))
-    parts += _listing(hazard, listed)
-    short = any(f.ratio > 1 or not f.limit for f in findings)
+    parts += _listing(hazard, listed, least=bool(least))
+    short = any(reading.falls_short(f) for f in findings)
     return Line(name, by, _join(parts), NOT_OK if short else OK)
 
 
@@ -1121,7 +1166,9 @@ def lines(
         found += [
             drc_line(drc, answers, listed, verdict),
             lvs_line(need(reports.lvs, "lvs")),
-            matching_line(need(reports.matching, "matching"), listed),
+            matching_line(
+                need(reports.matching, "matching"), listed, answers.left_out.matching
+            ),
             *symmetry_lines(need(reports.symmetry, "symmetry"), listed),
         ]
     else:

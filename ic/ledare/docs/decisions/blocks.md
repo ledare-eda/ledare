@@ -1671,12 +1671,16 @@ between envelopes (the wells nearer); `compensation_extra_gap` kept as an
 addition (the lowering derives the room).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and
-its rails as tall, as electromigration asks of a landing's cuts.** Its
+the rails that carry their current as tall, as electromigration asks of a
+landing's cuts.** Its
 parameters state the width of `vdd`'s and `vss`'s wires from `m2` up and
 of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its picture's
 techniques), and the tap rows' rails' height (`rail_width`,
 `place_frames(rail_widths=...)`), 0.9 µm on gf180mcuD and unset on
-sky130A, whose least widths pass (decided on !262, step 7 of
+sky130A, whose least widths pass, but for a rail that carries no current,
+the second stage's middle well tap's since 8b-1, at its least
+(`UNLOADED`; "The Miller OTA's gf180mcuD second stage has a third well
+tap, ...") (decided on !262, step 7 of
 proposals/done/electromigration.md). A parent may join a supply at one strap,
 which then carries up to 0.521 mA, and where it lands on a rail 0.43 mA,
 more than two cuts of `via1` or `via2` carry at 0.18 mA a cut: 0.9 µm is
@@ -1771,6 +1775,33 @@ the pair at 4.97 µm and its gates' access beside the tail's); the same tap
 row on gf180mcuD (that entry rejects it: 2071 µm² rather than 1977, 1.47 µm
 taller); another tap row for margin (the worst, the driver's, is where it
 was).
+
+**The Miller OTA's gf180mcuD second stage has a third well tap, between
+M7's rows, its rail at its least, for GF180MCU's LU.7 (decided by the
+user, 2026-10-30).** LU.7 asks that a region's tap contacts be more than
+3 % of the area of the channels in it, a guideline that the sign-off
+check holds in each n-well (verification.md, "The tap contacts are held
+per region, ..."). M7's well held its 144 µm² of channel with the taps
+above and below its two rows, 80 contacts, 2.69 %, 0.90 of the figure,
+the only region of any block that fell short (proposals/signoff.md,
+step 8b's probe). A well tap between the rows (`well_mid`), its rail
+landing on `vdd`'s strap Q, gives it 120 contacts, 4.03 %, 1.34 of it;
+the worst region is then the core's well, 3.26 %, as before, and M7's
+furthest point is nearer its taps (the tap distance's worst is M5's
+9.19 µm, 0.46 of 20, where M7's was 9.48). Its rail carries no current,
+as M7's sources strap to the taps above and below, so `rail_width` leaves
+it at its least (`UNLOADED`): the cell is 1.07 µm taller, 2046 µm² rather
+than 1977 (3.5 %), where at the stated 0.9 µm it was 2079 µm². Every
+expectation of the spec still passes after layout, each figure within
+0.2 % of what it was. sky130A needs none, as SKY130 answers LU.7
+unchecked (its latch-up rules beyond the tap distance are under NDA), and
+its picture is its own ("Where one picture draws a block
+on both PDKs, its tap rows go on both, ..."). The README's "The third
+well tap of gf180mcuD's second stage" gives the figures. *Rejected:*
+listing the shortfall, a guideline's trade-off (the user chose the tap,
+at 3.5 % of the cell); two rows of contacts in the taps above and below
+(a tap that the rows don't draw); the middle rail as tall as the others
+(0.52 µm taller for a rail that carries nothing).
 
 ## Folded cascode
 

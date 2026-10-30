@@ -30,6 +30,7 @@ from ic.ledare.layout.electromigration.simulation import Voltages, VoltageWavefo
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import resistor_currents, voltages
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -284,11 +285,117 @@ def well_bias(pdk: Pdk) -> Fixture:
     return Fixture(layout.finish(), block.package)
 
 
+# The tap contacts' NMOS, in least widths and least lengths: so wide and so
+# long that the contacts of the tap beside it, which runs as far as its row,
+# are about 1 % of its channel's area, a third of GF180MCU's 3 %.
+TAP_CONTACT_WIDTHS = 30
+TAP_CONTACT_LENGTHS = 30
+
+
+def tap_contacts(pdk: Pdk) -> Fixture:
+    """A channel far larger than its tap's contacts: an NMOS of one finger,
+    TAP_CONTACT_WIDTHS least widths wide and TAP_CONTACT_LENGTHS least
+    lengths long, over its substrate tap, which runs as far as its row, as
+    the rows draw it, its source and drain strapped down to the tap's rail
+    and its gate its port. A tap's contacts are a row of cuts along it, a
+    few for each micron of the row, where the channel's area grows with its
+    width too. Drawn at `fixture_pdk`'s tap distance, as sky130A's 6 um
+    refuses the NMOS's width and the tap distance isn't its subject
+    (decisions/rows.md, "A fixture of Ledare's whose subject isn't the tap
+    distance draws sky130A at Magic's 15 um, ..."); sky130A answers the
+    hazard unchecked."""
+    pdk = fixture_pdk(pdk.name)
+    core = pdk.device_class("core")
+    least = _least(pdk)
+    netlist = Netlist()
+    nmos = core.nmos(
+        w=TAP_CONTACT_WIDTHS * least.finger_width_nm,
+        l=TAP_CONTACT_LENGTHS * least.length_nm,
+    )
+    netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
+    block = netlist.build("tap_contacts", [inp("g")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row("M1", name="nmos", sd="down"), tap("b", name="ground")
+    )
+    width = Tech(pdk).width("m1")
+    rail = native.pins["ground.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("nmos.b.sd."):
+            x = region.rect.cx
+            layout.wire("b", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("nmos.g.")]
+    layout.pin("g", "m1", gate.rect)
+    return Fixture(layout.finish(), block.package)
+
+
+# How far the contact coverage's fixture runs a source on beyond its
+# contacts, and a stub of the lowest conductor beyond its tap's cuts: well
+# beyond SKY130's 5.7 um of licon.12, and, in the conductor's least widths,
+# twice its li.2's 10.
+UNCONTACTED_NM = 10_000
+STUB_WIDTHS = 20
+
+
+def contact_coverage(pdk: Pdk) -> Fixture:
+    """A source and a conductor that no contact reaches: the least NMOS
+    over its substrate tap, as the tap contacts' fixture draws it, its
+    source's diffusion run on UNCONTACTED_NM beyond its end, along its gate,
+    at its least width, where the rows draw no contact, and a stub of the
+    lowest conductor, the
+    one that the diffusion's contacts land on, STUB_WIDTHS of its least
+    widths long, from its tap's strip on past the tap's end, which no cut
+    reaches. Both are of the tap's net, so that nothing floats."""
+    netlist = Netlist()
+    netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
+    block = netlist.build("contact_coverage", [inp("g")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row("M1", name="nmos", sd="down"), tap("b", name="ground")
+    )
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    rail = native.pins["ground.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("nmos.b.sd."):
+            x = region.rect.cx
+            layout.wire("b", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("nmos.g.")]
+    layout.pin("g", "m1", gate.rect)
+    # The rows draw gates along y: the source's diffusion, the leftmost
+    # shape of it, run on above the row at its least width, along its outer
+    # edge, clear of the gate's contact above the channel.
+    source = min(
+        (s.rect for s in layout.cell.shapes if s.layer == "diff" and s.net == "b"),
+        key=lambda r: (r.x0, r.y0),
+    )
+    run_on = Rect(
+        source.x0,
+        source.y1,
+        source.x0 + tech.width("diff"),
+        source.y1 + UNCONTACTED_NM,
+    )
+    layout.add("diff", run_on, "b")
+    lowest = tech.cut("contact").above
+    stub = tech.width(lowest)
+    strip = [
+        s.rect
+        for s in layout.cell.shapes
+        if s.layer == lowest and s.net == "b" and s.rect.overlaps(rail)
+    ]
+    end = max(strip, key=lambda r: r.x1)
+    y = end.cy
+    layout.wire("b", lowest, (end.x1 - stub, y), (end.x1 + STUB_WIDTHS * stub, y))
+    return Fixture(layout.finish(), block.package)
+
+
 # The fixture of each hazard that has one, by its field of `Signoff`.
 FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "antenna": _antenna,
     "tap_distance": tap_distance,
     "well_bias": well_bias,
+    "tap_contacts": tap_contacts,
+    "contact_coverage": contact_coverage,
 }
 
 

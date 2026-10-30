@@ -19,9 +19,13 @@ def hazards(answers: pdk_pb2.Signoff) -> Iterator[tuple[str, Any]]:
     """Each hazard of the catalogue, by its field's name, in the
     catalogue's order, with its answer in `answers`, a PDK's whole
     catalogue (`pdk.signoff`), its message, or None where `answers` leaves
-    it unset."""
+    it unset. A hazard is a field whose message has an `answer`, so that
+    `left_out`, what the checks leave out, which is none, isn't one."""
     catalogue = pdk_pb2.Signoff.DESCRIPTOR
     assert catalogue is not None
     for field in catalogue.fields:
+        message = field.message_type
+        if message is None or "answer" not in message.oneofs_by_name:
+            continue
         name = field.name
         yield name, getattr(answers, name) if answers.HasField(name) else None

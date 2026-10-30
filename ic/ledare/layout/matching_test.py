@@ -596,6 +596,37 @@ class ShapesTest(unittest.TestCase):
             "under m3 of x",
         )
 
+    def test_no_mim_above_the_gates(self) -> None:
+        """GF180MCU's G.MIM: a MIM's top plate over both members' gates falls
+        short of no MIM above, though it covers them alike, which the same
+        metal passes; one beside them passes both. A group that doesn't ask
+        for it, a custom set without `NO_MIM_ABOVE`, isn't held to it."""
+        block = _shapes_pair(self.pdk)
+
+        def with_plate(x: int) -> dict[str, verification_pb2.MatchingRule]:
+            cell = _two(block)
+            cell.add(matching.MIM, Rect(x, -1000, x + 5000, 2000), "c")
+            return _shapes_rules(block, cell)
+
+        # Both channels, from x = 0.6 to 1.1 um and from 3.3 to 3.8 um.
+        over = with_plate(0)
+        self.assertTrue(over["same metal"].passed)
+        self.assertFalse(over[matching.NO_MIM].passed)
+        self.assertEqual(over[matching.NO_MIM].value, 100)
+        self.assertEqual(
+            over[matching.NO_MIM].detail,
+            "a MIM's top plate (capm) over 100 % of MA's gate area and 100 % of MB's",
+        )
+        beside = with_plate(5000)
+        self.assertTrue(beside[matching.NO_MIM].passed)
+        self.assertEqual(beside[matching.NO_MIM].detail, "no MIM over the gates")
+        group = next(
+            c.match for c in block.module.netlist.intents if c.HasField("match")
+        )
+        group.geometry.remove(circuit_pb2.MatchGroup.NO_MIM_ABOVE)
+        self.assertNotIn(matching.NO_MIM, with_plate(0))
+        self.assertIn("same metal", with_plate(0))
+
     def test_well_edges(self) -> None:
         """A PMOS pair in an n-well, one member near its edge and the other
         in its middle, falls short; centred in it, it doesn't. So does an

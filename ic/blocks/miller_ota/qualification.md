@@ -4,23 +4,23 @@
 
 | Test | Expectation | gf180mcuD | gf180mcuD post-layout | sky130A | sky130A post-layout |
 |---|---|---|---|---|---|
-| area | area | 1977 µm^2 (≤ 3500 µm^2; pass, 1 condition) | 1977 µm^2 (≤ 3500 µm^2; pass, 1 condition) | 1263 µm^2 (≤ 3500 µm^2; pass, 1 condition) | 1263 µm^2 (≤ 3500 µm^2; pass, 1 condition) |
+| area | area | 2046 µm^2 (≤ 3500 µm^2; pass, 1 condition) | 2046 µm^2 (≤ 3500 µm^2; pass, 1 condition) | 1263 µm^2 (≤ 3500 µm^2; pass, 1 condition) | 1263 µm^2 (≤ 3500 µm^2; pass, 1 condition) |
 | frequency_response | dc_gain | 79.33 dB (≥ 54.19 dB; pass, 45 conditions) | 79.3 dB (≥ 54.19 dB; pass, 45 conditions) | 63.47 dB (≥ 54.19 dB; pass, 45 conditions) | 63.39 dB (≥ 54.19 dB; pass, 45 conditions) |
-| frequency_response | phase_margin | 68.17 deg (≥ 60 deg; pass, 45 conditions) | 66.58 deg (≥ 60 deg; pass, 45 conditions) | 74.18 deg (≥ 60 deg; pass, 45 conditions) | 73.5 deg (≥ 60 deg; pass, 45 conditions) |
-| frequency_response | unity_gain_frequency | 96.23 MHz (≥ 66.19 MHz; pass, 45 conditions) | 94.26 MHz (≥ 66.19 MHz; pass, 45 conditions) | 84.74 MHz (≥ 66.19 MHz; pass, 45 conditions) | 80.31 MHz (≥ 66.19 MHz; pass, 45 conditions) |
+| frequency_response | phase_margin | 68.17 deg (≥ 60 deg; pass, 45 conditions) | 66.59 deg (≥ 60 deg; pass, 45 conditions) | 74.18 deg (≥ 60 deg; pass, 45 conditions) | 73.5 deg (≥ 60 deg; pass, 45 conditions) |
+| frequency_response | unity_gain_frequency | 96.23 MHz (≥ 66.19 MHz; pass, 45 conditions) | 94.28 MHz (≥ 66.19 MHz; pass, 45 conditions) | 84.74 MHz (≥ 66.19 MHz; pass, 45 conditions) | 80.31 MHz (≥ 66.19 MHz; pass, 45 conditions) |
 | offset | offset_3sigma | 6.448 mV, 95% bound 7.748 mV of 50 samples (≤ 16.5 mV; pass, 1 condition) | 6.381 mV, 95% bound 7.668 mV of 50 samples (≤ 16.5 mV; pass, 1 condition) | 8.61 mV, 95% bound 10.35 mV of 50 samples (≤ 10.8 mV; pass, 1 condition) | 8.635 mV, 95% bound 10.38 mV of 50 samples (≤ 10.8 mV; pass, 1 condition) |
-| offset | offset_mean | 389.7 µV, 95% bound 899.3 µV of 50 samples (≤ 1.65 mV; pass, 1 condition) | 378.2 µV, 95% bound 882.6 µV of 50 samples (≤ 1.65 mV; pass, 1 condition) | 284.2 µV, 95% bound 964.7 µV of 50 samples (≤ 1.08 mV; pass, 1 condition) | 289.4 µV, 95% bound 971.8 µV of 50 samples (≤ 1.08 mV; pass, 1 condition) |
-| operating_point | supply_current | 521.2 µA (400 µA to 600 µA; pass, 45 conditions) | 520.2 µA (400 µA to 600 µA; pass, 45 conditions) | 291.5 µA (256 µA to 384 µA; pass, 45 conditions) | 290.9 µA (256 µA to 384 µA; pass, 45 conditions) |
-| operating_point | supply_current_budget | 521.2 µA (≤ 560 µA; pass, 45 conditions) | 520.2 µA (≤ 560 µA; pass, 45 conditions) | 317.7 µA (≤ 560 µA; pass, 45 conditions) | 317.7 µA (≤ 560 µA; pass, 45 conditions) |
-| operating_point | systematic_offset | 234.6 µV (-1.485 mV to 1.485 mV; pass, 45 conditions) | 227.3 µV (-1.485 mV to 1.485 mV; pass, 45 conditions) | -279.9 µV (-972 µV to 972 µV; pass, 45 conditions) | -285.3 µV (-972 µV to 972 µV; pass, 45 conditions) |
+| offset | offset_mean | 389.7 µV, 95% bound 899.3 µV of 50 samples (≤ 1.65 mV; pass, 1 condition) | 378 µV, 95% bound 882.3 µV of 50 samples (≤ 1.65 mV; pass, 1 condition) | 284.2 µV, 95% bound 964.7 µV of 50 samples (≤ 1.08 mV; pass, 1 condition) | 289.4 µV, 95% bound 971.8 µV of 50 samples (≤ 1.08 mV; pass, 1 condition) |
+| operating_point | supply_current | 521.2 µA (400 µA to 600 µA; pass, 45 conditions) | 520.4 µA (400 µA to 600 µA; pass, 45 conditions) | 291.5 µA (256 µA to 384 µA; pass, 45 conditions) | 290.9 µA (256 µA to 384 µA; pass, 45 conditions) |
+| operating_point | supply_current_budget | 521.2 µA (≤ 560 µA; pass, 45 conditions) | 520.4 µA (≤ 560 µA; pass, 45 conditions) | 317.7 µA (≤ 560 µA; pass, 45 conditions) | 317.7 µA (≤ 560 µA; pass, 45 conditions) |
+| operating_point | systematic_offset | 234.6 µV (-1.485 mV to 1.485 mV; pass, 45 conditions) | 226.9 µV (-1.485 mV to 1.485 mV; pass, 45 conditions) | -279.9 µV (-972 µV to 972 µV; pass, 45 conditions) | -285.3 µV (-972 µV to 972 µV; pass, 45 conditions) |
 | output_swing | dc_gain_at_output_high | 77.89 dB (≥ 54.19 dB; pass, 45 conditions) | 78.1 dB (≥ 54.19 dB; pass, 45 conditions) | 58.7 dB (≥ 54.19 dB; pass, 45 conditions) | 58.49 dB (≥ 54.19 dB; pass, 45 conditions) |
 | output_swing | dc_gain_at_output_low | 77.59 dB (≥ 54.19 dB; pass, 45 conditions) | 77.56 dB (≥ 54.19 dB; pass, 45 conditions) | 55.15 dB (≥ 54.19 dB; pass, 45 conditions) | 54.81 dB (≥ 54.19 dB; pass, 45 conditions) |
-| output_swing | phase_margin_at_output_high | 67.88 deg (≥ 60 deg; pass, 45 conditions) | 66.31 deg (≥ 60 deg; pass, 45 conditions) | 73.46 deg (≥ 60 deg; pass, 45 conditions) | 72.89 deg (≥ 60 deg; pass, 45 conditions) |
-| output_swing | phase_margin_at_output_low | 68.25 deg (≥ 60 deg; pass, 45 conditions) | 66.66 deg (≥ 60 deg; pass, 45 conditions) | 74.41 deg (≥ 60 deg; pass, 45 conditions) | 73.76 deg (≥ 60 deg; pass, 45 conditions) |
+| output_swing | phase_margin_at_output_high | 67.88 deg (≥ 60 deg; pass, 45 conditions) | 66.32 deg (≥ 60 deg; pass, 45 conditions) | 73.46 deg (≥ 60 deg; pass, 45 conditions) | 72.89 deg (≥ 60 deg; pass, 45 conditions) |
+| output_swing | phase_margin_at_output_low | 68.25 deg (≥ 60 deg; pass, 45 conditions) | 66.67 deg (≥ 60 deg; pass, 45 conditions) | 74.41 deg (≥ 60 deg; pass, 45 conditions) | 73.76 deg (≥ 60 deg; pass, 45 conditions) |
 | slewing | settling_time_falling | 25.83 ns (≤ 50 ns; pass, 45 conditions) | 26.93 ns (≤ 50 ns; pass, 45 conditions) | 24.33 ns (≤ 50 ns; pass, 45 conditions) | 25.48 ns (≤ 50 ns; pass, 45 conditions) |
 | slewing | settling_time_rising | 37.37 ns (≤ 50 ns; pass, 45 conditions) | 38.57 ns (≤ 50 ns; pass, 45 conditions) | 36.02 ns (≤ 50 ns; pass, 45 conditions) | 37.72 ns (≤ 50 ns; pass, 45 conditions) |
-| slewing | slew_rate_falling | 215.8 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 219 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 153.8 MV/s (≥ 48.6 MV/s; pass, 45 conditions) | 142.3 MV/s (≥ 48.6 MV/s; pass, 45 conditions) |
-| slewing | slew_rate_rising | 98.32 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 95.59 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 90.9 MV/s (≥ 58.5 MV/s; pass, 45 conditions) | 86.63 MV/s (≥ 58.5 MV/s; pass, 45 conditions) |
+| slewing | slew_rate_falling | 215.8 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 218.9 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 153.8 MV/s (≥ 48.6 MV/s; pass, 45 conditions) | 142.3 MV/s (≥ 48.6 MV/s; pass, 45 conditions) |
+| slewing | slew_rate_rising | 98.32 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 95.68 MV/s (≥ 90.75 MV/s; pass, 45 conditions) | 90.9 MV/s (≥ 58.5 MV/s; pass, 45 conditions) | 86.63 MV/s (≥ 58.5 MV/s; pass, 45 conditions) |
 
 Each value is the worst case over the test's conditions: the evaluation with the smallest margin to its limit. A statistic of Monte Carlo samples gives its estimate and its one-sided confidence bound, which the limit is checked against.
 

@@ -50,7 +50,7 @@ models do not cover every effect of these techniques.
 | Preset | Typical use | Geometric requirements added | Default electrical requirements |
 |---|---|---|---|
 | `minimal_match` | Devices whose mismatch is a small part of the block's error: bias and tail mirrors, cascodes, switches | Unit devices drawn alike, gates in one direction, next to each other | None |
-| `moderate_match` | Input pairs of amplifiers whose spec limits the offset, mirrors that set ratios, loads, latches, switches whose mismatch is a fair part of an offset | Also: interdigitation or common centroid, the same current direction, end dummies, equal diffusion lengths and metal coverage | Matched wiring drops |
+| `moderate_match` | Input pairs of amplifiers whose spec limits the offset, mirrors that set ratios, loads, latches, switches whose mismatch is a fair part of an offset | Also: interdigitation or common centroid, the same current direction, end dummies, equal diffusion lengths and metal coverage, no MIM capacitor over the gates (GF180MCU's G.MIM) | Matched wiring drops |
 | `precise_match` | Comparator and low-offset input pairs, references, DAC sources and capacitors | Also: common centroid with equal second moments (a quad, or ABBA BAAB in one row; one-row ABBA meets moderate), compact placement, equal well edges, no unrelated metal over the gates | Matched wiring drops and per-unit coupling |
 
 An electrical override selects the helper's electrical contribution:
@@ -83,8 +83,11 @@ intents=[
 
 The geometric declarations are `UnitDevices`, `GateDirection`, `Proximity`,
 `CurrentDirection`, `Interdigitation`, `EndDummies`, `EqualDiffusionLengths`,
-`EqualMetalCoverage`, `CommonCentroid`, `EqualSecondMoments`, `CompactPlacement`,
-`EqualWellEdges`, and `NoUnrelatedMetal`. Each names a checked property, not a
+`EqualMetalCoverage`, `NoMimAbove`, `CommonCentroid`, `EqualSecondMoments`,
+`CompactPlacement`, `EqualWellEdges`, and `NoUnrelatedMetal`. `NoMimAbove` asks
+that no MIM capacitor's top plate stand over any member's gate, as GF180MCU's
+G.MIM and G.MIMTM ask of matched circuitry; the moderate and precise presets
+include it. Each names a checked property, not a
 particular arrangement of rows. Existing checks and their tolerances are
 described in [proposals/done/matching.md](proposals/done/matching.md).
 

@@ -9,7 +9,7 @@ image about its axis (the tail M5 with its diode M8 at its centre, the
 input pair, its gates up, and the mirror, each pair interdigitated, a tap
 row above the tail, a well tap and a substrate tap between the pair and
 the mirror, and a substrate tap below the mirror); the second stage, M7 in
-two rows between a well tap above and one below them, and M6 between
+two rows with a well tap above, between and below them, and M6 between
 substrate taps; and the compensation, the Miller capacitor CC, its bottom
 plate's contacts on the left, over the nulling resistor RZ, turned over,
 centred on its frame's axis. The core and the second stage stand at least
@@ -44,6 +44,12 @@ core's axis between them too, below out, across to a lane (L), which
 stands left of CC on CC's lines as well as RZ's, so that its run stands
 apart from CC's terminals whatever RZ's length, and down it to RZ; and
 vss along the line of the ground rail and RZ's tap's.
+
+On gf180mcuD the second stage's well has a third well tap, between M7's
+rows (`well_mid`), its rail at its least (UNLOADED): M7's 144 um^2 of
+channel ask GF180MCU's LU.7, a guideline, for tap contacts of 3 % of it,
+which the taps above and below the rows, 80 contacts, fell short of, at
+2.69 % (decided by the user, 2026-10-30; proposals/signoff.md, step 8b).
 
 The tap rows keep every point of every row's diffusion within the PDK's
 latch-up distance of a tap. sky130A holds its blocks to 6 um, SkyWater's
@@ -127,6 +133,7 @@ top                    ║   [───•───────║────�
 , source_0             ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║                   [         ║           ║           ║       ║     vdd.sd↑         ]                   [                                       ]
 tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║ ibias.sd+g║   ║         ║       ║ ]     ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━• ibias.g↓  ║       ║                               •┄┄┄┄┄┄┄┄┄[┄CC.b                                  ]
                        ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║     ║                       ║           ║           ║       ║                               ┇         [                                       ]
+, well_mid             ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║     ║             [─────────║───────────║───────────║───────•────── vdd ──────────]         ┇         [                                       ]
                        ║       ║       ║         ║   ║  ibias.g↓ •━━━━━━━━━━━║━━━║━━━━━━━━━║━━━━━━━║━━━━━━━║━━━━━•                       ║  ibias.g↑ •           ║       ║                               ┇         [                                       ]
 , source_1             ║       ║inn.g↑ •  inp.g↑ •   ║                       ║   • inn.g↑  • inp.g↑║       ║                   [         ║                       ║       ║     vdd.sd↓         ]         ┇         [                                       ]
 input                  ║   [   ║                     ║                       ║                     ║   ]   ║                    out.sd↓ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↓                      ┇         [                 CC.a                  ]
@@ -254,13 +261,23 @@ def techniques(p: MillerOtaParameters) -> tuple[Stated, ...]:
     )
 
 
+# The tap rows whose rails carry no current, which `rail_width` doesn't
+# widen: the second stage's well tap between M7's rows on gf180mcuD, there
+# for GF180MCU's LU.7, as M7's sources strap to the taps above and below
+# them; at the stated 0.9 um it stood the cell 0.52 um taller.
+UNLOADED = frozenset({"well_mid"})
+
+
 def rail_widths(p: MillerOtaParameters, *rows: Native) -> dict[str, int]:
     """How tall each of ``rows``' tap rows' rails is drawn: as the
-    parameters state (`rail_width`); none, the least, where they don't."""
+    parameters state (`rail_width`), but those of UNLOADED; none, the least,
+    where they don't."""
     tall = _nm(p, "rail_width")
     if tall is None:
         return {}
-    return {r.name: tall for r in rows if isinstance(r, Taps)}
+    return {
+        r.name: tall for r in rows if isinstance(r, Taps) and r.name not in UNLOADED
+    }
 
 
 def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
@@ -294,6 +311,7 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             "second",
             tap("vdd", name="well2"),
             row("M7", name="source_0", sd="up"),
+            tap("vdd", name="well_mid"),
             row("M7", name="source_1", sd="down"),
             tap("vdd", name="well_bottom"),
             tap("vss", name="substrate2"),

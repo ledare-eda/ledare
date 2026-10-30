@@ -53,7 +53,9 @@ py_library(
     name = "signoff",
     srcs = [
         "__init__.py",
+        "contact_coverage.py",
         "report.py",
+        "tap_contacts.py",
         "tap_distance.py",
         "well_bias.py",
     ],
@@ -442,6 +444,7 @@ py_library(
     deps = [
         ":report_py_pb2",
         ":signoff",
+        ":taps",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
@@ -508,6 +511,51 @@ py_test(
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
+    ],
+)
+
+# The tap contacts' check of cells drawn with the rows and the layout's own
+# API on both PDKs, each region's taps' contacts against its channels, the
+# sign-off checks' report of them, and the sign-off test's verdict on it.
+py_test(
+    name = "tap_contacts_test",
+    size = "small",
+    srcs = ["tap_contacts_test.py"],
+    deps = [
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/layout:reading",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+    ],
+)
+
+# The contact coverage's check: each stretch of a shape that no cut reaches,
+# of sources and drains and of li, on cells drawn with the layout's own API,
+# and the inverter of Ledare's layout tests on both PDKs.
+py_test(
+    name = "contact_coverage_test",
+    size = "small",
+    srcs = ["contact_coverage_test.py"],
+    deps = [
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
     ],
 )
 
@@ -687,6 +735,7 @@ py_library(
     srcs = ["fixtures.py"],
     deps = [
         ":resistor_currents",
+        ":tap_distance_testing",
         ":voltages",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
@@ -738,6 +787,7 @@ py_library(
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout:operating_point",
+            "//ic/ledare/layout:reading",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_signoff",

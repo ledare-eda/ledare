@@ -3,7 +3,8 @@
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current and high-voltage
 wells' checks, floating conductors, the report of the checks of what
-sign-off checks, the sign-off table, the tap distance and the well bias.
+sign-off checks, the sign-off table, the tap distance, the well bias, the
+tap contacts and the contact coverage.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -1805,6 +1806,34 @@ file that an aspect's blocks come in (a test would get its arguments two
 ways, and a variant's would come from its BUILD file rather than from its
 target, as its other arguments do).
 
+**A matched group from moderate up asks for no MIM above its gates, a
+geometric intent of its own, `NO_MIM_ABOVE` (`NoMimAbove`): GF180MCU's
+G.MIM and G.MIMTM, a rule of the matching test on every PDK (decided by
+the user, 2026-10-30).** GF180MCU's MIM tables, option A's G.MIM and
+option B's G.MIMTM, gf180mcuD's, say "There cannot be any sensitive
+matching analog circuitry underneath MIM", a guideline that its deck
+doesn't code (drm_16), with no figure; the proposal makes it one of the
+matching test's rules, which are Ledare's own on every PDK, for groups
+from moderate up. The moderate and precise presets include the intent
+(circuit/intents.py's `MODERATE` and `PRECISE`), and the matching test
+holds it as "no MIM above", at moderate in `RULES`, last, as the intent's
+number orders a group's rules: none of any member's gate area under a MIM
+capacitor's top plate (`capm`), of any net, which the same metal passes
+where the plate covers every member alike. It is listed as every
+matching rule is, "M1/M2: no MIM above". The probe of step 8b found no
+channel and no resistor under a MIM in any block on either PDK. As intents
+are part of a module's content, every module with a moderate or a precise
+group was renamed, and every simulation of those blocks reran, the cost
+that the user accepted for an intent that says what it asks (proposals/
+signoff.md, decision 18). *Rejected:* the rule brought by the same metal's
+intent, as !301 first built it (it renamed and reran nothing, but one
+intent carried two rules, which a group couldn't ask for apart); a hazard
+of the sign-off catalogue (it holds matched groups, which the matching
+test reads, and the catalogue's answers are a PDK's, where this rule is
+Ledare's on every PDK, as the proposal has it); the same metal's own
+verdict (a MIM over every member alike passes it, and its failure would
+name another rule than G.MIM's).
+
 ## The electromigration test
 
 **A layout's wires and cuts are held to the PDK's electromigration limits
@@ -2713,7 +2742,11 @@ the check reads one, the worst value, the figure that holds it and their
 ratio, the state and the condition where simulated, the figure's
 source and whether it is a guideline, and what chose the figure among
 the source's where it depends on the item (`context`, in words: the tap
-distance's space to an n-well, which `well_space_um` gives as a number). A
+distance's space to an n-well, which `well_space_um` gives as a number),
+and, since 8b, whether the figure is the least that the value may be
+rather than the most (`at_least`, the tap contacts'), where the ratio is
+the figure's to the value, so that above 1 falls short for every figure,
+as the test and every `at_most` read it. A
 check that can't measure the cell says why in the report's `errors`, by
 hazard, which fail the test (fingers that can't be recognised, which the
 tap distance names its items by). A check that holds a figure
@@ -2864,7 +2897,16 @@ node and its cause where the block lists that (step 7c), and, of every
 check, that listing it marks the block unfinished where it does; what the
 check left out, and why (a layer that no source limits, a quantity that
 the PDK gives no figure for, a hook that the spec refuses, the supplies
-that the spec's tests state above the cap); each hazard that nothing
+that the spec's tests state above the cap, and, since 8b, what the PDK's
+answers say that DRC's decks as they run and the matching test's rules
+leave out of its sources, `Signoff.left_out`, a sentence each, "Density
+isn't checked: its rules are a die's, ..." on the DRC line, "MP.9 isn't
+checked yet: ..." on gf180mcuD's matching line, where a group was checked:
+pdks_and_tools.md, "What a check leaves out of a PDK's sources is the
+PDK's answer, ..."); a figure that is a least, the tap contacts', as the
+worst value's ratio to it, below 1 where it falls short and at 1 too
+("Worst 1.1 of at least 3 %"), and a bound that the block accepts of it in
+the same terms ("at least 0.89 of the figure"); each hazard that nothing
 checks, with the PDK's reason; and, for a block without a layout, one
 line that its layout's checks don't apply. A passing line gives no place,
 no worst item's value, state or condition, no count of what was compared,
@@ -2994,34 +3036,45 @@ and writes the SignoffReport ("A sign-off report's findings are flat,
 distance, each device whose diffusion is further than the rules allow,
 worst first, or the one that comes nearest, each the worst of the runs of
 its fingers (`fingers.Finger.diffusion`), which the fingers that share one
-share; and of the well bias, which reads the circuit alone, each device
+share; of the well bias, which reads the circuit alone, each device
 whose body breaks its rule ("The well bias is held on the circuit,
-..."). Its program is Ledare's, the same for every block, with every PDK's
+..."); and, since 8b, of the tap contacts and of the contact coverage,
+each region and each net's layer that falls short, or the nearest ("The
+tap contacts are held per region, ...", "The contact coverage reads each
+net's runs without a cut, ..."). Its program is Ledare's, the same for every block, with every PDK's
 descriptor, as DRC's carries every PDK's decks; it holds no judging code,
 not the catalogue that the DRC test judges by: report.py and catalogue.py
 both find the hazards through a library of their own, `:hazards`. The
 test, reading.py's `signoff`, reads `known_violations` under each hazard's
 key:
-- an item is a device as the failure prints it, in the form of every item
-  that names a device ("A check's accepted shortfalls are entries of
-  `known_violations`, ..."): "M3", or a dummy that a cell reports,
-  "dummy1"; "X1:M3" of a placed block. listing.bzl checks it by the rule
-  that the voltage check's items share (`_device_problem`). Its entry
-  states `at_most` where the check holds a PDK's figure, the tap
-  distance's, and none of the well bias, a rule;
-- neither takes an opt-out: a cell without a transistor, or for the well
-  bias a resistor, has nothing that they hold, and its report no finding
-  of it;
+- an item of the tap distance or the well bias is a device as the
+  failure prints it, in the form of every item that names a device ("A
+  check's accepted shortfalls are entries of `known_violations`, ..."):
+  "M3", or a dummy that a cell reports, "dummy1"; "X1:M3" of a placed
+  block. listing.bzl checks it by the rule that the voltage check's items
+  share (`_device_problem`). One of the tap contacts is a region,
+  "substrate" or an n-well by the first of its devices, "n-well of M7"
+  (`_region_item`), and one of the contact coverage a net and a layer,
+  "vdd: diff", "vss: li", as the electromigration check's (`_net_and_layer`).
+  Its entry states `at_most` where the check holds a PDK's figure, the tap
+  distance's, the tap contacts' and the contact coverage's, and none of
+  the well bias, a rule;
+- none takes an opt-out: a cell without a transistor, or for the well
+  bias a resistor, or for the contact coverage diffusion or the conductor
+  that it holds, has nothing that they hold, and its report no finding of
+  it;
 - a listed shortfall of the tap distance marks the block unfinished, as
   DRC's does ("A block that lists what a foundry or its use rejects is
   unfinished, ..."): LU.3 and LU.4 are GF180MCU's rules, which its deck
   doesn't code and a foundry rejects all the same (decided by the user,
-  !283); one of the well bias is a trade-off that a finished block may
-  accept, with why ("The well bias is held on the circuit, ...");
+  !283); one of the well bias, the tap contacts or the contact coverage,
+  guidelines that no foundry rejects, is a trade-off that a finished
+  block may accept, with why ("The well bias is held on the circuit,
+  ...");
 - what kept a check from measuring the cell is in the report's `errors`,
-  by hazard, which fail the test: of the tap distance, fingers that can't
-  be recognised, as the matching report's do; of the well bias, a module
-  of SPICE text.
+  by hazard, which fail the test: of the tap distance and the tap
+  contacts, fingers that can't be recognised, as the matching report's
+  do; of the well bias, a module of SPICE text.
 
 A parent lists a shortfall in its children's cells as its own: the taps
 and wells beside a child's rows are its parent's too, so its figure there
@@ -3130,15 +3183,110 @@ foundry rejects an uncoded guideline, and a block breaks its letter on
 purpose, with why).
 
 
+## The tap contacts and the contact coverage
+
+**The tap contacts are held per region: each n-well's taps' contacts, the
+n-wells that touch as one, against the area of the channels in it, and the
+substrate's taps' contacts against the channels outside n-wells, a channel
+every poly over diffusion, a dummy's too (decided by the user, 2026-10-30).**
+GF180MCU's LU.7 asks that the "total equivalent contact area to the
+channel area generating substrate current (Poly2 intersecting COMP)" be
+more than 3 %, a guideline that its deck doesn't code (drm_16), which the
+PDK's answer gives (pdks_and_tools.md, "A PDK's tap contacts figure is a
+least fraction of the channels' area, ..."). ic/ledare/layout/signoff/
+tap_contacts.py, in the sign-off checks' action ("The sign-off checks
+that read the cell or the circuit are one action a layout, ..."), reads the
+cell flat, as the tap distance does, so that every tap counts, its
+children's too:
+- a region and the contacts on its taps are taps.py's (`Drawing`,
+  `Distances.region`), so that the two checks of the taps read them one
+  way; a channel is a finger's (`fingers.Finger.channel`);
+- the current that a region's channels generate is collected by its own
+  taps: a PMOS's in its n-well by the well's taps, an NMOS's in the
+  substrate by the substrate's, so a region is held to its own;
+- a region's value is its contacts' area as a percentage of its channels',
+  against the figure, which it must exceed, LU.7's "more than 3%": its
+  finding's ratio is the figure's to the value (`SignoffFinding.at_least`),
+  above 1 where it falls short, as every figure's is, and at 1 too
+  (reading.py's `falls_short`), infinite for a region with channels and no
+  tap, and an entry's `at_most` bounds that ratio; the test prints the
+  value's ratio to the figure too, and the sign-off table that one alone
+  ("Worst 1.1 of at least 3 %"), as its ratios are the worst value's to its
+  figure, and an accepted bound as the least of it ("at least 0.89 of the
+  figure");
+- an item is a region, "substrate" or an n-well by the first of the
+  devices in it in the order of their names' letters and numbers, as the
+  tap distance names a device ("n-well of M7", "n-well of XC:M3"), and,
+  where several n-wells' first device is one, as a device's fingers in two
+  wells can be, by its place among them from the bottom left too ("n-well
+  of M7 (2 of 2)"), so that the test, which keys findings by their items,
+  can't lose one; a listed shortfall is a trade-off, as the guideline is
+  no rule.
+
+The probe of proposals/signoff.md's step 8b found every gf180mcuD layout
+above 3 % in each region but the Miller OTA's second stage, M7's well,
+80 contacts against 144 µm² of channel, 2.69 %, which a third well tap
+row draws (decided by the user, 2026-10-30; blocks.md, the Miller OTA's
+entry). *Rejected:* the whole cell, every tap's contacts against every
+channel, as LU.7's "Total" may read (a well's taps don't collect the
+substrate's current, so a block of many substrate taps would pass with an
+n-well that has one; every block passes it); a channel by the devices'
+schematic sizes (what is drawn is what generates the current, and the
+guideline counts poly over diffusion, a dummy's too); the channels within
+the tap distance of each tap (a reach that LU.7 doesn't state, which the
+tap distance holds already); a figure that is a most, the channels' area
+over the contacts', 33 times (a figure that GF180MCU doesn't publish).
+
+**The contact coverage reads each net's runs without a cut: a stretch of a
+shape along its axis that no cut reaches, on into each shape of the net
+that it touches where no cut reaches the touch, a source or drain's run by
+its length along its gate, a conductor's that the PDK names by its
+squares, each piece over its shape's width.** SKY130's licon.12, "Max
+SD width without licon", 5.7 µm, and li.2, "Max ratio of length to width
+of LI without licon or mcon", 10, are flagged NC, "not checked by DRC",
+which the PDK's answer gives (pdks_and_tools.md, "A PDK's contact
+coverage is the widest diffusion without a contact and the most squares of
+each conductor that it names without a cut, ..."). ic/ledare/layout/
+signoff/contact_coverage.py, in the sign-off checks' action, reads the
+cell flat:
+- a source or drain is a `diff` shape with a net, as cell.proto has a
+  channel without one, its axis along the side that a channel touches, or
+  its longer side where none does, its cuts those that reach diffusion (a
+  cut whose `below` names `diff`);
+- a conductor's shape's axis is its longer side, its cuts those to it from
+  below or above (licon and mcon of li), each piece's squares its length
+  over the shape's shorter side;
+- a run is a graph of the stretches between cuts, or from an end to the
+  nearest, joined where two shapes of the net touch away from any cut
+  (`runs`), and its figure the longest of its shortest paths: so an L of
+  li whose arms are 8 and 9 squares, one mcon at its start, is 15 squares
+  from it, where each arm alone is within 10, as !301's review found the
+  check, per shape, missed; a shape that no cut reaches is wholly a run;
+- an item is a net and its layer, "vdd: diff", "vss: li", the net as the
+  cell names it, a placed block's port by its parent's net (`cell.Nets`),
+  as the electromigration check names its items, each the worst of its
+  runs; each figure's items that fall short are findings, or its worst.
+
+The probe found every sky130A layout within both by far: the rows contact
+every source and drain along its whole width, the worst stretch 0.225 µm,
+0.04 of 5.7 µm, and draw li only over cuts, the worst 1.5 squares, 0.15
+of 10, by shape and by run alike. *Rejected:* each shape alone, as 8b-1
+first measured (a chain of shapes without cuts passes however long it
+runs, the review's L); a run's length over the merged piece's least width
+(a narrow neck would multiply every piece's squares); a source or drain without any contact alone, as "without licon"
+may read (a contact at one end of a wide source leaves the rest of it as
+far from one); the old KLayout deck's licon.12, every diffusion wider than
+5.7 µm beside a gate whatever its contacts (sky130A.lydrc, which reads no
+contact, and isn't the deck that Ledare runs).
+
 ## Deferred
 
-* **What sign-off checks beyond DRC, LVS, electromigration, SKY130's
-  antenna rules, the tap distance, the well bias, the voltages at DC and
-  floating gates and conductors.** Nothing checks the voltages in
-  transients, a resistor's current, SKY130's high-voltage wells or the
-  guidelines with a figure. [proposals/signoff.md](../proposals/signoff.md)
-  designs their checks, with each PDK's figures in its descriptor, decided
-  and not built.
+* **The guidelines with a figure that the sign-off checks don't hold
+  yet**: SKY130's redundant cuts (x.18) and its preferred 100 µA per µm of
+  a resistor's width, and GF180MCU's metal over a matched device's cuts on
+  every side (CO.6iii, Vn.3iii and Vn.4iii).
+  [proposals/signoff.md](../proposals/signoff.md)'s steps 8b-2, 8b-3 and
+  8c build them, as decided.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

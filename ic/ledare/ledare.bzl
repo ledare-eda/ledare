@@ -1229,9 +1229,11 @@ def ledare_block(
 
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
-      circuit that `name_<pdk>_layout` drew, the tap distance and the well
-      bias (see ic/ledare/layout/signoff), but for the devices that
-      `known_violations` lists for `tap_distance` and `well_bias`. It reads
+      circuit that `name_<pdk>_layout` drew, the tap distance, the well
+      bias, the tap contacts and the contact coverage (see
+      ic/ledare/layout/signoff), but for the items that `known_violations`
+      lists for `tap_distance`, `well_bias`, `tap_contacts` and
+      `contact_coverage`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ic/ledare/layout/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
@@ -1422,10 +1424,17 @@ def ledare_block(
         `well_bias`'s a device whose body, an n-well or the substrate, isn't
         on a net of a port of the role that the PDK's rules ask for, SUPPLY
         or GROUND, in the same form, without `at_most`, as the rules state
-        no figure. The `name_<pdk>_symmetry` test reads `symmetry` and
-        `drops`, `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc`
-        and `antenna`, `name_<pdk>_signoff` `tap_distance` and `well_bias`,
-        and `name_<pdk>_postlayout` `postlayout`. A listed shortfall of
+        no figure; `tap_contacts`' a region whose taps' contacts fall short of
+        the PDK's least against its channels, "substrate" or an n-well by
+        the first of its devices, "n-well of M7", with the worst ratio of the
+        figure to its value that the block accepts; and `contact_coverage`'s
+        a net and a layer, "vdd: diff", "vss: li", whose shapes run further
+        without a contact than the PDK allows, with the worst ratio. The
+        `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
+        `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
+        `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
+        `tap_contacts` and `contact_coverage`, and `name_<pdk>_postlayout`
+        `postlayout`. A listed shortfall of
         `drc`, of a hazard that a deck answers, of `tap_distance` or of
         `postlayout`, which a foundry or the block's use rejects, marks the
         block unfinished: its tests pass, but `name` and its
@@ -2741,7 +2750,7 @@ def _pool_check(name, check, block, layout, runner, pool):
 # The checks that the sign-off checks' action runs, which the sign-off test
 # reads: the hazards of the catalogue that Ledare's checks answer from the
 # drawn cell and the circuit (ic/ledare/layout/signoff/main.py).
-_SIGNOFF_CHECKS = ["tap_distance", "well_bias"]
+_SIGNOFF_CHECKS = ["tap_distance", "well_bias", "tap_contacts", "contact_coverage"]
 
 def _signoff_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]

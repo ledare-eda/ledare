@@ -68,7 +68,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, drc, drops, electromigration, high_voltage_wells, matching, postlayout, resistor_currents, symmetry, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, drc, drops, electromigration, high_voltage_wells, matching, postlayout, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -79,7 +79,15 @@ def _checks_impl(ctx):
         _one(env, _problems(unchecked = {check: _WHY}), "unchecked: t's %s can't be unchecked" % check)
 
     # A hazard that no deck answers, whose check isn't built, isn't one.
-    _one(env, _problems(known_violations = {"sky130A": {"tap_contacts": {"M1": {"why": _WHY}}}}), "tap_contacts is no check")
+    _one(env, _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd: via1": {"why": _WHY}}}}), "redundant_cuts is no check")
+
+    # The tap contacts' item is a region, the contact coverage's a net and a
+    # layer, each with the worst ratio to the figure that it accepts.
+    _one(env, _problems(known_violations = {"gf180mcuD": {"tap_contacts": {"M1": {"at_most": 1.2, "why": _WHY}}}}), "the tap_contacts item \"M1\" isn't a region as the check names it")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"tap_contacts": {"n-well of X1.M1": {"at_most": 1.2, "why": _WHY}}}}), "isn't a region as the check names it")
+    _one(env, _problems(known_violations = {"sky130A": {"contact_coverage": {"vdd": {"at_most": 1.2, "why": _WHY}}}}), "isn't a net and a layer")
+    for check, item in (("tap_contacts", "substrate"), ("tap_contacts", "n-well of X1:M7"), ("contact_coverage", "vdd: diff")):
+        asserts.equals(env, [], _problems(known_violations = {"sky130A": {check: {item: {"at_most": 1.2, "why": _WHY}}}}))
     return unittest.end(env)
 
 _checks_test = unittest.make(_checks_impl)

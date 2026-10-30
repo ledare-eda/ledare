@@ -351,6 +351,11 @@ message MatchGroup {
     COMPACT_PLACEMENT = 11;
     EQUAL_WELL_EDGES = 12;
     NO_UNRELATED_METAL = 13;
+    // No MIM capacitor's top plate over the members' gates: GF180MCU's G.MIM
+    // and G.MIMTM, "There cannot be any sensitive matching analog circuitry
+    // underneath MIM", which the moderate and precise presets ask for
+    // (decided by the user, 2026-10-30).
+    NO_MIM_ABOVE = 14;
   }
   enum Electrical {
     ELECTRICAL_UNSPECIFIED = 0;

@@ -17,6 +17,7 @@ from ic.blocks.miller_ota.miller_ota import miller_ota
 from ic.blocks.miller_ota.miller_ota_layout import (
     ROUTING_GF180MCUD,
     ROUTING_SKY130A,
+    UNLOADED,
     draw_miller_ota,
     miller_ota_layout,
 )
@@ -113,9 +114,10 @@ class MillerOtaLayoutTest(unittest.TestCase):
         self,
     ) -> None:
         # On gf180mcuD the supplies' and out's straps as wide as wire_width
-        # states, and every tap row's rail as tall as rail_width states;
-        # out's run onto CC's bottom plate at m5's least, which the plate's
-        # window holds, as the width leaves m5 out. sky130A states neither.
+        # states, and every tap row's rail as tall as rail_width states, but
+        # those that carry no current (UNLOADED), at their least; out's run
+        # onto CC's bottom plate at m5's least, which the plate's window
+        # holds, as the width leaves m5 out. sky130A states neither.
         for pdk_name in PDKS:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -144,8 +146,15 @@ class MillerOtaLayoutTest(unittest.TestCase):
                 if tall is None:
                     self.assertEqual(dict(native.rail_widths), {})
                 else:
-                    self.assertEqual(set(rails.values()), {tall})
-                    self.assertEqual(dict(native.rail_widths), rails)
+                    loaded = {
+                        name: height
+                        for name, height in rails.items()
+                        if name not in UNLOADED
+                    }
+                    self.assertEqual(set(loaded.values()), {tall})
+                    self.assertEqual(dict(native.rail_widths), loaded)
+                    for name in UNLOADED & set(rails):
+                        self.assertLess(rails[name], tall)
                     m5 = [
                         s.rect
                         for s in cell.shapes

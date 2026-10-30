@@ -181,9 +181,11 @@ class Distances:
         self._component = {i: root(i) for i in range(len(wells))}
         self._fields: dict[int | None, _Field] = {}
 
-    def _region_key(self, rect: Rect) -> int | None:
-        """The region that `rect`'s middle is in: an n-well's, by its
-        first shape, or None for the substrate."""
+    def region(self, rect: Rect) -> int | None:
+        """The region that `rect`'s middle is in: an n-well's, the n-wells
+        that touch it among them, by a number of their first shape's, or None
+        for the substrate. The tap contacts' check counts the contacts and the
+        channels of each region by it (tap_contacts.py)."""
         x, y = (rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2
         for i, well in enumerate(self.drawing.wells):
             if well.x0 <= x <= well.x1 and well.y0 <= y <= well.y1:
@@ -198,7 +200,7 @@ class Distances:
                 if key is None
                 else _Well(self._groups[key])
             )
-            contacts = [c for c in self.drawing.contacts if self._region_key(c) == key]
+            contacts = [c for c in self.drawing.contacts if self.region(c) == key]
             self._fields[key] = _Field(region, contacts)
         return self._fields[key]
 
@@ -214,19 +216,19 @@ class Distances:
 
     def in_well(self, diffusion: Rect) -> bool:
         """Whether `diffusion` is in an n-well."""
-        return self._region_key(diffusion) is not None
+        return self.region(diffusion) is not None
 
     def furthest(self, diffusion: Rect) -> Furthest:
         """How far the furthest point of `diffusion` can be from the contacts
         of the taps of its region, around n-wells, and where it is, within
         TOLERANCE_NM."""
-        return self._field(self._region_key(diffusion)).furthest(diffusion)
+        return self._field(self.region(diffusion)).furthest(diffusion)
 
     def at(self, diffusion: Rect, px: np.ndarray, py: np.ndarray) -> np.ndarray:
         """How far each point (px, py) of `diffusion` is from the contacts of
         the taps of its region, around n-wells, in nm, exactly: math.inf
         where none reaches it."""
-        field = self._field(self._region_key(diffusion))
+        field = self._field(self.region(diffusion))
         return _Targets.every(field).evaluate(px.astype(float), py.astype(float))
 
     def well_space(self, diffusion: Rect, within: int) -> float:
@@ -312,7 +314,7 @@ def widest_sum(a: Distances, b: Distances, diffusion: Rect) -> Furthest:
     more than TOLERANCE_NM less; math.inf where either reaches none."""
     assert a.drawing.wells == b.drawing.wells, "two drawings of other wells"
     return _search(
-        (a._field(a._region_key(diffusion)), b._field(b._region_key(diffusion))),
+        (a._field(a.region(diffusion)), b._field(b.region(diffusion))),
         diffusion,
     )
 

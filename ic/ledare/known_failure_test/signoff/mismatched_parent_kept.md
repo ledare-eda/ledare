@@ -2,15 +2,15 @@
 
 # Sign-off of //ic/ledare/known_failure_test:mismatched_parent_kept
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 8 OK, 13 Unchecked, 1 Not OK
+## gf180mcuD: 9 OK, 12 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: OK | No violations | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: Not OK | Every other rule met. Accepts `X1:M2/M1: no unrelated metal`: a test of a variant of a parent: the parent's wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks | The geometric intents of `X1:M1/M2` (precise) |
+| Matching: Not OK | Every other rule met. Accepts `X1:M2/M1: no unrelated metal`: a test of a variant of a parent: the parent's wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks. MP.3, MP.7 and MP.8 state no threshold: the distance, the compactness, the gate and the current direction, the interdigitation and the common centroid hold them, to tolerances of Ledare's own. MP.6 is held in part: by the symmetry test's mirrored parasitics, drops and coupling, where declared; no rule compares the wires' widths and lengths. MP.9 isn't checked yet: matched devices' L and W 2 or 3 times the least, which step 8b-2 checks against twice the least, after its probe. MP.10 is held in part: no unrelated metal, at precise, holds other nets' metal over the gates to 1 % of their area; not poly or salicided diffusion, nor what lies under them | The geometric intents of `X1:M1/M2` (precise) |
 | Symmetry: OK | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare |  |
 | Drops: OK | No matched group asks for the same drops |  |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
@@ -20,9 +20,9 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | High-voltage wells: Unchecked | Unchecked: GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
-| Tap contacts: Unchecked | Unchecked: not built (signoff.md, step 8) |  |
+| Tap contacts: OK | Worst 10 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8) |  |
+| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
 | Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |

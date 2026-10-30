@@ -964,14 +964,23 @@ def describe_finding(finding: report_pb2.SignoffFinding) -> str:
     """A sign-off finding as the sign-off test prints it: the item, its worst
     value, its ratio to the figure that holds it, where it is, and what
     chose the figure: "M3: 7.890 um, 1.31 of 6 um, at (-1.18, 8.99) um;
-    n-well 1.75 um from n-diffusion". A check of a rule that states no figure
-    has no value."""
+    n-well 1.75 um from n-diffusion". Of a figure that is a least
+    (`at_least`), the value's ratio to it, and the figure's to the value, by
+    which an entry's `at_most` bounds it: "n-well of M7: 2.689 %, 0.90 of at
+    least 3 %, the figure 1.12 of it". A check of a rule that states no
+    figure has no value."""
     f = finding
-    text = (
-        f"{f.item}: {f.value:.3f} {f.unit}, {f.ratio:.2f} of {f.limit:g} {f.unit}"
-        if f.limit
-        else f"{f.item}: breaks the rule"
-    )
+    if not f.limit:
+        text = f"{f.item}: breaks the rule"
+    elif f.at_least:
+        text = (
+            f"{f.item}: {f.value:.3f} {f.unit}, {f.value / f.limit:.2f} of at least "
+            f"{f.limit:g} {f.unit}, the figure {f.ratio:.2f} of it"
+        )
+    else:
+        text = (
+            f"{f.item}: {f.value:.3f} {f.unit}, {f.ratio:.2f} of {f.limit:g} {f.unit}"
+        )
     if f.HasField("x_um") and f.HasField("y_um"):
         text += f", at ({f.x_um:.2f}, {f.y_um:.2f}) um"
     if f.state or f.condition:
@@ -981,10 +990,13 @@ def describe_finding(finding: report_pb2.SignoffFinding) -> str:
     return text
 
 
-def _falls_short(finding: report_pb2.SignoffFinding) -> bool:
+def falls_short(finding: report_pb2.SignoffFinding) -> bool:
     """Whether a sign-off finding falls short: over its figure, or, of a
-    check of a rule that states none, any."""
-    return finding.ratio > 1 or not finding.limit
+    figure that the value must exceed (`at_least`, GF180MCU's LU.7: "more
+    than 3%"), at it too; or, of a check of a rule that states none, any."""
+    if not finding.limit:
+        return True
+    return finding.ratio >= 1 if finding.at_least else finding.ratio > 1
 
 
 def signoff_problems(
@@ -1000,7 +1012,7 @@ def signoff_problems(
     problems: list[str] = []
     for error in report.errors:
         problems.append(f"{error.hazard} couldn't measure the cell: {error.reason}")
-    short = {(f.hazard, f.item): f for f in report.findings if _falls_short(f)}
+    short = {(f.hazard, f.item): f for f in report.findings if falls_short(f)}
     for (hazard, item), f in short.items():
         entry = known.get(hazard, {}).get(item)
         if entry is None:

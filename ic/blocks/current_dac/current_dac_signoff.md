@@ -2,15 +2,15 @@
 
 # Sign-off of //ic/blocks/current_dac:current_dac
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 10 OK, 10 Unchecked, 2 Not OK
+## gf180mcuD: 11 OK, 9 Unchecked, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: OK | No violations | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
-| Matching: Not OK | Every other rule met. Accepts `M0/M1/M2/M3/M4: dispersion`: each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 114 to 115 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel. Accepts `M0/M1/M2/M3/M4: same diffusion lengths`: M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric) | The geometric intents of `M0/M1/M2/M3/M4` (precise) and `MAn/MAp/MBn/MBp/MCn/MCp/MD` (minimal) |
+| Matching: Not OK | Every other rule met. Accepts `M0/M1/M2/M3/M4: dispersion`: each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 114 to 115 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel. Accepts `M0/M1/M2/M3/M4: same diffusion lengths`: M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric). MP.3, MP.7 and MP.8 state no threshold: the distance, the compactness, the gate and the current direction, the interdigitation and the common centroid hold them, to tolerances of Ledare's own. MP.6 is held in part: by the symmetry test's mirrored parasitics, drops and coupling, where declared; no rule compares the wires' widths and lengths. MP.9 isn't checked yet: matched devices' L and W 2 or 3 times the least, which step 8b-2 checks against twice the least, after its probe. MP.10 is held in part: no unrelated metal, at precise, holds other nets' metal over the gates to 1 % of their area; not poly or salicided diffusion, nor what lies under them | The geometric intents of `M0/M1/M2/M3/M4` (precise) and `MAn/MAp/MBn/MBp/MCn/MCp/MD` (minimal) |
 | Symmetry: Not OK | Every other rule met. Accepts `M0/M1/M2/M3/M4: same coupling`: the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.809 fF on GF180MCU and 0.788 fF on SKY130), while their DC wiring drops meet their limits | The same coupling of `M0/M1/M2/M3/M4` |
 | Drops: OK | Within their limits | The same drops of `M0/M1/M2/M3/M4` across their wiring, at the DC state midcode |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
@@ -20,9 +20,9 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Resistor currents: OK | No resistors | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life) |
 | High-voltage wells: Unchecked | Unchecked: GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: OK | Worst 0.21 of its limit, `outn: m3`. No activity: "steered DC: nothing in it switches between code updates, and its DC states carry each code's currents", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC states full_scale_outn, full_scale_outp and midcode, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
-| Tap contacts: Unchecked | Unchecked: not built (signoff.md, step 8) |  |
+| Tap contacts: OK | Worst 2.1 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8) |  |
+| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
 | Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |
@@ -31,11 +31,11 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: OK | All 76 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 | The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 10 OK, 10 Unchecked, 2 Not OK
+## sky130A: 11 OK, 9 Unchecked, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: OK | No violations | Magic's `drc(full)` with `maskhints=RPM`; KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1` |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | Magic's `drc(full)` with `maskhints=RPM`; KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
 | Matching: Not OK | Every other rule met. Accepts `M0/M1/M2/M3/M4: dispersion`: each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 114 to 115 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel. Accepts `M0/M1/M2/M3/M4: same diffusion lengths`: M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric) | The geometric intents of `M0/M1/M2/M3/M4` (precise) and `MAn/MAp/MBn/MBp/MCn/MCp/MD` (minimal) |
 | Symmetry: Not OK | Every other rule met. Accepts `M0/M1/M2/M3/M4: same coupling`: the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.809 fF on GF180MCU and 0.788 fF on SKY130), while their DC wiring drops meet their limits | The same coupling of `M0/M1/M2/M3/M4` |
@@ -48,8 +48,8 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | High-voltage wells: OK | No `nwell` | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi` |
 | Electromigration: OK | Worst 0.051 of its limit, `outn: m2`, `outp: m2` and `xc: m2`. `contact` and `li` unchecked: no source limits them. No activity: "steered DC: nothing in it switches between code updates, and its DC states carry each code's currents", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC states full_scale_outn, full_scale_outp and midcode, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
-| Contact coverage: Unchecked | Unchecked: not built (signoff.md, step 8) |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8) |  |
+| Contact coverage: OK | Worst 0.11 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
+| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
 | Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |

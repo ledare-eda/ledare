@@ -28,7 +28,8 @@ answers needs a fixture, as nothing else checks the claim.
 
 The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
-distance's since step 5a and the well bias's since 8a, and the unchecked
+distance's since step 5a, the well bias's since 8a and the tap contacts'
+and the contact coverage's since 8b, and the unchecked
 hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
@@ -54,7 +55,14 @@ from typing import Any
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import drc_check, eda, gds, operating_point, verification_pb2
+from ic.ledare.layout import (
+    drc_check,
+    eda,
+    gds,
+    operating_point,
+    reading,
+    verification_pb2,
+)
 from ic.ledare.layout.signoff import (
     catalogue,
     fixtures,
@@ -134,9 +142,7 @@ def problems(
         )
         return [] if listed in signoff.unchecked else ["it isn't reported unchecked"]
     falling_short = [
-        f
-        for f in signoff.findings
-        if f.hazard == hazard and (f.ratio > 1 or not f.limit)
+        f for f in signoff.findings if f.hazard == hazard and reading.falls_short(f)
     ]
     return [] if falling_short else ["Ledare's check finds nothing that falls short"]
 
@@ -317,6 +323,43 @@ class ConformanceTest(unittest.TestCase):
                 f"{answer.limits.substrate} asks for a GROUND port's net",
             },
         )
+
+    def test_the_tap_contacts_are_the_substrate_s(self) -> None:
+        """The tap contacts' fixture falls short in the substrate, its taps'
+        contacts about a third of the figure against its NMOS's channel,
+        where Ledare's check answers the hazard, gf180mcuD's LU.7; sky130A
+        answers it unchecked."""
+        _, signoff, _ = self._reports("tap_contacts")
+        found = [f for f in signoff.findings if f.hazard == "tap_contacts"]
+        answer = self.answers.tap_contacts
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, [])
+            self.assertIn("tap_contacts", [u.hazard for u in signoff.unchecked])
+            return
+        (finding,) = found
+        self.assertEqual(finding.item, "substrate")
+        self.assertTrue(finding.at_least)
+        self.assertEqual(finding.limit, 100 * answer.limits.at_least_fraction)
+        self.assertGreater(finding.ratio, 2)
+
+    def test_the_contact_coverage_is_the_source_s_and_the_stub_s(self) -> None:
+        """The contact coverage's fixture falls short by its source's
+        diffusion run on beyond its contacts and by its stub of the lowest
+        conductor, where Ledare's check answers the hazard, sky130A's
+        licon.12 and li.2; gf180mcuD answers it unchecked."""
+        _, signoff, _ = self._reports("contact_coverage")
+        found = {
+            f.item: f.value for f in signoff.findings if f.hazard == "contact_coverage"
+        }
+        answer = self.answers.contact_coverage
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, {})
+            self.assertIn("contact_coverage", [u.hazard for u in signoff.unchecked])
+            return
+        lowest = Tech(self.pdk).cut("contact").above
+        self.assertEqual(sorted(found), sorted(["b: diff", f"b: {lowest}"]))
+        self.assertGreaterEqual(found["b: diff"], fixtures.UNCONTACTED_NM / 1000)
+        self.assertGreaterEqual(found[f"b: {lowest}"], fixtures.STUB_WIDTHS)
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

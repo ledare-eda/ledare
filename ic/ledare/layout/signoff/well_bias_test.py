@@ -200,24 +200,29 @@ class ReportTest(unittest.TestCase):
         found = main.measure(self.cells, package, GF180)
         self.assertEqual(list(found.errors), [])
         self.assertEqual(
-            [(f.hazard, f.item) for f in found.findings][1:], [("well_bias", "MP")]
+            [(f.hazard, f.item) for f in found.findings][1:2], [("well_bias", "MP")]
         )
         self.assertEqual(found.findings[0].hazard, "tap_distance")
+        self.assertEqual([f.hazard for f in found.findings][2:], ["tap_contacts"])
         self.assertNotIn("well_bias", [u.hazard for u in found.unchecked])
-        self.assertEqual(list(found.checked), ["tap_distance", "well_bias"])
+        self.assertEqual(
+            list(found.checked), ["tap_distance", "well_bias", "tap_contacts"]
+        )
 
     def test_a_check_that_ran_is_checked_whatever_it_found(self) -> None:
         """The inverter's bodies are on its supply and ground: no finding
         of the well bias, but the check ran, on gf180mcuD; on sky130A, which
         answers it unchecked, it didn't."""
         found = main.measure(self.cells, self.block.package, GF180)
-        self.assertEqual([f.hazard for f in found.findings], ["tap_distance"])
-        self.assertEqual(list(found.checked), ["tap_distance", "well_bias"])
+        self.assertNotIn("well_bias", [f.hazard for f in found.findings])
+        self.assertEqual(
+            list(found.checked), ["tap_distance", "well_bias", "tap_contacts"]
+        )
         answers = pdk_pb2.Signoff()
         answers.CopyFrom(pdk_lib.signoff(GF180))
         answers.well_bias.CopyFrom(pdk_lib.signoff(SKY130).well_bias)
         found = main.measure(self.cells, self.block.package, GF180, answers)
-        self.assertEqual(list(found.checked), ["tap_distance"])
+        self.assertEqual(list(found.checked), ["tap_distance", "tap_contacts"])
 
     def test_spice_text_is_its_error(self) -> None:
         package = circuit_pb2.Package()

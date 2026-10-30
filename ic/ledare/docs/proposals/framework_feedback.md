@@ -370,16 +370,6 @@ history.
   the layers that they share; or `_implied` counts a chain through a
   row's bound on every layer, as the row's order keeps an item wholly on
   its side. Then the columns go back to `m3`.
-- **What a check leaves out is sometimes in a comment alone** (!295). The
-  sign-off proposal's DRC line says why density isn't checked ("its rules
-  are a die's"), and its matching line which of GF180MCU's matched-pair
-  guidelines no threshold checks (MP.3, MP.6 to MP.8); but the first is a
-  comment beside `decks=all,-density` in gf180mcuD.textproto, and the second
-  is in no descriptor, so the table gives the deck's options and the
-  chip's line, and the matching line names neither. *Proposal:* what a
-  deck's options leave out, and the guidelines that a check of Ledare's
-  covers in part, answered in the PDK's sign-off file with their reasons,
-  which step 8b's guidelines could carry.
 - **A picture's via shows only the layers of the runs that it joins**
   (!298). A landing on a rail, or a via at a contact, reaches down to
   `m1` in the cell, but its node in the picture has only its column's
@@ -438,6 +428,29 @@ history.
   row's. *Proposal:* `layout_signoff_test`, beside
   `layout_matching_test`, for a layout that a block keeps, and for a test's
   sizes of a block.
+- **A rule added to a matching level renames every module with a group
+  of it** (!301). A preset expands into its geometric intents before the
+  module is hashed (decisions.md, "Schematic intents combine additively
+  before hashing"), so G.MIM's intent, `NO_MIM_ABOVE`, which the moderate
+  and precise presets include since step 8b-1, gave every module with
+  such a group a new name: every golden of those blocks moved, by its
+  drawing alone, and 5,476 simulations reran, 5.1 h of action time, 16 min
+  on a 32-way machine, for a rule that finds nothing in any block. !301
+  first brought the rule with the same metal's intent to spare it, which
+  the user rejected (proposals/signoff.md, decision 18). *Proposal:* a
+  group states its preset by name and version, which the checkers expand,
+  so that a rule added to a level reruns the matching checks alone; or
+  intents that no netlist reads kept out of a module's hash.
+- **A tap row draws one row of contacts** (!301). GF180MCU's LU.7 holds a
+  region's tap contacts against its channels' area, which grows with a
+  row's width as well as its length, where a tap's contacts grow with its
+  length alone: the Miller OTA's second stage, M7's two rows of 72 µm²
+  each, needed a third well tap row, a band in its picture with a landing
+  of `vdd`'s strap, which re-pinned its framework test, and 1.07 µm of
+  height, where a second row of contacts in the taps above and below
+  would have taken about 0.94 µm and no edit of the picture. *Proposal:*
+  `tap(..., contact_rows=n)`, n rows of contacts in one tap row, which
+  `rail_width` and the tap distance read as one.
 
 ## Footguns
 
@@ -1878,6 +1891,15 @@ history.
   *Proposal:* a test per block that draws each variant of its committed
   sweeps' files, as its golden test draws its targets, with nothing
   simulated.
+- **A band inserted in a picture re-pins its framework test by hand**
+  (!301). `miller_ota_picture_test` pins point names relative to the band
+  above them ("via.B.tail+2" became "via.B.well_mid+1"), its techniques'
+  brackets by line, the edit tools' report by line and name, and the
+  lowerings' count, digest and gaps: four constants for one tap row,
+  each re-pinned from a failure that shows only its first difference, and
+  `DRAWS`' from a print added to the test, as its failure stops at the
+  first of its five assertions. *Proposal:* `--update` for a picture
+  test's pinned constants, as the goldens have, printing them to paste.
 
 ## Deferred
 

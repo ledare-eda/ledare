@@ -516,7 +516,8 @@ with `bazel run :<name>_signoff_table -- --update`.
 The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the
 layout action drew to the hazards of the PDK's catalogue that Ledare's
-checks answer from them: the tap distance and the well bias. Each
+checks answer from them: the tap distance, the well bias, the tap
+contacts and the contact coverage. Each
 transistor's diffusion, the run of each of its fingers (below), is held
 to what the PDK's rules allow it, at its space to an n-well, by its
 furthest point from the nearest contact of a tap of its region, around
@@ -561,6 +562,29 @@ A block that keeps a well on a net of its own on purpose, as a
 source-tied pair's, lists each of its devices for `well_bias`, `"M1"`,
 with why and no `at_most`, as the rule states no figure.
 
+The tap contacts hold each region's taps' contacts against the area of
+the channels in it, every poly over diffusion: each n-well's, the n-wells
+that touch as one, and the substrate's, against GF180MCU's LU.7, more than
+3 %, a guideline (SKY130 answers it unchecked). The figure is a least,
+so the test prints the value's ratio to it and the figure's to the value,
+which an entry's `at_most` bounds; a region is `substrate` or an n-well by
+the first of its devices:
+
+```text
+  tap_contacts: n-well of M1: 3.258 %, 1.09 of at least 3 %, the figure 0.92 of it, at (0.00, 18.83) um; 70 contacts of 3.388 um^2 on its taps, against 104 um^2 of channels
+    (GF180MCU design manual, 14.3.1 (LU.7), a guideline)
+```
+
+The contact coverage holds each source or drain's widest stretch along
+its gate that no contact reaches, and each stretch of li that no licon or
+mcon reaches, in squares of its width, to SKY130's licon.12, 5.7 µm, and
+li.2, 10 squares, guidelines that no deck checks (GF180MCU answers it
+unchecked), by a net and its layer, `vdd: diff`, `vss: li`. A stretch runs
+on into the shapes of its net that touch it where no cut does, so an L of
+li is measured from its nearest cut around the corner. The rows contact
+every source and drain along it and draw li only over cuts, so today's
+blocks meet both by far.
+
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
 shape without a net is a channel, the `poly` across it its gate, and the
@@ -602,7 +626,7 @@ takes to draw, without PDK files or extraction:
 | Level | Rules (`RULES` in `ic/ledare/layout/matching.py`) |
 |---|---|
 | minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other) |
-| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer) |
+| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM) |
 | precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated metal (at most 1 % of each member's gate area under other nets' metal) |
 
 Members are compared per unit, finger for finger, so a ratioed mirror is

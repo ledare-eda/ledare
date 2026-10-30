@@ -33,6 +33,11 @@ _DECLARED = ["the DC state midway"]
 _CONDITIONS = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V"
 _NO_ACTIVITY = "biased at DC"
 _UNFINISHING = frozenset({"antenna", "drc", "postlayout", "tap_distance"})
+# What sky130A's answers say its decks leave out, on the DRC line.
+_DENSITY = (
+    "Density isn't checked: its rules are a die's, in windows of 700 um, which "
+    "fill brings up to their coverage; a block alone can't be held to them"
+)
 
 
 def _drc(*rules: verification_pb2.DrcRule) -> verification_pb2.DrcReport:
@@ -103,9 +108,17 @@ def _reports() -> table.Reports:
                     limit=15,
                     ratio=0.3167,
                     unit="um",
-                )
+                ),
+                report_pb2.SignoffFinding(
+                    hazard="contact_coverage",
+                    item="vss: li",
+                    value=1.5,
+                    limit=10,
+                    ratio=0.15,
+                    unit="squares",
+                ),
             ],
-            checked=["tap_distance"],
+            checked=["tap_distance", "contact_coverage"],
         ),
         matching=verification_pb2.MatchingReport(
             cell="toy",
@@ -301,7 +314,7 @@ class LinesTest(unittest.TestCase):
             table.Line(
                 "DRC",
                 "KLayout's `sky130A_mr.drc` with `feol=true` and `beol=true`",
-                "No violations",
+                f"No violations. {_DENSITY}",
                 table.OK,
             ),
         )
@@ -317,6 +330,13 @@ class LinesTest(unittest.TestCase):
             "The same drops of `M1/M2` across their wiring, at the DC state midway",
         )
         self.assertEqual(found["Tap distance"].result, "Worst 0.32 of 15 µm, `M3`")
+        self.assertEqual(
+            found["Contact coverage"].result, "Worst 0.15 of 10 squares, `vss: li`"
+        )
+        self.assertEqual(
+            found["Contact coverage"].by,
+            "SkyWater's periphery rules, licon.12 and li.2, a guideline",
+        )
         # The PDK's reason, for what nothing checks.
         self.assertEqual(
             found["Well bias"],
@@ -365,7 +385,7 @@ class LinesTest(unittest.TestCase):
         )
         for check in ("DRC", "LVS", "Matching", "Voltages", "Tap distance", "Spec"):
             self.assertEqual(statuses[check], table.OK, check)
-        for check in ("Well bias", "Aging", "Contact coverage", "The chip's"):
+        for check in ("Well bias", "Aging", "Redundant cuts", "The chip's"):
             self.assertEqual(statuses[check], table.UNCHECKED, check)
         reports = _reports()
         reports.drc = _drc(
@@ -381,6 +401,87 @@ class LinesTest(unittest.TestCase):
             ].status,
             table.UNCHECKED,
         )
+
+    def test_a_least_reads_as_the_value_s_ratio_to_it(self) -> None:
+        """A figure that is the least that a value may be, GF180MCU's LU.7:
+        the worst value's ratio to it, below 1 where it falls short, and the
+        items at it."""
+        answer = pdk_lib.signoff(pdk_lib.load("gf180mcuD")).tap_contacts
+
+        def line(*values: tuple[str, float], known: tuple[str, ...] = ()) -> table.Line:
+            found = report_pb2.SignoffReport(
+                cell="toy",
+                pdk="gf180mcuD",
+                findings=[
+                    report_pb2.SignoffFinding(
+                        hazard="tap_contacts",
+                        item=item,
+                        value=value,
+                        limit=3,
+                        ratio=3 / value,
+                        unit="%",
+                        at_least=True,
+                    )
+                    for item, value in values
+                ],
+                checked=["tap_contacts"],
+            )
+            return table.signoff_line(
+                "tap_contacts", answer, found, table.Listed(known, (), _UNFINISHING)
+            )
+
+        within = line(("substrate", 4.1))
+        self.assertEqual(
+            (within.result, within.status),
+            ("Worst 1.4 of at least 3 %, `substrate`", table.OK),
+        )
+        short = line(("n-well of M7", 2.69), ("substrate", 2.69))
+        self.assertEqual(short.status, table.NOT_OK)
+        self.assertTrue(
+            short.result.startswith(
+                "Fails: tap_contacts: n-well of M7: 2.690 %, 0.90 of at least 3 %"
+            ),
+            short.result,
+        )
+        # At the figure exactly, it falls short: LU.7 asks for more than 3 %.
+        at = line(("substrate", 3.0))
+        self.assertTrue(at.result.startswith("Fails: tap_contacts: substrate"))
+        # A listed least's bound reads in its terms: the value's least ratio
+        # to the figure that the block accepts, 1 / at_most.
+        listed = line(
+            ("n-well of M7", 2.69), known=("tap_contacts|n-well of M7|1.12|a test's",)
+        )
+        self.assertEqual(
+            (listed.result, listed.status),
+            (
+                "Worst 0.90 of at least 3 %, `n-well of M7`. Accepts `n-well of M7` "
+                "(at least 0.89 of the figure): a test's",
+                table.NOT_OK,
+            ),
+        )
+
+    def test_what_a_check_leaves_out_of_the_pdk_s_sources(self) -> None:
+        """The matching line names the guidelines that no rule of the test
+        holds, as the PDK's answers say, gf180mcuD's matched-pair
+        guidelines."""
+        omissions = pdk_lib.signoff(pdk_lib.load("gf180mcuD")).left_out.matching
+        matching = _reports().matching
+        assert matching is not None
+        found = table.matching_line(
+            matching, table.Listed((), (), _UNFINISHING), omissions
+        )
+        self.assertEqual(found.status, table.OK)
+        self.assertIn("MP.3, MP.7 and MP.8 state no threshold", found.result)
+        self.assertIn("MP.9 isn't checked yet", found.result)
+        self.assertIn("MP.10 is held in part", found.result)
+        # Where no group is checked, the rules hold nothing, and the line
+        # says nothing of them.
+        empty = table.matching_line(
+            verification_pb2.MatchingReport(cell="toy", pdk="gf180mcuD"),
+            table.Listed((), (), _UNFINISHING),
+            omissions,
+        )
+        self.assertEqual(empty.result, "No matched group")
 
     def test_a_heading_counts_each_rating(self) -> None:
         """Every rating, in the user's order, also where none is of it."""
@@ -450,7 +551,7 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(
             found["DRC"].result,
             "Accepts `M1.1` (2 violations): a stub of the picture's. Listing it "
-            "marks the block unfinished: no other block can use it",
+            f"marks the block unfinished: no other block can use it. {_DENSITY}",
         )
         self.assertEqual(
             found["Matching"].result,
