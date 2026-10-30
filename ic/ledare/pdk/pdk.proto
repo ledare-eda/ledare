@@ -521,7 +521,7 @@ message CapacitorLayout {
 // * by what Ledare's own check of the hazard reads, `limits`, with the
 //   document that it comes from (`source`): its figures, each with a
 //   comment that names its rule, or, of a rule that states no figure, the
-//   rule (GF180MCU's well bias, LU.9 and LU.10, from step 8);
+//   rule (GF180MCU's well bias, LU.9 and LU.10);
 // * as unchecked, with the reason (`Unchecked`): what the PDK doesn't
 //   publish, why the hazard doesn't apply, or that its check isn't built
 //   yet.
@@ -537,9 +537,7 @@ message Signoff {
   // (GF180MCU's ANT rules, SkyWater's antenna rules).
   Hazard antenna = 1;
   TapDistance tap_distance = 2;
-  // Each n-well on the highest potential and the substrate on the lowest
-  // (GF180MCU's LU.9 and LU.10).
-  Hazard well_bias = 3;
+  WellBias well_bias = 3;
   Voltages voltages = 4;
   // A resistor's current per um of its width.
   Hazard resistor_currents = 5;
@@ -669,6 +667,36 @@ message TapRule {
 message TapStep {
   int64 well_space_nm = 1;
   int64 distance_nm = 2;
+}
+
+// Each n-well on the highest potential and the substrate on the lowest
+// (GF180MCU's LU.9 and LU.10), which Ledare's check holds in a static form,
+// by the roles of a block's ports: a body that is an n-well, a PMOS's, on a
+// net of a `SUPPLY` port, and one that is the substrate, an NMOS's or a
+// resistor's, on a net of a `GROUND` port, with its children's bodies as
+// the block connects them (ic/ledare/layout/signoff/well_bias.py). No layout
+// generator reads it.
+message WellBias {
+  oneof answer {
+    WellBiasRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's LU.9 and LU.10 are guidelines, which its
+  // deck doesn't code.
+  bool guideline = 4;
+  // Where the rules come from ("GF180MCU design manual, 14.3.1 (LU.9 and
+  // LU.10)"); required with them.
+  string source = 5;
+}
+
+// The source's rules of the well bias, which state no figure, each by its
+// name in the source, which a finding of a body that breaks it cites.
+message WellBiasRules {
+  // That an n-well is on the highest potential: "LU.9".
+  string n_well = 1;
+  // That the substrate is on the lowest: "LU.10".
+  string substrate = 2;
 }
 
 // What the voltage check holds the voltages across each device's terminals

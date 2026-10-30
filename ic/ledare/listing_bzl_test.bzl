@@ -68,7 +68,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, drc, drops, electromigration, matching, postlayout, symmetry, tap_distance, voltages")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, drc, drops, electromigration, matching, postlayout, symmetry, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -79,7 +79,7 @@ def _checks_impl(ctx):
         _one(env, _problems(unchecked = {check: _WHY}), "unchecked: t's %s can't be unchecked" % check)
 
     # A hazard that no deck answers, whose check isn't built, isn't one.
-    _one(env, _problems(known_violations = {"sky130A": {"well_bias": {"M1": {"why": _WHY}}}}), "well_bias is no check")
+    _one(env, _problems(known_violations = {"sky130A": {"tap_contacts": {"M1": {"why": _WHY}}}}), "tap_contacts is no check")
     return unittest.end(env)
 
 _checks_test = unittest.make(_checks_impl)
@@ -204,14 +204,16 @@ def _groups_impl(ctx):
 _groups_test = unittest.make(_groups_impl)
 
 def _devices_impl(ctx):
-    """The tap distance's items: a device, by its placed block's path.
+    """The tap distance's and the well bias's items: a device, by its placed block's path.
 
     A placed block's device is its instance's path and the device, as the
     matching test names a placed block's group; a cell's path and a flat
-    netlist's name are refused with that form. Each states the worst ratio
-    to the PDK's figure that the block accepts, and marks the block
-    unfinished, as a foundry's rule does; a cell without a transistor has
-    nothing at risk, so it can't opt out.
+    netlist's name are refused with that form. Each of the tap distance
+    states the worst ratio to the PDK's figure that the block accepts, and
+    marks the block unfinished, as a foundry's rule does; the well bias's
+    states none, and is a trade-off that a finished block accepts; a cell
+    without a transistor has nothing at risk, so neither can be opted out
+    of.
     """
     env = unittest.begin(ctx)
     asserts.equals(env, [], _problems(known_violations = {"sky130A": {"tap_distance": {
@@ -230,6 +232,20 @@ def _devices_impl(ctx):
     _one(env, _problems(unchecked = {"tap_distance": _WHY}), "unchecked: t's tap_distance can't be unchecked")
     _one(env, _problems(known_violations = {"sky130A": {"tap_distance": {"M3": {"at_most": 1.4, "why": _WHY}}}}, layout = False), "t has no layout, which tap_distance would read")
     asserts.equals(env, {"sky130A": ["tap_distance's M3 (%s)" % _WHY]}, unfinished({"sky130A": {"tap_distance": {"M3": {"at_most": 1.4, "why": _WHY}}}}))
+
+    # The well bias's items: a device, in the same form, without at_most,
+    # as its rules state no figure; a trade-off that a finished block
+    # accepts; a check of a layout's action, which none can opt out of.
+    asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"well_bias": {
+        "M1": {"why": _WHY},
+        "X1/X3:M1": {"why": _WHY},
+    }}}))
+    for item in ("X1/M1", "XX1.M1", "M1: body"):
+        _one(env, _listed("well_bias", item), "the well_bias item %r isn't a device as the check names it" % item)
+    _one(env, _problems(known_violations = {"gf180mcuD": {"well_bias": {"M1": {"at_most": 1.4, "why": _WHY}}}}), "has at_most, but well_bias holds no PDK's figure, only rules")
+    _one(env, _problems(unchecked = {"well_bias": _WHY}), "unchecked: t's well_bias can't be unchecked")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"well_bias": {"M1": {"why": _WHY}}}}, layout = False), "t has no layout, which well_bias would read")
+    asserts.equals(env, {}, unfinished({"gf180mcuD": {"well_bias": {"M1": {"why": _WHY}}}}))
     return unittest.end(env)
 
 _devices_test = unittest.make(_devices_impl)

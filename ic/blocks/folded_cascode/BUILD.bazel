@@ -32,6 +32,9 @@ _METAL = "nothing states the same metal over each member, which the picture give
 # dummies, under other nets' columns.
 _QUAD_METAL = "the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, the inputs', and over the sinks bp's and x's and out's columns too: 17 % of the input pair's gate area, 11.7 % of the sinks', 18.5 % of the mirror's, and 8.2, 7.3 and 11 % with the supplies at their least width); the picture could stand them beside the rows and state the rows clear (clear(...)), for a wider cell and pins that no parent asks for there; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
 
+# The input pair's well, on its source.
+_SOURCE_TIED = "the input pair's bulk is its source, tail, so that its n-well is on tail, below vdd by M0's source-drain voltage, not on the highest potential that LU.9 asks for: it removes the body effect from the pair's threshold and the mismatch of its body-effect coefficient, for the well's capacitance on tail (README.md, Design; layout_coverage.md, Separate wells)"
+
 ledare_block(
     name = "folded_cascode",
     srcs = [
@@ -41,7 +44,7 @@ ledare_block(
         "folded_cascode_spec.py",
     ],
     generator = "folded_cascode:folded_cascode",
-    # See README.md, "Matching".
+    # See README.md, "Matching" and "Design".
     known_violations = {"gf180mcuD": {
         "matching": {
             "M1/M2: dummies": {"why": _DUMMIES},
@@ -63,6 +66,10 @@ ledare_block(
         },
         "symmetry": {
             "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.482 fF per finger to x, M10's 0.154 (README.md, Matching)"},
+        },
+        "well_bias": {
+            "M1": {"why": _SOURCE_TIED},
+            "M2": {"why": _SOURCE_TIED},
         },
     }},
     layout = "folded_cascode_layout:folded_cascode_layout",

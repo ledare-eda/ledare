@@ -147,7 +147,7 @@ class ReportTest(unittest.TestCase):
                     (found.cell, found.pdk, list(found.errors)), (cell.name, name, [])
                 )
                 self.assertEqual([f.hazard for f in found.findings], ["tap_distance"])
-                self.assertIn("well_bias", [u.hazard for u in found.unchecked])
+                self.assertIn("aging", [u.hazard for u in found.unchecked])
 
     def test_an_unchecked_tap_distance_has_no_findings(self) -> None:
         pdk = pdk_lib.load("sky130A")

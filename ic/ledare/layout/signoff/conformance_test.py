@@ -28,12 +28,12 @@ answers needs a fixture, as nothing else checks the claim.
 
 The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
-distance's since step 5a, and the unchecked hazards from the descriptor
-alone, so that the unchecked branch holds by construction. A step that
-builds a check of Ledare's adds it to that action, and its hazard's
-fixture here. The voltage check, which reads no layout, holds its own
-fixture's devices and DC states, each beyond a figure that the descriptor
-gives, which it must find every one of
+distance's since step 5a and the well bias's since 8a, and the unchecked
+hazards from the descriptor alone, so that the unchecked branch holds by
+construction. A step that builds a check of Ledare's adds it to that
+action, and its hazard's fixture here. The voltage check, which reads no
+layout, holds its own fixture's devices and DC states, each beyond a
+figure that the descriptor gives, which it must find every one of
 (`test_the_voltage_check_finds_its_fixture`).
 
 Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
@@ -289,6 +289,28 @@ class ConformanceTest(unittest.TestCase):
         self.assertLess(finding.value, 20)
         if self.pdk.name == "gf180mcuD":
             self.assertLess(finding.well_space_um, 1)
+
+    def test_the_well_bias_is_each_body_s(self) -> None:
+        """The well bias's fixture falls short by both of its devices where
+        Ledare's check answers the hazard, gf180mcuD's LU.9 and LU.10: the
+        PMOS's n-well on a signal port, the NMOS's substrate on the supply;
+        sky130A answers it unchecked."""
+        _, signoff, _ = self._reports("well_bias")
+        found = {f.item: f.context for f in signoff.findings if f.hazard == "well_bias"}
+        answer = self.pdk.descriptor.signoff.well_bias
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, {})
+            self.assertIn("well_bias", [u.hazard for u in signoff.unchecked])
+            return
+        self.assertEqual(
+            found,
+            {
+                "M1": "its body, an n-well, on w, a SIGNAL port; "
+                f"{answer.limits.n_well} asks for a SUPPLY port's net",
+                "M2": "its body, the substrate, on vdd, a SUPPLY port; "
+                f"{answer.limits.substrate} asks for a GROUND port's net",
+            },
+        )
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

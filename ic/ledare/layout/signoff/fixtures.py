@@ -25,8 +25,8 @@ from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import voltages
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.parts import Part
-from ic.ledare.schematic.schematic import Block, Netlist, inp
+from ic.ledare.schematic.parts import Mosfet, Part
+from ic.ledare.schematic.schematic import Block, Netlist, inp, supply
 
 # The antenna's wire: long enough that a least gate on it is far over every
 # PDK's limit for m1, by its sidewall: on sky130A, 8.6 of Magic's 400; on
@@ -43,20 +43,25 @@ class Fixture:
     circuit: circuit_pb2.Package
 
 
-def _least_gate(pdk: Pdk, name: str) -> Block:
-    """An NMOS of one finger of the least length of the PDK's core devices,
-    and the least width that the PDK allows and Ledare's rows draw, with a
-    contact in its source and drain, a capacitor: its gate the module's one
-    port, `g`, its source, drain and body `b`; a module named `name`."""
+def _least(pdk: Pdk, pmos: bool = False) -> Mosfet:
+    """A MOSFET of one finger of the least length of the PDK's core devices,
+    an NMOS or a PMOS, and the least width that the PDK allows and Ledare's
+    rows draw, with a contact in its source and drain."""
     core = pdk.device_class("core")
-    least = core.descriptor.nmos
+    least = core.descriptor.pmos if pmos else core.descriptor.nmos
     tech = Tech(pdk)
     rows = mos.dimensions(tech, least.min_length_nm)
     contacted = tech.snap_up(rows.contact + 2 * rows.diff_ends)
     width = max(least.min_finger_width_nm, contacted)
+    make = core.pmos if pmos else core.nmos
+    return make(w=width, l=least.min_length_nm)
+
+
+def _least_gate(pdk: Pdk, name: str) -> Block:
+    """The least NMOS (`_least`), a capacitor: its gate the module's one
+    port, `g`, its source, drain and body `b`; a module named `name`."""
     netlist = Netlist()
-    nmos = core.nmos(w=width, l=least.min_length_nm)
-    netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
+    netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
     return netlist.build(name, [inp("g")])
 
 
@@ -154,10 +159,46 @@ def tap_distance(pdk: Pdk) -> Fixture:
     return Fixture(layout.finish(), block.package)
 
 
+def well_bias(pdk: Pdk) -> Fixture:
+    """Each body on a net of a port of another role than its rule asks for:
+    the least PMOS in an n-well of its own, on its source and drain, `w`, a
+    signal port, as a source-tied pair's is; and the least NMOS over the
+    substrate on the supply port, `vdd`. Each row's tap ties its body
+    to its source and drain, strapped on m1 to the tap's rail, the port's
+    pin; each gate is a port of its own, its pin on its strap."""
+    netlist = Netlist()
+    netlist.add("M1", _least(pdk, pmos=True), d="w", g="gp", s="w", b="w")
+    netlist.add("M2", _least(pdk), d="vdd", g="gn", s="vdd", b="vdd")
+    block = netlist.build("well_bias", [inp("gp"), inp("gn"), inp("w"), supply("vdd")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        tap("w", name="well"),
+        row("M1", name="pmos", sd="up"),
+        row("M2", name="nmos", sd="down"),
+        tap("vdd", name="substrate"),
+    )
+    width = Tech(pdk).width("m1")
+    for net, rows, tap_row in (("w", "pmos", "well"), ("vdd", "nmos", "substrate")):
+        rail = native.pins[f"{tap_row}.rail"].rect
+        layout.pin(net, "m1", rail)
+        for key, region in native.pins.items():
+            if key.startswith(f"{rows}.{net}.sd."):
+                x, end = region.rect.cx, region.rect
+                y = end.y0 + width // 2 if rail.cy > end.cy else end.y1 - width // 2
+                layout.wire(net, "m1", (x, y), (x, rail.cy))
+    for gate, rows in (("gp", "pmos"), ("gn", "nmos")):
+        (strap,) = [
+            s for k, s in native.pins.items() if k.startswith(f"{rows}.{gate}.")
+        ]
+        layout.pin(gate, "m1", strap.rect)
+    return Fixture(layout.finish(), block.package)
+
+
 # The fixture of each hazard that has one, by its field of `Signoff`.
 FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "antenna": _antenna,
     "tap_distance": tap_distance,
+    "well_bias": well_bias,
 }
 
 

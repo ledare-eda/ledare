@@ -55,9 +55,11 @@ py_library(
         "__init__.py",
         "report.py",
         "tap_distance.py",
+        "well_bias.py",
     ],
     deps = [
         ":hazards",
+        ":items",
         ":report_py_pb2",
         ":taps",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -66,6 +68,15 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],
+)
+
+# How every check of a hazard names a device in its items, "M3", "X1:M3", in
+# a library of its own that depends on nothing, so that the sign-off checks'
+# program and the voltage check's, which share no other library of this
+# package, name a device one way.
+py_library(
+    name = "items",
+    srcs = ["items.py"],
 )
 
 # The voltage check's report, in a file of its own, which only the check's
@@ -92,6 +103,7 @@ py_library(
     name = "voltages",
     srcs = ["voltages.py"],
     deps = [
+        ":items",
         ":voltages_report_py_pb2",
         "//ic/ledare:requirements",
         "//ic/ledare:units",
@@ -149,6 +161,7 @@ py_test(
     size = "small",
     srcs = ["voltages_test.py"],
     deps = [
+        ":items",
         ":voltages",
         ":voltages_main",
         ":voltages_report_py_pb2",
@@ -194,6 +207,7 @@ py_library(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
 
@@ -227,6 +241,29 @@ py_test(
         "//ic/ledare/layout:reading",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The well bias's check of circuits made up for it, flat; the sign-off
+# report of the inverter of Ledare's layout tests with it, as the action
+# writes it; and the sign-off test's verdict on its findings.
+py_test(
+    name = "well_bias_test",
+    size = "small",
+    srcs = ["well_bias_test.py"],
+    deps = [
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/layout:reading",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],

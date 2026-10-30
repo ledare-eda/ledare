@@ -30,7 +30,12 @@ from ic.ledare.layout.electromigration.testing import (
     inverter_spec,
 )
 from ic.ledare.layout.electromigration.testing_pb2 import Use
-from ic.ledare.layout.signoff import voltages, voltages_main, voltages_report_pb2
+from ic.ledare.layout.signoff import (
+    items,
+    voltages,
+    voltages_main,
+    voltages_report_pb2,
+)
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -273,9 +278,9 @@ class TerminalsTest(unittest.TestCase):
         """As the matching test names a placed block's group: the path of its
         instances, "/" between them, and ":", never the flat netlist's
         name, which keys its voltages."""
-        self.assertEqual(voltages.device((), "M3"), "M3")
-        self.assertEqual(voltages.device(("X1",), "M3"), "X1:M3")
-        self.assertEqual(voltages.device(("X1", "X3"), "M3"), "X1/X3:M3")
+        self.assertEqual(items.device((), "M3"), "M3")
+        self.assertEqual(items.device(("X1",), "M3"), "X1:M3")
+        self.assertEqual(items.device(("X1", "X3"), "M3"), "X1/X3:M3")
         states: dict[At, Voltages] = {
             At("s", "tt"): {"XX1.XX3.M1": {"d": 0.0, "g": 1.0, "s": 0.0, "b": 0.0}}
         }

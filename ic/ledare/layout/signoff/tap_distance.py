@@ -24,7 +24,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.signoff import report_pb2, taps
+from ic.ledare.layout.signoff import items, report_pb2, taps
 from ic.ledare.layout.tech import Tech
 
 HAZARD = "tap_distance"
@@ -70,12 +70,12 @@ def findings(
 
 
 def item(finger: fingers_lib.Finger) -> str:
-    """The device of `finger` as a block lists it: "M3", or, of a block
-    placed in it, its instance's path and the device, "XC:M3", "X1/X3:M3",
-    as the matching test names a placed block's group (verification.md,
-    "The sign-off checks that read the cell are one action a layout,
+    """The device of `finger` as a block lists it (`items.device`): "M3",
+    or, of a block placed in it, its instances' path, as `Cell.flat` joins
+    it, and the device, "XC:M3", "X1/X3:M3" (verification.md, "The sign-off
+    checks that read the cell or the circuit are one action a layout,
     ...")."""
-    return f"{finger.path}:{finger.device}" if finger.path else finger.device
+    return items.device(finger.path.split("/") if finger.path else (), finger.device)
 
 
 def _finding(

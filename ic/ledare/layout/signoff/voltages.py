@@ -38,11 +38,11 @@ The report (`VoltagesReport`, voltages_report.proto) says what ran: the
 figures' kind and source, the conditions, the use's highest supply, the DC
 states read and the activities left out, and every item measured, by its
 name in `known_violations` (`item`): a device and a quantity, "M3: V_GS",
-a placed block's device by its instance's path, "X1:M3: V_GS" (`device`),
-or a class and its supply, "core: supply"; and what the spec declares and
-refuses, which the test holds the target's opt-out to. The test's verdict is
-voltages_reading.py's, a library apart, which no action's program contains;
-the action's program is voltages_main.py.
+a placed block's device by its instance's path, "X1:M3: V_GS"
+(`items.device`), or a class and its supply, "core: supply"; and what the
+spec declares and refuses, which the test holds the target's opt-out to.
+The test's verdict is voltages_reading.py's, a library apart, which no
+action's program contains; the action's program is voltages_main.py.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ from ic.ledare.layout.electromigration.simulation import (
     declared,
     described,
 )
-from ic.ledare.layout.signoff import voltages_report_pb2
+from ic.ledare.layout.signoff import items, voltages_report_pb2
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -341,15 +341,6 @@ def supply_findings(
     return found
 
 
-def device(instances: Sequence[str], name: str) -> str:
-    """A device as an item names it: of the block's own module by its
-    name, "M3", and of a placed block by the path of its instances, "/"
-    between them, and ":", "X1:M3", "X1/X3:M3", as the matching test names
-    a placed block's group (decisions/verification.md, "A check's accepted
-    shortfalls are entries of `known_violations`, ...")."""
-    return f"{'/'.join(instances)}:{name}" if instances else name
-
-
 def terminal_findings(
     limits: pdk_pb2.VoltageFigures,
     devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
@@ -362,10 +353,10 @@ def terminal_findings(
     and condition, in their order, the earliest where several are as bad,
     against its class's figure, within that state's tolerance; in the order
     of `devices`, then of `QUANTITIES`, each named as an item names it
-    (`device`)."""
+    (`items.device`)."""
     found: list[voltages_report_pb2.VoltageFinding] = []
     for flat, instances, placed in devices:
-        named = device(instances, placed.name)
+        named = items.device(instances, placed.name)
         holding = figures(limits, placed)
         worst: dict[str, tuple[float, float, At]] = {}
         for at, volts in states.items():

@@ -1216,14 +1216,15 @@ def ledare_block(
 
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
-      circuit that `name_<pdk>_layout` drew, the tap distance (see
-      ic/ledare/layout/signoff), but for the devices that `known_violations`
-      lists for `tap_distance`. It reads the SignoffReport of
-      `name_<pdk>_signoff_report`, which Ledare's program
-      (`//ic/ledare/layout/signoff:report`) writes, the same for every block,
-      and lists the hazards that the PDK answers as unchecked. A rule writes
-      the test's arguments (`name_<pdk>_signoff_arguments`) from the report
-      and the LedareBlockInfo of `name`.
+      circuit that `name_<pdk>_layout` drew, the tap distance and the well
+      bias (see ic/ledare/layout/signoff), but for the devices that
+      `known_violations` lists for `tap_distance` and `well_bias`. It reads
+      the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
+      program (`//ic/ledare/layout/signoff:report`) writes, the same for
+      every block, says which of those checks found nothing, and lists the
+      hazards that the PDK answers as unchecked. A rule writes the test's
+      arguments (`name_<pdk>_signoff_arguments`) from the report and the
+      LedareBlockInfo of `name`.
     * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality of
       mirror-related parasitics where ParasiticSymmetry requests it, and the
       wiring drops/coupling requested for matched groups, the drops at the
@@ -1378,21 +1379,24 @@ def ledare_block(
         device whose diffusion is further from its taps than the PDK allows,
         "M3", or "XC:M3" for one of the block placed as XC, its instance's
         path and the device, as `matching` names a placed block's group, with
-        the worst ratio to the PDK's figure that the block accepts. The
-        `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
-        `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and `antenna`,
-        `name_<pdk>_signoff` `tap_distance`, and `name_<pdk>_postlayout`
-        `postlayout`. A listed shortfall of `drc`, of a hazard that a deck
-        answers, of `tap_distance` or of `postlayout`, which a foundry or the
-        block's use rejects, marks the block unfinished: its tests pass, but
-        `name` and its `name_<pdk>_gds` fail to build, printing the entries, so
-        that no parent and no chip uses it; a listed shortfall of another check
-        is a trade-off
-        that a finished block accepts. A check's test fails, naming them, on a
-        shortfall that isn't listed, on a listed one beyond its `at_most`, on
-        one that no longer falls short, and on an entry that names nothing that
-        the check measures; it isn't tagged manual, so the block's other items
-        stay checked. The BUILD file fails to load on a check that `CHECKS`
+        the worst ratio to the PDK's figure that the block accepts; and
+        `well_bias`'s a device whose body, an n-well or the substrate, isn't
+        on a net of a port of the role that the PDK's rules ask for, SUPPLY
+        or GROUND, in the same form, without `at_most`, as the rules state
+        no figure. The `name_<pdk>_symmetry` test reads `symmetry` and
+        `drops`, `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc`
+        and `antenna`, `name_<pdk>_signoff` `tap_distance` and `well_bias`,
+        and `name_<pdk>_postlayout` `postlayout`. A listed shortfall of
+        `drc`, of a hazard that a deck answers, of `tap_distance` or of
+        `postlayout`, which a foundry or the block's use rejects, marks the
+        block unfinished: its tests pass, but `name` and its
+        `name_<pdk>_gds` fail to build, printing the entries, so that no
+        parent and no chip uses it; a listed shortfall of another check is a
+        trade-off that a finished block accepts. A check's test fails,
+        naming them, on a shortfall that isn't listed, on a listed one beyond
+        its `at_most`, on one that no longer falls short, and on an entry
+        that names nothing that the check measures; it isn't tagged manual,
+        so the block's other items stay checked. The BUILD file fails to load on a check that `CHECKS`
         doesn't have, on a process that lists no check or a check no item, on an
         item that isn't in its check's form, on an entry without why, on
         `at_most` where the check holds no figure or its absence where it does,
@@ -2665,7 +2669,7 @@ _voltages_arguments = rule(
 # The checks that the sign-off checks' action runs, which the sign-off test
 # reads: the hazards of the catalogue that Ledare's checks answer from the
 # drawn cell and the circuit (ic/ledare/layout/signoff/main.py).
-_SIGNOFF_CHECKS = ["tap_distance"]
+_SIGNOFF_CHECKS = ["tap_distance", "well_bias"]
 
 def _signoff_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -2729,9 +2733,9 @@ def _layout_checks(name, block, pdk):
     deps = [block, "//ic/ledare/layout:check", "//ic/ledare/pdk:" + pdk]
 
     # The hazards of the PDK's catalogue that Ledare's checks answer from the
-    # cells and the circuit that the layout action drew, the tap distance
-    # today; see ic/ledare/layout/signoff. Its program is Ledare's, the same
-    # for every block, as DRC's is.
+    # cells and the circuit that the layout action drew, the tap distance and
+    # the well bias; see ic/ledare/layout/signoff. Its program is Ledare's,
+    # the same for every block, as DRC's is.
     signoff = name + "_signoff"
     layout_signoff(
         name = signoff + "_report",
@@ -2756,7 +2760,12 @@ def _layout_checks(name, block, pdk):
         main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + signoff + "_arguments)"],
         data = [":" + signoff + "_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
+        # The descriptor, whose sources the test prints for a check that
+        # finds nothing.
+        deps = [
+            "//ic/ledare/layout:reading",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ],
     )
 
     # The mirror images of nets must have the same parasitics, and the

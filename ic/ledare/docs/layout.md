@@ -506,22 +506,26 @@ that can't run its check, a DRC deck that fails, say, fails the build
 with the check's error.
 
 The sign-off check, `:<block>_<pdk>_signoff_report`
-(`ic/ledare/layout/signoff`), holds the cells that the layout action drew
-to the hazards of the PDK's catalogue that Ledare's checks answer from
-them: the tap distance. Each transistor's diffusion, the run of each of
-its fingers (below), is held to what the PDK's rules allow it, at its
-space to an n-well, by its furthest point from the nearest contact of a
-tap of its region, around wells: what the rows hold themselves to as they
-place their taps, here with every tap and well of the finished cell, its
-children's, a resistor row's and `substrate_tap` among them. Its test,
+(`ic/ledare/layout/signoff`), holds the cells and the circuit that the
+layout action drew to the hazards of the PDK's catalogue that Ledare's
+checks answer from them: the tap distance and the well bias. Each
+transistor's diffusion, the run of each of its fingers (below), is held
+to what the PDK's rules allow it, at its space to an n-well, by its
+furthest point from the nearest contact of a tap of its region, around
+wells: what the rows hold themselves to as they place their taps, here
+with every tap and well of the finished cell, its children's, a resistor
+row's and `substrate_tap` among them. Its test,
 `:<block>_<pdk>_signoff`, prints each device that falls short, or the one
-that comes nearest, and the hazards that the PDK answers as unchecked:
+that comes nearest, that a check that found nothing ran, and the hazards
+that the PDK answers as unchecked:
 
 ```text
 Sign-off of inverter_319030bd2adb on gf180mcuD:
   tap_distance: MP: 2.990 um, 0.20 of 15 um, at (-0.58, 2.91) um; n-well 0.73 um from n-diffusion
     (GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4))
-  well_bias: unchecked: not built (signoff.md, step 8)
+  well_bias: none falls short
+    (GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline)
+  resistor_currents: unchecked: not built (signoff.md, step 6)
 ```
 
 A block that can't fix a device further than that yet lists it for the
@@ -532,6 +536,22 @@ names a placed block's group, with the worst ratio that it accepts (see
 one marks the block unfinished, so that nothing uses it until it is
 fixed: the tap distance is a foundry's rule (on GF180MCU, one that its
 deck doesn't code).
+
+The well bias reads the circuit alone: each PMOS's body, an n-well, must
+be on a net of a `supply(...)` port of the block, and each NMOS's and
+resistor's, the substrate, on a net of a `ground(...)` port's, a placed
+block's bodies where the block connects them, as GF180MCU's LU.9 and
+LU.10 ask, guidelines that its deck doesn't code (SKY130 answers it
+unchecked). The test prints each device whose body isn't:
+
+```text
+  well_bias: M1: breaks the rule; its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY port's net
+    (GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline)
+```
+
+A block that keeps a well on a net of its own on purpose, as a
+source-tied pair's, lists each of its devices for `well_bias`, `"M1"`,
+with why and no `at_most`, as the rule states no figure.
 
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`

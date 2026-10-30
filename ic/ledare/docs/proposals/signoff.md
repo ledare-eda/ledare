@@ -12,8 +12,8 @@ the electromigration check's listing in them (!278), 2d-2, the matching
 and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
 and DRC's, with a listing that marks a block unfinished (!281), step 3,
 the invariants (!274), step 4, SKY130's antenna rules (!279), 6a, the
-voltages at DC (!282), and 5a, the tap distance by its context, with
-GF180MCU's LU table (!283).
+voltages at DC (!282), 5a, the tap distance by its context, with
+GF180MCU's LU table (!283), and 8a, the well bias (!286).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -109,6 +109,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Width, space, enclosure, area, notch, wide metal, cuts, wells, implants, off-grid geometry, MIM and resistor rules | The PDK's decks (`:<block>_<pdk>_drc`) | KLayout's signoff deck, `decks=all,-density` | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol`, `offgrid` |
 | Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | Magic's `antennacheck`, a deck of DRC's action since step 4: neither DRC deck as run has antenna rules |
 | Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/layout/signoff/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows, the test, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm (6 µm from step 5c) |
+| Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/layout/signoff/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
@@ -440,8 +441,8 @@ ledare_block(
   - for `drops`, a group, `M1/M2`;
   - for `electromigration`, a net and a layer, `vdd: m3`;
   - for a hazard, what its check measures: a device and a quantity,
-    `M3: V_GS`; a device by its path, for `tap_distance`; a net and a
-    layer, for `redundant_cuts`;
+    `M3: V_GS`; a device by its path, for `tap_distance` and
+    `well_bias`; a net and a layer, for `redundant_cuts`;
   - for `postlayout`, a test of the spec and an expectation, `delay:
     energy`, over all its conditions, as the qualification table names
     its rows. `known_postlayout_failures` named a PDK alone.
@@ -1657,6 +1658,31 @@ order in which they're built, below the list.
    with its conformance fixture. Of the guidelines, the probe measured
    only SKY130's 100 µA per µm. A probe measures the others first, x.18's
    redundant cuts especially, which could fall short in many layouts.
+   8a, the well bias, is **built** (!286):
+   - `Signoff.well_bias` a message of its own, `WellBias`, whose rules,
+     `WellBiasRules`, name the source's rule for the n-well and for the
+     substrate: LU.9 and LU.10 on gf180mcuD, a guideline; sky130A
+     unchecked (decisions/pdks_and_tools.md);
+   - the check, ic/ledare/layout/signoff/well_bias.py, in the sign-off
+     checks' action, of the circuit alone, flat: each PMOS's body on a
+     net of a `SUPPLY` port, each NMOS's and, beyond these words, each
+     resistor's, the substrate, on a `GROUND` port's
+     (decisions/verification.md, "The well bias is held on the circuit,
+     ...");
+   - `well_bias` in `CHECKS`, its item a device, as the tap distance's,
+     without `at_most`, a trade-off where listed, as no foundry rejects an
+     uncoded guideline;
+   - `SignoffReport.checked`, the hazards whose check ran without error,
+     so that the sign-off test says of a check of a rule that finds
+     nothing that none falls short (2e's "whether a check of a rule that
+     finds nothing passed or didn't run");
+   - the folded cascode's input pair, M1 and M2, listed, its well on
+     tail;
+   - the conformance fixture, a source-tied PMOS on a signal port and an
+     NMOS over the substrate on the supply, both found on gf180mcuD,
+     unchecked on sky130A.
+
+   No other block's body breaks the rule on either PDK.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8).
 
@@ -1676,7 +1702,7 @@ it reads, and what else is in flight:
 | 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 (!280, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
 | 2d-3 (!281, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
-| 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a) | 2a, 2d-3 |
+| 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run (added by 8a, !286: `checked`, the hazards whose check ran without error); what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a) | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 6a (!282, built) | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
@@ -1687,7 +1713,7 @@ it reads, and what else is in flight:
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a; the Miller OTA's, !272 merged |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
-| 8a | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
+| 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7, 8b |
 

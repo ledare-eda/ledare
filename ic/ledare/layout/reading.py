@@ -23,6 +23,7 @@ program contains a test's judging code").
         [--known=voltages|<device>: <quantity>|<at_most>|<why> ...]
     reading signoff --report=<rlocation>
         [--known=tap_distance|<device>|<at_most>|<why> ...]
+        [--known=well_bias|<device>||<why> ...]
 
 `drc` and `lvs` read the reports of DRC (ic/ledare/layout/drc_check.py's
 `drc-report`) and of LVS (ic/ledare/layout/lvs.py). `drc` and each other
@@ -48,9 +49,10 @@ the voltage check's report (ic/ledare/layout/signoff/voltages_reading.py)
 by what the target lists for it, a device and a quantity, "M3: V_GS", or a
 class and its supply, "core: supply". `signoff` judges the report of the
 sign-off checks' action (ic/ledare/layout/signoff/main.py) by what the
-target lists for each hazard that they answer, `tap_distance` by a device,
-"XC:M3" for one of the block placed as XC, with the worst ratio to the
-PDK's figure that it accepts (`signoff_problems`).
+target lists for each hazard that they answer, by a device, "XC:M3" for one
+of the block placed as XC: `tap_distance` with the worst ratio to the PDK's
+figure that it accepts, `well_bias`, a rule that states none, without
+(`signoff_problems`).
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with KLayout's DRC report or netgen's LVS report, and
 fails if the layout doesn't pass.
@@ -987,28 +989,41 @@ def signoff_problems(
     return problems
 
 
+def _source(source: str, guideline: bool) -> str:
+    """The line under a hazard's finding that names its figure's source."""
+    return f"    ({source}{', a guideline' if guideline else ''})"
+
+
 def signoff_summary(
     report: report_pb2.SignoffReport,
     known: Mapping[str, Mapping[str, listing.Entry]],
+    descriptor: pdk_pb2.Pdk,
 ) -> str:
-    """What the sign-off report says: each finding, by hazard, with what
-    the target lists of it, then each hazard that the PDK answers as
-    unchecked, with its reason."""
+    """What the sign-off report says: by hazard, in the catalogue's order
+    in `descriptor`, the report's PDK's, each finding, with what the target
+    lists of it, or, of a check that ran and found nothing, that none falls
+    short, with the descriptor's source; then each hazard that the PDK
+    answers as unchecked, with its reason."""
     lines = [f"Sign-off of {report.cell} on {report.pdk}:"]
     for error in report.errors:
         lines.append(f"  {error.hazard}: couldn't measure the cell: {error.reason}")
-    for f in report.findings:
-        line = f"  {f.hazard}: {describe_finding(f)}"
-        entry = known.get(f.hazard, {}).get(f.item)
-        if entry is not None:
-            at_most = (
-                f", at most {entry.at_most:g}" if entry.at_most is not None else ""
-            )
-            line += f"; known{at_most}: {entry.why}"
-        lines.append(line)
-        if f.source:
-            guideline = ", a guideline" if f.guideline else ""
-            lines.append(f"    ({f.source}{guideline})")
+    for hazard, answer in catalogue.hazards(descriptor):
+        found = [f for f in report.findings if f.hazard == hazard]
+        for f in found:
+            line = f"  {f.hazard}: {describe_finding(f)}"
+            entry = known.get(f.hazard, {}).get(f.item)
+            if entry is not None:
+                at_most = (
+                    f", at most {entry.at_most:g}" if entry.at_most is not None else ""
+                )
+                line += f"; known{at_most}: {entry.why}"
+            lines.append(line)
+            if f.source:
+                lines.append(_source(f.source, f.guideline))
+        if not found and hazard in report.checked:
+            lines.append(f"  {hazard}: none falls short")
+            if answer is not None and answer.source:
+                lines.append(_source(answer.source, answer.guideline))
     for u in report.unchecked:
         lines.append(f"  {u.hazard}: unchecked: {u.reason}")
     return "\n".join(lines)
@@ -1017,19 +1032,19 @@ def signoff_summary(
 def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
     """The sign-off test: the report of the sign-off checks' action, by what
     the target lists for each hazard of the catalogue that the action's
-    checks answer."""
+    checks answer, with the sources of the report's PDK's descriptor, which
+    it loads itself."""
     report = _read(report_pb2.SignoffReport, args.report)
-    catalogue_ = pdk_pb2.Signoff.DESCRIPTOR
-    assert catalogue_ is not None
+    descriptor = pdk_lib.load(report.pdk).descriptor
     known = {
         hazard: items
         for hazard, items in listing.known(
-            args.known, [f.name for f in catalogue_.fields]
+            args.known, [hazard for hazard, _ in catalogue.hazards(descriptor)]
         ).items()
         if items
     }
     _write(report, outputs / "signoff_report.textproto")
-    print(signoff_summary(report, known))
+    print(signoff_summary(report, known, descriptor))
     problems = signoff_problems(report, known)
     if problems:
         print("\nThe sign-off check fails:")
@@ -1108,7 +1123,8 @@ def main(argv: Sequence[str]) -> int:
         "--known",
         action="append",
         default=[],
-        help="<hazard>|<item>|<at_most>|<why>, tap_distance|<device>|<at_most>|<why>",
+        help="<hazard>|<item>|<at_most>|<why>: tap_distance|<device>|<at_most>|<why> "
+        "or well_bias|<device>||<why>",
     )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)

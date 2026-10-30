@@ -816,6 +816,17 @@ class DescriptorTest(unittest.TestCase):
                     if len(rule.steps) > 1:
                         self.assertGreater(rule.well_space_within_nm, 0)
 
+    def test_well_bias_rules(self) -> None:
+        """A descriptor that answers the well bias by its rules names the
+        source's rule for each body, which a finding cites: the n-well's and
+        the substrate's."""
+        for name in _PDKS:
+            answer = pdk_lib.load(name).descriptor.signoff.well_bias
+            if answer.WhichOneof("answer") == "limits":
+                with self.subTest(pdk=name):
+                    self.assertTrue(answer.limits.n_well)
+                    self.assertTrue(answer.limits.substrate)
+
     def test_voltage_figures(self) -> None:
         """Every descriptor gives the voltage check its figures and their
         kind: for each device class, each polarity, and each resistor and
