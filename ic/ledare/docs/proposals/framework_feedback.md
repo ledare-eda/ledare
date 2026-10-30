@@ -696,6 +696,19 @@ history.
   rule. *Proposal:*
   `extracted.block` gives the extracted module the schematic's port
   order, which LVS has matched by name.
+- **Nothing checks that an action's program holds no judging code**
+  (!283). verification.md's "No action's program contains a test's
+  judging code" is held by a cquery that a merge request's author runs by
+  hand. !281 split the catalogue into a library of its own, for the DRC
+  test's `claims`, and left the sign-off package's report.py, which every
+  check of a hazard writes its report with, depending on it, so that 5a's
+  action, the first to write a SignoffReport, would have carried the
+  DRC test's judge; only reading the BUILD file found it. *Proposal:* an
+  analysis test over the actions' programs (`:drc`, `:lvs`, `:extract`,
+  signoff's `:report`, a block's planners and tools, a layout generator)
+  with an aspect that collects their dependencies and fails on any
+  library tagged `judges` (`:reading`, `:matching_reading`,
+  `:catalogue`, the electromigration package's `:report`, `:listing`).
 
 ## Usability and ergonomics
 
@@ -891,8 +904,8 @@ history.
   and Starlark can't read a descriptor. So a hazard that one PDK answers by
   a deck and another by Ledare's own check, as the tap distance could be
   (Magic's LU rules on sky130A, the rows' figures on gf180mcuD), has no
-  form: its listing would be a deck's rule and mark the block unfinished
-  on one PDK, and a figure's `at_most`, a trade-off, on the other.
+  form: its listing would be a deck's rule on one PDK and a figure's
+  `at_most` on the other, under one key that a BUILD file reads alike.
   ic/ledare/layout/signoff's `deck_checks_test` holds every `deck` key to
   be answered by a deck on every PDK, and every hazard that a deck answers
   to have one, so such a descriptor fails it rather than the DRC test.
@@ -908,6 +921,15 @@ history.
   action records the rules that Magic's deck checks, its tech file's
   descriptions, as `DrcDeck` records its options, which 2e's table could
   say too.
+- **A conformance fixture can't break the tap distance with the rows
+  alone** (!283). The rows hold a row to its taps by the module that the
+  sign-off check holds the cell to, so they refuse to draw an NMOS beyond
+  its tap: the fixture draws one within reach and then adds an n-well
+  between them with `Layout.add`, which the rows never saw. A hazard that
+  the rows guard needs such a later shape; one that they hold exactly the
+  same (a flat figure on sky130A, with no well) has no fixture at all.
+  *Proposal:* none needed yet; a step whose hazard the rows hold to the
+  check's own figure says how its fixture gets past them.
 
 ## Tooling and iteration time
 
@@ -928,6 +950,17 @@ history.
   programs and the tests depend on. It changes 2a's `Pdk.signoff`, which
   the user decided, so it waits for the user; step 6c, which changes the
   descriptors anyway, is where it would cost least.
+- **The sign-off checks' program carries every PDK's descriptor**
+  (!283). `//ic/ledare/layout/signoff:report`, which every layout's
+  `_signoff_report` action runs, is one program for every block, so it
+  depends on both descriptors, as DRC's and LVS's tools carry both PDKs'
+  decks: an edit of either descriptor reruns every layout's sign-off
+  action on both PDKs, about a second each, beside what the entry above
+  counts. *Proposal:* with the split above, the program a target per
+  PDK, or the descriptor an input of the action rather than of its
+  program, so that an edit of one PDK's reruns its own layouts' actions
+  alone; the tap distance, which the rows read too, stays where the
+  layouts' programs read it.
 - **Nothing says which of a run's actions ran, by mnemonic** (!282).
   Showing that a change simulates nothing again, as the merge requests of
   proposals/signoff.md do, means telling the solver actions
@@ -1411,6 +1444,17 @@ history.
   spec.py's, requirements.py's and child.py's mentions. *Proposal:* that
   paragraph in report.py's docstring, the test's, with `__init__.py`
   naming it.
+- **No tool profiles drawing a block's layout** (!283). 5a's first tap
+  distance, which the rows call each time they are placed, made seven
+  framework tests time out (the current DAC's, the mirror bank's and the
+  low-offset OTA's pictures and size variants), as its branch and bound
+  kept every square near the hundred points about as far along a row's
+  far edge; finding it took a scratch binary that imports a block's
+  layout module and parameters and runs `draw` under cProfile, which the
+  blocks' targets don't offer (their parameters library is testonly, the
+  generator's name is the block's own). *Proposal:* `bazel run
+  :<block>_<pdk>_profile`, made by `ledare_block` beside the render,
+  which draws the layout under cProfile and prints the top of it.
 
 ## Deferred
 

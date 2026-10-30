@@ -20,4 +20,9 @@ message UnfinishedParameters {
   // Whether the spec's `schematic_only: unextracted` asks for what only
   // the schematic meets, so that the spec after layout falls short.
   bool schematic_only = 5;
+  // How far an n-well between the transistor and its tap reaches past both
+  // rows' ends, none if unset: far enough that the transistor's furthest
+  // point is beyond the PDK's tap distance, around the well, which is
+  // within 1 um of its diffusion.
+  ledare.Length latch_up = 6;
 }

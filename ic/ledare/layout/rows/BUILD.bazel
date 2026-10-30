@@ -8,7 +8,7 @@ package(default_visibility = ["//visibility:public"])
 # (checking), and the stages that place rows of transistors and taps, and
 # passive rows among them, without routing them: mirror images, finger
 # groups, each row's shapes, the rows' y, implants and wells, and the taps'
-# reach.
+# reach, by the tap distance that the sign-off check holds a cell to.
 py_library(
     name = "placement",
     srcs = [
@@ -24,6 +24,7 @@ py_library(
     deps = [
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/signoff:taps",
     ],
 )
 
@@ -111,6 +112,7 @@ py_test(
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/signoff:taps",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
@@ -174,5 +176,6 @@ py_test(
     deps = [
         ":placement",
         ":testing",
+        "//ic/ledare/layout/signoff:taps",
     ],
 )

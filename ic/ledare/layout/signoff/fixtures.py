@@ -1,8 +1,8 @@
 """The conformance suite's fixtures (conformance_test.py): for a hazard of
 the catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), a layout that breaks
 it, drawn with Ledare's API from a PDK's rules, so that one fixture serves
-every PDK. Each is a function of the PDK that returns the finished cell, in
-`FIXTURES` by the hazard's field; a step of
+every PDK. Each is a function of the PDK that returns the finished cell
+with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a step of
 ic/ledare/docs/proposals/signoff.md that builds a check adds its hazard's.
 The voltage check, which reads no layout, has a fixture of its own
 (`voltage_fixture`): devices and their DC states' voltages, beyond each
@@ -11,6 +11,7 @@ figure that the descriptor gives.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
@@ -34,11 +35,19 @@ from ic.ledare.schematic.schematic import Block, Netlist, inp
 ANTENNA_WIRE_NM = 300_000
 
 
-def _least_gate(pdk: Pdk) -> Block:
+@dataclass(frozen=True)
+class Fixture:
+    """A fixture's finished cell, and the circuit of its modules."""
+
+    cell: Cell
+    circuit: circuit_pb2.Package
+
+
+def _least_gate(pdk: Pdk, name: str) -> Block:
     """An NMOS of one finger of the least length of the PDK's core devices,
     and the least width that the PDK allows and Ledare's rows draw, with a
     contact in its source and drain, a capacitor: its gate the module's one
-    port, `g`, its source, drain and body `b`."""
+    port, `g`, its source, drain and body `b`; a module named `name`."""
     core = pdk.device_class("core")
     least = core.descriptor.nmos
     tech = Tech(pdk)
@@ -48,7 +57,7 @@ def _least_gate(pdk: Pdk) -> Block:
     netlist = Netlist()
     nmos = core.nmos(w=width, l=least.min_length_nm)
     netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
-    return netlist.build("antenna", [inp("g")])
+    return netlist.build(name, [inp("g")])
 
 
 def antenna(pdk: Pdk) -> Cell:
@@ -58,7 +67,12 @@ def antenna(pdk: Pdk) -> Cell:
     draw, then ANTENNA_WIRE_NM to the right, to the gate's pin at its end.
     The gate's node reaches no diffusion, which a deck could credit as a
     diode."""
-    layout = Layout(_least_gate(pdk), pdk)
+    return _antenna(pdk).cell
+
+
+def _antenna(pdk: Pdk) -> Fixture:
+    block = _least_gate(pdk, "antenna")
+    layout = Layout(block, pdk)
     native = layout.place_rows(
         row("M1", name="nmos", sd="down"), tap("b", name="ground")
     )
@@ -77,12 +91,73 @@ def antenna(pdk: Pdk) -> Cell:
     layout.wire("g", "m1", (x, gate.rect.y1 - width // 2), (x, y), (end, y))
     half = tech.snap_up(width // 2)
     layout.pin("g", "m1", Rect(end - half, y - half, end + half, y + half))
-    return layout.finish()
+    return Fixture(layout.finish(), block.package)
+
+
+# How far the tap distance's fixture puts its NMOS's furthest point from its
+# tap, around the well, as a share of the least distance that any step of
+# the PDK's rules allows its core devices: 15 um on both PDKs, so about
+# 17.5 um, within DF.13 and DF.14's 20 um on gf180mcuD, which only LU.3's
+# 15 um, by the well beside it, holds it to.
+TAP_REACH = 1.17
+
+# The tap distance's well: its space to the NMOS's diffusion, under the 1 um
+# below which LU.3 allows 15 um, and to the tap's.
+TAP_WELL_SPACE_NM = 600
+TAP_WELL_TO_TAP_NM = 1000
+
+
+def tap_distance(pdk: Pdk) -> Fixture:
+    """An NMOS beyond the tap distance, beside an n-well: the least gate's
+    row over its substrate tap's, a few microns apart, as the rows place it
+    within their reach, and then an n-well between them, under the 1 um from
+    the NMOS's diffusion below which GF180MCU's LU.3 allows 15 um, reaching
+    out past both rows' ends so far that the path from the NMOS's furthest
+    point to the tap's contacts around it is TAP_REACH of the least distance
+    that the PDK's rules allow. A well that a later shape adds, which the
+    rows never saw, so that only the check of the finished cell can find
+    it. Its source and drain are strapped down to the tap's rail across the
+    well, and its gate is its port."""
+    block = _least_gate(pdk, "tap_distance")
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row("M1", name="nmos", sd="down"), tap("b", name="ground"), gaps=(3000,)
+    )
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    nmos, ground = native.rows
+    rail = native.pins["ground.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("nmos.b.sd."):
+            x = region.rect.cx
+            layout.wire("b", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("nmos.g.")]
+    layout.pin("g", "m1", gate.rect)
+    bottom = tech.snap_up(ground.active.y1 + TAP_WELL_TO_TAP_NM)
+    top = tech.snap_down(nmos.active.y0 - TAP_WELL_SPACE_NM)
+    # The path from the top of the NMOS's diffusion at its end to the well's
+    # corner, down its side, and to the middle of the tap, where its
+    # contacts are, `out` beyond the rows' ends: a few percent short of what
+    # the check finds, from the furthest point to the nearest contact.
+    target = tech.tap_distance("core", lambda _: 0) * TAP_REACH
+    out = 0
+    while (
+        math.hypot(out, nmos.active.y1 - top)
+        + (top - bottom)
+        + math.hypot(out, bottom - ground.active.cy)
+        < target
+    ):
+        out += tech.grid
+    left = min(nmos.active.x0, ground.active.x0) - out
+    right = max(nmos.active.x1, ground.active.x1) + out
+    layout.add("nwell", Rect(left, bottom, right, top))
+    return Fixture(layout.finish(), block.package)
 
 
 # The fixture of each hazard that has one, by its field of `Signoff`.
-FIXTURES: Mapping[str, Callable[[Pdk], Cell]] = {
-    "antenna": antenna,
+FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
+    "antenna": _antenna,
+    "tap_distance": tap_distance,
 }
 
 

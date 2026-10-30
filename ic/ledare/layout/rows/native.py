@@ -39,9 +39,8 @@ from ic.ledare.layout.rows.declarations import (
     Taps,
     Transistors,
 )
-from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.rows.planning import Row as PlannedRow
-from ic.ledare.layout.rows.taps import check_distances, nearest
+from ic.ledare.layout.rows.taps import Hold, check_distances, drawing, holds
 from ic.ledare.layout.spacing import clearance as shapes_clearance
 from ic.ledare.layout.tech import Tech, TechError
 
@@ -386,8 +385,9 @@ class NativeFrame:
 class Reach:
     """The one rule between rows that keeps them together: row ``upper``'s
     offset is at most ``most`` nm above row ``lower``'s, so that a
-    transistor row stays within the PDK's latch-up distance of the tap row
-    that reaches it nearest as placed (`taps.nearest`), one of the two."""
+    transistor row stays within the PDK's latch-up distance of the tap rows
+    that hold it there (`taps.holds`): the row and the tap row that holds it
+    alone, or the two tap rows that hold it together."""
 
     lower: str
     upper: str
@@ -1159,7 +1159,7 @@ def _place(
     cell_offsets = [
         dy for r, dy in zip(placed, offsets, strict=True) if isinstance(r, mos.Row)
     ]
-    check_distances(tech, planned, placed_cells, rising)
+    held = check_distances(tech, planned, placed_cells, drawing(tech, placed), rising)
     pins: dict[str, Shape] = {}
     objects: dict[str, Rect] = {}
     object_layers: dict[str, tuple[str, ...]] = {}
@@ -1270,11 +1270,9 @@ def _place(
         MappingProxyType(owners),
         _reaches(
             tech,
-            planned,
-            placed_cells,
+            holds(held),
             cell_offsets,
             [r.name for r in reversed(cells)],
-            rising,
         ),
         stated,
         MappingProxyType(dict(rail_widths)),
@@ -1527,35 +1525,25 @@ def _passive_row(
 
 def _reaches(
     tech: Tech,
-    planned: Sequence[PlannedRow],
-    placed: Sequence[mos.Row],
+    held: Sequence[Hold],
     offsets: Sequence[int],
     names: Sequence[str],
-    breaks: Collection[int] = (),
 ) -> tuple[Reach, ...]:
-    """The latch-up distances between the rows, bottom up as ``planned``,
-    ``placed`` and ``offsets`` are, by their ``names``: each transistor row
-    and the tap row that reaches it nearest, a well ending at each of
-    ``breaks`` (`taps.reaching`), which may move this much further apart
-    before the tap is out of reach, by the PDK's latch-up distance for the
-    transistor row's devices (`Tech.tap_distance`)."""
+    """The latch-up distances between the rows, bottom up as ``offsets``
+    and ``names`` are: for each transistor row, the rows that hold it within
+    the PDK's latch-up distance for its devices as the gaps widen
+    (`taps.holds`), which may move this much further apart."""
     found: list[Reach] = []
-    for i, row in enumerate(planned):
-        if not isinstance(row, MosRow):
-            continue
-        limit = tech.tap_distance(row.groups[0].mosfet.device_class)
-        tap = nearest(planned, placed, i, row.bulk, breaks)
-        if tap is None:
-            continue
-        j, distance = tap
-        lower, upper = sorted((i, j))
+    for hold in held:
+        taps = " and ".join(names[j] for j in hold.taps)
+        rows = "tap row" if len(hold.taps) == 1 else "tap rows"
         found.append(
             Reach(
-                names[lower],
-                names[upper],
-                offsets[upper] - offsets[lower] + limit - distance,
-                f"row {names[i]} within {tech.name}'s latch-up distance, "
-                f"{limit / 1000:g} um, of tap row {names[j]}",
+                names[hold.lower],
+                names[hold.upper],
+                offsets[hold.upper] - offsets[hold.lower] + hold.slack,
+                f"row {names[hold.row]} within {tech.name}'s latch-up distance, "
+                f"{hold.limit / 1000:g} um, of {rows} {taps}",
             )
         )
     return tuple(found)

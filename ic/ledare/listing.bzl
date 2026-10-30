@@ -178,22 +178,44 @@ _VOLTAGE_QUANTITIES = [
     "supply",
 ]
 
+def _device_problem(device):
+    """What is wrong with `device` as a check names a device, or None.
+
+    A device of the target's own cell is its name, "M3", or a dummy that a
+    cell reports, "dummy1"; a placed block's device is the path of its
+    instances, joined by "/" alone, and ":", "X1:M3" or "X1/X3:M3", as the
+    matching test names a placed block's group. A flat netlist's name
+    ("XX1.M3") or a cell's path ("X1/M3") is no device's name here. Every
+    check whose items name a device calls this, the voltages' and the tap
+    distance's, so that they name devices one way and refuse the others
+    with one hint.
+    """
+    path, colon, name = device.rpartition(":")
+    if " " in device or "." in device or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path)):
+        return "isn't a device as the check names it: a placed block's device by the path of its instances and \":\", \"X1:M3\" or \"X1/X3:M3\", as the matching test names a placed block's group, not by the flat netlist's name (\"XX1.M3\") or a cell's path (\"X1/M3\")"
+    return None
+
 def _device_and_quantity(item):
     """What is wrong with `item` as a voltage check's shortfall, or None.
 
     An item is a device and a quantity, "M3: V_GS", a placed block's device
-    by the path of its instances and ":", "X1:M3: V_GS" or "X1/X3:M3: V_GS",
-    as the matching test names a placed block's group; or a device class and
-    its supply, "core: supply". A flat netlist's name ("XX1.M3") or a cell's
-    path ("X1/M3") is no device's name here.
+    as `_device_problem` names it, "X1:M3: V_GS" or "X1/X3:M3: V_GS"; or a
+    device class and its supply, "core: supply".
     """
     device, separator, quantity = item.rpartition(": ")
     if not separator or not device or device != device.strip() or " " in device or quantity not in _VOLTAGE_QUANTITIES:
         return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\"; the quantities are %s" % ", ".join(_VOLTAGE_QUANTITIES)
-    path, colon, name = device.rpartition(":")
-    if "." in device or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path)):
-        return "names %s, which isn't a device as the check names it: a placed block's device by the path of its instances and \":\", \"X1:M3\" or \"X1/X3:M3\", as the matching test names a placed block's group, not by the flat netlist's name (\"XX1.M3\") or a cell's path (\"X1/M3\")" % device
+    problem = _device_problem(device)
+    if problem:
+        return "names %s, which %s" % (device, problem)
     return None
+
+def _device_item(item):
+    """What is wrong with `item` as a device, or None.
+
+    An item is a device as `_device_problem` names it: "M3", "X1:M3".
+    """
+    return _device_problem(item)
 
 # The checks that a block's BUILD.bazel can list, by the key that names
 # each in `known_violations` and `unchecked` (proposals/signoff.md,
@@ -299,6 +321,23 @@ CHECKS = {
         deck = False,
         spec = False,
         unfinished = False,
+    ),
+    # The latch-up tap distance, a hazard of the catalogue that Ledare's
+    # check answers with the PDK's figures (ic/ledare/layout/signoff/
+    # taps.py): an item is a device whose diffusion is further from its
+    # taps than they allow, by the worst ratio to them. A cell without a
+    # transistor has nothing at risk, which no opt-out needs to say. A
+    # foundry's rule, which a foundry rejects though GF180MCU's deck doesn't
+    # code it, so a listed shortfall marks the target unfinished, as DRC's
+    # does (decided by the user, !283).
+    "tap_distance": struct(
+        figure = True,
+        item = _device_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = True,
     ),
     # The voltages across each device's terminals against the PDK's
     # figures, at the use's supplies (ic/ledare/layout/signoff/voltages.py):
@@ -456,11 +495,11 @@ def unfinished(known_violations, checks = CHECKS):
     """What a target lists that marks it unfinished, by process.
 
     A listed shortfall of a check whose `unfinished` is set, of `drc`, of a
-    hazard that a deck answers, or of `postlayout`, is one that a foundry
-    or the block's use rejects (proposals/signoff.md, "A listing either
-    accepts a trade-off or marks the block unfinished"): so that no parent
-    and no chip uses the block, its `name` and its `name_<pdk>_gds` there
-    fail to build, printing these.
+    hazard that a deck answers, of `tap_distance`, or of `postlayout`, is
+    one that a foundry or the block's use rejects (proposals/signoff.md, "A
+    listing either accepts a trade-off or marks the block unfinished"): so
+    that no parent and no chip uses the block, its `name` and its
+    `name_<pdk>_gds` there fail to build, printing these.
 
     Args:
       known_violations: The target's `known_violations`, well formed

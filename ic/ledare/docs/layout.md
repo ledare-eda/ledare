@@ -72,8 +72,12 @@ native = layout.place_rows(
   as a current mirror load is, whose diode is on one side.
 * `tap("vss", name="ground")` is a row of taps for the transistors whose
   bulk is `vss`: substrate taps for NMOS, well taps for PMOS. Every
-  transistor row needs one within the PDK's latch-up distance: in its well
-  for PMOS, and without a well between them for NMOS. A well tap row needs
+  transistor row needs one: in its well for PMOS, and without a well
+  between them for NMOS. Each point of a row's diffusion must be within the
+  PDK's latch-up distance of the nearest contact of a tap of its region,
+  around wells, as the sign-off test measures a finished cell (see
+  [Checks](#checks)); on gf180mcuD that is 15 um where an n-well is within
+  1 um of n-diffusion near it, and 20 um elsewhere. A well tap row needs
   a PMOS row in its well. A well joins the bulks of the rows in it, so PMOS
   rows on different bulk nets need a row outside wells between them; NMOS
   rows are all on the substrate, one net. A tap row spans the rows.
@@ -488,7 +492,7 @@ checked with it, their own nets named by their path (`X1/n3`). These checks
 take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
-Each check below `finish`, DRC and LVS, matching, symmetry,
+Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration and the voltages, is a build action that writes its
 report, whether or not
 the layout passes, `<block>_<pdk>_<check>_report.binarypb` in `bazel-bin`
@@ -500,6 +504,34 @@ writes it as textproto to its outputs, `<check>_report.textproto` in
 block lists (the DRC test prints it beside each rule instead). An action
 that can't run its check, a DRC deck that fails, say, fails the build
 with the check's error.
+
+The sign-off check, `:<block>_<pdk>_signoff_report`
+(`ic/ledare/layout/signoff`), holds the cells that the layout action drew
+to the hazards of the PDK's catalogue that Ledare's checks answer from
+them: the tap distance. Each transistor's diffusion, the run of each of
+its fingers (below), is held to what the PDK's rules allow it, at its
+space to an n-well, by its furthest point from the nearest contact of a
+tap of its region, around wells: what the rows hold themselves to as they
+place their taps, here with every tap and well of the finished cell, its
+children's, a resistor row's and `substrate_tap` among them. Its test,
+`:<block>_<pdk>_signoff`, prints each device that falls short, or the one
+that comes nearest, and the hazards that the PDK answers as unchecked:
+
+```text
+Sign-off of inverter_319030bd2adb on gf180mcuD:
+  tap_distance: MP: 2.990 um, 0.20 of 15 um, at (-0.58, 2.91) um; n-well 0.73 um from n-diffusion
+    (GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4))
+  well_bias: unchecked: not built (signoff.md, step 8)
+```
+
+A block that can't fix a device further than that yet lists it for the
+check in `known_violations`, `"M3"`, or `"XC:M3"` for one of the block
+placed as XC, its instance's path and the device, as the matching test
+names a placed block's group, with the worst ratio that it accepts (see
+[writing_a_block.md](writing_a_block.md#build)); as with DRC, a listed
+one marks the block unfinished, so that nothing uses it until it is
+fixed: the tap distance is a foundry's rule (on GF180MCU, one that its
+deck doesn't code).
 
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
@@ -857,10 +889,12 @@ diff -r scratch/before scratch/after
    that Ledare's check reads, with their `source`, or as unchecked with
    the reason (decisions/pdks_and_tools.md, "Every PDK
    answers every hazard of `Pdk.signoff`: ..."). Its `tap_distance` gives
-   each device class's latch-up distance, which the rows keep to: as
-   figures, as the rows refuse a descriptor that answers it by a deck or
-   as unchecked (decisions/rows.md, "A row's taps are within its devices'
-   tap distance ..."). Its `electromigration` gives the limits
+   each device class's latch-up distance, each rule a table of steps by
+   the space from an n-well to n-diffusion, which the rows keep to and the
+   sign-off test holds a layout to: as figures, as the rows refuse a
+   descriptor that answers it by a deck or as unchecked (decisions/rows.md,
+   "A row's taps hold it within its devices' tap distance ..."). Its
+   `electromigration` gives the limits
    (`ElectromigrationRules`) from its sources' limits and its extraction's
    resistances, with each source in a comment: a column of limits for
    each temperature that a source tabulates, the layers that no source

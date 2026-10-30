@@ -3,9 +3,10 @@ unfinished in `ledare_block`: one transistor, a least gate, whose source,
 drain and body join its substrate tap, and whose gate's wire runs on m1 to
 its pin. Its parameters make the wire long enough to break the PDK's
 antenna rules, add a stub of m1 narrower than the PDK's least, which breaks
-DRC's width rule, and make its spec ask for what only the schematic meets,
-on gf180mcuD, where its target lists each (`antenna`, `drc` and
-`postlayout`); on sky130A it breaks none."""
+DRC's width rule, put an n-well between the transistor and its tap, which
+puts it beyond the PDK's tap distance, and make its spec ask for what only
+the schematic meets, on gf180mcuD, where its target lists each (`antenna`,
+`drc`, `tap_distance` and `postlayout`); on sky130A it breaks none."""
 
 from __future__ import annotations
 
@@ -17,6 +18,13 @@ from ic.ledare.schematic.schematic import Netlist, generator, ground, inp
 
 # The length of the stub of m1 that the parameters may add.
 STUB_NM = 1000
+
+# With an n-well between the transistor and its tap: the gap between their
+# rows, and the well's space to the transistor's diffusion, under the 1 um
+# below which GF180MCU's LU.3 allows 15 um, and to the tap's.
+LATCH_UP_GAP_NM = 3000
+WELL_SPACE_NM = 600
+WELL_TO_TAP_NM = 1000
 
 
 @generator(parameters=UnfinishedParameters, ports=[ground("b"), inp("g")])
@@ -32,9 +40,13 @@ def unfinished_layout(p: UnfinishedParameters, layout: Layout) -> None:
     it (ic/ledare/layout/signoff/fixtures.py), and its gate's strap on m1
     continued up beyond everything that the rows draw, then `antenna` to the
     right, to the gate's pin at its end; with a stub `stub` wide, upward
-    from the middle of that run."""
+    from the middle of that run; and with `latch_up`, the rows further apart
+    and an n-well between them, as the conformance suite's tap distance
+    fixture draws it, which the rows, placed before it, never see."""
     native = layout.place_rows(
-        row("M1", name="nmos", sd="down"), tap("b", name="ground")
+        row("M1", name="nmos", sd="down"),
+        tap("b", name="ground"),
+        gaps=(LATCH_UP_GAP_NM,) if p.HasField("latch_up") else (),
     )
     tech = layout.tech
     width = tech.width("m1")
@@ -56,3 +68,13 @@ def unfinished_layout(p: UnfinishedParameters, layout: Layout) -> None:
         layout.add("m1", Rect(middle, y, middle + stub, y + width // 2 + STUB_NM), "g")
     half = tech.snap_up(width // 2)
     layout.pin("g", "m1", Rect(end - half, y - half, end + half, y + half))
+    if p.HasField("latch_up"):
+        nmos, taps = native.rows
+        reach = tech.snap_up(units.length_nm(p.latch_up))
+        well = Rect(
+            min(nmos.active.x0, taps.active.x0) - reach,
+            tech.snap_up(taps.active.y1 + WELL_TO_TAP_NM),
+            max(nmos.active.x1, taps.active.x1) + reach,
+            tech.snap_down(nmos.active.y0 - WELL_SPACE_NM),
+        )
+        layout.add("nwell", well)

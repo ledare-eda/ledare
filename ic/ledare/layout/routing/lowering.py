@@ -1853,8 +1853,10 @@ def _room(
     each row moves up by as much as the gaps below it widen: every gap at
     least as wide as placed, which kept the rows as far apart as the rules
     between them want, so that, wider, it does too; and each transistor row
-    within the latch-up distance of the tap row that reaches it nearest as
-    placed (``NativeRows.reaches``), the one rule that keeps rows together.
+    within the latch-up distance of the tap rows that hold it as placed
+    (``NativeRows.reaches``, from `taps.holds`): the one that holds it
+    alone, or the two either side together, the one rule that keeps rows
+    together.
     The least gaps: the top row as low as it can be, the rows' span the
     least, then each row in turn from the bottom up. The accesses' landings
     are bounded by the native metal in their lanes but for what the

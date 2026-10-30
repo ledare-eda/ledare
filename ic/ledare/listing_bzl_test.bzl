@@ -68,7 +68,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, drc, drops, electromigration, matching, postlayout, symmetry, voltages")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, drc, drops, electromigration, matching, postlayout, symmetry, tap_distance, voltages")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -79,7 +79,7 @@ def _checks_impl(ctx):
         _one(env, _problems(unchecked = {check: _WHY}), "unchecked: t's %s can't be unchecked" % check)
 
     # A hazard that no deck answers, whose check isn't built, isn't one.
-    _one(env, _problems(known_violations = {"sky130A": {"tap_distance": {"M1": {"at_most": 2, "why": _WHY}}}}), "tap_distance is no check")
+    _one(env, _problems(known_violations = {"sky130A": {"well_bias": {"M1": {"why": _WHY}}}}), "well_bias is no check")
     return unittest.end(env)
 
 _checks_test = unittest.make(_checks_impl)
@@ -203,6 +203,37 @@ def _groups_impl(ctx):
 
 _groups_test = unittest.make(_groups_impl)
 
+def _devices_impl(ctx):
+    """The tap distance's items: a device, by its placed block's path.
+
+    A placed block's device is its instance's path and the device, as the
+    matching test names a placed block's group; a cell's path and a flat
+    netlist's name are refused with that form. Each states the worst ratio
+    to the PDK's figure that the block accepts, and marks the block
+    unfinished, as a foundry's rule does; a cell without a transistor has
+    nothing at risk, so it can't opt out.
+    """
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], _problems(known_violations = {"sky130A": {"tap_distance": {
+        "M3": {"at_most": 1.4, "why": _WHY},
+        "X1/X3:M3": {"at_most": 1.4, "why": _WHY},
+        "XC:M3": {"at_most": 1.4, "why": _WHY},
+        "dummy1": {"at_most": 1.1, "why": _WHY},
+    }}}))
+
+    def listed(item):
+        return _problems(known_violations = {"sky130A": {"tap_distance": {item: {"at_most": 1.4, "why": _WHY}}}})
+
+    for item in ("XC/M3", "X1/X3/M3", "XXC.M3", "XC:M3.d", "M3 M4", ":M3", "XC:", "XC//X1:M3", "XC:X1/M3", "A:B:M3", "M3: diffusion"):
+        _one(env, listed(item), "the tap_distance item %r isn't a device as the check names it" % item, "\"X1:M3\" or \"X1/X3:M3\"", "(\"XX1.M3\")", "(\"X1/M3\")")
+    _one(env, _listed("tap_distance", "M3"), "has no at_most, the worst ratio to the PDK's figure that it accepts, which tap_distance holds")
+    _one(env, _problems(unchecked = {"tap_distance": _WHY}), "unchecked: t's tap_distance can't be unchecked")
+    _one(env, _problems(known_violations = {"sky130A": {"tap_distance": {"M3": {"at_most": 1.4, "why": _WHY}}}}, layout = False), "t has no layout, which tap_distance would read")
+    asserts.equals(env, {"sky130A": ["tap_distance's M3 (%s)" % _WHY]}, unfinished({"sky130A": {"tap_distance": {"M3": {"at_most": 1.4, "why": _WHY}}}}))
+    return unittest.end(env)
+
+_devices_test = unittest.make(_devices_impl)
+
 def _unfinished_impl(ctx):
     """The checks that mark a block unfinished, and what they print.
 
@@ -230,6 +261,7 @@ def _unfinished_impl(ctx):
     gf180["drc"]["M1.1"] = {"why": "a"}
     gf180["antenna"] = {"ANT.1": {"why": "c, with | in it"}}
     gf180["electromigration"] = {"vdd: m3": {"at_most": 1.3, "why": "a trade-off"}}
+    gf180["tap_distance"] = {"XC:M3": {"at_most": 1.2, "why": "e"}}
     listed = {
         "gf180mcuD": gf180,
         "sky130A": {"matching": {"M1/M2: dummies": {"why": "a trade-off"}}},
@@ -239,9 +271,10 @@ def _unfinished_impl(ctx):
         "drc's M1.1 (a)",
         "drc's M2.1 (b)",
         "postlayout's delay: energy (d)",
+        "tap_distance's XC:M3 (e)",
     ]}, unfinished(listed))
     asserts.equals(env, {}, unfinished({"sky130A": listed["sky130A"]}))
-    asserts.equals(env, ["antenna", "drc", "postlayout"], [check for check, rules in CHECKS.items() if rules.unfinished])
+    asserts.equals(env, ["antenna", "drc", "postlayout", "tap_distance"], [check for check, rules in CHECKS.items() if rules.unfinished])
     asserts.equals(env, ["antenna", "drc"], [check for check, rules in CHECKS.items() if rules.deck])
     return unittest.end(env)
 
@@ -343,6 +376,7 @@ def listing_bzl_test_suite(name):
     """
     tests = {
         "checks": _checks_test,
+        "devices": _devices_test,
         "entries": _entries_test,
         "figures": _figures_test,
         "groups": _groups_test,

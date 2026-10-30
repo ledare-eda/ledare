@@ -3,7 +3,8 @@
 `Tech` wraps the `layout` section of a PDK's descriptor (`LayoutRules` in
 ic/ledare/pdk/pdk.proto), and the figures of two of the hazards that its
 `signoff` answers: the latch-up distance from a transistor's diffusion to
-its tap, which the rows keep to, and the limits on the current in wires
+its tap, by the diffusion's space to an n-well, which the rows keep to and
+the sign-off check holds a layout to, and the limits on the current in wires
 and cuts and the resistances that the electromigration check reads
 (ic/ledare/layout/electromigration), which no layout generator does. A
 rule the descriptor doesn't have is an error naming it, not a zero.
@@ -12,7 +13,7 @@ rule the descriptor doesn't have is an error naming it, not a zero.
 from __future__ import annotations
 
 import functools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, TypeVar
 
@@ -206,16 +207,23 @@ class Tech:
                     found.append(layer)
         return tuple(found)
 
-    def tap_distance(self, device_class: str) -> int:
+    def tap_distance(
+        self, device_class: str, well_space: Callable[[int], float]
+    ) -> int:
         """How far any point of a transistor's diffusion, of `device_class`,
         may be from the contacts of the nearest tap of its well or of the
-        substrate, so that it can't latch up, in nm, whatever its space to
-        an n-well: the least that any step of the class's rules allows
-        (`Signoff.tap_distance`), as nothing measures that space yet
-        (ic/ledare/docs/proposals/signoff.md, step 5). Raises TechError
-        where the descriptor gives no figure, as the rows draw their taps by
-        it: where it leaves the hazard unanswered, answers it by a deck or
-        as unchecked, or gives the class no rule."""
+        substrate, so that it can't latch up, in nm: the least that the
+        class's rules allow (`Signoff.tap_distance`), each rule the distance
+        of its last step at or below the least space from an n-well to
+        n-type diffusion outside n-wells within the rule's reach of the
+        diffusion (`TapRule.well_space_within_nm`), which `well_space` gives,
+        in nm, for a reach in nm (math.inf where there is none;
+        ic/ledare/layout/signoff/taps.py measures it). A rule of one step
+        asks no space. Raises TechError where the descriptor gives no figure,
+        as the rows draw their taps by it: where it leaves the hazard
+        unanswered, answers it by a deck or as unchecked, or gives the class
+        no rule; and where a rule's steps don't start at a space of 0, or a
+        rule of several steps gives no reach."""
         hazard = self.pdk.descriptor.signoff.tap_distance
         answer = hazard.WhichOneof("answer")
         if answer is None:
@@ -231,16 +239,37 @@ class Tech:
                 f"(signoff.tap_distance) {how}, but the rows draw their taps "
                 "by its figures: give them"
             )
-        distances = [
-            step.distance_nm
+        rules = [
+            rule
             for rule in hazard.limits.rules
-            if rule.device_class == device_class
-            for step in rule.steps
+            if rule.device_class == device_class and rule.steps
         ]
-        if not distances:
+        if not rules:
             raise TechError(
                 f"{self.name}'s descriptor gives no tap distance of "
                 f"{device_class} devices"
+            )
+        distances: list[int] = []
+        for rule in rules:
+            if rule.steps[0].well_space_nm != 0:
+                raise TechError(
+                    f"{self.name}'s descriptor gives {device_class} devices a tap "
+                    "distance whose steps don't start at a well space of 0"
+                )
+            if len(rule.steps) == 1:
+                distances.append(rule.steps[0].distance_nm)
+                continue
+            if rule.well_space_within_nm <= 0:
+                raise TechError(
+                    f"{self.name}'s descriptor gives {device_class} devices a tap "
+                    "distance of several steps without the reach of the space "
+                    "that they step by (well_space_within_nm)"
+                )
+            # A rule's steps are from the least well space up, as
+            # tech_test.py's DescriptorTest requires.
+            space = well_space(rule.well_space_within_nm)
+            distances.append(
+                [s.distance_nm for s in rule.steps if s.well_space_nm <= space][-1]
             )
         return min(distances)
 

@@ -6,9 +6,9 @@ its parameters on the process, all of which it reads from the block's `name`
 (decisions/verification.md, "A block's layout, LVS and extraction are rules
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
-the layout's LedareLayoutInfo, as do DRC, the symmetry, matching and
-electromigration checks' report actions and pools, and the spec checks'
-(ic/ledare/spec/simulation.bzl, report.bzl, ledare.bzl): the checks that
+the layout's LedareLayoutInfo, as do DRC, the sign-off checks, the symmetry,
+matching and electromigration checks' report actions and pools, and the spec
+checks' (ic/ledare/spec/simulation.bzl, report.bzl, ledare.bzl): the checks that
 measure the layout read what this drew rather than drawing it again. So a
 block's layout targets can be made in any package, from the block's target
 alone, as `ledare_variant` makes a variant's.
@@ -239,6 +239,43 @@ layout_drc = rule(
         "_drc": attr.label(default = "//ic/ledare/layout:drc", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
+    },
+)
+
+def _layout_signoff_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    report = ctx.outputs.report
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._signoff[DefaultInfo].files_to_run,
+        args = [
+            "report",
+            "--cells=" + layout.cells.path,
+            "--circuit=" + layout.circuit.path,
+            "--pdk=" + layout.pdk,
+            "--report=" + report.path,
+        ],
+        inputs = [layout.cells, layout.circuit],
+        outputs = [report],
+        mnemonic = "LedareSignoff",
+        progress_message = "Checking the cells of %{label} for what sign-off checks",
+    )
+    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
+
+# The sign-off report of a layout, `name_<pdk>_signoff_report` (`report` of
+# ic/ledare/layout/signoff/main.py): the checks of the hazards of the PDK's
+# catalogue that read the cells and the circuit that the layout action drew,
+# the tap distance today, as a build action, which writes its SignoffReport
+# whether or not the layout passes, without what the block lists, which the
+# test, `name_<pdk>_signoff`, reads. Its program carries every PDK's
+# descriptor, as DRC's carries every PDK's decks.
+layout_signoff = rule(
+    implementation = _layout_signoff_impl,
+    attrs = {
+        # The layout's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "report": attr.output(mandatory = True),
+        "_signoff": attr.label(default = "//ic/ledare/layout/signoff:report", executable = True, cfg = "exec"),
     },
 )
 

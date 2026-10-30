@@ -26,13 +26,14 @@ doesn't show is that each named rule catches its part of the hazard: the
 fixture breaks one of them (the antenna's, `m1`'s). A hazard that a deck
 answers needs a fixture, as nothing else checks the claim.
 
-The sign-off report (`_reports`) holds no check's findings of a drawn
-fixture yet, and lists the unchecked hazards from the descriptor alone, so
-that the unchecked branch holds by construction until a check replaces it:
-a step that builds a check of Ledare's adds its findings to the report
-there, and its hazard's fixture. The voltage check, which reads no layout,
-holds its own fixture's devices and DC states, each beyond a figure that
-the descriptor gives, which it must find every one of
+The sign-off report (`_reports`) is the one that the sign-off checks'
+action writes (main.py): the findings of Ledare's checks, the tap
+distance's since step 5a, and the unchecked hazards from the descriptor
+alone, so that the unchecked branch holds by construction. A step that
+builds a check of Ledare's adds it to that action, and its hazard's
+fixture here. The voltage check, which reads no layout, holds its own
+fixture's devices and DC states, each beyond a figure that the descriptor
+gives, which it must find every one of
 (`test_the_voltage_check_finds_its_fixture`).
 
 Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
@@ -51,7 +52,14 @@ from typing import Any
 from python.runfiles import runfiles
 
 from ic.ledare.layout import drc_check, eda, gds, operating_point, verification_pb2
-from ic.ledare.layout.signoff import catalogue, fixtures, report, report_pb2, voltages
+from ic.ledare.layout.signoff import (
+    catalogue,
+    fixtures,
+    main,
+    report,
+    report_pb2,
+    voltages,
+)
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -250,16 +258,37 @@ class ConformanceTest(unittest.TestCase):
         self, hazard: str
     ) -> tuple[verification_pb2.DrcReport, report_pb2.SignoffReport, Path]:
         """The DRC and sign-off reports of the fixture of `hazard`, and the
-        directory of the decks' files. A step that builds a check of
-        Ledare's adds its findings to the sign-off report here."""
-        cell = fixtures.FIXTURES[hazard](self.pdk)
+        directory of the decks' files: the sign-off report as the sign-off
+        checks' action writes it (`main.measure`), and DRC's where a deck
+        answers the hazard, which no other answer reads."""
+        fixture = fixtures.FIXTURES[hazard](self.pdk)
+        cell = fixture.cell
+        workdir = self.directory / hazard
+        signoff = main.measure(cell.library(self.pdk.name), fixture.circuit, self.pdk)
+        answer = getattr(self.pdk.descriptor.signoff, hazard)
+        if answer.WhichOneof("answer") != "deck":
+            return verification_pb2.DrcReport(cell=cell.name), signoff, workdir
         path = self.directory / f"{hazard}.gds"
         gds.write(cell, Tech(self.pdk), path)
-        workdir = self.directory / hazard
         drc = drc_check.drc_report(
             self.pdk, path, workdir, _runfile(MAGIC), _runfile(STRMRUN)
         )
-        return drc, report.report(cell.name, self.pdk), workdir
+        return drc, signoff, workdir
+
+    def test_the_tap_distance_is_the_nmos_s_around_the_well(self) -> None:
+        """The tap distance's fixture falls short by its NMOS, by about
+        TAP_REACH of the least distance that the rules allow, as the path
+        from its furthest point goes around the well: on gf180mcuD within
+        DF.13 and DF.14's 20 um, so that only LU.3's 15 um, by the well
+        within 1 um of it, finds it."""
+        _, signoff, _ = self._reports("tap_distance")
+        (finding,) = [f for f in signoff.findings if f.hazard == "tap_distance"]
+        self.assertEqual(finding.item, "M1")
+        self.assertEqual(finding.limit, 15)
+        self.assertAlmostEqual(finding.ratio, fixtures.TAP_REACH, delta=0.08)
+        self.assertLess(finding.value, 20)
+        if self.pdk.name == "gf180mcuD":
+            self.assertLess(finding.well_space_um, 1)
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

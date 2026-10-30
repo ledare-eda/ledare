@@ -24,6 +24,19 @@ message SignoffReport {
   repeated SignoffFinding findings = 3;
   // In the catalogue's order.
   repeated UncheckedHazard unchecked = 4;
+  // Was a string, `error`, in a draft of step 5a.
+  reserved 5;
+  // What kept a check from measuring the cell, a hazard each, which fails
+  // the test: of the tap distance, the transistors' fingers that can't be
+  // recognised (FingerError), which it names its items by.
+  repeated SignoffError errors = 6;
+}
+
+// Why a check couldn't measure the cell.
+message SignoffError {
+  // The hazard, by its field of `Signoff`, e.g. "tap_distance".
+  string hazard = 1;
+  string reason = 2;
 }
 
 // An item that a check measured: where it is, its worst value against the
@@ -33,7 +46,8 @@ message SignoffFinding {
   string hazard = 1;
   // What the check measures there, as a block lists it in
   // known_violations: a device and a quantity ("M3: V_GS"), a device's
-  // diffusion, a net and a layer ("vdd: m3").
+  // diffusion, by the device ("M3", "XC:M3", by the path of the block
+  // placed as XC), a net and a layer ("vdd: m3").
   string item = 2;
   // Where in the cell, in um; unset for a check that reads the circuit
   // alone.
@@ -56,6 +70,14 @@ message SignoffFinding {
   // source states it as a guideline.
   string source = 11;
   bool guideline = 12;
+  // What chose the figure among the source's, where it depends on the
+  // item: of the tap distance, the space from an n-well to n-diffusion
+  // near it ("n-well 0.76 um from n-diffusion"). Empty where the figure is
+  // the same for every item.
+  string context = 13;
+  // Of the tap distance, that space, y, in um, where a rule of the item's
+  // class steps by it, as `context` says it in words.
+  optional double well_space_um = 14;
 }
 
 // A hazard that the descriptor answers as unchecked.

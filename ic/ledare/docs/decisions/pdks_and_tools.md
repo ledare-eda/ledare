@@ -187,7 +187,9 @@ descriptor answers its hazard:
   violation of a deck of the hazard alone; and no other rule, so that it
   is the hazard that the rule caught;
 - by Ledare's check: a finding of the hazard that falls short, in the
-  sign-off report, to which the step that builds a check adds its own;
+  sign-off report as the sign-off checks' action writes it
+  (`main.measure`), to which the step that builds a check adds its own,
+  as 5a's tap distance;
 - as unchecked: the hazard in the report as unchecked, with its reason.
 
 A hazard that a deck answers must have a fixture. So a PDK update that
@@ -250,17 +252,36 @@ to show).
 **A PDK's tap distance is per device class: rules of steps by the
 diffusion's space to an n-well, each a figure that the PDK publishes for
 the class.** `TapDistance.limits` gives each device class one or more
-rules, each a table of steps, a flat limit one step, the least that any
-of them allows holding, as GF180MCU's LU.3 and LU.4 give 15, 30 or 50 µm
-by that space (proposals/signoff.md, step 5), which DF.13 and DF.14 don't.
-Each class has its own figures: gf180mcuD's `core` DF.13 and DF.14's
-20 µm for 3.3 V devices, its `thick_oxide` their 15 µm for 5/6 V ones;
-sky130A's both 15 µm, as Magic holds every diffusion to LU.2 and LU.3.
-The rows read it (rows.md, "A row's taps are within its devices' tap
-distance ..."). *Rejected:* one figure for every class, as
-`max_tap_distance_nm` was (it held 5/6 V devices to 20 µm, which
-GF180MCU doesn't publish for them); a flat figure per class (no place for
-LU's steps).
+rules, each a table of steps from a space of 0 up, a flat limit one step,
+and a wider space never allowing less; a rule of several steps gives the
+reach within which the space is looked for (`well_space_within_nm`,
+GF180MCU's "within 50um"), as `DescriptorTest` requires. The least that
+any of them allows at the diffusion's space holds (`Tech.tap_distance`).
+Each class has its own figures:
+- gf180mcuD's `core`, DF.13 and DF.14's 20 um for 3.3 V devices, and LU.3
+  and LU.4's 15, 30 and 50 um by y, from 0, 1 and 2 um, within 50 um
+  (14.3.1), so 15 um where an n-well is within 1 um of n-diffusion near it
+  and 20 um elsewhere;
+  its `thick_oxide`, DF.13 and DF.14's and LU's 15 um for 5/6 V ones, two
+  rules of one step, as the manual gives both;
+- sky130A's both 15 um, as Magic holds every diffusion to LU.2 and LU.3,
+  until proposals/signoff.md's step 5c holds them to 6 um.
+
+LU.1 and LU.2 are for devices in deep n-wells, and LU.5 for native NMOS,
+which the descriptors have none of. The check is Ledare's
+(verification.md, "The tap distance is the furthest point's, ..."), as
+GF180MCU's deck codes no LU rule and DF.13 and DF.14 to a diffusion's
+nearest point; the rows read it (rows.md, "A row's taps hold it within its
+devices' tap distance ..."). *Rejected:* one figure for every class, as
+`max_tap_distance_nm` was (it held 5/6 V devices to 20 um, which GF180MCU
+doesn't publish for them); a flat figure per class (no place for LU's
+steps); a flat 15 um on gf180mcuD (simpler, and it holds anywhere, but
+stricter than the rule wherever wells are 1 um or more away, and another
+PDK's rule may have steps that no flat value states:
+proposals/signoff.md, "Latch-up: the tap distance by its context");
+DF.13 and DF.14 alone, as the deck checks them (to a diffusion's nearest
+point, so that a long run with one end near its tap passes, and 20 um
+where LU.3 allows 15).
 
 **A PDK's voltage figures are each class's and polarity's, a magnitude
 across each pair of terminals, each a figure that its source states or

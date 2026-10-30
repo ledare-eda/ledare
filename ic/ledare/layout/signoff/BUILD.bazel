@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:listing.bzl", "CHECKS")
@@ -29,20 +30,39 @@ py_proto_library(
 py_library(
     name = "catalogue",
     srcs = ["catalogue.py"],
+    deps = [
+        ":hazards",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The catalogue's hazards, found by reflection, with a descriptor's
+# answers: what the checks' report and the catalogue's judging both read,
+# in a library that judges nothing.
+py_library(
+    name = "hazards",
+    srcs = ["hazards.py"],
     deps = ["//ic/ledare/pdk:pdk_py_pb2"],
 )
 
 # The checks of the hazards that sign-off checks, which the steps of
 # ic/ledare/docs/proposals/signoff.md add, a module each, and their report.
+# Their action's program loads it, so it holds no judging code: not the
+# catalogue, which the DRC test judges by.
 py_library(
     name = "signoff",
     srcs = [
         "__init__.py",
         "report.py",
+        "tap_distance.py",
     ],
     deps = [
-        ":catalogue",
+        ":hazards",
         ":report_py_pb2",
+        ":taps",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],
@@ -160,6 +180,88 @@ py_test(
     ],
 )
 
+# The sign-off checks' command line, which a layout's
+# `:<block>_<pdk>_signoff_report` action runs (`:report`), and which the
+# conformance suite calls for each fixture as the action does.
+py_library(
+    name = "main",
+    srcs = ["main.py"],
+    deps = [
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+    ],
+)
+
+# The program of the sign-off checks' report action (layout.bzl's
+# `layout_signoff`), with every PDK's descriptor, as DRC's carries every
+# PDK's decks.
+py_binary(
+    name = "report",
+    main_module = "ic.ledare.layout.signoff.main",
+    deps = [":main"] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in PDKS],
+)
+
+# The tap distance's check of finished cells, drawn with the rows and the
+# layout's own API on both PDKs, the sign-off checks' report of them, and
+# the sign-off test's verdict on it.
+py_test(
+    name = "tap_distance_test",
+    size = "small",
+    srcs = ["tap_distance_test.py"],
+    deps = [
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        ":taps",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/layout:reading",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The latch-up tap distance: each point of a transistor's diffusion's
+# distance to its taps' contacts around n-wells, its space to an n-well, and
+# what the PDK's rules allow there. The rows' placement calls it as it
+# places taps, so it is a library of its own, which depends on nothing that
+# judges a check or that only tests need: an edit of the catalogue, the
+# report or a check's judging reruns no layout.
+py_library(
+    name = "taps",
+    srcs = ["taps.py"],
+    deps = [
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "taps_test",
+    size = "small",
+    srcs = ["taps_test.py"],
+    deps = [
+        ":taps",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "@pypi//numpy",
+    ],
+)
+
 py_test(
     name = "report_test",
     size = "small",
@@ -197,7 +299,8 @@ py_library(
 # names, which must check every rule that the answer names and report one
 # of them, by Ledare's check, or as unchecked. One target for each PDK of
 # pdks.bzl, with the tools that the layout tests get. Small: one DRC of
-# each fixture, a few seconds.
+# each fixture that a deck's answer claims, and the sign-off checks of each,
+# a few seconds.
 [
     py_test(
         name = "conformance_" + pdk,
@@ -216,6 +319,7 @@ py_library(
         deps = [
             ":catalogue",
             ":fixtures",
+            ":main",
             ":report_py_pb2",
             ":signoff",
             ":voltages",

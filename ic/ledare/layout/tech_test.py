@@ -3,6 +3,7 @@ descriptor for what the layout code needs."""
 
 from __future__ import annotations
 
+import math
 import unittest
 from collections.abc import Callable
 
@@ -101,6 +102,7 @@ signoff {
         device_class: "core"
         steps { distance_nm: 15000 }
         steps { well_space_nm: 1000 distance_nm: 20000 }
+        well_space_within_nm: 30000
       }
       rules { device_class: "thick_oxide" }
     }
@@ -242,12 +244,36 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(sky130.area("nwell"), 0)
 
     def test_tap_distances(self) -> None:
-        """DF.13 and DF.14 on gf180mcuD, 20 um for 3.3 V devices and 15 um
-        for 5/6 V ones; Magic's LU.2 and LU.3 on sky130A, 15 um."""
-        self.assertEqual(self.gf180.tap_distance("core"), 20_000)
-        self.assertEqual(self.gf180.tap_distance("thick_oxide"), 15_000)
-        self.assertEqual(self.sky130.tap_distance("core"), 15_000)
-        self.assertEqual(self.sky130.tap_distance("thick_oxide"), 15_000)
+        """gf180mcuD's 3.3 V devices: LU.3 and LU.4's 15 um where an n-well
+        is less than 1 um from n-diffusion, else DF.13 and DF.14's 20 um,
+        which hold before LU's 30 and 50 um; its 5/6 V devices 15 um at
+        any space; Magic's LU.2 and LU.3 on sky130A, 15 um. LU's space is
+        asked within 50 um; a flat rule asks none."""
+        asked: list[int] = []
+
+        def at(space: float) -> Callable[[int], float]:
+            def well_space(within: int) -> float:
+                asked.append(within)
+                return space
+
+            return well_space
+
+        for space, core in ((0, 15_000), (999, 15_000), (1000, 20_000)):
+            with self.subTest(space=space):
+                self.assertEqual(self.gf180.tap_distance("core", at(space)), core)
+        self.assertEqual(self.gf180.tap_distance("core", at(math.inf)), 20_000)
+        self.assertEqual(set(asked), {50_000})
+        asked.clear()
+        for space in (0, 2000, math.inf):
+            with self.subTest(space=space):
+                self.assertEqual(
+                    self.gf180.tap_distance("thick_oxide", at(space)), 15_000
+                )
+                self.assertEqual(self.sky130.tap_distance("core", at(space)), 15_000)
+                self.assertEqual(
+                    self.sky130.tap_distance("thick_oxide", at(space)), 15_000
+                )
+        self.assertEqual(asked, [])
 
     def test_current_limits(self) -> None:
         """The design manual's tables 14.3 and 14.4 at 125 and 110 C: thin
@@ -463,10 +489,15 @@ class ErrorTest(unittest.TestCase):
         self.assertFalse(tech.is_conductor("via1"))
 
     def test_tap_distances_by_device_class(self) -> None:
-        """The least distance that any step of a class's rules allows,
-        whatever the well space; an error for a class that no rule with
-        steps names."""
-        self.assertEqual(self.tech.tap_distance("core"), 15_000)
+        """The least distance that the class's rules allow at the well
+        space, each rule its last step at or below it; an error for a class
+        that no rule with steps names."""
+        for space, distance in ((0, 15_000), (999, 15_000), (1000, 20_000)):
+            with self.subTest(space=space):
+                self.assertEqual(
+                    self.tech.tap_distance("core", lambda _, s=space: s), distance
+                )
+        self.assertEqual(self.tech.tap_distance("core", lambda _: math.inf), 20_000)
         for device_class in ("thick_oxide", "native"):
             with (
                 self.subTest(device_class),
@@ -475,7 +506,33 @@ class ErrorTest(unittest.TestCase):
                     f"toy's descriptor gives no tap distance of {device_class}",
                 ),
             ):
-                self.tech.tap_distance(device_class)
+                self.tech.tap_distance(device_class, lambda _: 0)
+
+    def test_a_tap_distance_whose_steps_dont_start_at_0_is_refused(self) -> None:
+        """A rule must say what it allows at every well space."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.tech.pdk.descriptor)
+        for rule in descriptor.signoff.tap_distance.limits.rules:
+            for step in rule.steps:
+                step.well_space_nm += 500
+        tech = Tech(pdk_lib.Pdk(descriptor))
+        with self.assertRaisesRegex(
+            TechError, "steps don't start at a well space of 0"
+        ):
+            tech.tap_distance("core", lambda _: 0)
+
+    def test_a_tap_distance_of_steps_without_their_reach_is_refused(self) -> None:
+        """A rule of several steps says how far from the diffusion its
+        space to an n-well is looked for."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.tech.pdk.descriptor)
+        for rule in descriptor.signoff.tap_distance.limits.rules:
+            rule.ClearField("well_space_within_nm")
+        tech = Tech(pdk_lib.Pdk(descriptor))
+        with self.assertRaisesRegex(
+            TechError, "without the reach .*well_space_within_nm"
+        ):
+            tech.tap_distance("core", lambda _: 0)
 
     def test_a_tap_distance_without_figures_is_refused(self) -> None:
         """A descriptor that leaves the hazard unanswered, or answers it by
@@ -495,7 +552,7 @@ class ErrorTest(unittest.TestCase):
                 descriptor.signoff.tap_distance.unchecked.reason = "a test's"
             tech = Tech(pdk_lib.Pdk(descriptor))
             with self.subTest(answer), self.assertRaisesRegex(TechError, error):
-                tech.tap_distance("core")
+                tech.tap_distance("core", lambda _: 0)
 
     def test_current_limits_by_temperature_and_conductor(self) -> None:
         tech = self.tech
@@ -737,7 +794,11 @@ class DescriptorTest(unittest.TestCase):
 
     def test_tap_distances(self) -> None:
         """A rule for every device class, and only for those; each a table
-        of steps from a well space of 0 up, each a distance."""
+        of steps from a well space of 0 up, each a distance, none less than
+        the one before: a wider space never allows less, so that rows that
+        move apart stay within what they were placed within (rows/taps.py's
+        `holds`); and a rule of several steps, how far from the diffusion
+        its space is looked for."""
         for name in _PDKS:
             descriptor = pdk_lib.load(name).descriptor
             classes = {c.name for c in descriptor.device_classes}
@@ -750,6 +811,10 @@ class DescriptorTest(unittest.TestCase):
                     self.assertEqual(spaces, sorted(set(spaces)))
                     for step in rule.steps:
                         self.assertGreater(step.distance_nm, 0)
+                    distances = [step.distance_nm for step in rule.steps]
+                    self.assertEqual(distances, sorted(distances))
+                    if len(rule.steps) > 1:
+                        self.assertGreater(rule.well_space_within_nm, 0)
 
     def test_voltage_figures(self) -> None:
         """Every descriptor gives the voltage check its figures and their

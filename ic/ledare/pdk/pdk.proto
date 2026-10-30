@@ -648,17 +648,24 @@ message TapDistances {
 }
 
 // A rule's bound on the distance for a device class: a table of steps by
-// the diffusion's least space to an n-well. A flat limit is one step.
+// the least space from an n-well to n-type diffusion outside n-wells near
+// the diffusion (y). A flat limit is one step.
 message TapRule {
   // A `DeviceClass`'s name.
   string device_class = 1;
-  // From the least well space up, the first at 0.
+  // From the least well space up, the first at 0, none allowing less than
+  // the one before.
   repeated TapStep steps = 2;
+  // How far from the diffusion, either way, the n-wells and the n-type
+  // diffusion whose least space is y lie: GF180MCU's "within 50um" (LU.3
+  // and LU.4). Required of a rule of more than one step, which
+  // ic/ledare/layout/tech_test.py checks.
+  int64 well_space_within_nm = 3;
 }
 
-// The most distance where the diffusion's least space to an n-well is at
-// least `well_space_nm`, and less than the next step's: GF180MCU's y in
-// LU.3 and LU.4, "Minimum NWELL to (NCOMP outside Nwell) space".
+// The most distance where y is at least `well_space_nm`, and less than the
+// next step's: GF180MCU's LU.3 and LU.4, "Minimum NWELL to (NCOMP outside
+// Nwell) space".
 message TapStep {
   int64 well_space_nm = 1;
   int64 distance_nm = 2;

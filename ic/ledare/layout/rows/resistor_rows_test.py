@@ -6,6 +6,7 @@ implants and wells ending where a resistor row stands."""
 
 from __future__ import annotations
 
+import math
 import unittest
 from collections.abc import Sequence
 
@@ -262,9 +263,9 @@ class PlacementTest(unittest.TestCase):
                 # A tap beyond the resistors doesn't reach the second PMOS
                 # row: with its own tap out of the latch-up distance, it
                 # can't be placed, though the first well's tap is nearer.
-                limit = tech.tap_distance("core")
+                limit = tech.tap_distance("core", lambda _: math.inf)
                 with self.assertRaisesRegex(
-                    RowsError, r'the nearest `tap\("vdd"\)` row is'
+                    RowsError, r'Add a `tap\("vdd"\)` row nearer'
                 ):
                     _place(tech, rows, gaps=(0, 0, 0, limit + 1000, 0, 0))
 
