@@ -6,7 +6,12 @@ with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a step of
 ic/ledare/docs/proposals/signoff.md that builds a check adds its hazard's.
 The voltage check, which reads no layout, has a fixture of its own
 (`voltage_fixture`): devices and their DC states' voltages, and their
-activities' periods, beyond each figure that the descriptor gives.
+activities' periods, beyond each figure that the descriptor gives; and so
+has the resistor current check (`resistor_fixture`), a resistor of each
+class and its DC states' currents beyond each figure; and the high-voltage
+wells' check (`high_voltage_well`), a well that a tap ties to a net, drawn
+without the marker, and a DC state that puts the net above the rule's
+voltage.
 """
 
 from __future__ import annotations
@@ -20,12 +25,13 @@ import numpy as np
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, operating_point
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.entering import At, Currents
 from ic.ledare.layout.electromigration.simulation import Voltages, VoltageWaveforms
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, row, tap
-from ic.ledare.layout.signoff import voltages
+from ic.ledare.layout.signoff import resistor_currents, voltages
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.parts import Mosfet, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, supply
@@ -389,4 +395,100 @@ def voltage_fixture(pdk: Pdk) -> VoltageFixture:
     ]
     return VoltageFixture(
         block, states, periods, _BEYOND * max(bounded, default=0.0) + _BEYOND_V
+    )
+
+
+# How far beyond a resistor's figure the resistor fixture puts its current,
+# beside `_BEYOND`, so that a figure of 0 is exceeded too: 10 uA per um.
+_BEYOND_MA_PER_UM = 0.01
+
+
+@dataclass(frozen=True)
+class ResistorFixture:
+    """The resistor current check's fixture on a PDK (`resistor_fixture`): a
+    block of resistors, and the DC states of their terminals' currents, as
+    the electromigration check's pool gives them."""
+
+    block: Block
+    states: Mapping[At, Currents]
+
+
+def resistor_fixture(
+    pdk: Pdk, limits: pdk_pb2.ResistorCurrentFigures
+) -> ResistorFixture:
+    """A resistor of the least length of each resistor class of the PDK,
+    each on ports of its own, and for each that `limits` give a figure of,
+    a DC state that puts its current beyond it, `_BEYOND`, every other's at
+    0. Drawn from the figures, as the other fixtures from the PDK's rules, so
+    that it serves every PDK whose answer gives them, and Ledare's check
+    finds each of them exceeded."""
+    netlist = Netlist()
+    nets: list[str] = []
+    for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
+        resistor = pdk.resistor_class(resistor_class.name).resistor(
+            l=resistor_class.min_length_nm
+        )
+        terminals = {"a": f"ra{k}", "b": f"rb{k}", "body": f"rbody{k}"}
+        netlist.add(f"R{k}", resistor, **terminals)
+        nets.extend(terminals.values())
+    block = netlist.build("resistor_currents", [inp(net) for net in nets])
+    devices = resistor_currents.resistors(operating_point.flat_devices(block))
+    rest = {flat: {"a": 0.0, "b": 0.0, "body": 0.0} for flat, _, _ in devices}
+    states: dict[At, Currents] = {}
+    for flat, item, device in devices:
+        held = resistor_currents.figure(limits, device.pdk_resistor.device_class)
+        if held.WhichOneof("figure") != "at_most_ma_per_um":
+            continue
+        width = resistor_currents.width_um(device.pdk_resistor)
+        ma_per_um = _BEYOND * held.at_most_ma_per_um + _BEYOND_MA_PER_UM
+        amperes = ma_per_um * width * 1e-3
+        states[At(item, pdk.name)] = {
+            **rest,
+            flat: {"a": amperes, "b": -amperes, "body": 0.0},
+        }
+    return ResistorFixture(block, states)
+
+
+@dataclass(frozen=True)
+class HighVoltageWellFixture:
+    """The high-voltage wells' check's fixture on a PDK
+    (`high_voltage_well`): a drawn cell and its circuit, and the DC state of
+    the voltage of the net that its well is on."""
+
+    cell: Cell
+    package: circuit_pb2.Package
+    states: Mapping[At, Mapping[str, float]]
+
+
+def high_voltage_well(
+    pdk: Pdk, rule: pdk_pb2.HighVoltageWellRule
+) -> HighVoltageWellFixture:
+    """A PMOS of the least size of the PDK's core devices over its well's
+    tap, its source, drain and body `w`, which the tap ties the well to,
+    joined to the tap's rail on m1, and its gate the module's one port, `g`,
+    drawn with the rows from the PDK's rules and without the marker; and a
+    DC state that puts `w` beyond `rule`'s voltage, `_BEYOND`, so that
+    Ledare's check finds the well uncovered above it."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    pmos = core.pmos(w=core.min_width_nm, l=core.min_length_nm)
+    netlist.add("MP", pmos, d="w", g="g", s="w", b="w")
+    block = netlist.build("high_voltage_well", [inp("g")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(row("MP", name="pmos", sd="down"), tap("w", name="well"))
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    rail = native.pins["well.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("pmos.w.sd."):
+            x = region.rect.cx
+            layout.wire("w", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("pmos.g.")]
+    half = tech.snap_up(width // 2)
+    x, y = gate.rect.cx, gate.rect.y1 - width // 2
+    layout.pin("g", "m1", Rect(x - half, y - half, x + half, y + half))
+    cell = layout.finish()
+    volts = _BEYOND * rule.above.volts + _BEYOND_V
+    return HighVoltageWellFixture(
+        cell, block.package, {At("w above its rule", pdk.name): {"w": volts}}
     )

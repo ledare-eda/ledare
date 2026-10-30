@@ -16,6 +16,8 @@ ledare_block(
     spec = "measured_spec:MeasuredSpec",
     unchecked = {
         "electromigration": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "high_voltage_wells": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "resistor_currents": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
         "voltages": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
     },
     deps = ["//ic/ledare/layout/routing/pictures"],

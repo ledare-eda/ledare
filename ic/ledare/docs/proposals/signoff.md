@@ -17,8 +17,10 @@ GF180MCU's LU table (!283), 5a-2, the reach of a row that two tap rows
 hold together (!291), 8a, the well bias (!286), 6b-1, every stated
 supply capped (!284), 7a, the voltages in transients, reported before
 any is listed (!285), 7b, the switching blocks' excursions listed
-(!288), 4b, Magic's antenna check of each piece of a node (!289), and
-5b-1, the low-offset OTA's tap rows (!287).
+(!288), 4b, Magic's antenna check of each piece of a node (!289), 5b-1,
+the low-offset OTA's tap rows (!287), and 6c, resistor current density,
+SKY130's high-voltage wells and the sign-off answers in files of their
+own (!290).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -62,6 +64,12 @@ publish enough to check goes on a list of its own. What it proposes:
   PDK answers all of them and a new hazard fails every PDK until each
   answers it. The checks' code, in `ic/ledare/layout/signoff/`, knows no
   PDK, and Ledare never chooses a figure that a PDK doesn't publish.
+  Since step 6c the answers are in two files by their readers: the
+  descriptor holds those that a program which draws or simulates reads,
+  and the PDK's sign-off file, `<pdk>_signoff.textproto`, every other,
+  which only the checks and tests that read them load, so that an edit of
+  one reruns them alone (decisions/pdks_and_tools.md, "A sign-off answer
+  is in a file that only its readers load, ...").
 - **SKY130's antenna rules**, by Magic's `antennacheck`, which the
   pinned PDK has, a deck of DRC's action since step 4. GF180MCU's deck
   already checks antennas.
@@ -126,7 +134,8 @@ publish enough to check goes on a list of its own. What it proposes:
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
 | Voltages across devices, at DC | `:<block>_<pdk>_voltages`, since step 6a: the use's highest supply against each class, then the DC states, from the electromigration test's pool | The design manual's 14.1, for a device's life | Its models' validity ranges |
 | Voltages in transients | `:<block>_<pdk>_voltages`, since step 7a: every time of the activities' periods, from the same pool, judged since step 7b, the switching blocks listing their excursions | As at DC | As at DC |
-| Current in resistors | Nothing | | |
+| Current in resistors | `:<block>_<pdk>_resistor_currents`, since step 6c: each resistor's current per µm of its width at the DC states, from the electromigration test's pool | HRES.11's 1 mA per µm, a limit for its life | `res_high_po`'s 500 µA per µm, where its models are valid |
+| Wells on a net above a voltage, and their marker | `:<block>_<pdk>_high_voltage_wells`, since step 6c: each well's net at the DC states and over the activities' periods, at the supply that the PDK's rule states, and the drawn marker | Unchecked: it marks 5/6 V wells by their devices, which its deck checks | The note on hvnwell: an n-well above 1.8 V under hvi |
 
 ## How the checks are built
 
@@ -362,7 +371,10 @@ simulation to sign-off.
   - `:<block>_<pdk>_signoff` runs the checks that need no simulation,
     on the cell and the circuit that the layout action wrote
     (`LedareLayoutInfo`), in seconds.
-  - `:<block>_<pdk>_voltages` runs the checks that read simulations,
+  - `:<block>_<pdk>_voltages`, and since step 6c
+    `:<block>_<pdk>_resistor_currents` and
+    `:<block>_<pdk>_high_voltage_wells`, each a test of its own, run the
+    checks that read simulations,
     from the electromigration check's pool.
   - A hazard that a deck answers runs in DRC's action,
     `:<block>_<pdk>_drc_report`, which runs every deck that the
@@ -448,7 +460,9 @@ ledare_block(
   - for `electromigration`, a net and a layer, `vdd: m3`;
   - for a hazard, what its check measures: a device and a quantity,
     `M3: V_GS`; a device by its path, for `tap_distance` and
-    `well_bias`; a net and a layer, for `redundant_cuts`;
+    `well_bias`; a resistor, `R1`, for `resistor_currents`; a net,
+    `vdd`, for `high_voltage_wells`; a net and a layer, for
+    `redundant_cuts`;
   - for `postlayout`, a test of the spec and an expectation, `delay:
     energy`, over all its conditions, as the qualification table names
     its rows. `known_postlayout_failures` named a PDK alone.
@@ -632,14 +646,16 @@ that leaves the file as it was.
 
 ### Adding a PDK, adding a hazard
 
-- **A new PDK**: answer every field of `signoff`, each figure with its
-  source. `DescriptorTest` names what is unanswered, and the
-  conformance fixtures show whether the named decks' rules catch what
-  the descriptor says they do.
+- **A new PDK**: answer every field of `Signoff`, each figure with its
+  source, in its descriptor those of `IN_DESCRIPTOR` (pdk.py) and every
+  other in its sign-off file. `DescriptorTest` names what is unanswered,
+  and the conformance fixtures show whether the named decks' rules catch
+  what the descriptor says they do.
 - **A new hazard**: add a field of `Signoff`, its check in
-  `ic/ledare/layout/signoff/` and its fixture. Every descriptor fails
-  until it answers the hazard, possibly as unchecked with a reason,
-  which the sign-off table then shows.
+  `ic/ledare/layout/signoff/` and its fixture. Every PDK fails until it
+  answers the hazard, in its sign-off file, possibly as unchecked with a
+  reason, which the sign-off table then shows; the check's program
+  depends on the file (`//ic/ledare/pdk:<pdk>_signoff`).
 
 ## The checks
 
@@ -1030,10 +1046,21 @@ power switch's `sleep`, which switches its `vvdd`, would be the first.
 connected to voltages greater than 1.8V must be enclosed by hvi"
 (periphery.csv, lines 1240 to 1246). Magic approximates it by geometry:
 an n-well that holds 5 V diffusion. `Signoff.high_voltage_wells` gives
-a well layer, a voltage and a marker layer. Its check reads each
-n-well's net's highest simulated voltage and the drawn marker. GF180MCU
+a well layer, a voltage, a marker layer and the supply at which the
+voltage holds, as a scale of the use's nominal (decided by the user,
+2026-10-30: nominal, stated in the PDK). Its check reads each n-well's
+net's highest simulated voltage at that supply and the drawn marker.
+GF180MCU
 answers unchecked: it marks 5/6 V wells by their devices (DV.1 to DV.9,
 which its deck checks) and states no rule by a well's voltage.
+
+**Built** in step 6c (!290), reading a well's net at the DC states and
+over the activities' periods at sky130A's stated supply, its nominal: the
+rule's 1.8 V names a supply's domain, whose wells the supplies'
+tolerance takes to 1.95 V at 1.083 of the supply, where every sky130A
+block's n-wells would otherwise fall short (decisions/verification.md,
+"A well on a net above the PDK's voltage, ..."). A well's net is its
+taps', as `finish` ties a well to them. No block falls short.
 
 **Cost.** Nothing that the electromigration test's pool doesn't
 simulate already, and in a sweep, nothing that `em` doesn't, since
@@ -1083,6 +1110,15 @@ The probe found the resistor-load preamplifier's loads over SKY130's
 one load carries the tail's 0.41 mA in its 0.70 µm of strips. So step 6
 widens them, or the block lists them. The voltage divider's are at
 0.70, but 3.5 times the preferred 100 µA per µm.
+
+**Built** in step 6c (!290): a resistor's current is the larger of its
+ends', its width each strip's times their number, and each resistor's
+peak over the activities is reported unchecked (decisions/
+verification.md, "A block's resistors are held to the PDK's current
+figure per µm of their width ..."). The preamplifier's loads are three
+strips of 5.38 µm each, the same resistance: 386 µA per µm, 0.77 of the
+figure, with every expectation of its spec met. The voltage divider's
+are 0.69 of it at the use's 1.083 of the supply.
 
 ### Floating conductors
 
@@ -1713,6 +1749,47 @@ order in which they're built, below the list.
    voltage checks simulate, are a dimension of their own,
    `use_supplies(…)`, which is never capped. The inverter's and the Miller
    OTA's tables are regenerated.
+
+   6c is **built** (!290):
+   - `Signoff.resistor_currents` (`ResistorCurrents`,
+     `ResistorCurrentFigures`): each resistor class's most current per µm
+     of its width, of the voltage figures' kind, GF180MCU's HRES.11, 1 mA,
+     and SKY130's `res_high_po`, 500 µA; and the check,
+     `:<block>_<pdk>_resistor_currents` (resistor_currents.py, its report
+     resistor_currents_report.proto), which divides each resistor's
+     current, the larger of its ends', at each DC state and condition of
+     the pool, every passive corner among them, by its strips' width, and
+     reports each resistor's peak over the activities unchecked, as neither
+     source says whether its figure is an average, an RMS or a peak;
+   - the resistor-load preamplifier's loads three strips of 5.38 µm each,
+     the same resistance, from two of 3.4 µm: 386 µA per µm, 0.77 of
+     SKY130's figure, from 579, 1.16; every expectation of its spec still
+     passes, its extracted bandwidth 779.4 MHz rather than 792.1. The
+     voltage dividers are within their figures, 0.69 of it on sky130A and
+     0.26 on gf180mcuD, and no other block has a resistor that carries DC
+     current;
+   - `Signoff.high_voltage_wells` (`HighVoltageWells`,
+     `HighVoltageWellRule`): sky130A's n-well on a net above 1.8 V under
+     hvi, gf180mcuD's unchecked; and the check,
+     `:<block>_<pdk>_high_voltage_wells`, which reads each well's net from
+     its taps, its voltage at the DC states and over the activities'
+     periods at the supply that the rule states, sky130A's nominal, as its
+     1.8 V names a supply's domain, which the supplies' tolerance takes to
+     1.95 V (decided by the user, 2026-10-30), and the drawn marker. No
+     block falls short: every sky130A n-well is on `vdd`, at 1.8 V, the
+     five switching blocks' over their activities' periods too;
+   - a conformance fixture of each: resistors whose DC currents exceed each
+     figure, a well drawn without the marker on a net above the voltage;
+   - the three targets that opt out of the voltage check opt out of both;
+   - and, as it reruns every program anyway, the answers that only
+     checks and tests read in a file of the PDK's own,
+     `<pdk>_signoff.textproto`, which only those load (decided by the
+     user, 2026-10-30; decisions/pdks_and_tools.md, "A sign-off answer
+     is in a file that only its readers load, ..."). The descriptor
+     keeps the tap distance, which the rows draw by, the
+     electromigration limits, which the pool's planner reads, and the
+     voltage figures, by which every program that resolves a condition
+     caps a test's supplies (6b-1).
 7. **Voltages in transients**: the pool's activity benches keep the
    terminals' voltages too.
    - The benches first get realistic edges: a driver in the bench,
@@ -1828,7 +1905,7 @@ it reads, and what else is in flight:
 | 6a (!282, built) | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
 | 6b-1 (!284, built) | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
-| 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture. A candidate to go with it, as it changes the descriptors anyway, pending the user's decision: the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
+| 6c (!290, built) | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture; and, decided by the user, as it changes the descriptors anyway, the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
 | 7a (!285, built) | 7 | Transients: the activity readers keeping the voltages, part 3 of the check, reported and not judged; the benches' realistic edges first (the logic blocks' inputs from gates), then the count of what remains, to the user | 6b-1 |
 | 7b (!288, built) | 7 | The switching targets' excursions listed as the user decided, and the test judging the activities' items | 7a, the user's decision |
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |

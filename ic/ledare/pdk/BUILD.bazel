@@ -30,6 +30,8 @@ py_library(
 # generation, depends on <variant>_descriptor instead, and DRC, LVS and the
 # extraction, which read the PDK's files but no models, on
 # <variant>_verification, so that a change to the copies doesn't rerun them.
+# The checks and tests that read its answers to what sign-off checks beyond
+# the descriptor's depend on <variant>_signoff too, which nothing else does.
 py_library(
     name = "sky130A",
     data = [
@@ -53,6 +55,15 @@ py_library(
     name = "sky130A_descriptor",
     data = ["sky130A.textproto"],
     deps = [":pdk"],
+)
+
+# Its answers to what sign-off checks that only checks and tests read, which
+# only they depend on (`pdk.signoff`), apart from the descriptor, which every
+# program that draws or simulates loads (`IN_DESCRIPTOR` in pdk.py).
+py_library(
+    name = "sky130A_signoff",
+    data = ["sky130A_signoff.textproto"],
+    deps = [":sky130A_descriptor"],
 )
 
 py_library(
@@ -80,6 +91,15 @@ py_library(
     deps = [":pdk"],
 )
 
+# Its answers to what sign-off checks that only checks and tests read, which
+# only they depend on (`pdk.signoff`), apart from the descriptor, which every
+# program that draws or simulates loads (`IN_DESCRIPTOR` in pdk.py).
+py_library(
+    name = "gf180mcuD_signoff",
+    data = ["gf180mcuD_signoff.textproto"],
+    deps = [":gf180mcuD_descriptor"],
+)
+
 # The PDKs' layer properties, for rendering layouts. The PDK targets above
 # leave out KLayout's technology files, which are large.
 [
@@ -103,6 +123,7 @@ py_test(
         ":pdk",
         ":sections",
         ":sky130A",
+        ":sky130A_signoff",
         "//ic/ledare:units",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/spec",

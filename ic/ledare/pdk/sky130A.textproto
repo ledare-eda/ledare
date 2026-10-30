@@ -294,12 +294,12 @@ verification {
   # as SkyWater credits a diode: the limit becomes the ratio, plus the
   # bonus, plus K times the diffusion's area in um^2. So 1 um^2 of n+
   # diffusion on a least nfet's 300 um m1 wire raised m1's limit from 400
-  # to 3000 (signoff.md, step 1's probe). It checks each gate's node once,
-  # from one of its gates, the first that it visits: at each plane, what
-  # that plane and those below join to that gate. So what joins that gate
-  # only through a higher plane goes unchecked at the lower ones: a gate on
-  # the long wire, joined on m2 to another gate that Magic visits first,
-  # has its m1 checked from neither (decisions/verification.md).
+  # to 3000 (signoff.md, step 1's probe). Ledare's Magic checks each gate's
+  # node at each plane in the pieces that the plane and those made before it
+  # join, through every kind of contact, each from the first of its gates
+  # that it visits (tools/magic/antenna_from_each_gate.patch). The MiM
+  # plates count as made before metal4 and metal5, which mimcc and mim2cc
+  # join them to, though the tech file's planeorder puts them after metal5.
   magic_antenna {
     style: "ngspice()"
   }
@@ -650,20 +650,16 @@ layout {
 
 # What sign-off checks that a block's own layout or circuit can break, a
 # hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/
-# signoff.md, "A catalogue of hazards"). Each is answered by one of the
-# decks above and the rules of it that report the hazard, by the figures
+# signoff.md, "A catalogue of hazards"), as far as programs that draw or
+# simulate read it (`IN_DESCRIPTOR` in pdk.py): the tap distance, by which
+# the rows draw; the voltages, which cap the supplies that a test states;
+# and the electromigration limits, which the pool's planner reads (pdk.py).
+# The other hazards, which only checks and tests read, are answered in
+# sky130A_signoff.textproto (decisions/pdks_and_tools.md, "A sign-off answer
+# is in a file that only its readers load"). Each is answered by the figures
 # that Ledare's check reads, with their source and each with a comment
-# naming its rule, or as unchecked, with the reason. A hazard whose check
-# isn't built yet is unchecked, naming the step of signoff.md that builds
-# it.
+# naming its rule.
 signoff {
-  # SkyWater's antenna rules (rules/antenna.html), which Magic's
-  # antennacheck checks (`verification.magic_antenna`), every violation of
-  # which is the hazard's. It leaves out what joins a node's gates only
-  # through a higher plane than the one checked (above).
-  antenna {
-    deck { deck: MAGIC_ANTENNA }
-  }
   # LU.2 and LU.3 as Magic's drc(full) codes them, for every diffusion,
   # 5 V devices' too: within 15 um of a tap's contacts, around wells.
   # SkyWater gives 15 um only where the chip marks low tap density
@@ -686,15 +682,6 @@ signoff {
         device_class: "thick_oxide"
         steps { distance_nm: 15000 }
       }
-    }
-  }
-  # With the n-well-to-substrate junction, which is no device of the
-  # circuit, and for which no model's range gives a figure.
-  well_bias {
-    unchecked {
-      reason:
-        "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
-        "soft design rules\")"
     }
   }
   # SkyWater's device details (google/skywater-pdk, docs/rules/
@@ -787,19 +774,6 @@ signoff {
         across { at_most { volts: 5.0 } }
       }
     }
-  }
-  # res_high_po's device details: up to 500 uA per um of width, 100 uA
-  # preferred; a DC current, as they don't say whether it is an average,
-  # an RMS or a peak, so the check reports a transient's as unchecked
-  # (step 6). SkyWater's generic resistors (diffusion, well, li, metal),
-  # which have no figure, don't apply: the descriptor has no class of them.
-  resistor_currents {
-    unchecked { reason: "not built (signoff.md, step 6)" }
-  }
-  # Every n-well on a net above 1.8 V enclosed by hvi (periphery.csv,
-  # lines 1240 to 1246).
-  high_voltage_wells {
-    unchecked { reason: "not built (signoff.md, step 6)" }
   }
   # What the electromigration check holds layouts to, and the resistances
   # that split a net's current over its metal (ic/ledare/layout/
@@ -976,43 +950,6 @@ signoff {
         high_ohms: 15
         low_ohms: 2.0
       }
-    }
-  }
-  tap_contacts {
-    unchecked {
-      reason:
-        "SkyWater publishes no guideline on a tap's contacts: its latch-up "
-        "rules beyond the tap distance are under NDA (known_issues, "
-        "\"Latchup and soft design rules\")"
-    }
-  }
-  # licon.12 and li.2, which DRC doesn't check (NC).
-  contact_coverage {
-    unchecked { reason: "not built (signoff.md, step 8)" }
-  }
-  # x.18, recommended at any IP level (RR).
-  redundant_cuts {
-    unchecked { reason: "not built (signoff.md, step 8)" }
-  }
-  aging {
-    unchecked {
-      reason:
-        "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "
-        "models don't age"
-    }
-  }
-  stress_migration {
-    unchecked { reason: "SkyWater publishes no rules for stress migration" }
-  }
-  density_gradients {
-    unchecked { reason: "SkyWater has no rule for density gradients" }
-  }
-  self_heating {
-    unchecked { reason: "SkyWater gives no thermal resistances" }
-  }
-  substrate_injection {
-    unchecked {
-      reason: "SkyWater publishes no data on injection into the substrate"
     }
   }
 }

@@ -29,12 +29,15 @@ answers needs a fixture, as nothing else checks the claim.
 The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a and the well bias's since 8a, and the unchecked
-hazards from the descriptor alone, so that the unchecked branch holds by
+hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
 layout, holds its own fixture's devices and DC states, each beyond a
 figure that the descriptor gives, which it must find every one of
-(`test_the_voltage_check_finds_its_fixture`).
+(`test_the_voltage_check_finds_its_fixture`), and so does the resistor
+current check, which reads no layout either; the high-voltage wells'
+check, which reads the drawn marker, its drawn well without it, on a net
+above the rule's voltage (`test_the_high_voltage_wells_check_finds_its_fixture`).
 
 Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
 rlocation>.
@@ -55,9 +58,11 @@ from ic.ledare.layout import drc_check, eda, gds, operating_point, verification_
 from ic.ledare.layout.signoff import (
     catalogue,
     fixtures,
+    high_voltage_wells,
     main,
     report,
     report_pb2,
+    resistor_currents,
     voltages,
 )
 from ic.ledare.layout.tech import Tech
@@ -252,6 +257,7 @@ class ConformanceTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
+        self.answers = pdk_lib.signoff(self.pdk)
         self.directory = Path(tempfile.mkdtemp())
 
     def _reports(
@@ -265,7 +271,7 @@ class ConformanceTest(unittest.TestCase):
         cell = fixture.cell
         workdir = self.directory / hazard
         signoff = main.measure(cell.library(self.pdk.name), fixture.circuit, self.pdk)
-        answer = getattr(self.pdk.descriptor.signoff, hazard)
+        answer = getattr(self.answers, hazard)
         if answer.WhichOneof("answer") != "deck":
             return verification_pb2.DrcReport(cell=cell.name), signoff, workdir
         path = self.directory / f"{hazard}.gds"
@@ -297,7 +303,7 @@ class ConformanceTest(unittest.TestCase):
         sky130A answers it unchecked."""
         _, signoff, _ = self._reports("well_bias")
         found = {f.item: f.context for f in signoff.findings if f.hazard == "well_bias"}
-        answer = self.pdk.descriptor.signoff.well_bias
+        answer = self.answers.well_bias
         if answer.WhichOneof("answer") != "limits":
             self.assertEqual(found, {})
             self.assertIn("well_bias", [u.hazard for u in signoff.unchecked])
@@ -315,7 +321,7 @@ class ConformanceTest(unittest.TestCase):
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:
             with self.subTest(hazard=hazard):
-                answer = getattr(self.pdk.descriptor.signoff, hazard)
+                answer = getattr(self.answers, hazard)
                 drc, signoff, workdir = self._reports(hazard)
                 # KLayout's report lists every rule that its deck checked.
                 lyrdb = workdir / "drc.lyrdb"
@@ -331,7 +337,7 @@ class ConformanceTest(unittest.TestCase):
 
     def test_every_hazard_that_a_deck_answers_has_a_fixture(self) -> None:
         """A deck's answer is a claim that only this suite checks."""
-        for hazard, answer in catalogue.hazards(self.pdk.descriptor):
+        for hazard, answer in catalogue.hazards(self.answers):
             if answer is not None and answer.WhichOneof("answer") == "deck":
                 with self.subTest(hazard=hazard):
                     self.assertIn(hazard, fixtures.FIXTURES)
@@ -341,8 +347,8 @@ class ConformanceTest(unittest.TestCase):
         answers its hazard: by its figures, every one of them exceeded in
         the fixture's DC states and at a time of its activities' periods,
         and the use's supply beyond a class's; or as unchecked."""
-        answer = self.pdk.descriptor.signoff.voltages
-        signoff = report.report("voltages", self.pdk)
+        answer = self.answers.voltages
+        signoff = report.report("voltages", self.pdk.name, self.answers)
         # The fixture puts each quantity that the check holds beyond its
         # figure, so that it reaches every figure only if the check's
         # quantities hold every figure that a descriptor can give.
@@ -385,6 +391,83 @@ class ConformanceTest(unittest.TestCase):
             )
         self.assertEqual(
             problems("voltages", answer, verification_pb2.DrcReport(), signoff), []
+        )
+
+    def test_the_resistor_current_check_finds_its_fixture(self) -> None:
+        """The resistor current check, which reads no layout, as the PDK
+        answers its hazard: by its figures, every one of them exceeded in
+        the fixture's DC states; or as unchecked."""
+        answer = self.answers.resistor_currents
+        signoff = report.report("resistor_currents", self.pdk.name, self.answers)
+        if answer.WhichOneof("answer") == "limits":
+            fixture = fixtures.resistor_fixture(self.pdk, answer.limits)
+            found = resistor_currents.state_findings(
+                answer.limits,
+                operating_point.flat_devices(fixture.block),
+                fixture.states,
+            )
+            self.assertTrue(found)
+            within = [f.item for f in found if not f.unchecked and not f.over]
+            self.assertEqual(within, [], "figures that the check holds no current to")
+            signoff.findings.extend(
+                report_pb2.SignoffFinding(
+                    hazard="resistor_currents",
+                    item=f.item,
+                    value=f.ma_per_um,
+                    limit=f.limit_ma_per_um,
+                    ratio=f.ratio,
+                    unit="mA/um",
+                    state=f.state,
+                    condition=f.condition,
+                    source=answer.source,
+                )
+                for f in found
+                if not f.unchecked
+            )
+        self.assertEqual(
+            problems(
+                "resistor_currents", answer, verification_pb2.DrcReport(), signoff
+            ),
+            [],
+        )
+
+    def test_the_high_voltage_wells_check_finds_its_fixture(self) -> None:
+        """The high-voltage wells' check, which reads the drawn marker, as
+        the PDK answers its hazard: by its rule, which the fixture's well,
+        drawn without the marker on a net above the rule's voltage, falls
+        short of; or as unchecked."""
+        answer = self.answers.high_voltage_wells
+        signoff = report.report("high_voltage_wells", self.pdk.name, self.answers)
+        if answer.WhichOneof("answer") == "limits":
+            rule = answer.limits
+            fixture = fixtures.high_voltage_well(self.pdk, rule)
+            wells = high_voltage_wells.wells(fixture.cell, fixture.package, rule.well)
+            self.assertEqual([well.net for well in wells], ["w"])
+            markers = [
+                shape.rect
+                for _, shape in fixture.cell.flat()
+                if shape.layer == rule.marker
+            ]
+            found = high_voltage_wells.findings(
+                rule, wells, markers, fixture.states, {}
+            )
+            # A rule's finding has no value, limit or ratio: each falls short.
+            signoff.findings.extend(
+                report_pb2.SignoffFinding(
+                    hazard="high_voltage_wells",
+                    item=f.item,
+                    state=f.state,
+                    condition=f.condition,
+                    source=answer.source,
+                )
+                for f in found
+                if f.falls_short
+            )
+        self.assertEqual(
+            problems(
+                "high_voltage_wells", answer, verification_pb2.DrcReport(), signoff
+            ),
+            [],
         )
 
 

@@ -224,17 +224,17 @@ def _cell(lines: list[str], gds: Path) -> str:
 @dataclass(frozen=True)
 class Antenna:
     """A violation of Magic's `antennacheck`, as `antennacheck debug` prints
-    it: a gate's node whose conductors on `plane` ("metal1", or "metal1
-    contact" for its cuts), as that plane and those below join them, are
-    over the plane's limit (see AntennaViolation in drc_report.proto).
-    Magic checks each node once, from one of its gates, and what joins
-    that gate only through a higher plane it leaves out at the lower ones.
-    Magic's effective `ratio` and `limit` are each scaled by the largest of
-    the tech file's ratios, so only `figure`, their ratio, is the node's
-    figure against its plane's limit. `gate` and `antenna` are a rectangle
-    of one of the gates that it reached and one of the conductors on the
-    plane, the last of each that Magic visited, in nm in the top cell,
-    (x0, y0, x1, y1)."""
+    it: a piece of a gate's node, what `plane` ("metal1", or "metal1
+    contact" for its cuts) and the planes made before it join to its gates,
+    through every kind of contact, whose conductors on the plane are over
+    the plane's limit (see AntennaViolation in drc_report.proto). Ledare's
+    Magic checks each piece once, from the first of its gates that it
+    visits (tools/magic/antenna_from_each_gate.patch). Magic's effective
+    `ratio` and `limit` are each scaled by the largest of the tech file's
+    ratios, so only `figure`, their ratio, is the piece's figure against its
+    plane's limit. `gate` and `antenna` are a rectangle of one of the gates
+    that it reached and one of the conductors on the plane, the last of each
+    that Magic visited, in nm in the top cell, (x0, y0, x1, y1)."""
 
     cell: str
     plane: str
@@ -532,17 +532,16 @@ def antenna(magic: Path, pdk: Pdk, gds: Path, workdir: Path, style: str) -> Drc:
     extraction style `style`, on the top cell of `gds`, as SKY130's own
     libs.tech/magic/check_antenna.py runs it: it extracts the cell, each of
     its cells into a .ext file in `workdir`, and checks each gate's node,
-    plane by plane, from one of its gates, the first that it visits, so
-    that what joins that gate only through a higher plane goes unchecked at
-    the lower ones (see `Antenna`).
+    plane by plane, in the pieces that each plane and those made before it
+    join (see `Antenna`).
 
-    Its violations are those that `antennacheck debug` prints, a node and a
-    plane each (`read_antennacheck`), counted by the rule of the plane: not
-    Magic's feedback entries, which mark each tile of the gates and of the
-    antenna, among the extraction's own warnings. Those that the check adds
-    must agree with them, as Magic's DRC's count must with its error areas.
-    A layout in which Magic finds nothing to extract, without conductors,
-    has no gates to check.
+    Its violations are those that `antennacheck debug` prints, a piece of a
+    node at a plane each (`read_antennacheck`), counted by the rule of the
+    plane: not Magic's feedback entries, which mark each tile of the gates
+    and of the antenna, among the extraction's own warnings. Those that the
+    check adds must agree with them, as Magic's DRC's count must with its
+    error areas. A layout in which Magic finds nothing to extract, without
+    conductors, has no gates to check.
     """
     # The style is set only where it isn't Magic's own, which the PDK's
     # script runs with, as setting it loads it again.

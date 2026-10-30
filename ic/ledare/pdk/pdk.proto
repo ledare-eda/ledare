@@ -41,7 +41,10 @@ message Pdk {
   reserved 12;
 
   // What sign-off checks that a block can break: a field for each hazard,
-  // every one answered.
+  // every one answered, here those that a program which draws or simulates
+  // reads (`IN_DESCRIPTOR` in pdk.py), and every other in the PDK's sign-off
+  // file, `<name>_signoff.textproto`, a `Signoff` too, which only the
+  // checks and tests that read it load (`pdk.signoff`).
   Signoff signoff = 13;
 }
 
@@ -526,10 +529,14 @@ message CapacitorLayout {
 //   publish, why the hazard doesn't apply, or that its check isn't built
 //   yet.
 //
-// Ledare never chooses a figure that a PDK doesn't publish.
-// ic/ledare/layout/tech_test.py fails a descriptor that leaves a field
-// unset or an answer empty, finding the fields by reflection, so that a
-// new hazard fails every descriptor until each answers it. A floating gate
+// Ledare never chooses a figure that a PDK doesn't publish. A PDK answers
+// the hazards that programs which draw or simulate read in its descriptor,
+// and every other in its sign-off file, which only the checks and tests
+// that read them load, so that an edit of one reruns them alone
+// (`IN_DESCRIPTOR`, `signoff` in pdk.py). ic/ledare/layout/tech_test.py
+// fails a PDK that leaves a field unset or an answer empty, finding the
+// fields by reflection, so that a new hazard fails every PDK until each
+// answers it. A floating gate
 // and a floating conductor aren't hazards here but Ledare's invariants on
 // every PDK, as shorts and opens are, which need no figure.
 message Signoff {
@@ -539,11 +546,8 @@ message Signoff {
   TapDistance tap_distance = 2;
   WellBias well_bias = 3;
   Voltages voltages = 4;
-  // A resistor's current per um of its width.
-  Hazard resistor_currents = 5;
-  // An n-well on a net above a voltage, without the marker of
-  // high-voltage wells (SkyWater's hvi).
-  Hazard high_voltage_wells = 6;
+  ResistorCurrents resistor_currents = 5;
+  HighVoltageWells high_voltage_wells = 6;
   Electromigration electromigration = 7;
 
   // Guidelines with a figure (signoff.md, "Guidelines with a figure"):
@@ -702,7 +706,9 @@ message WellBiasRules {
 // What the voltage check holds the voltages across each device's terminals
 // to, at the use's supplies, in its DC states and, from signoff.md's step 7,
 // over its activities (ic/ledare/layout/signoff/voltages.py). No layout
-// generator reads it.
+// generator reads it, but every program that resolves a condition does, as
+// its figures cap the supplies that a test states (`supply_cap` in
+// ic/ledare/spec/conditions.py), so it is in the descriptor.
 message Voltages {
   oneof answer {
     VoltageFigures limits = 1;
@@ -777,9 +783,91 @@ message VoltageFigure {
   }
 }
 
+// What the resistor current check holds a resistor's current per um of its
+// width to, at the use's supplies, in its DC states
+// (ic/ledare/layout/signoff/resistor_currents.py), which a figure's source
+// states for DC: neither PDK's says whether its figure is an average, an
+// RMS or a peak, so the check reports a transient's as unchecked. Only that
+// check and the tests read it, in the PDK's sign-off file.
+message ResistorCurrents {
+  oneof answer {
+    ResistorCurrentFigures limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  bool guideline = 4;
+  // Where `limits` come from ("GF180MCU design manual, 10.4: HRES.11");
+  // required with them.
+  string source = 5;
+}
+
+// A figure for each resistor class of the descriptor, or why the source
+// gives none.
+message ResistorCurrentFigures {
+  // What the figures are, as the voltage figures' kinds.
+  VoltageFigures.Kind kind = 1;
+  // One for each `ResistorClass` of the descriptor, by its name, and for no
+  // other.
+  repeated ResistorCurrentFigure resistors = 2;
+}
+
+message ResistorCurrentFigure {
+  string device_class = 1;
+  oneof figure {
+    // The most current per um of a resistor's width, each strip's width
+    // times their number (`multiplier`), in mA.
+    double at_most_ma_per_um = 2;
+    Unchecked unchecked = 3;
+  }
+}
+
+// What the high-voltage wells' check holds a layout's wells to: a well on a
+// net above a voltage inside a marker (ic/ledare/layout/signoff/
+// high_voltage_wells.py), which reads each well's net's voltage at the DC
+// states and over the activities' periods, at the supply that the rule
+// states, and the drawn marker. Only that check and the tests read it, in
+// the PDK's sign-off file.
+message HighVoltageWells {
+  oneof answer {
+    HighVoltageWellRule limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  bool guideline = 4;
+  // Where `limits` come from ("SkyWater's periphery rules, ..."); required
+  // with them.
+  string source = 5;
+}
+
+// The rule: every shape of `well` whose net is above `above` at the
+// supply that `supply_scale` states is covered by `marker`'s shapes.
+message HighVoltageWellRule {
+  // A layer of the descriptor's layout, e.g. "nwell".
+  string well = 1;
+  // The voltage that the rule names: a well's net's above it at
+  // `supply_scale`, at its every corner, DC state and activity, needs the
+  // marker.
+  Voltage above = 2;
+  // The marker's layer, e.g. "hvi": where the descriptor's layout has no
+  // such layer, no cell draws it, and every well above `above` falls short.
+  string marker = 3;
+  // The supply, as a scale of the use's nominal supplies, at which the
+  // check reads a well's net, which the rule's source gives, as its
+  // voltage names: of the conditions that the use's lifetime states, those
+  // at this scale (`Condition.supply_scale`). Required; a use that states
+  // none fails the check. SKY130's is 1.0, its nominal supply: its 1.8 V
+  // names the core devices' domain, which the supplies' tolerance takes to
+  // 1.95 V at 1.083 of it (decided by the user, 2026-10-30).
+  double supply_scale = 4;
+}
+
 // What the electromigration check holds a layout's wires and cuts to, and
 // the resistances that split a net's current where its metal has loops
-// (ic/ledare/layout/electromigration). No layout generator reads it.
+// (ic/ledare/layout/electromigration). No layout generator reads it, but
+// the pool's planner does (`conditions_of` in
+// ic/ledare/layout/electromigration/simulation.py, which plans nothing for
+// a use whose temperature they don't cover), which plans the simulations
+// of every check that reads the pool, so it is in the descriptor.
 message Electromigration {
   oneof answer {
     ElectromigrationRules limits = 1;

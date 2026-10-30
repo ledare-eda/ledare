@@ -153,7 +153,7 @@ class ResistorPreampPictureTest(unittest.TestCase):
         )
         native = drawn_.native_rows
         assert native is not None
-        self.assertEqual(native.strips, {"R1": 2, "R2": 2})
+        self.assertEqual(native.strips, {"R1": 3, "R2": 3})
         self.assertFalse(
             any(s.layer in ("m2", "m3", "via1", "via2") for s in native.shapes)
         )

@@ -24,6 +24,12 @@ program contains a test's judging code").
     reading signoff --report=<rlocation>
         [--known=tap_distance|<device>|<at_most>|<why> ...]
         [--known=well_bias|<device>||<why> ...]
+    reading resistor_currents --report=<rlocation> --block=<label>
+        [--unchecked=resistor_currents|<why>]
+        [--known=resistor_currents|<resistor>|<at_most>|<why> ...]
+    reading high_voltage_wells --report=<rlocation> --block=<label>
+        [--unchecked=high_voltage_wells|<why>]
+        [--known=high_voltage_wells|<net>||<why> ...]
 
 `drc` and `lvs` read the reports of DRC (ic/ledare/layout/drc_check.py's
 `drc-report`) and of LVS (ic/ledare/layout/lvs.py). `drc` and each other
@@ -34,8 +40,8 @@ by its members joined by "/" in any order. `drc` reads `drc`, the rules of
 the decks that DRC's action runs, each by its name in its deck's report
 ("M1.1") or Magic's description of it, and, under its own key, each hazard
 of the catalogue that the PDK answers by a deck (`antenna`), whose rules
-it tells from DRC's own by the PDK's answer, from the PDK's descriptor,
-which it loads itself (`drc_problems`).
+it tells from DRC's own by the PDK's answer, from the PDK's sign-off file,
+which it loads itself (`pdk.signoff`, `drc_problems`).
 `symmetry` reads two checks: `symmetry`, the parasitics that differ from
 their mirror images', "capacitance between M1.d and vss", and the groups'
 parasitic rules but the drops, "M1/M2: same coupling"; and `drops`, the
@@ -52,7 +58,11 @@ sign-off checks' action (ic/ledare/layout/signoff/main.py) by what the
 target lists for each hazard that they answer, by a device, "XC:M3" for one
 of the block placed as XC: `tap_distance` with the worst ratio to the PDK's
 figure that it accepts, `well_bias`, a rule that states none, without
-(`signoff_problems`).
+(`signoff_problems`). `resistor_currents` judges the resistor current
+check's report (ic/ledare/layout/signoff/resistor_currents_reading.py) by
+what the target lists for it, a resistor, "R1", and `high_voltage_wells`
+the high-voltage wells' check's
+(ic/ledare/layout/signoff/high_voltage_wells_reading.py), a net, "vdd".
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with KLayout's DRC report or netgen's LVS report, and
 fails if the layout doesn't pass.
@@ -86,7 +96,11 @@ from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.matching import RULES as MATCHING_RULES
 from ic.ledare.layout.signoff import (
     catalogue,
+    high_voltage_wells_reading,
+    high_voltage_wells_report_pb2,
     report_pb2,
+    resistor_currents_reading,
+    resistor_currents_report_pb2,
     voltages_reading,
     voltages_report_pb2,
 )
@@ -642,34 +656,34 @@ class DrcFinding:
 
 
 def drc_finding(
-    descriptor: pdk_pb2.Pdk,
+    answers: pdk_pb2.Signoff,
     deck: verification_pb2.DrcDeck,
     rule: verification_pb2.DrcRule,
 ) -> DrcFinding:
     """`rule` of `deck`, under the key that lists it: the hazard whose
-    answer by a deck in `descriptor` claims it (`catalogue.claims`), or
-    `drc`. Raises ValueError for a rule that two answers claim, which a
-    descriptor's test refuses (`catalogue.unanswered`)."""
+    answer by a deck in `answers`, the PDK's whole catalogue
+    (`pdk.signoff`), claims it (`catalogue.claims`), or `drc`. Raises
+    ValueError for a rule that two answers claim, which a descriptor's test
+    refuses (`catalogue.unanswered`)."""
     keys = [
         hazard
-        for hazard, answer in catalogue.decked(descriptor).items()
+        for hazard, answer in catalogue.decked(answers).items()
         if catalogue.claims(answer, deck.kind, rule.name)
     ]
     if len(keys) > 1:
         raise ValueError(
-            f"{descriptor.name}'s answers to {' and '.join(keys)} each claim "
-            f"{drc_item(rule)}"
+            f"the answers to {' and '.join(keys)} each claim {drc_item(rule)}"
         )
     return DrcFinding(keys[0] if keys else DRC, drc_item(rule), rule, _deck(deck))
 
 
 def drc_findings(
-    report: verification_pb2.DrcReport, descriptor: pdk_pb2.Pdk
+    report: verification_pb2.DrcReport, answers: pdk_pb2.Signoff
 ) -> list[DrcFinding]:
     """Each rule of `report` that found violations, by deck, under the key
     that lists it (`drc_finding`)."""
     return [
-        drc_finding(descriptor, deck, rule)
+        drc_finding(answers, deck, rule)
         for deck in report.decks
         for rule in deck.rules
         if rule.violations
@@ -678,7 +692,7 @@ def drc_findings(
 
 def drc_problems(
     report: verification_pb2.DrcReport,
-    descriptor: pdk_pb2.Pdk,
+    answers: pdk_pb2.Signoff,
     listed: Mapping[str, Mapping[str, listing.Entry]],
     checked: Collection[str] = (),
 ) -> list[str]:
@@ -687,15 +701,16 @@ def drc_problems(
     item: a rule that fails and that the target doesn't list under its key
     (`drc_findings`), which says under which where the target lists it
     under another; and a listed one that doesn't fail: of a hazard that the
-    PDK, `descriptor`, answers by no deck, of another key, that no longer
+    PDK's whole catalogue, `answers`, answers by no deck, of another key,
+    that no longer
     fails, or that names no rule of the decks. `checked` is every rule that
     a deck checked, by name, where its report lists them (a KLayout deck's
     categories), by which a rule that no longer fails is told from one
     that names none; Magic names its rules by description, and only those
     that fail. A report whose decks' rules don't count its violations is
     refused too."""
-    answers = catalogue.decked(descriptor)
-    found = drc_findings(report, descriptor)
+    decked = catalogue.decked(answers)
+    found = drc_findings(report, answers)
     problems: list[str] = []
     counted = sum(finding.rule.violations for finding in found)
     if counted != report.violations:
@@ -731,9 +746,7 @@ def drc_problems(
     # Of a rule that doesn't fail, the key that names it, where the PDK's
     # answers name their rules (a KLayout deck's), and else DRC's, where a
     # deck checked it.
-    named = {
-        rule: hazard for hazard, answer in answers.items() for rule in answer.rules
-    }
+    named = {rule: hazard for hazard, answer in decked.items() for rule in answer.rules}
     unnamed = any(
         deck.kind in catalogue.UNNAMED | catalogue.WHOLE for deck in report.decks
     )
@@ -747,7 +760,7 @@ def drc_problems(
                 # failing rule says where it belongs.
                 continue
             owner = keys.get(item) or named.get(item, DRC if item in checked else None)
-            if key != DRC and key not in answers:
+            if key != DRC and key not in decked:
                 problems.append(
                     f"{lists}, but {report.pdk} answers {key} by no deck that "
                     "DRC's action runs, so the DRC test doesn't check it"
@@ -804,11 +817,12 @@ def describe_drc_rule(
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     """The DRC test: the report that its action wrote, by what the target
     lists for `drc` and for the hazards that a deck answers, each under its
-    key, which it tells by the PDK's answers, from its descriptor."""
+    key, which it tells by the PDK's answers, its descriptor's and its
+    sign-off file's (`pdk.signoff`)."""
     report = _read(verification_pb2.DrcReport, args.report)
-    descriptor = pdk_lib.load(report.pdk).descriptor
+    answers = pdk_lib.signoff(pdk_lib.load(report.pdk))
     known = listing.known(
-        args.known, (DRC, *(hazard for hazard, _ in catalogue.hazards(descriptor)))
+        args.known, (DRC, *(hazard for hazard, _ in catalogue.hazards(answers)))
     )
     listed = {key: items for key, items in known.items() if items}
     _write(report, outputs / "drc_report.textproto")
@@ -820,7 +834,7 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         kind = pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()
         print(f"  {' '.join([kind, deck.deck, *deck.options])}: {deck.violations}")
         for rule in deck.rules:
-            finding = drc_finding(descriptor, deck, rule)
+            finding = drc_finding(answers, deck, rule)
             print(f"    {describe_drc_rule(finding, listed)}")
             # Magic's antenna check's, under the rule of their plane, as
             # eda.Antenna.rule describes it.
@@ -831,7 +845,7 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
                     print(f"            {describe_antenna(violation)}")
     if report.violations and lyrdb.exists():
         print("Where each violation is: drc/drc.lyrdb in the test's outputs")
-    problems = drc_problems(report, descriptor, listed, checked)
+    problems = drc_problems(report, answers, listed, checked)
     if problems:
         print("\nThe DRC check fails:")
         for problem in problems:
@@ -998,17 +1012,17 @@ def _source(source: str, guideline: bool) -> str:
 def signoff_summary(
     report: report_pb2.SignoffReport,
     known: Mapping[str, Mapping[str, listing.Entry]],
-    descriptor: pdk_pb2.Pdk,
+    answers: pdk_pb2.Signoff,
 ) -> str:
-    """What the sign-off report says: by hazard, in the catalogue's order
-    in `descriptor`, the report's PDK's, each finding, with what the target
-    lists of it, or, of a check that ran and found nothing, that none falls
-    short, with the descriptor's source; then each hazard that the PDK
-    answers as unchecked, with its reason."""
+    """What the sign-off report says: by hazard, in the catalogue's order,
+    each finding, with what the target lists of it, or, of a check that ran
+    and found nothing, that none falls short, with the source of its answer
+    in `answers`, the report's PDK's whole catalogue (`pdk.signoff`); then
+    each hazard that the PDK answers as unchecked, with its reason."""
     lines = [f"Sign-off of {report.cell} on {report.pdk}:"]
     for error in report.errors:
         lines.append(f"  {error.hazard}: couldn't measure the cell: {error.reason}")
-    for hazard, answer in catalogue.hazards(descriptor):
+    for hazard, answer in catalogue.hazards(answers):
         found = [f for f in report.findings if f.hazard == hazard]
         for f in found:
             line = f"  {f.hazard}: {describe_finding(f)}"
@@ -1033,22 +1047,61 @@ def signoff_summary(
 def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
     """The sign-off test: the report of the sign-off checks' action, by what
     the target lists for each hazard of the catalogue that the action's
-    checks answer, with the sources of the report's PDK's descriptor, which
-    it loads itself."""
+    checks answer, with the sources of the report's PDK's answers, its
+    descriptor's and its sign-off file's, which it loads itself
+    (`pdk.signoff`)."""
     report = _read(report_pb2.SignoffReport, args.report)
-    descriptor = pdk_lib.load(report.pdk).descriptor
+    answers = pdk_lib.signoff(pdk_lib.load(report.pdk))
     known = {
         hazard: items
         for hazard, items in listing.known(
-            args.known, [hazard for hazard, _ in catalogue.hazards(descriptor)]
+            args.known, [hazard for hazard, _ in catalogue.hazards(answers)]
         ).items()
         if items
     }
     _write(report, outputs / "signoff_report.textproto")
-    print(signoff_summary(report, known, descriptor))
+    print(signoff_summary(report, known, answers))
     problems = signoff_problems(report, known)
     if problems:
         print("\nThe sign-off check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
+
+
+def check_resistor_currents(args: argparse.Namespace, outputs: Path) -> bool:
+    """The resistor current test: the report that its action wrote, by the
+    target's opt-out and the shortfalls that it lists."""
+    report = _read(resistor_currents_report_pb2.ResistorCurrentsReport, args.report)
+    problems = resistor_currents_reading.judge(
+        report,
+        args.block,
+        resistor_currents_reading.opted_out(args.unchecked),
+        resistor_currents_reading.known(args.known),
+    )
+    _write(report, outputs / "resistor_currents_report.textproto")
+    print(resistor_currents_reading.summary(report))
+    if problems:
+        print("\nThe resistor current check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
+
+
+def check_high_voltage_wells(args: argparse.Namespace, outputs: Path) -> bool:
+    """The high-voltage wells' test: the report that its action wrote, by
+    the target's opt-out and the shortfalls that it lists."""
+    report = _read(high_voltage_wells_report_pb2.HighVoltageWellsReport, args.report)
+    problems = high_voltage_wells_reading.judge(
+        report,
+        args.block,
+        high_voltage_wells_reading.opted_out(args.unchecked),
+        high_voltage_wells_reading.known(args.known),
+    )
+    _write(report, outputs / "high_voltage_wells_report.textproto")
+    print(high_voltage_wells_reading.summary(report))
+    if problems:
+        print("\nThe high-voltage wells' check fails:")
         for problem in problems:
             print(f"  {problem}")
     return not problems
@@ -1066,7 +1119,19 @@ def main(argv: Sequence[str]) -> int:
     electromigration_ = commands.add_parser("electromigration")
     voltages = commands.add_parser("voltages")
     signoff = commands.add_parser("signoff")
-    for command in (drc, lvs, symmetry, matching, electromigration_, voltages, signoff):
+    resistor_currents = commands.add_parser("resistor_currents")
+    high_voltage_wells = commands.add_parser("high_voltage_wells")
+    for command in (
+        drc,
+        lvs,
+        symmetry,
+        matching,
+        electromigration_,
+        voltages,
+        signoff,
+        resistor_currents,
+        high_voltage_wells,
+    ):
         command.add_argument("--report", required=True)
     # The directory of KLayout's report of where each violation is, which the
     # test copies to its outputs, for people, and reads the deck's rules
@@ -1127,6 +1192,17 @@ def main(argv: Sequence[str]) -> int:
         help="<hazard>|<item>|<at_most>|<why>: tap_distance|<device>|<at_most>|<why> "
         "or well_bias|<device>||<why>",
     )
+    for command, key, item in (
+        (resistor_currents, "resistor_currents", "<resistor>|<at_most>"),
+        (high_voltage_wells, "high_voltage_wells", "<net>|"),
+    ):
+        command.add_argument("--block", required=True)
+        command.add_argument(
+            "--unchecked", action="append", default=[], help=f"{key}|<why>"
+        )
+        command.add_argument(
+            "--known", action="append", default=[], help=f"{key}|{item}|<why>"
+        )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     check = {
@@ -1137,6 +1213,8 @@ def main(argv: Sequence[str]) -> int:
         "electromigration": check_electromigration,
         "voltages": check_voltages,
         "signoff": check_signoff,
+        "resistor_currents": check_resistor_currents,
+        "high_voltage_wells": check_high_voltage_wells,
     }
     return 0 if check[args.command](args, _outputs()) else 1
 

@@ -88,6 +88,8 @@ ledare_block(
     spec = "unfinished_spec:UnfinishedSpec",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
+        "high_voltage_wells": _NOTHING_TO_READ,
+        "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
     deps = [":unfinished_py_pb2"],
@@ -147,14 +149,17 @@ ledare_block(
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
-    # Its electromigration and voltage tests report them as unchecked, and
-    # its symmetry test its drops, each with its reason as written
+    # Its electromigration, voltage, resistor current and high-voltage
+    # wells' tests report them as unchecked, and its symmetry test its
+    # drops, each with its reason as written
     # (mismatched_electromigration_arguments_test,
-    # mismatched_voltages_arguments_test,
+    # mismatched_voltages_arguments_test, mismatched_pool_arguments_test,
     # mismatched_symmetry_arguments_test).
     unchecked = {
         "drops": _NO_DROPS,
         "electromigration": _NO_ELECTROMIGRATION,
+        "high_voltage_wells": _NO_VOLTAGES,
+        "resistor_currents": _NO_VOLTAGES,
         "voltages": _NO_VOLTAGES,
     },
     deps = ["//ic/ledare/layout/routing/pictures"],
@@ -181,6 +186,8 @@ py_test(
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
         "--voltages=$(rlocationpath :mismatched_gf180mcuD_voltages_report)",
+        "--resistor_currents=$(rlocationpath :mismatched_gf180mcuD_resistor_currents_report)",
+        "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
         "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binarypb)",
         "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binarypb)",
         "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
@@ -190,7 +197,9 @@ py_test(
         ":mismatched_gf180mcuD_drc_report",
         ":mismatched_gf180mcuD_drc_report.binarypb",
         ":mismatched_gf180mcuD_electromigration_report",
+        ":mismatched_gf180mcuD_high_voltage_wells_report",
         ":mismatched_gf180mcuD_matching_report",
+        ":mismatched_gf180mcuD_resistor_currents_report",
         ":mismatched_gf180mcuD_symmetry_report",
         ":mismatched_gf180mcuD_voltages_report",
         ":unfinished_gf180mcuD_drc_report",
@@ -201,11 +210,11 @@ py_test(
         ":unfinished_sky130A_postlayout_report",
     ],
     # None of the block's code: the tests read the reports alone, and DRC's
-    # the PDKs' descriptors, by which it tells a hazard's rules.
+    # the PDKs' sign-off files, by which it tells a hazard's rules.
     deps = [
         "//ic/ledare/layout:reading",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/spec:reading",
     ],
 )
@@ -270,6 +279,8 @@ ledare_block(
     spec = "mismatched_parent_spec:MismatchedParentSpec",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
+        "high_voltage_wells": _NOTHING_TO_READ,
+        "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
     deps = [":mismatched_parent_py_pb2"],
@@ -302,6 +313,8 @@ block_info_test(
     target_under_test = ":mismatched_parent",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
+        "high_voltage_wells": _NOTHING_TO_READ,
+        "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
 )
@@ -334,6 +347,8 @@ block_info_test(
     target_under_test = ":unfinished_library",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
+        "high_voltage_wells": _NOTHING_TO_READ,
+        "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
 )
@@ -960,6 +975,149 @@ rules_for_tests.voltages_arguments(
     tags = ["manual"],
 )
 
+# The reports of the checks that read the electromigration check's pool
+# beside the voltage check, build actions as the voltage check's, each with
+# its own program and mnemonic, the high-voltage wells' with the cells that
+# the layout action drew; without the target's opt-out or what it lists.
+layout_action_test(
+    name = "mismatched_resistor_currents_report_test",
+    absent = [
+        "--cells",
+        "--known",
+        "--unchecked",
+    ],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+    ],
+    environment = _ONE_CPU,
+    executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_tool",
+    files = [
+        "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
+        "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
+        "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
+    ],
+    inputs = {
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+    },
+    mnemonic = "LedareResistorCurrentsReport",
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binarypb"},
+    target_under_test = ":mismatched_gf180mcuD_resistor_currents_report",
+)
+
+layout_action_test(
+    name = "mismatched_high_voltage_wells_report_test",
+    absent = [
+        "--known",
+        "--unchecked",
+    ],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+    ],
+    environment = _ONE_CPU,
+    executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_tool",
+    files = [
+        "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
+        "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
+        "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
+    ],
+    inputs = {
+        "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+    },
+    mnemonic = "LedareHighVoltageWellsReport",
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binarypb"},
+    target_under_test = ":mismatched_gf180mcuD_high_voltage_wells_report",
+)
+
+[
+    check_arguments_test(
+        name = "mismatched_pool_arguments_test" + ("" if check == "resistor_currents" else "_wells"),
+        arguments = [
+            check,
+            "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_" + check + "_report.binarypb",
+            "--block=//ic/ledare/known_failure_test:mismatched",
+            "--unchecked=" + check + "|" + _NO_VOLTAGES,
+        ],
+        files = ["--report"],
+        target_under_test = ":mismatched_gf180mcuD_" + check + "_arguments",
+    )
+    for check in ("resistor_currents", "high_voltage_wells")
+]
+
+# Their tests' arguments of a block that lists shortfalls, as the voltage
+# test's below: each check's entries, `--known=<check>|<item>|<at_most>|<why>`,
+# the resistor current check's with its bound as written, the high-voltage
+# wells' with none, as it holds a rule.
+violations(
+    name = "mismatched_overcurrents_in_resistors",
+    testonly = True,
+    block = ":mismatched",
+    known_violations = {
+        "gf180mcuD": json.encode({
+            "high_voltage_wells": {"vdd": {
+                "why": "a test of the arguments, with $ and | and ' in its reason",
+            }},
+            "resistor_currents": {"X1:R2": {
+                "at_most": 1.25,
+                "why": "a steered load",
+            }},
+        }),
+    },
+)
+
+[
+    rules_for_tests.pool_arguments(
+        name = "mismatched_overcurrents_in_resistors_" + check + "_arguments",
+        testonly = True,
+        block = ":mismatched_overcurrents_in_resistors",
+        check = check,
+        layout = ":mismatched_gf180mcuD_layout",
+        report = ":mismatched_gf180mcuD_" + check + "_report",
+        tags = ["manual"],
+    )
+    for check in ("resistor_currents", "high_voltage_wells")
+]
+
+check_arguments_test(
+    name = "overcurrents_in_resistors_arguments_test",
+    arguments = [
+        "resistor_currents",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binarypb",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--known=resistor_currents|X1:R2|1.25|a steered load",
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_overcurrents_in_resistors_resistor_currents_arguments",
+)
+
+check_arguments_test(
+    name = "unmarked_wells_arguments_test",
+    arguments = [
+        "high_voltage_wells",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binarypb",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--known=high_voltage_wells|vdd||a test of the arguments, with $ and | and ' in its reason",
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_overcurrents_in_resistors_high_voltage_wells_arguments",
+)
+
 check_arguments_test(
     name = "overvoltages_arguments_test",
     arguments = [
@@ -1582,6 +1740,8 @@ ledare_variant(
     parameters = {"gf180mcuD": {}},
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
+        "high_voltage_wells": _NOTHING_TO_READ,
+        "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
 )

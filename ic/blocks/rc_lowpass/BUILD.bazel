@@ -39,6 +39,8 @@ ledare_block(
     # states no lifetime.
     unchecked = {
         "electromigration": "no DC current, and no block places it, so its charging current is unchecked",
+        "high_voltage_wells": "no DC state, and no block places it, so nothing states the supplies at which its wells' nets would be read",
+        "resistor_currents": "no DC current, and no block places it, so its charging current is unchecked",
         "voltages": "no DC state, and no block places it, so nothing states the supplies of the signal that drives it",
     },
     deps = [":rc_lowpass_py_pb2"],

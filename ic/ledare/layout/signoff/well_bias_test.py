@@ -31,7 +31,7 @@ from ic.ledare.schematic.schematic import (
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
-RULES = GF180.descriptor.signoff.well_bias
+RULES = pdk_lib.signoff(GF180).well_bias
 CORE = GF180.device_class("core")
 
 # The ports of an inverter, and of every block here but where a test says.
@@ -165,7 +165,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_a_pdk_that_doesn_t_answer_by_its_rules_finds_nothing(self) -> None:
         block = _inverter(pmos=("tail", "tail"))
-        self.assertEqual(_found(block, SKY130.descriptor.signoff.well_bias), {})
+        self.assertEqual(_found(block, pdk_lib.signoff(SKY130).well_bias), {})
         unchecked = pdk_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
         self.assertEqual(_found(block, unchecked), {})
 
@@ -213,10 +213,10 @@ class ReportTest(unittest.TestCase):
         found = main.measure(self.cells, self.block.package, GF180)
         self.assertEqual([f.hazard for f in found.findings], ["tap_distance"])
         self.assertEqual(list(found.checked), ["tap_distance", "well_bias"])
-        sky130 = pdk_pb2.Pdk()
-        sky130.CopyFrom(GF180.descriptor)
-        sky130.signoff.well_bias.CopyFrom(SKY130.descriptor.signoff.well_bias)
-        found = main.measure(self.cells, self.block.package, pdk_lib.Pdk(sky130))
+        answers = pdk_pb2.Signoff()
+        answers.CopyFrom(pdk_lib.signoff(GF180))
+        answers.well_bias.CopyFrom(pdk_lib.signoff(SKY130).well_bias)
+        found = main.measure(self.cells, self.block.package, GF180, answers)
         self.assertEqual(list(found.checked), ["tap_distance"])
 
     def test_spice_text_is_its_error(self) -> None:

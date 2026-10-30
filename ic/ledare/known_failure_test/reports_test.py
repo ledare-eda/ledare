@@ -234,6 +234,42 @@ class ReportsTest(unittest.TestCase):
             "known_violations lists M1: V_GS, which the check doesn't", printed
         )
 
+    def test_the_checks_beside_the_voltage_check(self) -> None:
+        """The resistor current and high-voltage wells' tests, which read the
+        pool as the voltage test does: the block's spec declares no DC state
+        and no activity, so each requires its opt-out, which every entry then
+        names nothing of."""
+        for check, item in (
+            ("resistor_currents", "R1|1.2"),
+            ("high_voltage_wells", "vdd|"),
+        ):
+            with self.subTest(check=check):
+
+                def test(*extra: str, check: str = check) -> tuple[int, str]:
+                    return _run(
+                        reading.main,
+                        check,
+                        f"--report={getattr(ARGS, check)}",
+                        "--block=//ic/ledare/known_failure_test:mismatched",
+                        *extra,
+                    )
+
+                code, printed = test(f"--unchecked={check}|{_NO_VOLTAGES}")
+                self.assertEqual(code, 0, printed)
+                self.assertIn(f"unchecked: {_NO_VOLTAGES}", printed)
+                code, printed = test()
+                self.assertEqual(code, 1, printed)
+                self.assertIn("has nothing to read", printed)
+                code, printed = test(
+                    f"--unchecked={check}|{_NO_VOLTAGES}", f"--known={check}|{item}|why"
+                )
+                self.assertEqual(code, 1, printed)
+                self.assertIn(
+                    f"known_violations lists {item.split('|')[0]}, which the check "
+                    "doesn't",
+                    printed,
+                )
+
 
 class UnfinishedTest(unittest.TestCase):
     """The unfinished block's tests: on gf180mcuD, where it lists DRC's
@@ -419,7 +455,15 @@ def _by_pdk(values: list[str]) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for flag in ("drc", "symmetry", "matching", "electromigration", "voltages"):
+    for flag in (
+        "drc",
+        "symmetry",
+        "matching",
+        "electromigration",
+        "voltages",
+        "resistor_currents",
+        "high_voltage_wells",
+    ):
         parser.add_argument("--" + flag, required=True)
     for flag in ("unfinished-drc", "unfinished-postlayout"):
         parser.add_argument("--" + flag, action="append", required=True)
