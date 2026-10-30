@@ -11,8 +11,10 @@ the block accepts and where the check has nothing to read, in one form
     unchecked = {"<check>": "why"}
 
 `CHECKS` names each check that takes them, with the form of its items,
-whether it holds a PDK's figure, and whether a target may opt out of it;
-`listing_problems` is what loading a BUILD file fails on (`check_listing`).
+whether it holds a PDK's figure, whether a target may opt out of it, and
+whether a listed shortfall marks the target unfinished; `listing_problems`
+is what loading a BUILD file fails on (`check_listing`), and `unfinished`
+what makes `name` and `name_<pdk>_gds` fail to build.
 A test reads what the block lists as lines of its file of arguments, each
 naming its check, whichever checks the test reads, which
 ic/ledare/listing.py parses: `known_arguments` writes the block's entries,
@@ -122,6 +124,30 @@ def _symmetry_item(item):
         return _PLACED
     return problem
 
+def _rule_item(item):
+    """What is wrong with `item` as a rule of DRC's decks, or None.
+
+    An item is a rule as the DRC test prints it: its name in its deck's
+    report, a KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or, of a
+    deck that names its rules by description alone, Magic's, the
+    description ("Antenna violation detected at plane metal1").
+    """
+    if not item or item != item.strip():
+        return "isn't a rule as the DRC test prints it, its name (\"M1.1\") or Magic's description, without spaces at its ends"
+    return None
+
+def _expectation_item(item):
+    """What is wrong with `item` as an expectation of the spec, or None.
+
+    An item is a test of the spec and an expectation, "delay: energy", as
+    the qualification table names its rows: the test by its method's name
+    without `test_`.
+    """
+    test, separator, label = item.partition(": ")
+    if not separator or not test or " " in test or ":" in test or not label or label != label.strip():
+        return "isn't a test of the spec and an expectation, as the qualification table names its rows: \"delay: energy\""
+    return None
+
 def _drops_item(item):
     """What is wrong with `item` as a group whose drops fall short, or None.
 
@@ -147,8 +173,42 @@ def _drops_item(item):
 #   one lists none of it;
 # - `opt_out`: whether the check can have nothing to read in a block, so
 #   that a target may name it in `unchecked`, which its test then
-#   requires there and refuses elsewhere.
+#   requires there and refuses elsewhere;
+# - `deck`: whether DRC's action runs it, so that the DRC test reads it:
+#   `drc`, and a hazard of the catalogue (`Signoff` in
+#   ic/ledare/pdk/pdk.proto) that a deck answers, by its field, whose
+#   rules the test tells from DRC's own by the PDK's answer;
+# - `spec`: whether the check reads the spec's reports, so that a block
+#   without a spec lists none of it;
+# - `unfinished`: whether a listed shortfall is one that a foundry or the
+#   block's use rejects, which marks the target unfinished, so that its
+#   `name` and its `name_<pdk>_gds` on the process fail to build, naming
+#   the entries (`unfinished`), where a listed shortfall of another check
+#   is a trade-off that a finished block accepts.
 CHECKS = {
+    # A hazard that a deck answers on every PDK (proposals/signoff.md, "A
+    # catalogue of hazards"): Magic's antenna check on sky130A, every
+    # violation of which is the antenna's, and the `ANT` rules of
+    # gf180mcuD's KLayout deck.
+    "antenna": struct(
+        figure = False,
+        item = _rule_item,
+        layout = True,
+        opt_out = False,
+        deck = True,
+        spec = False,
+        unfinished = True,
+    ),
+    # The PDK's DRC decks' rules, but those of a hazard that a deck answers.
+    "drc": struct(
+        figure = False,
+        item = _rule_item,
+        layout = True,
+        opt_out = False,
+        deck = True,
+        spec = False,
+        unfinished = True,
+    ),
     # The matched groups' drops at the block's typical DC state, which the
     # symmetry test takes (decisions/verification.md, "The symmetry test
     # compares the members of matched groups, ..."): a check of its own,
@@ -158,12 +218,18 @@ CHECKS = {
         item = _drops_item,
         layout = True,
         opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
     "electromigration": struct(
         figure = True,
         item = _net_and_layer,
         layout = True,
         opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
     # The matched groups' geometric rules, which the matching test measures
     # in the drawn cell.
@@ -172,6 +238,21 @@ CHECKS = {
         item = _matching_item,
         layout = True,
         opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # The spec after layout, on the extracted netlist, which its
+    # post-layout test judges: an item is an expectation, which falls
+    # short at any of its conditions.
+    "postlayout": struct(
+        figure = False,
+        item = _expectation_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = True,
+        unfinished = True,
     ),
     # The parasitics that the symmetry test compares with their mirror
     # images, and the matched groups' parasitic rules but the drops.
@@ -180,6 +261,9 @@ CHECKS = {
         item = _symmetry_item,
         layout = True,
         opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
 }
 
@@ -227,11 +311,12 @@ def _item_problem(rules, item):
         return "has %s, which would end its line of its test's arguments" % line_break
     return rules.item(item)
 
-def listing_problems(name, processes, layout, known_violations, unchecked, checks = CHECKS):
+def listing_problems(name, processes, layout, known_violations, unchecked, checks = CHECKS, spec = True):
     """What is wrong with what a block or a variant, `name`, lists.
 
     Each check in either attribute is one of `CHECKS`; a check of a layout
-    only of a block with one; `known_violations` by the block's processes,
+    only of a block with one, and of the spec's reports only of a block
+    with a spec; `known_violations` by the block's processes,
     each listing a check with items, each item in its check's form, without
     a `|` (which separates an entry's fields in its test's arguments) or a
     line break, and each entry with why, and with `at_most` exactly where
@@ -248,6 +333,8 @@ def listing_problems(name, processes, layout, known_violations, unchecked, check
       unchecked: Its `unchecked`.
       checks: The checks that it may list, `CHECKS`, which a test of this
         replaces with its own.
+      spec: Whether it has a spec. A variant's block has one, or the
+        variant fails to build.
 
     Returns:
       A list of problems, each naming the attribute, the target and where;
@@ -291,6 +378,9 @@ def listing_problems(name, processes, layout, known_violations, unchecked, check
             if rules.layout and not layout:
                 problems.append("%s: %s has no layout, which %s would read" % (where, name, check))
                 continue
+            if rules.spec and not spec:
+                problems.append("%s: %s has no spec, whose reports %s would read" % (where, name, check))
+                continue
             if check in unchecked:
                 problems.append("%s: unchecked says that %s has nothing to read, so it finds no shortfall" % (where, check))
                 continue
@@ -303,15 +393,46 @@ def listing_problems(name, processes, layout, known_violations, unchecked, check
                     problems.append("%s: the %s item %r %s" % (where, check, item, problem))
     return problems
 
-def check_listing(name, processes, layout, known_violations, unchecked):
+def check_listing(name, processes, layout, known_violations, unchecked, spec = True):
     """Fails, naming each problem, unless what `name` lists is well formed.
 
     `ledare_block` and `ledare_variant` call it when their BUILD file
     loads (`listing_problems`).
     """
-    problems = listing_problems(name, processes, layout, known_violations, unchecked)
+    problems = listing_problems(name, processes, layout, known_violations, unchecked, spec = spec)
     if problems:
         fail("\n".join(problems))
+
+def unfinished(known_violations, checks = CHECKS):
+    """What a target lists that marks it unfinished, by process.
+
+    A listed shortfall of a check whose `unfinished` is set, of `drc`, of a
+    hazard that a deck answers, or of `postlayout`, is one that a foundry
+    or the block's use rejects (proposals/signoff.md, "A listing either
+    accepts a trade-off or marks the block unfinished"): so that no parent
+    and no chip uses the block, its `name` and its `name_<pdk>_gds` there
+    fail to build, printing these.
+
+    Args:
+      known_violations: The target's `known_violations`, well formed
+        (`check_listing`).
+      checks: As `listing_problems`'.
+
+    Returns:
+      A dict from each process where the target lists such a shortfall to
+      its entries, each "<check>'s <item> (<why>)", by check, then item.
+    """
+    found = {}
+    for pdk, listed in known_violations.items():
+        entries = [
+            "%s's %s (%s)" % (check, item, entry["why"])
+            for check, items in sorted(listed.items())
+            if checks[check].unfinished
+            for item, entry in sorted(items.items())
+        ]
+        if entries:
+            found[pdk] = entries
+    return found
 
 def _entries(known_violations, pdk, checks):
     """`checks`' entries on `pdk`, each `<check>|<item>|<at_most>|<why>`."""

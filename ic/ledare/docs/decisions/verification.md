@@ -23,7 +23,8 @@ the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
 `<target>.binarypb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
 reads that report, prints what it says, and writes it, marked with what
-the block lists, as textproto to its undeclared outputs for people, with
+the block lists where the report has a field for it (DRC's hasn't), as
+textproto to its undeclared outputs for people, with
 KLayout's DRC report, `drc/drc.lyrdb`, or netgen's report. So a check
 runs once, for its test and for whatever else reads its report: the
 sign-off table (proposals/signoff.md, step 2e), a parent's test that
@@ -88,11 +89,19 @@ listing, reruns its tests alone, as an edit of what the block lists does
 lists"), where the steps that move the listings to `known_violations` and
 add hazards (proposals/signoff.md, 2d to 8) would otherwise rerun every
 check's action. A test may depend on what measures, as reading.py on
-mirror.py, whose edit reruns the actions anyway. cquery finds no path from
+mirror.py and on eda.py (for the rules that a KLayout deck checked),
+whose edits rerun the actions anyway; and the DRC test on the sign-off
+catalogue (`catalogue.claims`), a library of its own,
+`//ic/ledare/layout/signoff:catalogue`, which no action's program
+contains, so that a check of the signoff package that the rows call (step
+5 of proposals/signoff.md), a library of its own, brings it into no
+layout's; and on the PDK's descriptor, by which it tells a hazard's
+rules. cquery finds no path from
 `//ic/ledare/layout:drc`, `:lvs`, `:extract`, a block's
 `_symmetry_plan_tool`, `_matching_tool` or `_electromigration_plan_tool`, a
 layout generator or a spec check's planner to `:reading`,
-`:matching_reading` or the electromigration package's `:report`.
+`:matching_reading`, the electromigration package's `:report` or
+`//ic/ledare/layout/signoff:catalogue`.
 *Rejected:* a test program per check (five programs for one way of
 reading a report); the judges in the actions' programs behind commands of
 their own, as they were (an edit of a judge reran every action of its
@@ -239,7 +248,10 @@ not a variant's block's:
 - One mechanism serves every check: a check that a block can list adds
   its key to `CHECKS` in listing.bzl, with whether it holds a figure,
   whether a target may opt out of it (`opt_out`), whether it reads a
-  layout and the function that checks its items' form. Its test reads
+  layout or the spec's reports, whether DRC's action runs it (`deck`),
+  whether a listed shortfall marks the target unfinished (`unfinished`;
+  "A block that lists what a foundry or its use rejects is unfinished,
+  ...") and the function that checks its items' form. Its test reads
   the lines that listing.bzl writes from the LedareBlockInfo, never an
   action's (above), each naming its check, so that one test reads
   several: `--known=<check>|<item>|<at_most>|<why>`
@@ -257,9 +269,6 @@ not a variant's block's:
   matching_reading.py's, the electromigration package's report.py's and
   the children test's ("No action's program contains a test's judging
   code"), so an edit of how a test reads a listing reruns no action.
-- `known_postlayout_failures` keeps its form, by PDK, tagging the
-  post-layout tests manual, until proposals/signoff.md's step 2d-3 moves
-  its check, `postlayout`, into these two attributes.
 
 *Rejected:* an attribute per check, as `known_overcurrents` and
 `no_electromigration_check` were (five forms across the checks, two of
@@ -275,6 +284,45 @@ reads `drc` and the hazards that a deck answers, and the symmetry test
 `symmetry` and `drops`, would need a flag per check); a check that is
 both listed and unchecked left to its test (the BUILD file says it
 alone).
+
+**A block that lists what a foundry or its use rejects is unfinished: no
+other block and no chip can use it.** A listed shortfall of `drc`, of a
+hazard that a deck answers (`antenna`), or of `postlayout`, the checks of
+`CHECKS` whose `unfinished` is set (proposals/signoff.md, decision 10),
+keeps the block's tests green and its other checks running, so that it
+can be worked on in main. Otherwise a parent would build on a block that
+isn't finished, and the only record of that would be a line in the
+child's BUILD file, which nobody reading the parent would look at. So
+`name` is then a target that fails when anything depends on it, printing
+the entries by PDK ("... is unfinished: its BUILD.bazel lists what a
+foundry or its use rejects, on gf180mcuD drc's M1.1 (why), ..."), and the
+library is `name_library`, visible only to the block's package and to
+scratch code; and `name_<pdk>_gds`, the only way to use the layout
+outside its package, fails on a PDK where the block lists one, printing
+its entries there, and builds on the others: a GDS is one PDK's, and
+there it passes every check and carries no listing to hide. The block's source files are
+private to its package, so they can't be used without the library
+either. `name` fails on every PDK, even those where the block lists
+nothing: a parent can only use it once the shortfall is fixed, or once the
+block drops the parameters of the PDK where it falls short. Changing a
+block that has parents so that it lists one means fixing or removing the
+parents first; `bazel test //...` fails until then. A listed shortfall of
+another check (`matching`, `symmetry`, `drops`, `electromigration`) is a
+trade-off that a finished block accepts, with why. The unfinished block of
+`ic/ledare/known_failure_test`, which lists all three on gf180mcuD and
+nothing on sky130A, checks that a parent can't be built, and that its GDS
+fails on gf180mcuD and builds on sky130A.
+*Rejected:* relying on the parent's own post-layout spec (it can list a
+shortfall too, silencing the child's); private visibility (the error
+wouldn't say why, and invites widening the visibility); blocking only the
+PDKs where the block falls short (a provider passing the entries to
+parents, and parents accepting them in their BUILD files, which hides them
+again); every listing marking a block unfinished (a block that accepts a
+matching trade-off, with why, is finished, and blocking its parents would
+push an author to lower the intent instead, which blocks.md's "Blocks
+declare their groups at the levels their targets ask for" refuses); no
+listing marking it (a listed DRC violation or post-layout shortfall would
+reach a parent and a chip).
 
 ## DRC and LVS
 
@@ -397,6 +445,68 @@ GF180MCU's KLayout deck checks antennas already (`antenna.rb`).
   framework_feedback.md): they are about the netlist that LVS compares,
   which LVS's extraction makes, not this one.
 
+**The DRC test reads `drc` and each hazard that a deck answers under its
+own key, which it tells by the PDK's answer, from the descriptor that it
+loads itself (proposals/signoff.md, "Exceptions and opt-outs").** DRC's
+action runs every deck that the descriptor names, and a hazard of the
+catalogue that a deck answers (`antenna`) is a check of its
+own, which the sign-off table gives a line of its own. So a rule that
+fails is the hazard's whose answer claims it (`catalogue.claims`: a rule
+that the answer names, by its name in the deck's report, of the deck that
+it names, or any of a deck of the hazard alone, `MAGIC_ANTENNA`), and
+`drc`'s otherwise: on gf180mcuD, the `ANT` rules that its answer names are
+`antenna`'s; on sky130A, every violation of Magic's `antennacheck`. Each
+has its key in `CHECKS` (`deck`), which a test holds to the descriptors:
+every key marked so is a hazard that every PDK answers by a deck, and
+every hazard that a deck answers has one (ic/ledare/layout/signoff's
+`deck_checks_test`, which gets the keys as its arguments, as Starlark
+can't read a descriptor); and no two answers claim one rule
+(`catalogue.unanswered`). An item is a rule as the test prints
+it: its name in its deck's report, a KLayout deck's category ("M1.1",
+"ANT.16_i_ANT.2"), or Magic's description, as Magic names its rules by
+description alone ("Antenna violation detected at plane metal1"). The
+test (ic/ledare/layout/reading.py's `drc_problems`) loads the PDK's
+descriptor itself, `pdk.load` of the report's PDK, from
+`//ic/ledare/pdk:<pdk>_descriptor`, which the macro makes a dependency of
+it, and gets what the block lists for `drc` and for each hazard that
+`CHECKS` marks `deck`, as every test does ("A check's accepted shortfalls
+are entries of `known_violations`, ..."). It is strict both ways: it fails
+on a rule that fails and isn't listed under its key, and, where the
+block lists it under another, says under which; and on a listed one that
+doesn't fail, which no longer fails where its deck lists it among the
+rules that it checked (a KLayout deck's categories, in `drc.lyrdb`),
+names no rule of the decks where none does and every deck that ran names
+its rules, or either, where Magic's ran, which reports only the rules that
+fail; and on an entry of a hazard that the PDK answers by no deck. A
+listed shortfall of `drc` or of a hazard that a deck answers marks the
+block unfinished ("A block that lists what a foundry or its use rejects
+is unfinished, ..."). The test prints, beside each rule, its key where it
+is a hazard's and why the block accepts it; the report that it writes to
+its outputs isn't marked, as no field of `DrcRule` holds it: one in
+drc_report.proto would rerun every layout's DRC action ("A report is in a
+file that only its readers load") for a mark that only the test's outputs
+carry. The unfinished block of
+ic/ledare/known_failure_test lists gf180mcuD's `M1.1` and
+`ANT.16_i_ANT.2` (its reports_test), and check_test holds sky130A's antenna
+to the same. *Rejected:*
+- the split in the action, its report giving each rule's key (the action
+  would judge: which key accepts a rule is the listing's matter, "A
+  check's action measures, and its test judges by what the block lists";
+  and an edit of how rules are split, `catalogue.claims`, would rerun every
+  layout's DRC, where an edit of an answer reruns them either way, as
+  DRC's program holds the descriptors);
+- one key, `drc`, for every rule of DRC's decks (the sign-off table's
+  antenna line couldn't say what the block accepts of it, and an antenna,
+  which is often the block's wiring's, would read as a gap in Ledare's
+  rules);
+- the hazards' rules in listing.bzl, where a BUILD file loads (Starlark
+  can't read the descriptor, so they would be a second list of each PDK's
+  rules, to keep in step with its answers);
+- the descriptor's file named in the test's arguments (a flag of its own
+  for what `pdk.load` finds in the runfiles, as Ledare's other tests and
+  tools load a descriptor, which check_test's call of the test would have
+  to pass too).
+
 **LVS is Magic extraction and netgen.** netgen exits successfully when the
 netlists differ, so the report's final result decides, and a property error
 (e.g. a different width) fails LVS too. Tests check that DRC and LVS catch a
@@ -420,7 +530,9 @@ measure, rather than drawing the layout again (specs.md, "Area, power and
 delay"). `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write
 the DRC and LVS tests' arguments, one a line, from DRC's provider
 (`LedareDrcInfo`: its report and KLayout's `drc.lyrdb`) and LVS's
-(`LedareLvsInfo`), with the files that they name in their runfiles; the
+(`LedareLvsInfo`), and the DRC test's from what the block lists for the
+checks that it reads (`--known`, from its LedareBlockInfo), with the
+files that they name in their runfiles; the
 tests, py_tests of ic/ledare/layout/reading.py, get `@<its path in the
 runfiles>`. The tools that the actions run (drc_check.py's `drc-report`,
 lvs.py, extract.py, Magic, KLayout, netgen) are the rules' own attributes,
@@ -430,8 +542,10 @@ chosen when BUILD files load stays there: whether the block has a layout,
 which decides whether these targets exist; the targets' names and their
 outputs', which other targets name as files (the spec check after layout
 and the render; the symmetry check names the layout and the extraction,
-below); the tests' sizes and dependencies; and a known post-layout
-failure, whose reason, which mustn't be blank, `name_<pdk>_gds` fails with
+below); the tests' sizes and dependencies, the DRC test's PDK's
+descriptor among them ("The DRC test reads `drc` and each hazard that a
+deck answers, ..."); and what the block lists on the process that marks
+it unfinished, which `name_<pdk>_gds` fails with, printing the entries,
 and which tags it manual. So a block's layout targets can be made in any package
 from the block's target alone, as a variant's are (blocks.md, "A variant
 is made from its block's target, ..."), at the cost of a target of
@@ -559,42 +673,36 @@ report, its column marked UNVERIFIED, so that the check's test fails rather
 than its build (it would file a framework error among the block's spec
 failures, in its test and its table).
 
-**A known post-layout failure is a manual test, not a red one.** When a
-block meets its spec in the schematic but not post-layout, the design needs
-work that may take a while, but `bazel test //...` must stay green.
-`known_postlayout_failures` in `ledare_block` (or in `ledare_variant`,
-whose reasons are its own) tags such a test manual, with the reason in the
-BUILD file; the test still runs by name, and its report
-still shows what fails. A block that publishes a qualification table
-(`qualification_table`) has its table's check tagged manual too, as it
-reads the known failure's report, so that `bazel test //...` doesn't run
-the known failure's check through it; the table can still be written from
-the reports, the failure among them. So that a known failure can't go unnoticed, the
-layout can't be used either: a block's layout targets are private to its
-package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
-a known failure that target fails to build, printing the reason. (It is
-tagged manual so that `bazel build //...` passes.)
-
-**A block with a known post-layout failure can't be used by other blocks.**
-Otherwise a parent would build on a block that isn't finished, and the only
-record of that would be a line in the child's BUILD file, which nobody
-reading the parent would look at. `name` is then a target that fails when
-anything depends on it, printing the reason, and the library is
-`name_library`, visible only to the block's package and to scratch code. The
-block's source files are private to its package, so they can't be used
-without the library either. This holds on every PDK, even those where the
-block passes: a parent can only use it once the failure is fixed, or once
-the block drops the parameters of the PDK where it fails. Changing a block
-that has parents so that it fails post-layout means fixing or removing the
-parents first; `bazel test //...` fails until then. A test of a block that is
-known to fail (`ic/ledare/known_failure_test`) checks that a parent can't be
-built.
-*Rejected:* relying on the parent's own post-layout spec (it can be marked
-as a known failure too, silencing the child's); private visibility (the
-error wouldn't say why, and invites widening the visibility); blocking only
-the PDKs where the block fails (a provider passing the known failures to
-parents, and parents accepting them in their BUILD files, which hides them
-again).
+**A post-layout shortfall is listed by expectation, and the test passes
+when exactly the listed ones fall short: it is never tagged manual.** When
+a block meets its spec in the schematic but not post-layout, the design
+needs work that may take a while, but `bazel test //...` must stay green.
+The block lists each expectation that falls short in `known_violations`,
+by PDK, under `postlayout`, as a test of the spec and an expectation,
+"delay: energy", as the qualification table names its rows, the test by
+its method's name without `test_`, over all its conditions; a variant's
+entries are its own. The post-layout test, `name_<pdk>_postlayout`, gets
+them with its reports in its file of arguments, which `_spec_arguments`
+writes from the LedareBlockInfo, and ic/ledare/spec/reading.py's
+`problems` fails it on an expectation that falls short unlisted, naming it
+as an item; on a listed one that meets its limit at every condition, or
+that names no expectation of the spec's; and on any error, which no entry
+accepts. With `--test`, the entries of the tests that it doesn't select
+aren't judged. The test before layout takes no entries. So the block's
+other requirements stay checked, and so does the qualification table,
+whose check isn't tagged manual either: it shows the shortfall as it
+fails. A listed shortfall marks the block unfinished ("A block that lists what
+a foundry or its use rejects is unfinished, ...").
+ic/ledare/known_failure_test's unfinished block, whose spec asks on
+gf180mcuD for what only the schematic meets, lists it there, and
+ic/ledare/variant_test/elsewhere's `sized_unfinished`, a variant whose
+use asks for it, lists it as its own. *Rejected:* `known_postlayout_failures`,
+a reason by PDK that tagged the post-layout test manual, and the table's
+check with it (every other requirement on the PDK went unchecked until the
+failure was fixed, and the entry couldn't go stale, as it named no
+expectation; proposals/signoff.md, decision 1); an entry by condition (a
+spec's conditions are its to change, and the table names an expectation's
+row over all of them).
 
 **Retained extracted-circuit experiments share provenance and measurements.**
 The DAC and StrongARM characterization tools use `extracted.from_files` to
@@ -859,10 +967,8 @@ post-layout spec check of every block with a layout generator has a
 case, `Places`, that finds them, whether or not the spec simulates a
 gradient, and records an error in its report if it can't, so every
 extraction that a post-layout check makes is checked:
-on both PDKs for the blocks that have parameters for both, on gf180mcuD
-only for the folded cascode and the preamplifier, and for the double
-tail on sky130A, whose post-layout test is a known failure and so
-manual, only when that test is run by name. It takes
+on both PDKs for the blocks that have parameters for both, and on
+gf180mcuD only for the folded cascode and the preamplifier. It takes
 under a second: the folded cascode's whole post-layout spec check, which
 reads the cells that its layout action drew and finds its 178 fingers on
 gf180mcuD, took 1.1 s, and most blocks' less.
@@ -998,7 +1104,7 @@ differ by 0.01 fF plus 1 %, which still finds the 0.3 fF (2.5 %) by which a
 shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
 plus 2 %. A test extracts a mirrored pair and finds no difference, and one
 with a 5 µm wire on one drain and finds it. The test runs for every block
-with a layout, also one that is known to fail post-layout, and passes
+with a layout, also an unfinished one, and passes
 trivially without `ParasiticSymmetry` intents, or matched groups with
 electrical properties, which it compares too. Sweeps report it too, in
 column `sym`. Its report keeps every comparison with its limit, passing
@@ -1577,8 +1683,7 @@ under test, then each device held at its terminals' voltages
 cached actions keyed by their requests. Rules
 write the action's arguments and the test's from LedareBlockInfo and
 LedareLayoutInfo, as the symmetry check's. It isn't a case of the spec: it changes nothing that a
-spec measures, and a block that fails it isn't a known post-layout
-failure. It simulates each state at the use's junction temperature and
+spec measures, and its shortfall isn't one of `postlayout`. It simulates each state at the use's junction temperature and
 each supply that the use states, at every combination of a MOSFET corner
 and a passive corner (specs.md, "A use states where its chip runs for its
 lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only; ..."):

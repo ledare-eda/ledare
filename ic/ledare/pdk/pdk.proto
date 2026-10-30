@@ -594,8 +594,10 @@ message Hazard {
 }
 
 // A hazard that one of the descriptor's decks checks, and the rules of it
-// that report the hazard, which only the conformance test reads
-// (ic/ledare/layout/signoff/conformance_test.py).
+// that report the hazard, which only tests read: the conformance test
+// (ic/ledare/layout/signoff/conformance_test.py), and a block's DRC test,
+// which judges a rule that an answer claims under the hazard's key
+// (ic/ledare/layout/reading.py).
 message DeckRules {
   enum Deck {
     DECK_UNSPECIFIED = 0;

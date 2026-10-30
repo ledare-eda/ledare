@@ -41,7 +41,7 @@ reach the runfiles of what depends on the block.
         "block": """The block's label, as its checks name it in their
 reports and arguments (`--block`), e.g. "//ic/blocks/inverter:inverter":
 the block's `name`, also where that target is the one that fails to build
-for a known post-layout failure, or for a block without a spec, and this
+for an unfinished block, or for a block without a spec, and this
 comes from `name_library`. A
 variant's is its own, e.g. "//ic/blocks/buffer:inverter_x3".""",
         "children": """Dict from a field of the block's parameters to
@@ -65,7 +65,8 @@ figure. A process without shortfalls has no key; a variant's are its
 own. Its checks' tests read their own (ic/ledare/listing.bzl,
 `known_arguments`): the symmetry test `symmetry` and `drops`, the
 matching test `matching`, the electromigration test
-`electromigration`.""",
+`electromigration`, the DRC test `drc` and `antenna`, and the spec test
+after layout `postlayout`.""",
         "layout": """The layout generator, "module:function" as
 `generator`, or None for a block without a layout.""",
         "layout_generator": """The FilesToRunProvider of the binary that

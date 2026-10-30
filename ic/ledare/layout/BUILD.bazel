@@ -137,7 +137,7 @@ py_test(
     srcs = ["tech_test.py"],
     deps = [
         ":cells",
-        "//ic/ledare/layout/signoff",
+        "//ic/ledare/layout/signoff:catalogue",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -561,6 +561,7 @@ py_library(
     srcs = ["reading.py"],
     deps = [
         ":cell_py_pb2",
+        ":eda",
         ":matching",
         ":matching_reading",
         ":mirror",
@@ -568,6 +569,8 @@ py_library(
         "//ic/ledare:arguments",
         "//ic/ledare:listing",
         "//ic/ledare/layout/electromigration:report",
+        "//ic/ledare/layout/signoff:catalogue",
+        "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",

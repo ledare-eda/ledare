@@ -1447,10 +1447,10 @@ the double tail bounds the input difference on each side.
 Both specs record zero before layout and the extracted values afterwards in
 the normal SpecReport and sweep columns. Neither ceiling is an application
 budget; the existing transient, offset and settling checks remain required.
-The SKY130 double tail's full post-layout spec is manual for known timing
-failures; a separate non-manual `double_tail_sky130A_coupling_test` runs its
-coupling method against the verified extraction, keeping this ceiling in
-`bazel test //...`.
+The SKY130 double tail's full post-layout spec, its coupling ceiling with
+it, runs in `bazel test //...`; a separate `double_tail_sky130A_coupling_test`
+runs its coupling method against the verified extraction and holds the
+extracted coupling above zero.
 The declarations draw no different shapes, while changing the two blocks'
 module names and their layout golden hashes and pinned module names.
 Tests cover canonical declaration composition, role defaults, validation,

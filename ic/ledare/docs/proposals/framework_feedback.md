@@ -307,6 +307,17 @@ history.
   there; and a conformance fixture of a split node, two gates joined on
   `m2`, one on a long `m1` wire, which every PDK's answer must catch.
   Whether it comes before 2e is the user's.
+- **A spec can't measure the extraction without simulating** (!281). A
+  fixture of a listed post-layout shortfall needs an expectation that
+  falls short after layout alone, and the spec measures nothing of the
+  extracted netlist without a bench: `layout_size` is the same before and
+  after layout, and `coupling` reads extracted capacitances only between
+  nets that the schematic classifies. So the unfinished block and the
+  variant `sized_unfinished` ask whether the block under test is the
+  extracted netlist (`Block.schematic`), which tests the listing but no
+  layout. *Proposal:* `Spec.wiring_capacitance(net)`, a net's extracted
+  capacitance to all others, 0 before layout, which a fixture, and a
+  block's own estimate of a load, could read.
 
 ## Footguns
 
@@ -651,6 +662,17 @@ history.
   layout's action. The fixture ties its source and drain to the tap's
   rail instead. *Proposal:* `finish` names each piece of a net that is
   under its layer's least area, as it names an open.
+- **An extracted block's ports are in Magic's order, not the schematic's**
+  (!281). The extracted subcircuit lists its ports by name
+  (`.subckt unfinished_… b g`), and `extracted.block` keeps that order,
+  so a block that declares `[inp("g"), ground("b")]` has `pins` ("g",
+  "b") before layout and ("b", "g") after it: the unfinished fixture's
+  `test_ports`, which compared them in the declared order, passed before
+  layout and failed after it, until its ports were declared in the order
+  of their names, as every other fixture's are, by habit rather than a
+  rule. *Proposal:*
+  `extracted.block` gives the extracted module the schematic's port
+  order, which LVS has matched by name.
 
 ## Usability and ergonomics
 
@@ -839,6 +861,30 @@ history.
   a figure from the foundry. *Proposal:* the sign-off table (signoff.md,
   step 2e) and the tests name whose it is, "unchecked by the block" or
   "unchecked: the PDK publishes ...".
+- **One `deck` flag per check can't say that PDKs answer a hazard
+  differently** (!281). Which hazards a deck answers is each descriptor's
+  (`Pdk.signoff`), but a check's key in `CHECKS` is one for every PDK,
+  marked `deck` or not, and `unfinished` or not, where a BUILD file loads
+  and Starlark can't read a descriptor. So a hazard that one PDK answers by
+  a deck and another by Ledare's own check, as the tap distance could be
+  (Magic's LU rules on sky130A, the rows' figures on gf180mcuD), has no
+  form: its listing would be a deck's rule and mark the block unfinished
+  on one PDK, and a figure's `at_most`, a trade-off, on the other.
+  ic/ledare/layout/signoff's `deck_checks_test` holds every `deck` key to
+  be answered by a deck on every PDK, and every hazard that a deck answers
+  to have one, so such a descriptor fails it rather than the DRC test.
+  *Proposal:* a check's flags by PDK, written from the descriptors into a
+  generated .bzl that listing.bzl loads, or a key per answer (`antenna`
+  for a deck's rules, another for a figure's).
+- **A misspelt Magic rule reads as one that no longer fails** (!281).
+  KLayout's report lists every rule that its deck checked, so the DRC test
+  tells a listed rule that no longer fails from one that names none;
+  Magic's DRC and antenna check report only the rules that fail, by
+  description, so on sky130A the test can only say that no deck reports
+  the entry: "it no longer fails, or names no rule". *Proposal:* DRC's
+  action records the rules that Magic's deck checks, its tech file's
+  descriptions, as `DrcDeck` records its options, which 2e's table could
+  say too.
 
 ## Tooling and iteration time
 

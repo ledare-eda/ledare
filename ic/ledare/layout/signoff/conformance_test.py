@@ -72,13 +72,11 @@ def reported(
     violations: those of the deck that it names (`DrcDeck.kind`) that it
     names by their names (`DrcRule.name`), or every one of a deck of the
     hazard alone (`catalogue.WHOLE`). None where the deck didn't run."""
-    named = set(answer.rules)
     return [
         rule
         for deck in drc.decks
-        if deck.kind == answer.deck
         for rule in deck.rules
-        if rule.violations and (answer.deck in catalogue.WHOLE or rule.name in named)
+        if rule.violations and catalogue.claims(answer, deck.kind, rule.name)
     ]
 
 

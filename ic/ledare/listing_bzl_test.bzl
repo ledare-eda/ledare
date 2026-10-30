@@ -2,12 +2,12 @@
 block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":listing.bzl", "CHECKS", "known_arguments", "known_child_arguments", "listing_problems", "unchecked_arguments")
+load(":listing.bzl", "CHECKS", "known_arguments", "known_child_arguments", "listing_problems", "unchecked_arguments", "unfinished")
 
 _WHY = "a test of the listing"
 
-def _problems(known_violations = {}, unchecked = {}, layout = True, checks = CHECKS):
-    return listing_problems("t", ["gf180mcuD", "sky130A"], layout, known_violations, unchecked, checks)
+def _problems(known_violations = {}, unchecked = {}, layout = True, checks = CHECKS, spec = True):
+    return listing_problems("t", ["gf180mcuD", "sky130A"], layout, known_violations, unchecked, checks, spec = spec)
 
 def _one(env, problems, *parts):
     """Asserts that `problems` is one, holding each of `parts`."""
@@ -45,6 +45,22 @@ def _well_formed_impl(ctx):
         unchecked = {"electromigration": _WHY},
     ))
     asserts.equals(env, [], _problems(unchecked = {"drops": _WHY}))
+
+    # The checks that mark a block unfinished: DRC's rules and a hazard's
+    # that a deck answers, by name or by Magic's description, and the
+    # spec's expectations after layout.
+    asserts.equals(env, [], _problems(known_violations = {
+        "gf180mcuD": {
+            "antenna": {"ANT.16_i_ANT.2": {"why": _WHY}},
+            "drc": {"M1.1": {"why": _WHY}},
+            "postlayout": {"delay: energy": {"why": _WHY}},
+        },
+        "sky130A": {
+            "antenna": {"Antenna violation detected at plane metal1": {"why": _WHY}},
+            "drc": {"Metal1 width < 0.14um (met1.1)": {"why": _WHY}},
+            "postlayout": {"offset: offset_3sigma": {"why": _WHY}, "slewing: slew rate: rising": {"why": _WHY}},
+        },
+    }))
     return unittest.end(env)
 
 _well_formed_test = unittest.make(_well_formed_impl)
@@ -52,13 +68,18 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are drops, electromigration, matching, symmetry")
-    _one(env, _problems(unchecked = {"drc": _WHY}), "unchecked: t's drc is no check")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, drc, drops, electromigration, matching, postlayout, symmetry")
+    _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
     # The checks that always have something to read in a block.
     _one(env, _problems(unchecked = {"matching": _WHY}), "unchecked: t's matching can't be unchecked")
     _one(env, _problems(unchecked = {"symmetry": _WHY}), "unchecked: t's symmetry can't be unchecked")
+    for check in ("antenna", "drc", "postlayout"):
+        _one(env, _problems(unchecked = {check: _WHY}), "unchecked: t's %s can't be unchecked" % check)
+
+    # A hazard that no deck answers, whose check isn't built, isn't one.
+    _one(env, _problems(known_violations = {"sky130A": {"tap_distance": {"M1": {"at_most": 2, "why": _WHY}}}}), "tap_distance is no check")
     return unittest.end(env)
 
 _checks_test = unittest.make(_checks_impl)
@@ -96,12 +117,18 @@ _RULES = {
         item = lambda item: None,
         layout = False,
         opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
     "rules": struct(
         figure = False,
         item = lambda item: None if ": " in item else "isn't a group and a rule",
         layout = True,
         opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
 }
 
@@ -156,6 +183,50 @@ def _groups_impl(ctx):
     return unittest.end(env)
 
 _groups_test = unittest.make(_groups_impl)
+
+def _unfinished_impl(ctx):
+    """The checks that mark a block unfinished, and what they print.
+
+    Their items, where a block lists them, and the entries that `name` and
+    its GDS fail with.
+    """
+    env = unittest.begin(ctx)
+    for item in ("", " M1.1", "M1.1 "):
+        _one(env, _listed("drc", item), "the drc item %r isn't a rule as the DRC test prints it" % item)
+        _one(env, _listed("antenna", item), "the antenna item %r isn't a rule as the DRC test prints it" % item)
+    for item in ("delay", "delay:energy", "test delay: energy", ": energy", "delay: ", "delay:  energy", "delay: energy "):
+        _one(env, _listed("postlayout", item), "the postlayout item %r isn't a test of the spec and an expectation" % item, "\"delay: energy\"")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"drc": {"M1.1": {"at_most": 1.5, "why": _WHY}}}}), "has at_most, but drc holds no PDK's figure, only rules")
+
+    # Of a layout, and the spec's reports after it.
+    _one(env, _problems(known_violations = {"gf180mcuD": {"drc": {"M1.1": {"why": _WHY}}}}, layout = False), "t has no layout, which drc would read")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"postlayout": {"delay: energy": {"why": _WHY}}}}, spec = False), "known_violations: t on gf180mcuD: t has no spec, whose reports postlayout would read")
+    asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"drc": {"M1.1": {"why": _WHY}}}}, spec = False))
+
+    # What marks a target unfinished, by process, each entry by check, then
+    # item, whatever order the dicts have, and nothing of a check that a
+    # finished block may list.
+    gf180 = {"postlayout": {"delay: energy": {"why": "d"}}}
+    gf180["drc"] = {"M2.1": {"why": "b"}}
+    gf180["drc"]["M1.1"] = {"why": "a"}
+    gf180["antenna"] = {"ANT.1": {"why": "c, with | in it"}}
+    gf180["electromigration"] = {"vdd: m3": {"at_most": 1.3, "why": "a trade-off"}}
+    listed = {
+        "gf180mcuD": gf180,
+        "sky130A": {"matching": {"M1/M2: dummies": {"why": "a trade-off"}}},
+    }
+    asserts.equals(env, {"gf180mcuD": [
+        "antenna's ANT.1 (c, with | in it)",
+        "drc's M1.1 (a)",
+        "drc's M2.1 (b)",
+        "postlayout's delay: energy (d)",
+    ]}, unfinished(listed))
+    asserts.equals(env, {}, unfinished({"sky130A": listed["sky130A"]}))
+    asserts.equals(env, ["antenna", "drc", "postlayout"], [check for check, rules in CHECKS.items() if rules.unfinished])
+    asserts.equals(env, ["antenna", "drc"], [check for check, rules in CHECKS.items() if rules.deck])
+    return unittest.end(env)
+
+_unfinished_test = unittest.make(_unfinished_impl)
 
 def _where_impl(ctx):
     """Where a block lists: its processes, its layout, and not a check twice."""
@@ -259,6 +330,7 @@ def listing_bzl_test_suite(name):
         "items": _items_test,
         "lines": _lines_test,
         "reasons": _reasons_test,
+        "unfinished": _unfinished_test,
         "well_formed": _well_formed_test,
         "where": _where_test,
     }

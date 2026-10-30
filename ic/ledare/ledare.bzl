@@ -10,7 +10,7 @@ load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
-load(":listing.bzl", "LINE_BREAKS", "check_listing", "known_arguments", "known_child_arguments", "unchecked_arguments")
+load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -265,7 +265,7 @@ def _block_parameters_impl(ctx):
 # again, all of which the block's LedareBlockInfo names; outside the block's
 # package of the block whose parameters message it is, `--exposed-by`.
 # Depending on the children's `name`s, it fails to build, with the reason,
-# for a child known to fail post-layout or without a spec, also as its
+# for an unfinished child or one without a spec, also as its
 # `name_library`, for a child without parameters on the process, and for a
 # child without a layout, where the parent has one; a
 # variant's, for a block without a spec, without parameters on the
@@ -395,8 +395,8 @@ def _block_impl(ctx):
     ))
     return providers
 
-# A block's `name` (or `name_library`, for a known post-layout failure or a
-# block without a spec): its
+# A block's `name` (or `name_library`, for an unfinished block or one
+# without a spec): its
 # code, which it forwards, and LedareBlockInfo, which `ledare_block` fills
 # in; or a variant's, which forwards its block's target and takes what it
 # shares with the block from the block's LedareBlockInfo
@@ -807,25 +807,28 @@ def _arguments_file(ctx, args):
     ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
     return out
 
-def _spec_check(name, block, pdk, shard_count, tags, layout = None, extracted = None, lvs = None):
+def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, lvs = None):
     """A check of `block` against its spec on `pdk`: its reports and its test.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
     analysis time, and the cells that it measures from its layout's
-    LedareLayoutInfo; what is chosen when BUILD files load, the shards and
-    the tags, is given here. The reports are build actions, one a shard,
-    which write a SpecReport whether or not the block meets its spec
+    LedareLayoutInfo; what is chosen when BUILD files load, the shards, is
+    given here. The reports are build actions, one a shard, which write a
+    SpecReport whether or not the block meets its spec
     (ic/ledare/spec/report.bzl); the test only reads them
     (ic/ledare/spec/reading.py), so it is small whatever the check costs.
+    After layout, the test reads them by what the block lists for
+    `postlayout` on `pdk`, from its arguments (`<name>_arguments`), which a
+    rule writes from the block's LedareBlockInfo; before layout, the
+    reports alone, as the spec before layout takes no entries.
 
     Args:
       name: The test, `<name>_<pdk>` or `<name>_<pdk>_postlayout`.
-      block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block without a spec), which returns its
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec), which returns its
         LedareBlockInfo.
       pdk: The process, one of the block's.
       shard_count: The report's actions.
-      tags: The test's tags; its other targets are also "manual".
       layout: The block's `name_<pdk>_layout`, for a block with a layout,
         whose cells the check and its planning read, before layout and
         after it.
@@ -846,7 +849,7 @@ def _spec_check(name, block, pdk, shard_count, tags, layout = None, extracted = 
         testonly = True,
         main_module = "ic.ledare.spec.runner",
         deps = [block, "//ic/ledare/pdk:" + pdk, "//ic/ledare/spec:runner"],
-        tags = tags + ["manual"],
+        tags = ["manual"],
     )
     pool = name + "_simulations"
     spec_simulations(
@@ -860,7 +863,7 @@ def _spec_check(name, block, pdk, shard_count, tags, layout = None, extracted = 
         lvs = lvs,
         models = "//ic/ledare/pdk:" + pdk + "_models",
         mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
-        tags = tags + ["manual"],
+        tags = ["manual"],
     )
     report = name + "_report"
     spec_report(
@@ -874,18 +877,61 @@ def _spec_check(name, block, pdk, shard_count, tags, layout = None, extracted = 
         extracted = extracted,
         lvs = lvs,
         shards = shard_count,
-        tags = tags + ["manual"],
+        tags = ["manual"],
     )
+    if extracted:
+        _spec_arguments(
+            name = name + "_arguments",
+            testonly = True,
+            block = block,
+            pdk = pdk,
+            reports = ":" + report,
+            tags = ["manual"],
+        )
+        data = ":" + name + "_arguments"
+        args = ["@$(rlocationpath " + data + ")"]
+    else:
+        data = ":" + report
+        args = ["$(rlocationpaths " + data + ")"]
     py_test(
         name = name,
         size = "small",
         main_module = "ic.ledare.spec.reading",
-        args = ["$(rlocationpaths :" + report + ")"],
-        data = [":" + report],
+        args = args,
+        data = [data],
         deps = ["//ic/ledare/spec:reading"],
-        tags = tags,
     )
     return ":" + report
+
+def _spec_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_process(info, ctx.attr.pdk)
+    reports = ctx.files.reports
+    out = _arguments_file(
+        ctx,
+        [_rlocationpath(ctx, report) for report in reports] +
+        known_arguments(info.known_violations, ctx.attr.pdk, ["postlayout"]),
+    )
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + reports),
+    )]
+
+# The arguments of the spec test after layout, a file of them, one a line,
+# which the test reads (`@` and its path in the runfiles; see
+# ic/ledare/spec/reading.py): the check's reports, one a shard, and the
+# target's entries of `known_violations` for `postlayout` on the process,
+# from its LedareBlockInfo, as listing.bzl writes them for every check.
+# With the reports in its runfiles.
+_spec_arguments = rule(
+    implementation = _spec_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.string(mandatory = True),
+        # The check's `<name>_report`.
+        "reports": attr.label(mandatory = True),
+    },
+)
 
 def _processes(name, attributes, variant = False):
     """The processes of a block or a variant, from its attributes.
@@ -952,43 +998,43 @@ def _distinct(labels):
             found[key] = label
     return found.values()
 
-def _check_known(name, processes, layout, known_postlayout_failures, known_violations, unchecked):
-    """Fails unless the known failures of a block or a variant hold reasons.
+def _check_known(name, processes, layout, known_violations, unchecked, spec = True):
+    """Fails unless what a block or a variant lists is well formed.
 
-    Each known post-layout failure is on one of its processes, where it has
-    a layout, with a reason that isn't blank: a reason is what a known
-    failure claims, and what `name_<pdk>_gds` and `name` fail to build
-    with. `known_violations` and `unchecked` are checked as every check
-    reads them (`check_listing` in ic/ledare/listing.bzl).
+    `known_violations` and `unchecked` are checked as every check reads
+    them (`check_listing` in ic/ledare/listing.bzl).
     """
-    for pdk, why in known_postlayout_failures.items():
-        if not layout or pdk not in processes:
-            fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
-        if not why.strip():
-            fail("known_postlayout_failures: %s on %s: why is empty" % (name, pdk))
-    check_listing(name, processes, layout, known_violations, unchecked)
+    check_listing(name, processes, layout, known_violations, unchecked, spec = spec)
 
-def _library(name, package, visibility, known_postlayout_failures, spec = True):
+def _library(name, package, visibility, unfinished, spec = True):
     """The target that returns the LedareBlockInfo of a block or a variant.
 
-    It is `name`, unless the block is known to fail post-layout, or has no
-    spec (`spec`), so that nothing can judge it: it isn't finished, so no
-    other block may build on it, which would hide what only its BUILD file
-    records. `name` is then a target that fails to build, giving the
-    reason, and this is `name_library`, which only its package and scratch
-    code can use.
+    It is `name`, unless the block lists a shortfall that marks it
+    unfinished (`unfinished`), or has no spec (`spec`), so that nothing can
+    judge it: it isn't finished, so no other block may build on it, which
+    would hide what only its BUILD file records. `name` is then a target
+    that fails to build, giving the reason, and this is `name_library`,
+    which only its package and scratch code can use.
+
+    Args:
+      name: The block's or the variant's name.
+      package: Its package.
+      visibility: The visibility of `name`.
+      unfinished: What it lists that marks it unfinished, by process, as
+        `unfinished` in listing.bzl gives it; empty for none.
+      spec: Whether it has a spec.
 
     Returns:
       The target's name and its visibility.
     """
-    unfinished = []
-    if known_postlayout_failures:
-        unfinished.append("is known to fail its spec post-layout (%s), so no other block can use it until that is fixed; see known_postlayout_failures in its BUILD.bazel" % (
-            "; ".join(["%s: %s" % (pdk, why) for pdk, why in sorted(known_postlayout_failures.items())])
+    reasons = []
+    if unfinished:
+        reasons.append("is unfinished: its BUILD.bazel lists what a foundry or its use rejects, %s, so no other block can use it until that is fixed; see known_violations in its BUILD.bazel" % (
+            "; ".join(["on %s %s" % (pdk, ", ".join(entries)) for pdk, entries in sorted(unfinished.items())])
         ))
     if not spec:
-        unfinished.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see spec in its BUILD.bazel")
-    if not unfinished:
+        reasons.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see spec in its BUILD.bazel")
+    if not reasons:
         return name, visibility
     library = name + "_library"
     _unusable(
@@ -996,7 +1042,7 @@ def _library(name, package, visibility, known_postlayout_failures, spec = True):
         reason = "//%s:%s %s. (Scratch code can use :%s.)" % (
             package,
             name,
-            "; and it ".join(unfinished),
+            "; and it ".join(reasons),
             library,
         ),
         # Not built by `bazel build //...`, only by what needs it.
@@ -1015,7 +1061,6 @@ def ledare_block(
         parameters = {},
         requirements = {},
         layout = None,
-        known_postlayout_failures = {},
         known_violations = {},
         unchecked = {},
         children = {},
@@ -1034,11 +1079,12 @@ def ledare_block(
       block's code (`name_code`), so that what depends on it imports the
       code as from a py_library, and returns LedareBlockInfo (see
       block_info.bzl), what the block's checks are built from. If the block
-      is known to fail its spec post-layout on any PDK, or has no spec, it
-      is instead a target that fails to build, giving the reason, so that
-      no other block can use it; the block is then
-      `name_library`, which only the block's own package and scratch code
-      (`//scratch/...`) can use.
+      is unfinished, listing on any PDK a shortfall of a check that marks
+      it so (`drc`, a hazard that a deck answers, or `postlayout`; see
+      `known_violations`), or has no spec, it is instead a target that
+      fails to build, giving the reason and the entries, so that no other
+      block can use it; the block is then `name_library`, which only the
+      block's own package and scratch code (`//scratch/...`) can use.
     * `name_code`: the py_library of the block's code, private to the
       package, which `name` forwards, and which the binaries that its
       LedareBlockInfo names import (the layout generator, and the tools
@@ -1059,8 +1105,8 @@ def ledare_block(
       layout that can't be drawn fails them to build (decisions/specs.md,
       "Area, power and delay"). Rules build its simulations
       (`name_<pdk>_simulations`) and its reports from the LedareBlockInfo
-      of `name`, or of `name_library` for a block known to fail
-      post-layout, and the layout's LedareLayoutInfo.
+      of `name`, or of `name_library` for an unfinished block, and the
+      layout's LedareLayoutInfo.
     * `name_<pdk>_requirements`: for each PDK, the requirements that every
       target of the block reads, `name_<pdk>_requirements.textproto`, built
       from the PDK's file of `requirements_files` with its values of
@@ -1095,7 +1141,7 @@ def ledare_block(
       schematic and the benches of its spec place other blocks' modules
       only at its children's parameters, so for a block that names no
       children, none (see ic/ledare/children.py). An undeclared instance
-      has no known failure to list: declaring a variant is the fix. It
+      takes no entry of `known_violations`: declaring a variant is the fix. It
       simulates nothing: it builds each measurement's first stage at each
       condition, and the operating point at the nominal one, so a later
       stage, or an operating point at another condition, must not place a
@@ -1143,7 +1189,13 @@ def ledare_block(
       or LvsReport textproto to the test's undeclared outputs, with
       KLayout's `drc/drc.lyrdb` or netgen's report. Rules write their arguments
       (`name_<pdk>_drc_arguments`, `name_<pdk>_lvs_arguments`) from DRC's
-      LedareDrcInfo and LVS's LedareLvsInfo.
+      LedareDrcInfo and LVS's LedareLvsInfo, the DRC test's with what the
+      block lists for `drc` and for the hazards that a deck answers on
+      the PDK (`antenna`), from the LedareBlockInfo of `name`. The DRC
+      test passes when exactly the listed rules fail, each under its key:
+      it tells a hazard's rules from DRC's own by the PDK's answer to the
+      hazard (`Pdk.signoff`), from the descriptor in its runfiles
+      (`//ic/ledare/pdk:<pdk>_descriptor`).
     * `name_<pdk>_extraction`: the netlist extracted from the layout, with
       parasitic capacitances and wire resistance, and with the schematic's
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
@@ -1219,23 +1271,27 @@ def ledare_block(
       test (decisions/verification.md, "A generated layout that fails LVS
       fails the build"). Its simulations
       (`name_<pdk>_postlayout_simulations`) and reports
-      (`name_<pdk>_postlayout_report`) are built as `name_<pdk>`'s are.
+      (`name_<pdk>_postlayout_report`) are built as `name_<pdk>`'s are. It
+      passes when exactly the expectations that the block lists for
+      `postlayout` on the PDK fall short, which its arguments
+      (`name_<pdk>_postlayout_arguments`) give it, with the reports, from
+      the LedareBlockInfo of `name`; it is never tagged manual, so that
+      the block's other requirements stay checked.
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in ic/ledare/docs/writing_a_block.md.
     * `name_<pdk>_gds`: the layout, for use outside the package. The targets
       above are private to the package, so this is the only way to use the
-      layout elsewhere. If the block is known to fail post-layout on the PDK,
-      building it fails with the reason, and if it has no spec, saying so.
+      layout elsewhere. If the block is unfinished on the PDK, building it
+      fails, printing the entries, and if it has no spec, saying so.
 
     With `qualification_table`, also:
 
     * `name_qualification_table_check`: a test that the table is the
       datasheet of the spec checks' reports (ic/ledare/spec/datasheet.py)
       on every PDK, before layout and after it, which it reads from their
-      actions. For a block with `known_postlayout_failures` it is tagged
-      "manual", as the post-layout tests that it reads the reports of
-      are, so that `bazel test //...` skips it; run it by name.
+      actions; for a block that lists a post-layout shortfall, the table
+      shows it as it fails.
     * `name_qualification_table`: `bazel run` it with `-- --update` to
       write the table from those reports, which it builds first. It
       doesn't read the table, so it writes a block's first one too.
@@ -1266,62 +1322,67 @@ def ledare_block(
         work before a spec: it then has the checks that need no spec, not
         the spec checks, before or after layout, requirements or a sweep;
         and `name` fails to build, saying so, so that nothing uses a block
-        that nothing can judge, as for `known_postlayout_failures`.
+        that nothing can judge, as for an unfinished block.
       layout: The layout generator, as "module:function", or None. Its file
         is in this package, in `srcs` or in another block's library in
         `deps`.
-      known_postlayout_failures: Dict from PDK name to why the block is known
-        to fail its spec post-layout on that PDK, which mustn't be blank. Its
-        `name_<pdk>_postlayout` test is tagged "manual", so that `bazel test
-        //...` skips it until the design is fixed; it can still be run by name.
-        So is the qualification table's check, which reads its report. Its
-        `name_<pdk>_gds` fails to build, so that nothing can use the layout,
-        and so does `name`, so that no other block can use the block.
-      known_violations: What a check finds that the block accepts, by PDK,
-        check and item: a dict from PDK name to a dict from a check's key to a
-        dict from each shortfall, as the check's failure names it, to its
-        entry, a dict of `why`, which mustn't be blank, and, where the check
-        holds a PDK's figure, `at_most`, the worst ratio to the figure that the
-        block accepts, a number above 1. The checks that take entries, the form
-        of each one's items and whether it holds a figure are `CHECKS` in
-        ic/ledare/listing.bzl: `electromigration`'s item is a net and a layer
-        of its metal or cuts, "vdd: m3", over the PDK's limit there:
-        `{"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 1.3, "why":
-        "..."}}}}`; `matching`'s a matched group and a geometric rule, "M1/M2:
-        dummies" ("X1:M1/M2: same metal" for a group of the block placed as X1;
-        see RULES in ic/ledare/layout/matching.py); `symmetry`'s a parasitic
-        that differs from its mirror image's, as the report names it,
-        "capacitance between M1.d and vss", or a group and its parasitic rule,
-        "M1/M2: same coupling"; and `drops`'s a group whose drops fall short,
-        or aren't measured with its members off, "M1/M2"; a group by its
-        members joined by "/" in any order, `{"sky130A": {"matching": {"M1/M2:
-        dummies": {"why": "..."}}}}`. The `name_<pdk>_symmetry` test reads
-        `symmetry` and `drops`, and `name_<pdk>_matching` `matching`. A check's
-        test fails, naming them, on a shortfall that isn't listed, on a listed
-        one beyond its `at_most`, on one that no longer falls short, and on an
-        entry that names nothing that the check measures; it isn't tagged
-        manual, so the block's other items stay checked. The BUILD file fails
-        to load on a check that `CHECKS` doesn't have, on a process that lists
-        no check or a check no item, on an item that isn't in its check's form,
-        on an entry without why, on `at_most` where the check holds no figure
-        or its absence where it does, on a check of a layout in a block without
-        one, and on a check that `unchecked` names too. Each entry reaches its
-        test as a line of the test's arguments, which names its check
-        (`known_arguments` in listing.bzl), so an item or a reason with a line
-        break, or an item with a `|`, fails to load too.
+      known_violations: What a check finds that the block accepts, by PDK, check
+        and item: a dict from PDK name to a dict from a check's key to a dict
+        from each shortfall, as the check's failure names it, to its entry, a
+        dict of `why`, which mustn't be blank, and, where the check holds a
+        PDK's figure, `at_most`, the worst ratio to the figure that the block
+        accepts, a number above 1. The checks that take entries, the form of
+        each one's items and whether it holds a figure are `CHECKS` in
+        ic/ledare/listing.bzl: `electromigration`'s item is a net and a layer of
+        its metal or cuts, "vdd: m3", over the PDK's limit there: `{"gf180mcuD":
+        {"electromigration": {"vdd: m3": {"at_most": 1.3, "why": "..."}}}}`;
+        `matching`'s a matched group and a geometric rule, "M1/M2: dummies"
+        ("X1:M1/M2: same metal" for a group of the block placed as X1; see RULES
+        in ic/ledare/layout/matching.py); `symmetry`'s a parasitic that differs
+        from its mirror image's, as the report names it, "capacitance between
+        M1.d and vss", or a group and its parasitic rule, "M1/M2: same
+        coupling"; and `drops`'s a group whose drops fall short, or aren't
+        measured with its members off, "M1/M2"; a group by its members joined by
+        "/" in any order, `{"sky130A": {"matching": {"M1/M2: dummies": {"why":
+        "..."}}}}`; `drc`'s and a hazard's that a deck answers, `antenna`'s, a
+        rule as the DRC test prints it, its name in its deck's report ("M1.1")
+        or Magic's description of it ("Antenna violation detected at plane
+        metal1"); and `postlayout`'s a test of the spec and an expectation,
+        "delay: energy", as the qualification table names its rows, which falls
+        short at any of its conditions after layout. The `name_<pdk>_symmetry`
+        test reads `symmetry` and `drops`, `name_<pdk>_matching` `matching`,
+        `name_<pdk>_drc` `drc` and `antenna`, and `name_<pdk>_postlayout`
+        `postlayout`. A listed shortfall of `drc`, of a hazard that a deck
+        answers or of `postlayout`, which a foundry or the block's use rejects,
+        marks the block unfinished: its tests pass, but `name` and its
+        `name_<pdk>_gds` fail to build, printing the entries, so that no parent
+        and no chip uses it; a listed shortfall of another check is a trade-off
+        that a finished block accepts. A check's test fails, naming them, on a
+        shortfall that isn't listed, on a listed one beyond its `at_most`, on
+        one that no longer falls short, and on an entry that names nothing that
+        the check measures; it isn't tagged manual, so the block's other items
+        stay checked. The BUILD file fails to load on a check that `CHECKS`
+        doesn't have, on a process that lists no check or a check no item, on an
+        item that isn't in its check's form, on an entry without why, on
+        `at_most` where the check holds no figure or its absence where it does,
+        on a check of a layout in a block without one or of the spec's reports
+        in one without a spec, and on a check that `unchecked` names too. Each
+        entry reaches its test as a line of the test's arguments, which names
+        its check (`known_arguments` in listing.bzl), so an item or a reason
+        with a line break, or an item with a `|`, fails to load too.
       unchecked: Dict from a check's key to why it has nothing to read in the
-        block, a fact of the use, the same on every PDK, which mustn't be
-        blank, as `electromigration`'s where the block's spec declares no DC
-        state and no activity (`no_operating_point` and `no_activity` in its
-        class statement), or the block has no spec, and `drops`' where a
-        matched group asks for the drops and the spec declares no DC state, or
-        the block has no spec, as a clocked comparator's. The check's test
-        requires it there and refuses it where it has something to read, so
-        that it can't go stale, and reports the check as unchecked, with the
-        reason. Only of a check that a target may opt out of (`CHECKS`), of a
-        layout's only for a block with one, and not of a check that
-        `known_violations` lists; a reason with a line break fails to load, as
-        each is a line of its test's arguments.
+        block, a fact of the use, the same on every PDK, which mustn't be blank,
+        as `electromigration`'s where the block's spec declares no DC state and
+        no activity (`no_operating_point` and `no_activity` in its class
+        statement), or the block has no spec, and `drops`' where a matched group
+        asks for the drops and the spec declares no DC state, or the block has
+        no spec, as a clocked comparator's. The check's test requires it there
+        and refuses it where it has something to read, so that it can't go
+        stale, and reports the check as unchecked, with the reason. Only of a
+        check that a target may opt out of (`CHECKS`), of a layout's only for a
+        block with one, and not of a check that `known_violations` lists; a
+        reason with a line break fails to load, as each is a line of its test's
+        arguments.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -1363,7 +1424,7 @@ def ledare_block(
         children's are all its parameters states `{}` on each of its PDKs
         in `parameters`, and each child must have parameters on each of
         them. The children are among the block's dependencies, so one that
-        is known to fail post-layout fails `name`, with its reason, and in
+        is unfinished fails `name`, with its reason, and in
         its LedareBlockInfo, and the children test (`name_<pdk>_children`)
         checks that the schematic and the benches place other blocks'
         modules only so. A block with a layout places its children's cells,
@@ -1413,7 +1474,7 @@ def ledare_block(
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    _check_known(name, processes, bool(layout), known_postlayout_failures, known_violations, unchecked)
+    _check_known(name, processes, bool(layout), known_violations, unchecked, spec = bool(spec))
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1430,12 +1491,15 @@ def ledare_block(
     code = ":" + name + "_code"
     parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, bool(layout))
 
-    library, library_visibility = _library(name, package, visibility, known_postlayout_failures, spec = bool(spec))
+    # What it lists that a foundry or its use rejects, which marks it
+    # unfinished, by process.
+    unfinished_by_pdk = unfinished(known_violations)
+    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk, spec = bool(spec))
 
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on
-    # it. A parent's children are among its dependencies, so that one known
-    # to fail post-layout fails the parent's `name`, with its reason.
+    # it. A parent's children are among its dependencies, so that an
+    # unfinished one fails the parent's `name`, with its reason.
     py_library(
         name = name + "_code",
         srcs = srcs,
@@ -1497,7 +1561,7 @@ def ledare_block(
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
         shard_count = shard_count,
-        known_postlayout_failures = known_postlayout_failures,
+        unfinished = unfinished_by_pdk,
         visibility = library_visibility,
         qualification_table = qualification_table,
     )
@@ -1520,7 +1584,6 @@ def ledare_variant(
         parameters = {},
         requirements = {},
         has_layout = True,
-        known_postlayout_failures = {},
         known_violations = {},
         unchecked = {},
         size = "small",
@@ -1565,12 +1628,13 @@ def ledare_variant(
     * `name` is a rule that forwards the block's target, so that what
       depends on the variant imports the block's code, and returns
       LedareBlockInfo, with the block's code's entry points and binaries,
-      its children, and the variant's own files and known failures. If the
-      variant is known to fail its spec post-layout on any PDK, `name`
-      instead fails to build, giving the reason, and the variant is
+      its children, and the variant's own files and listings. If the
+      variant is unfinished, listing on any PDK a shortfall that marks it
+      so (see `ledare_block`'s `known_violations`), `name` instead fails to
+      build, giving the reason and the entries, and the variant is
       `name_library`, which only its own package and scratch code can use.
-      A variant of a block that is known to fail post-layout, or has no
-      spec, fails to build, as the block's `name` does.
+      A variant of a block that is unfinished, or has no spec, fails to
+      build, as the block's `name` does.
     * `name_<pdk>_parameters` and `name_<pdk>_requirements`, for each of
       its processes, are its parameters and requirements there, built by
       the block's own binaries, `name_merged_parameters` and
@@ -1603,11 +1667,10 @@ def ledare_variant(
         True, the default, for one that has, whose layout the variant
         draws and checks; False for one with only a schematic, a bench and
         a spec, whose variant has only the targets before layout, as the
-        block has, and takes neither `known_*` nor `layout_golden`, which
-        are of a layout.
-      known_postlayout_failures: As `ledare_block`'s, for the variant: no
-        reason is the block's, as each is a claim about its sizes.
-      known_violations: As `ledare_block`'s, for the variant.
+        block has, and takes no `layout_golden`, nor a listing of a check
+        of a layout, which are of a layout.
+      known_violations: As `ledare_block`'s, for the variant: no entry is
+        the block's, as each is a claim about its sizes and its use.
       unchecked: As `ledare_block`'s, for the variant, a use
         of its own: not the block's.
       size: Size of the variant's layout's golden test (default small), as
@@ -1636,12 +1699,13 @@ def ledare_variant(
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
-    _check_known(name, processes, has_layout, known_postlayout_failures, known_violations, unchecked)
+    _check_known(name, processes, has_layout, known_violations, unchecked)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
     package = native.package_name()
-    library, library_visibility = _library(name, package, visibility, known_postlayout_failures)
+    unfinished_by_pdk = unfinished(known_violations)
+    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk)
 
     # Its parameters and requirements on each process, over its block's,
     # which its checks read, and its tests and binaries through
@@ -1697,7 +1761,7 @@ def ledare_variant(
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
         shard_count = shard_count,
-        known_postlayout_failures = known_postlayout_failures,
+        unfinished = unfinished_by_pdk,
         visibility = library_visibility,
         qualification_table = qualification_table,
     )
@@ -1841,13 +1905,19 @@ def listing_args(pdk, checks, known_violations = {}, unchecked = {}):
     lines = unchecked_arguments(unchecked, checks) + known_arguments(known_violations, pdk, checks)
     return [_quoted(line) for line in lines]
 
+# The checks that DRC's action runs, which the DRC test reads: `drc`, and
+# the hazards that a deck answers (`deck` in CHECKS).
+_DRC_CHECKS = ["drc"] + [check for check, rules in CHECKS.items() if rules.deck and check != "drc"]
+
 def _drc_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_process(info, ctx.attr.pdk)
     drc = ctx.attr.drc[LedareDrcInfo]
     out = _arguments_file(ctx, [
         "drc",
         "--report=" + _rlocationpath(ctx, drc.report),
         "--files=" + _rlocationpath(ctx, drc.files),
-    ])
+    ] + known_arguments(info.known_violations, ctx.attr.pdk, _DRC_CHECKS))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, drc.report, drc.files]),
@@ -1856,12 +1926,18 @@ def _drc_arguments_impl(ctx):
 # The DRC test's arguments, a file of them, one a line, which the test reads
 # (`@` and its path in the runfiles; see ic/ledare/layout/reading.py): DRC's
 # report and the directory of KLayout's report of where each violation is,
-# from its LedareDrcInfo, with them in its runfiles.
+# from its LedareDrcInfo, with them in its runfiles, and the target's
+# entries of `known_violations` for `drc` and for the hazards that a deck
+# answers on the process, from its LedareBlockInfo, as listing.bzl writes
+# them for every check. Which of a deck's rules are a hazard's the test
+# reads from the PDK's descriptor, a dependency of its own, not from these.
 _drc_arguments = rule(
     implementation = _drc_arguments_impl,
     attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The layout's `name_<pdk>_drc_report`.
         "drc": attr.label(mandatory = True, providers = [LedareDrcInfo]),
+        "pdk": attr.string(mandatory = True),
     },
 )
 
@@ -1887,7 +1963,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, known_failure = None, spec = True):
+def _layout_targets(name, block, pdk, unfinished = [], spec = True):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout generator, its binary and the
@@ -1897,28 +1973,26 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     reports their tests read. What is chosen when BUILD files load is
     stated here: the targets' names and their outputs', which other targets
     name as files, the tests' sizes and dependencies, and whether the block
-    is known to fail post-layout or has a spec. Whether the block has a layout is known then
-    too: call this only for one that has. See `ledare_block` for each
-    target.
+    is unfinished on `pdk` or has a spec. Whether the block has a layout is
+    known then too: call this only for one that has. See `ledare_block` for
+    each target.
 
     Args:
       name: The targets' prefix, `<block>_<pdk>`.
-      block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block without a spec), which returns its
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec), which returns its
         LedareBlockInfo.
       pdk: The process, one of the block's.
-      known_failure: Why the block is known to fail its spec post-layout on
-        `pdk`, which `name_gds` then fails to build with, or None.
+      unfinished: What the block lists on `pdk` that marks it unfinished,
+        each "<check>'s <item> (<why>)" (`unfinished` in listing.bzl),
+        which `name_gds` then fails to build with; empty for none.
       spec: Whether the block has a spec: without one, nothing can judge
         it, so `name_gds` fails to build, saying so.
     """
 
-    if known_failure != None and not known_failure.strip():
-        fail("%s: the reason why the block is known to fail post-layout on %s is empty" % (name, pdk))
-
     # The layout's targets are private to the package: elsewhere, a layout is
-    # only used through name_<pdk>_gds, which fails to build, giving the
-    # reason, if the block is known to fail its spec post-layout there.
+    # only used through name_<pdk>_gds, which fails to build, printing the
+    # entries, if the block is unfinished there.
     private = ["//visibility:private"]
     layout = ":" + name + "_layout"
     gds = name + ".gds"
@@ -1969,15 +2043,16 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     layout_gds(
         name = name + "_gds",
         layout = layout,
-        known_failure = known_failure or "",
+        unfinished = unfinished,
         without_spec = not spec,
         # Not built by `bazel build //...`, only by what needs it.
-        tags = ["manual"] if known_failure != None or not spec else [],
+        tags = ["manual"] if unfinished or not spec else [],
     )
 
     # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
     # with the PDK's decks, as a build action, as LVS does; the DRC test
-    # reads its report.
+    # reads its report, by what the block lists, and tells a hazard's rules
+    # from DRC's own by the PDK's answers, from its descriptor.
     layout_drc(
         name = name + "_drc_report",
         layout = layout,
@@ -1988,7 +2063,9 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     _drc_arguments(
         name = name + "_drc_arguments",
         testonly = True,
+        block = block,
         drc = ":" + name + "_drc_report",
+        pdk = pdk,
         tags = ["manual"],
         visibility = private,
     )
@@ -1998,7 +2075,10 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
         main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
         data = [":" + name + "_drc_arguments"],
-        deps = ["//ic/ledare/layout:reading"],
+        deps = [
+            "//ic/ledare/layout:reading",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ],
     )
     _lvs_arguments(
         name = name + "_lvs_arguments",
@@ -2474,8 +2554,8 @@ def _layout_checks(name, block, pdk):
     Args:
       name: The targets' prefix, `<block>_<pdk>`, as `_layout_targets`'s,
         which makes the layout and its extraction.
-      block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block without a spec), which returns its
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec), which returns its
         LedareBlockInfo.
       pdk: The process, one of the block's.
     """
@@ -2712,8 +2792,8 @@ def _golden_arguments_impl(ctx):
 _golden_arguments = rule(
     implementation = _golden_arguments_impl,
     attrs = {
-        # A block's `name` (`name_library` for a known post-layout
-        # failure, or for a block without a spec), or another library that
+        # A block's `name` (`name_library` for an unfinished
+        # block, or for one without a spec), or another library that
         # holds the layout generator.
         "block": attr.label(mandatory = True),
         "changes": attr.string_list(),
@@ -2848,8 +2928,8 @@ def _block_golden_test(name, block, prefix, processes, golden, size):
 
     Args:
       name: The test, `<block>_layout_golden`.
-      block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block without a spec), which returns its
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec), which returns its
         LedareBlockInfo.
       prefix: The prefix of the layouts' targets, the block's name.
       processes: The block's processes, in the order of its entries.
@@ -2997,8 +3077,8 @@ def _children_arguments_impl(ctx):
 _children_arguments = rule(
     implementation = _children_arguments_impl,
     attrs = {
-        # The block's `name` (`name_library` for a known post-layout
-        # failure, or for a block without a spec).
+        # The block's `name` (`name_library` for an unfinished
+        # block, or for one without a spec).
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
         "pdk": attr.string(mandatory = True),
     },
@@ -3015,8 +3095,8 @@ def _children_test(name, block, pdk):
 
     Args:
       name: The test, `<block>_<pdk>_children`.
-      block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block without a spec).
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec).
       pdk: The process, one of the block's and every child's.
     """
     arguments = name + "_arguments"
@@ -3049,7 +3129,7 @@ def _block_checks(
         golden,
         size,
         shard_count,
-        known_postlayout_failures,
+        unfinished,
         visibility,
         spec = True,
         qualification_table = None):
@@ -3061,13 +3141,14 @@ def _block_checks(
     time, so the block's target is all that they need of it, in any
     package. What is chosen when BUILD files load is given here: the
     targets' names, the block's processes and whether it has a layout,
-    which decide which targets exist, the tests' sizes, and the known
-    failures, which tag tests "manual". See `ledare_block` for each target.
+    which decide which targets exist, the tests' sizes, and what the block
+    lists that marks it unfinished, which its GDS fails to build with. See
+    `ledare_block` for each target.
 
     Args:
       name: The targets' prefix, the block's name.
-      block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block without a spec), which returns its
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec), which returns its
         LedareBlockInfo.
       processes: The block's processes.
       layout: Whether the block has a layout generator, which decides
@@ -3080,8 +3161,8 @@ def _block_checks(
       size: The size of the layout's golden test, as `ledare_block`'s
         `size` says.
       shard_count: The spec checks' shards, each an action.
-      known_postlayout_failures: Dict from PDK name to why the block is
-        known to fail its spec post-layout there.
+      unfinished: What the block lists that marks it unfinished, by
+        process, as `unfinished` in listing.bzl gives it.
       visibility: The parameters library's: the block's, or for a block
         that isn't finished, `name_library`'s.
       spec: Whether the block has a spec, without which it has no spec
@@ -3123,7 +3204,6 @@ def _block_checks(
                 block = block,
                 pdk = pdk,
                 shard_count = shard_count,
-                tags = [],
                 layout = drawn,
             ))
         if not layout:
@@ -3132,7 +3212,7 @@ def _block_checks(
             name = name + "_" + pdk,
             block = block,
             pdk = pdk,
-            known_failure = known_postlayout_failures.get(pdk),
+            unfinished = unfinished.get(pdk, []),
             spec = spec,
         )
         _layout_checks(
@@ -3141,12 +3221,14 @@ def _block_checks(
             pdk = pdk,
         )
         if spec:
+            # It passes when exactly the expectations that the block lists
+            # for `postlayout` on the process fall short, so it isn't tagged
+            # manual, and the block's other requirements stay checked.
             reports.append(_spec_check(
                 name = name + "_" + pdk + "_postlayout",
                 block = block,
                 pdk = pdk,
                 shard_count = shard_count,
-                tags = ["manual"] if pdk in known_postlayout_failures else [],
                 layout = drawn,
                 extracted = name + "_" + pdk + "_extracted.spice",
                 lvs = name + "_" + pdk + "_lvs_report.binarypb",
@@ -3166,19 +3248,12 @@ def _block_checks(
         )
 
     if qualification_table:
-        # Its check reads the known post-layout failures' reports, so it is
-        # manual too, as their tests are.
-        _qualification_table(
-            name,
-            qualification_table,
-            reports,
-            tags = ["manual"] if known_postlayout_failures else [],
-        )
+        _qualification_table(name, qualification_table, reports)
 
     # Checks variants of the parameters against the spec, which a block
     # may lack; see ic/ledare/docs/sweeps.md. It
-    # depends on the library, also if the block is known to fail
-    # post-layout: a sweep is how to explore fixes.
+    # depends on the library, also if the block is unfinished: a sweep is
+    # how to explore fixes.
     if not spec:
         return
     _sweep_arguments(
@@ -3199,7 +3274,7 @@ def _block_checks(
         ] + ["//ic/ledare/pdk:" + pdk for pdk in processes],
     )
 
-def _qualification_table(name, table, reports, tags):
+def _qualification_table(name, table, reports):
     """A block's qualification table's test, and the binary that writes it.
 
     The test checks that the table is the datasheet of the block's reports.
@@ -3215,8 +3290,6 @@ def _qualification_table(name, table, reports, tags):
       name: The block's name.
       table: The table's path in the package, e.g. "qualification.md".
       reports: The labels of the block's checks' reports.
-      tags: The test's tags: "manual" for a block known to fail
-        post-layout, whose post-layout tests are.
     """
     package = native.package_name()
     binary = name + "_qualification_table"
@@ -3232,7 +3305,6 @@ def _qualification_table(name, table, reports, tags):
         args = ["--table=$(rlocationpath %s)" % table] + args,
         data = [table] + reports,
         deps = deps,
-        tags = tags,
     )
     py_binary(
         name = binary,

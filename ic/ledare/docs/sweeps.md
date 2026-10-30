@@ -45,8 +45,10 @@ tail6    13.5x20.1  0    ok   3 unchecked  10     -   271µm^2 / 271µm^2  13.5�
 
 Each cell is the expectation's worst value over all the spec's conditions,
 before and after layout (schematic / post-layout). `!2` means it fails at two
-conditions. DRC is the number of violations; LVS must say `ok` for a
-post-layout result to appear. `sym` says whether the mirror images of nets
+conditions, also where the block lists the expectation under `postlayout`,
+as a sweep doesn't read `known_violations`. DRC is the number of
+violations, of every deck that DRC's action runs, an antenna's among them,
+listed or not; LVS must say `ok` for a post-layout result to appear. `sym` says whether the mirror images of nets
 have the same parasitics and the members of matched groups what their
 levels' parasitic rules ask for (`ok`, or how many parasitics differ,
 `2 off`, how many rules the groups fall short of, `1 short`, and how many

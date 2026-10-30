@@ -21,8 +21,11 @@ message SizedParameters {
   ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
 }
 
-// What a use requires of it: the area of its cell.
+// What a use requires of it: the area of its cell; and, of a use that a
+// test makes up, what only the schematic meets, so that its spec after
+// layout falls short (./elsewhere's sized_unfinished).
 message SizedRequirements {
   ledare.Area max_area = 1 [features.field_presence = LEGACY_REQUIRED];
   ledare.Area min_area = 2;
+  bool schematic_only = 3;
 }

@@ -637,8 +637,9 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(code, 0)
         return report, files
 
-    def _drc_test(self, report: Path, files: Path) -> tuple[int, str]:
-        """The DRC test of the report that the action wrote."""
+    def _drc_test(self, report: Path, files: Path, *known: str) -> tuple[int, str]:
+        """The DRC test of the report that the action wrote, by what a
+        target lists, `known`, each "<check>|<item>||<why>"."""
         outputs = self.directory / "outputs"
         outputs.mkdir(exist_ok=True)
         printed = io.StringIO()
@@ -646,7 +647,14 @@ class CheckTest(unittest.TestCase):
             mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
             contextlib.redirect_stdout(printed),
         ):
-            code = reading.main(["drc", f"--report={report}", f"--files={files}"])
+            code = reading.main(
+                [
+                    "drc",
+                    f"--report={report}",
+                    f"--files={files}",
+                    *(f"--known={entry}" for entry in known),
+                ]
+            )
         return code, printed.getvalue()
 
     def test_the_drc_action_and_its_test(self) -> None:
@@ -713,7 +721,9 @@ class CheckTest(unittest.TestCase):
         least gate on a long m1 wire, with the node's figure against its
         limit, a rectangle of the gate and one of the antenna, in nm, and
         the DRC test fails on it, printing it under its plane's rule, in
-        um."""
+        um, the antenna's, as the PDK's answer claims every violation of
+        the deck: it passes with the rule listed under `antenna`, and fails
+        with it under `drc`, naming the key."""
         if not self.pdk.descriptor.verification.HasField("magic_antenna"):
             self.skipTest(f"{PDK}'s KLayout deck checks its antennas")
         cell = fixtures.antenna(self.pdk)
@@ -744,8 +754,26 @@ class CheckTest(unittest.TestCase):
         self.assertTrue(drawn("m1", "g", violation.antenna), violation)
         code, printed = self._drc_test(report, files)
         self.assertEqual(code, 1, printed)
-        rule = "1  Antenna violation detected at plane metal1\n"
-        self.assertIn(rule + " " * 12 + reading.describe_antenna(violation), printed)
+        rule = "Antenna violation detected at plane metal1"
+        self.assertIn(
+            f"1  {rule} (antenna)\n" + " " * 12 + reading.describe_antenna(violation),
+            printed,
+        )
+        self.assertIn(
+            f"{rule} fails, 1 violation(s) of magic_antenna antennacheck, which "
+            f"known_violations doesn't list for antenna on {PDK}",
+            printed,
+        )
+        code, printed = self._drc_test(report, files, f"antenna|{rule}||a test")
+        self.assertEqual(code, 0, printed)
+        self.assertIn(f"1  {rule} (antenna); known: a test", printed)
+        code, printed = self._drc_test(report, files, f"drc|{rule}||a test")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            f"known_violations lists {rule} for drc, but it is antenna's, as {PDK}'s "
+            "answer to antenna claims it: list it under antenna",
+            printed,
+        )
 
     def test_a_drc_action_that_cant_check_writes_no_report(self) -> None:
         """A layout that the decks can't check, a GDS of two top cells,
