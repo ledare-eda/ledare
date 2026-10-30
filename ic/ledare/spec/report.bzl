@@ -61,8 +61,8 @@ def _spec_report_impl(ctx):
 spec_report = rule(
     implementation = _spec_report_impl,
     attrs = {
-        # The block's `name` (`name_library` for a known post-layout
-        # failure), whose LedareBlockInfo says what to check.
+        # The block's `name` (`name_library` for an unfinished block, or
+        # for one without a spec), whose LedareBlockInfo says what to check.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The extracted netlist and the LVS report of its layout, for a
         # check after layout.

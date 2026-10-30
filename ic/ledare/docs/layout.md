@@ -496,8 +496,9 @@ judges it by what the block lists, so that a change to what the block
 lists reruns only the test; the test prints what the report says and
 writes it as textproto to its outputs, `<check>_report.textproto` in
 `bazel-testlogs/<package>/<test>/test.outputs/`, marked with what the
-block lists. An action that can't run its check, a DRC deck that fails,
-say, fails the build with the check's error.
+block lists (the DRC test prints it beside each rule instead). An action
+that can't run its check, a DRC deck that fails, say, fails the build
+with the check's error.
 
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
@@ -693,7 +694,14 @@ violation under it, with where a gate of the node is, Magic's ratio and
 limit and the node's figure, their ratio, and a rectangle of a gate and
 one of the antenna (the piece that Magic reached last, which needn't be
 its long wire), in um. GF180MCU's KLayout deck reports antennas among its
-rules (`ANT.1`, `ANT.8`, `ANT.16_i_ANT.2`, ...). To fix an antenna,
+rules (`ANT.1`, `ANT.8`, `ANT.16_i_ANT.2`, ...). The test prints a rule
+that is the antenna's, as the PDK's answer to the hazard claims it, with
+`(antenna)`: its key in `known_violations`, where a rule of DRC's own has
+`drc`. A violation that the block can't fix yet is listed there, by its
+rule as the test prints it, `M1.1` or Magic's description, with whose it
+is in `why` (see [writing_a_block.md](writing_a_block.md#build)); a
+listed one marks the block unfinished, so that nothing uses it until it
+is fixed. To fix an antenna,
 join the gate to its long wire through a higher layer near the gate: a
 plane's pieces count against a gate only once that plane joins them to
 it, so the lower plane's long wire then counts for no gate (Ledare draws

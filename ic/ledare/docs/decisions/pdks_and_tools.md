@@ -107,8 +107,9 @@ PDK data).
 
 **DRC, LVS and extraction depend on a PDK's files, not on Ledare's copies of
 its models.** They read the PDK's decks and setup but no models, so their
-tools and the DRC tests depend on `//ic/ledare/pdk:<pdk>_verification`, the
-descriptor and the PDK's files, and `:<pdk>` adds the copies for what
+tools depend on `//ic/ledare/pdk:<pdk>_verification`, the descriptor and
+the PDK's files, the DRC tests, which read the descriptor alone, on
+`//ic/ledare/pdk:<pdk>_descriptor`, and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them
 (!253). *Rejected:* one target with the copies (every change to them
@@ -125,8 +126,11 @@ that a block's own layout or circuit can break, and `Signoff`
 this order of preference:
 - `deck`: one of the descriptor's decks, which DRC's action runs, and
   the rules of it that report the hazard, by the names that the DRC
-  report gives them (`DrcRule.name`), which only the conformance suite
-  reads (below); none of a deck of the hazard alone, Magic's antenna check
+  report gives them (`DrcRule.name`), which only tests read: the
+  conformance suite (below), and a block's DRC test, which judges a rule
+  that the answer claims under the hazard's key (verification.md, "The
+  DRC test reads `drc` and each hazard that a deck answers under its own
+  key, ..."); none of a deck of the hazard alone, Magic's antenna check
   (`MAGIC_ANTENNA`), every violation of which is the hazard's; and none
   by Magic's DRC, whose rules have no names in its report;
 - `limits`: what a check of Ledare's reads, with `source`, the document

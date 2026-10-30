@@ -13,7 +13,7 @@ load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
 # whose parameters expose its width and fingers to variants in other
 # packages, a variant of it here, which sets its length too, and in
 # ./elsewhere, variants that set only what it exposes, and one that is
-# known to fail. Then a variant of a block without a layout, and what
+# unfinished. Then a variant of a block without a layout, and what
 # fails where a variant and its block disagree on whether it has one.
 
 proto_library(

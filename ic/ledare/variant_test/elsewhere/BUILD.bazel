@@ -1,7 +1,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
-load("//ic/ledare:layout_check_test.bzl", "layout_action_test")
+load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
@@ -102,13 +102,19 @@ block_info_test(
     unchecked = {"electromigration": NOTHING_TO_READ},
 )
 
-# A variant that is known to fail post-layout: no reason is its block's,
-# and its `name` and its GDS fail to build, with its own.
+# A variant that is unfinished: its use asks for what only the schematic
+# meets, so its spec after layout falls short, which it lists, its own
+# entry, not its block's, as its post-layout test reads it
+# (sized_unfinished_postlayout_arguments_test); its `name` and its GDS fail
+# to build, printing it.
 ledare_variant(
     name = "sized_unfinished",
     block = "//ic/ledare/variant_test:sized",
-    known_postlayout_failures = {"gf180mcuD": "a test of a variant's known failure"},
+    known_violations = {"gf180mcuD": {"postlayout": {"schematic_only: unextracted": {
+        "why": "a test of a variant's listed post-layout shortfall",
+    }}}},
     parameters = {"gf180mcuD": {}},
+    requirements = {"gf180mcuD": {"schematic_only": True}},
     unchecked = {"electromigration": NOTHING_TO_READ},
 )
 
@@ -121,14 +127,24 @@ py_library(
 
 fails_to_build_test(
     name = "user_test",
-    message = "//ic/ledare/variant_test/elsewhere:sized_unfinished is known to fail its spec post-layout (gf180mcuD: a test of a variant's known failure), so no other block can use it",
+    message = "//ic/ledare/variant_test/elsewhere:sized_unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD postlayout's schematic_only: unextracted (a test of a variant's listed post-layout shortfall), so no other block can use it",
     target_under_test = ":user",
 )
 
 fails_to_build_test(
     name = "sized_unfinished_gds_test",
-    message = "//ic/ledare/variant_test/elsewhere:sized_unfinished is known to fail its spec post-layout on gf180mcuD (a test of a variant's known failure), so its layout can't be used",
+    message = "//ic/ledare/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its BUILD.bazel lists what a foundry or its use rejects, postlayout's schematic_only: unextracted (a test of a variant's listed post-layout shortfall), so its layout can't be used",
     target_under_test = ":sized_unfinished_gf180mcuD_gds",
+)
+
+check_arguments_test(
+    name = "sized_unfinished_postlayout_arguments_test",
+    arguments = [
+        "_main/ic/ledare/variant_test/elsewhere/sized_unfinished_gf180mcuD_postlayout_report_0.textproto",
+        "--known=postlayout|schematic_only: unextracted||a test of a variant's listed post-layout shortfall",
+    ],
+    files = [],
+    target_under_test = ":sized_unfinished_gf180mcuD_postlayout_arguments",
 )
 
 # Whether a variant may set only what the block exposes is decided by the
@@ -187,7 +203,7 @@ layout_action_test(
 
 # A block that isn't finished keeps its parameters library to its package
 # and scratch code, as its `name_library`, whatever its own visibility: one
-# that is known to fail post-layout, and one without a spec, whose
+# that lists what marks it unfinished, and one without a spec, whose
 # `visibility` includes this package.
 _UNFINISHED = {
     "unfinished": "//ic/ledare/known_failure_test:unfinished_parameters",

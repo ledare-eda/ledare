@@ -639,9 +639,9 @@ class DescriptorTest(unittest.TestCase):
 
     def test_what_is_unanswered_is_named(self) -> None:
         """A hazard left out, an empty answer, and each answer without what
-        it needs, a deck of the hazard alone with rules, or Magic's DRC,
-        whose rules have no names, on a copy of gf180mcuD's descriptor,
-        whose decks are KLayout's."""
+        it needs, a deck of the hazard alone with rules, Magic's DRC, whose
+        rules have no names, or a rule that another answer claims, on a copy
+        of gf180mcuD's descriptor, whose decks are KLayout's."""
         loaded = pdk_lib.load("gf180mcuD").descriptor
 
         def broken(change: Callable[[pdk_pb2.Signoff], object]) -> list[str]:
@@ -659,6 +659,12 @@ class DescriptorTest(unittest.TestCase):
         def empty(signoff: pdk_pb2.Signoff) -> None:
             signoff.tap_distance.ClearField("limits")
             signoff.tap_distance.limits.SetInParent()
+
+        def shared(signoff: pdk_pb2.Signoff) -> None:
+            """A rule that two answers claim, which the DRC test couldn't
+            list under one hazard's key."""
+            signoff.well_bias.deck.CopyFrom(signoff.antenna.deck)
+            del signoff.well_bias.deck.rules[1:]
 
         for change, problems in (
             (lambda s: s.ClearField("aging"), ["aging: unanswered"]),
@@ -693,6 +699,7 @@ class DescriptorTest(unittest.TestCase):
                 ],
             ),
             (empty, ["tap_distance: empty figures"]),
+            (shared, ["well_bias: claims ANT.1 of its deck, as antenna does"]),
         ):
             with self.subTest(problems[0]):
                 self.assertEqual(broken(change), problems)

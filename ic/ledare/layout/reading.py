@@ -5,6 +5,7 @@ test judges reruns tests alone (decisions/verification.md, "No action's
 program contains a test's judging code").
 
     reading drc --report=<rlocation> --files=<rlocation>
+        [--known=drc|<rule>||<why> ...] [--known=antenna|<rule>||<why> ...]
     reading lvs --report=<rlocation> --netgen_report=<rlocation>
     reading symmetry --report=<rlocation> [--unchecked=drops|<why>]
         [--known=symmetry|<parasitic>||<why> ...]
@@ -19,10 +20,16 @@ program contains a test's judging code").
          ...]
 
 `drc` and `lvs` read the reports of DRC (ic/ledare/layout/drc_check.py's
-`drc-report`) and of LVS (ic/ledare/layout/lvs.py). Each other test judges
-its report by what the target lists, `known_violations` and `unchecked`, in
-lines that name each check (ic/ledare/listing.py), each item as the test's
-failures name it, a group by its members joined by "/" in any order.
+`drc-report`) and of LVS (ic/ledare/layout/lvs.py). `drc` and each other
+test but `lvs` judge their reports by what the target lists,
+`known_violations` and `unchecked`, in lines that name each check
+(ic/ledare/listing.py), each item as the test's failures name it, a group
+by its members joined by "/" in any order. `drc` reads `drc`, the rules of
+the decks that DRC's action runs, each by its name in its deck's report
+("M1.1") or Magic's description of it, and, under its own key, each hazard
+of the catalogue that the PDK answers by a deck (`antenna`), whose rules
+it tells from DRC's own by the PDK's answer, from the PDK's descriptor,
+which it loads itself (`drc_problems`).
 `symmetry` reads two checks: `symmetry`, the parasitics that differ from
 their mirror images', "capacitance between M1.d and vss", and the groups'
 parasitic rules but the drops, "M1/M2: same coupling"; and `drops`, the
@@ -50,7 +57,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
@@ -60,9 +67,11 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, listing
-from ic.ledare.layout import cell_pb2, matching_reading, mirror, verification_pb2
+from ic.ledare.layout import cell_pb2, eda, matching_reading, mirror, verification_pb2
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.matching import RULES as MATCHING_RULES
+from ic.ledare.layout.signoff import catalogue
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 
 
@@ -581,16 +590,219 @@ def describe_antenna(violation: verification_pb2.AntennaViolation) -> str:
     )
 
 
+# The key of DRC's own rules in `known_violations` (`CHECKS` in
+# ic/ledare/listing.bzl): those of no hazard that a deck answers, each of
+# which has the key of its field of the catalogue (`antenna`).
+DRC = "drc"
+
+
+def drc_item(rule: verification_pb2.DrcRule) -> str:
+    """A rule of DRC's decks as `known_violations` lists it, and this test
+    prints it: its name in its deck's report, a KLayout deck's category
+    ("M1.1", "ANT.16_i_ANT.2"), or, of a deck that names its rules by
+    description alone, Magic's, the description ("Antenna violation
+    detected at plane metal1")."""
+    return rule.name or rule.description
+
+
+def _deck(deck: verification_pb2.DrcDeck) -> str:
+    """A deck that ran, for people: its kind and its file or style,
+    "klayout_drc gf180mcu.drc"."""
+    return f"{pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()} {deck.deck}"
+
+
+@dataclass(frozen=True)
+class DrcFinding:
+    """A rule of a deck that DRC's action ran that found violations, by the
+    key that lists it, `drc` or a hazard's, and its item."""
+
+    key: str
+    item: str
+    rule: verification_pb2.DrcRule
+    deck: str
+
+
+def drc_finding(
+    descriptor: pdk_pb2.Pdk,
+    deck: verification_pb2.DrcDeck,
+    rule: verification_pb2.DrcRule,
+) -> DrcFinding:
+    """`rule` of `deck`, under the key that lists it: the hazard whose
+    answer by a deck in `descriptor` claims it (`catalogue.claims`), or
+    `drc`. Raises ValueError for a rule that two answers claim, which a
+    descriptor's test refuses (`catalogue.unanswered`)."""
+    keys = [
+        hazard
+        for hazard, answer in catalogue.decked(descriptor).items()
+        if catalogue.claims(answer, deck.kind, rule.name)
+    ]
+    if len(keys) > 1:
+        raise ValueError(
+            f"{descriptor.name}'s answers to {' and '.join(keys)} each claim "
+            f"{drc_item(rule)}"
+        )
+    return DrcFinding(keys[0] if keys else DRC, drc_item(rule), rule, _deck(deck))
+
+
+def drc_findings(
+    report: verification_pb2.DrcReport, descriptor: pdk_pb2.Pdk
+) -> list[DrcFinding]:
+    """Each rule of `report` that found violations, by deck, under the key
+    that lists it (`drc_finding`)."""
+    return [
+        drc_finding(descriptor, deck, rule)
+        for deck in report.decks
+        for rule in deck.rules
+        if rule.violations
+    ]
+
+
+def drc_problems(
+    report: verification_pb2.DrcReport,
+    descriptor: pdk_pb2.Pdk,
+    listed: Mapping[str, Mapping[str, listing.Entry]],
+    checked: Collection[str] = (),
+) -> list[str]:
+    """What fails DRC's report of a layout by what its target lists for
+    `drc` and for the hazards that a deck answers, `listed`, by key and
+    item: a rule that fails and that the target doesn't list under its key
+    (`drc_findings`), which says under which where the target lists it
+    under another; and a listed one that doesn't fail: of a hazard that the
+    PDK, `descriptor`, answers by no deck, of another key, that no longer
+    fails, or that names no rule of the decks. `checked` is every rule that
+    a deck checked, by name, where its report lists them (a KLayout deck's
+    categories), by which a rule that no longer fails is told from one
+    that names none; Magic names its rules by description, and only those
+    that fail. A report whose decks' rules don't count its violations is
+    refused too."""
+    answers = catalogue.decked(descriptor)
+    found = drc_findings(report, descriptor)
+    problems: list[str] = []
+    counted = sum(finding.rule.violations for finding in found)
+    if counted != report.violations:
+        problems.append(
+            f"the report counts {report.violations} violation(s), but its decks' "
+            f"rules {counted}"
+        )
+    failing = {(finding.key, finding.item) for finding in found}
+    keys = {finding.item: finding.key for finding in found}
+
+    def whose(key: str) -> str:
+        if key == DRC:
+            return f"{DRC}'s, a rule of no hazard that a deck answers on {report.pdk}"
+        return f"{key}'s, as {report.pdk}'s answer to {key} claims it"
+
+    for finding in found:
+        if finding.item in listed.get(finding.key, {}):
+            continue
+        elsewhere = sorted(
+            key for key, items in listed.items() if finding.item in items
+        )
+        if elsewhere:
+            problems.append(
+                f"known_violations lists {finding.item} for {', '.join(elsewhere)}, "
+                f"but it is {whose(finding.key)}: list it under {finding.key}"
+            )
+        else:
+            problems.append(
+                f"{finding.item} fails, {finding.rule.violations} violation(s) of "
+                f"{finding.deck}, which known_violations doesn't list for "
+                f"{finding.key} on {report.pdk}"
+            )
+    # Of a rule that doesn't fail, the key that names it, where the PDK's
+    # answers name their rules (a KLayout deck's), and else DRC's, where a
+    # deck checked it.
+    named = {
+        rule: hazard for hazard, answer in answers.items() for rule in answer.rules
+    }
+    unnamed = any(
+        deck.kind in catalogue.UNNAMED | catalogue.WHOLE for deck in report.decks
+    )
+    for key, items in sorted(listed.items()):
+        for item in sorted(items):
+            lists = f"known_violations lists {item} for {key}"
+            if (key, item) in failing:
+                continue
+            if item in keys and item not in listed.get(keys[item], {}):
+                # It fails under another key, which doesn't list it: the
+                # failing rule says where it belongs.
+                continue
+            owner = keys.get(item) or named.get(item, DRC if item in checked else None)
+            if key != DRC and key not in answers:
+                problems.append(
+                    f"{lists}, but {report.pdk} answers {key} by no deck that "
+                    "DRC's action runs, so the DRC test doesn't check it"
+                )
+            elif item in keys:
+                problems.append(
+                    f"{lists}, but it is {whose(keys[item])}, which lists it too: "
+                    f"remove it from {key}"
+                )
+            elif owner is not None and owner != key:
+                problems.append(
+                    f"{lists}, but it is {whose(owner)}, and it no longer fails: "
+                    "remove it from the list"
+                )
+            elif owner is not None:
+                problems.append(
+                    f"{lists}, which no longer fails: remove it from the list"
+                )
+            elif unnamed:
+                problems.append(
+                    f"{lists}, which no deck reports on {report.pdk}: it no longer "
+                    "fails, or names no rule of the decks, each by its name in its "
+                    "deck's report (\"M1.1\") or Magic's description of it, as this "
+                    "test prints it: remove it from the list"
+                )
+            else:
+                problems.append(
+                    f"{lists}, which names no rule of the decks that ran on "
+                    f"{report.pdk}: {'; '.join(_deck(deck) for deck in report.decks)}"
+                )
+    return problems
+
+
+def describe_drc_rule(
+    finding: DrcFinding, known: Mapping[str, Mapping[str, listing.Entry]]
+) -> str:
+    """A rule that found violations, for people: how many, and its item as
+    `known_violations` lists it, which starts its description, or before
+    it, its key where it is a hazard's, and why the target accepts it, if
+    it does: "2  M1.1 : min. metal1 width : 0.23µm; known: why",
+    "1  Antenna violation detected at plane metal1 (antenna)"."""
+    rule = finding.rule
+    text = f"{rule.violations:6d}  "
+    if rule.description.startswith(finding.item):
+        text += rule.description
+    else:
+        text += f"{finding.item}: {rule.description}"
+    if finding.key != DRC:
+        text += f" ({finding.key})"
+    entry = known.get(finding.key, {}).get(finding.item)
+    return text + (f"; known: {entry.why}" if entry is not None else "")
+
+
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
+    """The DRC test: the report that its action wrote, by what the target
+    lists for `drc` and for the hazards that a deck answers, each under its
+    key, which it tells by the PDK's answers, from its descriptor."""
     report = _read(verification_pb2.DrcReport, args.report)
+    descriptor = pdk_lib.load(report.pdk).descriptor
+    known = listing.known(
+        args.known, (DRC, *(hazard for hazard, _ in catalogue.hazards(descriptor)))
+    )
+    listed = {key: items for key, items in known.items() if items}
     _write(report, outputs / "drc_report.textproto")
     shutil.copytree(_runfile(args.files), outputs / "drc", dirs_exist_ok=True)
+    lyrdb = outputs / "drc" / "drc.lyrdb"
+    checked = eda.read_klayout_categories(lyrdb) if lyrdb.exists() else []
     print(f"DRC of {report.cell} on {report.pdk}: {report.violations} violation(s)")
     for deck in report.decks:
         kind = pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()
         print(f"  {' '.join([kind, deck.deck, *deck.options])}: {deck.violations}")
         for rule in deck.rules:
-            print(f"    {rule.violations:6d}  {rule.description}")
+            finding = drc_finding(descriptor, deck, rule)
+            print(f"    {describe_drc_rule(finding, listed)}")
             # Magic's antenna check's, under the rule of their plane, as
             # eda.Antenna.rule describes it.
             for violation in deck.antennas:
@@ -598,9 +810,14 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
                     f"Antenna violation detected at plane {violation.plane}"
                 ):
                     print(f"            {describe_antenna(violation)}")
-    if report.violations and (outputs / "drc" / "drc.lyrdb").exists():
+    if report.violations and lyrdb.exists():
         print("Where each violation is: drc/drc.lyrdb in the test's outputs")
-    return report.violations == 0
+    problems = drc_problems(report, descriptor, listed, checked)
+    if problems:
+        print("\nThe DRC check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
 
 
 def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
@@ -683,8 +900,16 @@ def main(argv: Sequence[str]) -> int:
     for command in (drc, lvs, symmetry, matching, electromigration_):
         command.add_argument("--report", required=True)
     # The directory of KLayout's report of where each violation is, which the
-    # test copies to its outputs, for people.
+    # test copies to its outputs, for people, and reads the deck's rules
+    # from.
     drc.add_argument("--files", required=True)
+    drc.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        help="drc|<rule>||<why>, or <hazard>|<rule>||<why> of a hazard that a "
+        "deck answers, antenna|<rule>||<why>",
+    )
     lvs.add_argument("--netgen_report", required=True)
     symmetry.add_argument(
         "--known",

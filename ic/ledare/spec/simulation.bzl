@@ -253,8 +253,8 @@ def _spec_simulations_impl(ctx):
 spec_simulations = rule(
     implementation = _spec_simulations_impl,
     attrs = dict(_ATTRS, **{
-        # The block's `name` (`name_library` for a known post-layout
-        # failure, or for a block without a spec), whose LedareBlockInfo
+        # The block's `name` (`name_library` for an unfinished
+        # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The extracted netlist and the LVS report of its layout, for a
@@ -309,8 +309,8 @@ def _symmetry_simulations_impl(ctx):
 symmetry_simulations = rule(
     implementation = _symmetry_simulations_impl,
     attrs = dict(_ATTRS, **{
-        # The block's `name` (`name_library` for a known post-layout
-        # failure, or for a block without a spec), whose LedareBlockInfo
+        # The block's `name` (`name_library` for an unfinished
+        # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
@@ -370,8 +370,8 @@ def _electromigration_simulations_impl(ctx):
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
     attrs = dict(_ATTRS, **{
-        # The block's `name` (`name_library` for a known post-layout
-        # failure, or for a block without a spec), whose LedareBlockInfo
+        # The block's `name` (`name_library` for an unfinished
+        # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_layout`.

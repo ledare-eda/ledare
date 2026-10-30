@@ -147,11 +147,14 @@ the sizes being explored. [Requirements](decisions/specs.md#requirements),
 [costs](decisions/specs.md#area-power-and-delay) and
 [sweeps](decisions/specs.md#sweeps).
 
-**A block without a spec or with a known post-layout failure cannot be
-used by another block.** Its incomplete or failing checks remain
-explicit; the build refuses a target that would hide that state.
+**A block without a spec, or that lists a shortfall of `drc`, of a hazard
+that a deck answers or of `postlayout`, is unfinished: no other block can
+use it.** Its tests stay green and its incomplete or failing checks
+explicit; its `name` and its GDS fail to build, printing why, so that the
+build refuses a target that would hide that state. A shortfall of another
+check that it lists is a trade-off that a finished block accepts.
 [Spec](decisions/specs.md#a-block-without-a-spec) and
-[verification](decisions/verification.md#post-layout-specs) details.
+[verification](decisions/verification.md#reports-and-their-tests) details.
 
 ## PDKs and tools
 
@@ -222,10 +225,7 @@ holds a PDK's figure, and `unchecked = {"<check>": "why"}`, the same on
 every PDK, on `ledare_block` and `ledare_variant`. A check that they
 serve is strict both ways and keeps running; a check that a block can
 list adds its key to `CHECKS` (ic/ledare/listing.bzl), and the BUILD file
-fails to load on an entry that its check doesn't take. One attribute
-keeps its own form until proposals/signoff.md's step 2d-3 moves its check
-here: `known_postlayout_failures`, which tags the post-layout tests
-manual.
+fails to load on an entry that its check doesn't take.
 [Details](decisions/verification.md#reports-and-their-tests).
 
 **Every layout is checked by signoff DRC and LVS.** Post-layout results

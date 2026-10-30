@@ -146,12 +146,15 @@ query needs no solver request; those benches use the declared simulation API.
 No shapes change; the two blocks' explicit intents change module names
 and golden hashes.
 
-The SKY130 double tail's full post-layout spec remains manual for its known
-decision-time failures. A separate non-manual test runs only `test_coupling`
-against its generated extraction, passing LVS report and actual GDS digest,
-so that both PDKs' coupling ceilings run under `bazel test //...` without
-requiring unrelated failing simulations. It uses the filtered `run_spec` API;
-enabling the full known-failing spec would obscure the new regression check.
+The SKY130 double tail's full post-layout spec runs under `bazel test //...`,
+its coupling ceilings with it, as no post-layout test is manual
+(verification.md, "A post-layout shortfall is listed by expectation, ...").
+A separate test, `double_tail_sky130A_coupling_test`, still runs only
+`test_coupling` against the generated extraction, its passing LVS report and
+the actual GDS digest, through the filtered `run_spec` API, and holds what
+the spec doesn't: that the extracted coupling into each input is above zero,
+so that an extraction that lost the coupling capacitors, which the ceiling
+alone would pass, fails it.
 
 Shields and spacing are stack-local routing choices within
 `Plan.placement`: local axes and routing belong to `Stack`, while `Plan`
@@ -420,8 +423,8 @@ child's field, which would state the child's sizes twice, if the field
 isn't a message of the type that the child's generator takes, or if the
 child has no parameters on the process. The children are among the
 dependencies of the parent's code, `name_code`, so that the merger
-imports their generators and a child known to fail post-layout fails the
-parent's `name`, with its reason, as it fails the rule.
+imports their generators and an unfinished child fails the parent's
+`name`, printing its entries, as it fails the rule.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each
@@ -449,8 +452,8 @@ defines it (`Generator.module`) for that last rule. Nothing is simulated,
 so a later stage of a measurement, and a DC state at another
 condition, must not place a block that the first stage and the nominal
 one don't. A block that names no children has the test too, so a parent
-that forgets them fails. An undeclared instance has no `known_*`
-exemption, as a known post-layout failure has, because declaring a
+that forgets them fails. An undeclared instance takes no entry of
+`known_violations`, as a post-layout shortfall does, because declaring a
 variant of the child at the sizes that the parent needs is the fix.
 A child fills in one message: a repeated field or a map, which no parent
 has, can't be named by one target, and the merger refuses one; a list of

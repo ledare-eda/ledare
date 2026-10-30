@@ -22,18 +22,20 @@ without one has the checks that need no spec: its children, layout, DRC,
 LVS, extraction, symmetry, matching and golden tests, and its purity
 test; it has no spec checks, before or after layout, no requirements and
 no sweep. Nothing may use it: its `name` fails to build, saying that it
-has no spec, as for a known post-layout failure, and so does its
+has no spec, as for an unfinished block, and so does its
 `name_<pdk>_gds`; its `name_library` is visible only to its package and
 scratch code, and a variant or a parent that names that fails to build
 too. `dac_comparator` is one, without a spec yet of what the DAC and the
 comparator do together, which a comment in its BUILD file says. A block
-with a spec is complete unless a known failure says otherwise. The cost
+with a spec is finished unless what it lists marks it unfinished
+(verification.md, "A block that lists what a foundry or its use rejects
+is unfinished, ..."). The cost
 is that a demo block without a spec passes `bazel test //...`.
 *Rejected:* an empty spec class for such a block (a spec that claims
 nothing, and that a runner would have to accept for every block);
 `work_in_progress = "<why>"`, as it was (a status where the fact decides,
-and its case with a spec, which no block used, is what known failures
-cover); `has_spec = False` (the same fact twice in one call); a required
+and its case with a spec, which no block used, is what a listed
+shortfall of `postlayout` covers); `has_spec = False` (the same fact twice in one call); a required
 `spec` argument, written `spec = None` where there is none (the
 restriction already surfaces an accidental omission, at the first use).
 
@@ -341,9 +343,12 @@ its simulations do, where `bazel-testlogs` kept the last report that
 passed, of the layout before, and a table was refreshed from one before
 its simulations' failure was seen (!210). Generation retains failures,
 confidence bounds and missing verification: a table names a check's
-failures as its report does. The overview's measured areas are checked
-against committed layout goldens, without drawing; budgets and their
-reasons remain authored.
+failures as its report does: a block that lists a post-layout shortfall
+keeps its table's check in `bazel test //...`, never tagged manual, with
+the shortfall shown as it fails (verification.md, "A post-layout
+shortfall is listed by expectation, ..."). The overview's measured areas
+are checked against committed layout goldens, without drawing; budgets
+and their reasons remain authored.
 *Rejected:* copying current measurements into several tables (they
 drift); a check test that recomputes the reports (each check would run
 twice, the spec test's and its own); refusing a report whose LVS report's

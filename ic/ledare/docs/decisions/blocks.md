@@ -221,8 +221,8 @@ the file beside the package's BUILD file, as the SAR ADC's first was (it
 declares requirements, which a block keeps in `requirements/`).
 
 **A block's name is a rule that forwards its code and returns
-LedareBlockInfo.** `ledare_block`'s `name` (`name_library` where a known
-post-layout failure makes `name` fail to build) is a rule of ledare.bzl,
+LedareBlockInfo.** `ledare_block`'s `name` (`name_library` where an
+unfinished block's `name` fails to build) is a rule of ledare.bzl,
 not a `py_library`. It forwards what rules_python reads of a dependency
 from `name_code`, the block's `py_library` (PyInfo, the runfiles,
 PyCcLinkParamsInfo, InstrumentedFilesInfo and the output groups, but no
@@ -285,16 +285,16 @@ longer reach the code).
 from its target.** Every check of a block is a rule that builds its
 actions from the LedareBlockInfo of the block's `name` (and a layout's
 checks from its LedareLayoutInfo), so `_block_checks` in ledare.bzl makes
-them all, and the sweep, from the block's `name` (`name_library` for a
-known post-layout failure) and what is chosen when BUILD files load: the
+them all, and the sweep, from the block's `name` (`name_library` for an
+unfinished block) and what is chosen when BUILD files load: the
 targets' names, the block's processes and whether it has a layout, which
 decide which targets exist, whether it has a spec, which a block may
 lack and without which it has no spec checks and no sweep, and can't be
 used (specs.md, "A block may lack a spec; ..."), the
 spec checks' shards, the layout's tests' size, the qualification table,
-and the known post-layout failures and
-asymmetries, which tag tests manual (a known
-failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
+and what the block lists that marks it unfinished, which `name` and
+`name_<pdk>_gds` fail with (`unfinished` in ic/ledare/listing.bzl); no
+listing tags a test manual. A parent's children are in its LedareBlockInfo, which its children
 test reads, and from which a variant's parameters are built
 (schematics.md, "A parent names its children's targets, ..."). A
 variant's checks are made in any package from its target and whether
@@ -310,8 +310,8 @@ requirements on each process, genrules that run those binaries (for a
 parent, `_block_parameters`, a rule that reads its children's targets),
 whose files `name` returns, so that they can't read `name` (a variant
 builds its own from its block's provider, with `_block_parameters` given
-the block, below); `name`, and for a known post-layout failure or a block
-without a spec the target that fails to build in its place; and the purity test of the block's own
+the block, below); `name`, and for an unfinished block or one without a
+spec the target that fails to build in its place; and the purity test of the block's own
 sources, which a variant, without sources, has none of. *Rejected:* the
 built files as rules that read the block's own provider (a cycle, as
 `name` returns them); the purity test as a rule (it checks the files that
@@ -341,10 +341,10 @@ package it depends on the block's targets, never on its sources. What
 BUILD files choose when they load is the variant's own, as they can't
 read another package's: its processes, the keys of its dicts; whether
 its block has a layout (`has_layout`, below); its spec checks' shards and
-its layout's tests' size; and its known failures, with Ledare's defaults.
-No reason is the block's, as each is a claim about sizes (the current
-mirror's "the cell 31 % larger, past its area limit" isn't true of its
-`ratio1`), and a known post-layout failure makes the variant's `name`
+its layout's tests' size; and its listings, with Ledare's defaults.
+No entry is the block's, as each is a claim about sizes and the use (the
+current mirror's "the cell 31 % larger, past its area limit" isn't true of
+its `ratio1`), and one that marks the variant unfinished makes its `name`
 fail to build, as a block's. Its simulations' schedule, which is in the
 provider, is the block's unless it states its own, as it follows the
 spec, which it shares. Its targets are a block's fixed set, known before

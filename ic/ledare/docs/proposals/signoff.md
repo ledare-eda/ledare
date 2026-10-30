@@ -9,8 +9,9 @@ rest, of which 2a, the catalogue, is built (!275), 2b, the use's
 requirement renamed `ledare.Lifetime` (!276), 2c, the checks' reports
 as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
 the electromigration check's listing in them (!278), 2d-2, the matching
-and symmetry checks' and the drops' (!280), step 3, the invariants
-(!274), and step 4, SKY130's antenna rules (!279).
+and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
+and DRC's, with a listing that marks a block unfinished (!281), step 3,
+the invariants (!274), and step 4, SKY130's antenna rules (!279).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -149,8 +150,10 @@ ways, in this order of preference:
 1. **The PDK's own deck**, where one checks the hazard: `deck`, naming
    one of the descriptor's decks and the rules that report the hazard
    (`ANT.1`, ...). Ledare runs the deck with its generic runner, as it
-   runs DRC today. Only the conformance test reads the rules
-   ([Conformance](#conformance)).
+   runs DRC today. Only tests read the rules: the conformance test
+   ([Conformance](#conformance)), and, since step 2d-3, a block's DRC
+   test, which judges a rule that the answer claims under the hazard's
+   key ([Exceptions and opt-outs](#exceptions-and-opt-outs)).
 2. **Ledare's generic check**, where no deck checks the hazard and the
    PDK publishes its figures. The answer is the hazard's own message of
    figures, with a field, `source`, that names the document they come
@@ -483,8 +486,9 @@ ledare_block(
   so that the block can be worked on in main, but marks it unfinished:
   `name` and `name_<pdk>_gds` fail to build, printing the entries, so
   that no parent and no chip uses it, as
-  `known_postlayout_failures` does today (verification.md, "A block
-  with a known post-layout failure can't be used by other blocks"). Its
+  `known_postlayout_failures` did until step 2d-3 (verification.md, "A
+  block that lists what a foundry or its use rejects is unfinished, ...").
+  Its
   post-layout tests pass when exactly the listed expectations fall
   short, rather than being tagged manual, so that its other
   requirements stay checked, and its tables' checks run in `bazel test
@@ -1473,7 +1477,15 @@ order in which they're built, below the list.
      and `known_asymmetries` moved into them, under `matching`,
      `symmetry` and `drops`, the drops a check of their own, which the
      StrongARM and the double tail name once in `unchecked`, by what the
-     symmetry report records of the spec's DC states;
+     symmetry report records of the spec's DC states; and for DRC, the
+     hazards that a deck answers and the post-layout spec (!281, 2d-3):
+     `drc`, `antenna` and `postlayout` in `CHECKS`, the DRC test telling
+     a hazard's rules from DRC's own by the PDK's answer, from the
+     descriptor that it loads, `known_postlayout_failures` replaced by
+     `postlayout`'s entries, the post-layout tests and the qualification
+     tables' checks no longer manual, and a listed shortfall of any of
+     the three marking the block unfinished, its `name` and its GDS on
+     that PDK failing to build, printing the entries;
    - the decisions in pdks_and_tools.md and verification.md, and the
      two rules above in decisions.md, the second built in 2d-1.
 
@@ -1606,7 +1618,7 @@ it reads, and what else is in flight:
 | 2c (!277, built) | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports and judging them by what the block lists, which no action reads | !271 merged |
 | 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 (!280, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
-| 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
+| 2d-3 (!281, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |

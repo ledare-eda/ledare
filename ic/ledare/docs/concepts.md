@@ -48,7 +48,9 @@ spec also checks the assembled circuit as a whole.
 
 Each child draws its own layout and pins independently of its parent.
 The parent places and connects those cells. A block without a spec, or
-with a known post-layout failure, cannot be used by another block.
+that lists a shortfall that a foundry or its use would reject, of DRC or
+of its spec after layout, is unfinished, and cannot be used by another
+block.
 See [Blocks of blocks](writing_a_block.md#blocks-of-blocks).
 
 ### What block code may not do

@@ -174,8 +174,8 @@ def _block_layout_impl(ctx):
 block_layout = rule(
     implementation = _block_layout_impl,
     attrs = {
-        # The block's `name` (`name_library` for a known post-layout
-        # failure, or for a block without a spec), whose LedareBlockInfo
+        # The block's `name` (`name_library` for an unfinished
+        # block, or for one without a spec), whose LedareBlockInfo
         # says what to draw.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "cells": attr.output(mandatory = True),
@@ -334,11 +334,11 @@ layout_extraction = rule(
 
 def _layout_gds_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
-    if ctx.attr.known_failure:
-        fail("%s is known to fail its spec post-layout on %s (%s), so its layout can't be used" % (
+    if ctx.attr.unfinished:
+        fail("%s is unfinished on %s: its BUILD.bazel lists what a foundry or its use rejects, %s, so its layout can't be used until that is fixed" % (
             layout.block,
             layout.pdk,
-            ctx.attr.known_failure,
+            ", ".join(ctx.attr.unfinished),
         ))
     if ctx.attr.without_spec:
         fail("%s has no spec, so nothing can judge it, and its layout can't be used until it has one" % layout.block)
@@ -351,17 +351,18 @@ def _layout_gds_impl(ctx):
     )]
 
 # The layout's GDS for use outside the block's package, `name_<pdk>_gds`,
-# whose other layout targets are private. With `known_failure`, the reason
-# why the block is known to fail its spec post-layout on the process, or
+# whose other layout targets are private. With `unfinished`, what the block
+# lists on the process that marks it unfinished, each entry "<check>'s
+# <item> (<why>)" (`unfinished` in ic/ledare/listing.bzl), or
 # `without_spec`, for a block without a spec, which nothing can judge, it
 # fails to build, saying why, when anything that is built depends on it; tag
 # it "manual" then, so that `//...` skips it.
 layout_gds = rule(
     implementation = _layout_gds_impl,
     attrs = {
-        "known_failure": attr.string(),
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "unfinished": attr.string_list(),
         "without_spec": attr.bool(),
     },
 )

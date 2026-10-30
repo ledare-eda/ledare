@@ -1,4 +1,5 @@
-"""Analysis tests of what a known post-layout failure blocks."""
+"""Analysis tests of what an unfinished block blocks, and the providers of
+blocks that list shortfalls that no fixture has."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo")

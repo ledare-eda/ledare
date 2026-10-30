@@ -945,8 +945,8 @@ what the block lists (below): the reports are
 `inverter_sky130A_<check>_report.binarypb` in `bazel-bin`
 (`:inverter_sky130A_drc_report`, `_lvs_report`, `_symmetry_report`,
 `_matching_report` and `_electromigration_report`), and each test writes
-its report, marked with what the block lists, as textproto to its
-outputs, `<check>_report.textproto` in
+its report, marked with what the block lists (DRC's test prints it
+instead), as textproto to its outputs, `<check>_report.textproto` in
 `bazel-testlogs/ic/blocks/inverter/inverter_sky130A_<check>/test.outputs/`.
 So a change to what the block lists reruns only its tests, and a check
 runs once for its test and whatever else reads its report. `picture_explain`, from the
@@ -961,7 +961,7 @@ A block's spec is optional, as work before its spec: leave out `spec`
 (`ic/blocks/dac_comparator`, which has no spec yet of what the DAC and
 the comparator do together, as a comment in its BUILD file says). It then
 has no spec tests, before or after layout, no requirements and no sweep,
-but every other check; and like a block known to fail post-layout, its
+but every other check; and like an unfinished block (below), its
 `:<name>` and its GDS fail to build, so that nothing uses a block that
 nothing can judge until it has a spec, and its own package's targets use
 `:<name>_library`, which no variant or parent may name either.
@@ -1055,18 +1055,41 @@ the check holds one. The checks that take them, with their items' forms,
 are `CHECKS` in `ic/ledare/listing.bzl`: so far `electromigration`, whose
 item is a net and a layer, and which holds a figure; `matching`, a group
 and a geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a
-group's coupling; and `drops`, a group, `M1/M2`; which hold none, and of
+group's coupling; `drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks
+as the DRC test prints it, its name in its deck's report (`M1.1`) or
+Magic's description of it; `antenna`, a hazard that a deck answers,
+which DRC's action runs too, a rule in the same form, which the
+DRC test tells from DRC's own by the PDK's answer (`ANT.16_i_ANT.2` on
+gf180mcuD, `Antenna violation detected at plane metal1` on sky130A); and
+`postlayout`, a test of the spec and an expectation, `delay: energy`, as
+the qualification table names its rows, which falls short after layout
+at any of its conditions; which hold none, and of
 which `electromigration` and `drops` can be unchecked. The BUILD file fails
 to load, saying why, on a check that isn't there, a process or a check
 that lists nothing, an item not in its form, an entry without why,
 `at_most` where the check holds no figure or its absence where it does,
 a line break in an item or a reason, a check of a layout in a block
-without one, and a check both listed and unchecked. Each check's test is
+without one, `postlayout` in a block without a spec, and a check both
+listed and unchecked. Each check's test is
 strict both ways: it fails on a shortfall that isn't listed, and on an
 entry that no longer falls short, exceeds its `at_most` or names nothing
-that it measures, and keeps checking the rest. The post-layout spec reads
-`known_postlayout_failures` (below), until
-[signoff.md](proposals/signoff.md)'s step 2d-3 moves it here.
+that it measures, and keeps checking the rest; the DRC test also on a
+rule listed under another key than its own, which it names.
+
+A listing either accepts a trade-off or marks the block unfinished. A
+shortfall of `drc`, of `antenna` or of `postlayout` is one that a foundry
+or the block's use rejects: listing one keeps `bazel test //...` green,
+and the block's other checks running, but `:<block>` and
+`:<block>_<pdk>_gds` on that PDK fail to build, printing the entries, so
+that no other block and no chip uses it until it is fixed; the library is
+then `:<block>_library`, which only the block's package and scratch code
+can use (see `ic/ledare/known_failure_test`'s `unfinished`). Say in a DRC
+violation's `why` whose it is: drawn with the rows and the pictures, it is
+a gap in Ledare's rules, which
+[framework_feedback.md](proposals/framework_feedback.md) records; with the
+lower-level APIs, the block's geometry can be the cause. A listed
+shortfall of another check is a trade-off that a finished block accepts,
+with why.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
@@ -1087,13 +1110,13 @@ use that path, creating its directory when needed. Another layout that
 the block's package keeps, such as the StrongARM's four tracks, has a
 golden test of its own, `layout_golden_test` in `ic/ledare/ledare.bzl`.
 These targets are private to the block's package; elsewhere, the layout is
-`:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
-PDK, `known_postlayout_failures` records why, tags that test manual, and makes
-`:<block>_<pdk>_gds` fail to build with the reason (see
-`ic/ledare/known_failure_test`).
-Other blocks can't use such a block either: `:<block>` then fails to build
-with the reason, and the library is `:<block>_library`, which only the
-block's package and scratch code can use.
+`:inverter_sky130A_gds`. If a block meets its spec in the schematic but
+not after layout on a PDK, it lists each expectation that falls short
+under `postlayout` there (above): its `:<block>_<pdk>_postlayout` test
+passes when exactly those fall short, so its other requirements stay
+checked, and it isn't tagged manual, nor is its qualification table's
+check; but the block is unfinished, so `:<block>_<pdk>_gds` and
+`:<block>` fail to build, printing the entries.
 Every block also gets `:inverter_sweep`, for exploring its parameters (see
 [sweeps.md](sweeps.md)).
 
@@ -1336,11 +1359,11 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_postlayout_failures`, `known_violations` and `unchecked`, with
+  `known_violations` and `unchecked`, with
   Ledare's defaults: none are
   its block's, as each reason is a claim about sizes, or a use, that may
-  not hold at the variant's. A known post-layout
-  failure makes its `name` fail to build, as a block's. Its simulations'
+  not hold at the variant's. A listed shortfall that marks it unfinished
+  makes its `name` fail to build, as a block's. Its simulations'
   schedule is its block's, unless it states `simulations`, which then
   replaces the whole schedule, so `simulation_schedule(stages = 2)` takes
   Ledare's default planning batches, not the block's.
@@ -1408,8 +1431,8 @@ target's requirements cover a use is the parent's judgement, which a
 comment beside its `children` gives: the buffer's first stage drives
 15.8 fF on gf180mcuD, not the inverter's 10 fF, and meets the inverter's
 energy budget there and its delay limit scaled to that load. An
-undeclared instance has no `known_*` exemption, as
-a known post-layout failure has: declaring a variant is the fix. A sweep
+undeclared instance takes no entry of `known_violations`, as a
+post-layout shortfall does: declaring a variant is the fix. A sweep
 may vary a child's fields, and reports each instance that the children
 test would fail for, without failing (see "Children" in
 [sweeps.md](sweeps.md#children)).
@@ -1506,8 +1529,8 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
 * A module has one layout: a layout may depend only on its block's circuit,
   not on parameters that don't change it.
 * `BUILD` depends on the other block's target (`//ic/blocks/inverter`),
-  which `children` adds to the parent's dependencies. A block that is
-  known to fail post-layout can't be used this way.
+  which `children` adds to the parent's dependencies. An unfinished block
+  can't be used this way.
 
 ## Running
 
@@ -1603,9 +1626,9 @@ from the report actions that they depend on, so they build them first, and
 if a check can't run or its simulations fail, they fail to build rather
 than read a report that an earlier build left in `bazel-testlogs` or
 `bazel-bin`. A report is written whether or not the block meets its spec,
-so a recorded post-layout failure is published too; the table's check of
-a block with `known_postlayout_failures` is manual, as the failure's test
-is. `//ic/ledare/spec:datasheet` writes no file of spec reports.
+so a listed post-layout shortfall is published too, as it fails; the
+table's check isn't tagged manual, as the post-layout test isn't.
+`//ic/ledare/spec:datasheet` writes no file of spec reports.
 The datasheet combines a check's shards into one column per PDK and
 netlist, summing evaluation and failure counts and keeping the worst
 margin. Monte Carlo rows show both the estimate and its confidence bound.

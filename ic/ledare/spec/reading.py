@@ -7,16 +7,24 @@ writes a SpecReport textproto whether or not the block meets its spec. The
 check's test, `<block>_<pdk>` or `<block>_<pdk>_postlayout`, is this
 module's main, which reads them: it prints the worst evaluation of each
 expectation, then every failed measurement with its condition, value and
-limit, and every error, and fails if there is any.
+limit, and every error, and fails if there is any, but, after layout, an
+expectation that the target lists for `postlayout` in its
+`known_violations`, which must fall short (`problems`).
 
 Usage (see ic/ledare/ledare.bzl):
 
     reading <report's rlocation> ... [--test=method ...]
+        [--known=postlayout|<test>: <expectation>||<why> ...]
 
-A report is named by its path in the runfiles, or by a path. `--test`, which
-can be repeated (`bazel test ... --test_arg=--test=test_offset`), judges only
-those of the spec's methods, from reports that hold all of them, and the
-check's own errors (`reports.CHECKS`) whichever it selects.
+A report is named by its path in the runfiles, or by a path; an argument
+`@<rlocation>` is a file of arguments, one a line, as the test after layout
+gets its reports and what its target lists (ic/ledare/arguments.py). An
+item is a test of the spec, its method without `test_`, and an
+expectation, "delay: energy", as the qualification table names its rows,
+over all its conditions. `--test`, which can be repeated (`bazel test ...
+--test_arg=--test=test_offset`), judges only those of the spec's methods,
+and the target's entries of them, from reports that hold all of them, and
+the check's own errors (`reports.CHECKS`) whichever it selects.
 
 The runner doesn't import this module, so that a change to how a report is
 read or printed reruns no planning action.
@@ -27,14 +35,19 @@ from __future__ import annotations
 import argparse
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ic.ledare import arguments, listing
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.reports import CHECKS, summarize
+
+# The key of the spec after layout in `known_violations` (`CHECKS` in
+# ic/ledare/listing.bzl).
+POSTLAYOUT = "postlayout"
 
 
 def describe_value(measurement: spec_report_pb2.Measurement) -> str:
@@ -134,7 +147,89 @@ def failures(report: spec_report_pb2.SpecReport) -> list[str]:
     return found
 
 
-def print_summary(report: spec_report_pb2.SpecReport) -> None:
+def item(test: str, label: str) -> str:
+    """An expectation as `known_violations` lists it for `postlayout`, and
+    the qualification table names its row: its test, the spec's method
+    without `test_`, and its label, "delay: energy"."""
+    return f"{test.removeprefix('test_')}: {label}"
+
+
+def known_expectations(lines: Sequence[str]) -> dict[tuple[str, str], str]:
+    """What the target lists for `postlayout`, from `--known` lines,
+    "postlayout|<test>: <expectation>||<why>" (ic/ledare/listing.py): why it
+    accepts each expectation's shortfall, by the spec's method, `test_` and
+    the test, and the expectation's label."""
+    listed: dict[tuple[str, str], str] = {}
+    for named, entry in listing.known(lines, (POSTLAYOUT,))[POSTLAYOUT].items():
+        test, separator, label = named.partition(": ")
+        if not separator:
+            raise ValueError(
+                f"--known={POSTLAYOUT}|{named} isn't a test and an expectation, "
+                '"delay: energy"'
+            )
+        listed[("test_" + test, label)] = entry.why
+    return listed
+
+
+def problems(
+    report: spec_report_pb2.SpecReport,
+    listed: Mapping[tuple[str, str], str],
+    tests: Collection[str] = (),
+) -> list[str]:
+    """What fails `report`, a check's merged and summarized, by the
+    expectations whose shortfalls its target accepts, `listed` (as
+    `known_expectations` gives them), only of a report after layout: each
+    failed measurement of an expectation that it doesn't list, with its
+    condition, value and limit, and the expectation as an item, which an
+    author copies; each error, which no entry accepts; and a listed
+    expectation that meets its limit at every condition, or that the spec
+    doesn't have. With `tests`, the methods that the test selects, only
+    their entries are judged."""
+    after = report.netlist == spec_report_pb2.SpecReport.EXTRACTED
+    if listed and not after:
+        return [
+            f"the spec before layout takes no entries, but the target lists "
+            f"{', '.join(item(*key) for key in sorted(listed))} for it"
+        ]
+    found = [
+        f"{_where(m.test, _condition(m))} {m.label} = {describe_value(m)}, "
+        f"limit {describe_limit(m.limit)}"
+        for m in report.measurements
+        if not m.passed and (m.test, m.label) not in listed
+    ]
+    found += [f"{_where(e.test, _condition(e))}: {e.message}" for e in report.errors]
+    # After layout, each expectation that falls short unlisted, as an item.
+    found += [
+        f"{item(s.test, s.label)} falls short at {s.failures} of {s.evaluations} "
+        f"condition(s), which known_violations doesn't list for {POSTLAYOUT} on "
+        f"{report.pdk}"
+        for s in report.expectations
+        if after and not s.passed and (s.test, s.label) not in listed
+    ]
+    summaries = {(s.test, s.label): s for s in report.expectations}
+    for key in sorted(listed):
+        test, _ = key
+        if tests and test not in tests:
+            continue
+        lists = f"known_violations lists {item(*key)} for {POSTLAYOUT}"
+        summary = summaries.get(key)
+        if summary is None:
+            names = sorted(item(s.test, s.label) for s in report.expectations)
+            found.append(
+                f"{lists}, which names no expectation of the spec's after layout: "
+                f"they are {', '.join(names) or 'none'}"
+            )
+        elif summary.passed:
+            found.append(
+                f"{lists}, which meets its limit at all its {summary.evaluations} "
+                "condition(s): remove it from the list"
+            )
+    return found
+
+
+def print_summary(
+    report: spec_report_pb2.SpecReport, listed: Mapping[tuple[str, str], str] = {}
+) -> None:
     when = (
         "after layout"
         if report.netlist == spec_report_pb2.SpecReport.EXTRACTED
@@ -144,11 +239,12 @@ def print_summary(report: spec_report_pb2.SpecReport) -> None:
     for summary in report.expectations:
         worst = summary.worst
         status = "PASS" if summary.passed else "FAIL"
+        why = listed.get((summary.test, summary.label))
         print(
             f"  {status} {summary.test}/{summary.label}: worst "
             f"{describe_value(worst)} ({describe_limit(worst.limit)}, "
             f"margin {worst.relative_margin:+.1%}) over {summary.evaluations} "
-            f"conditions"
+            f"conditions" + (f"; known: {why}" if why is not None else "")
         )
     for error in report.errors:
         lines = error.message.splitlines() or [""]
@@ -189,7 +285,14 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+")
     parser.add_argument("--test", action="append", default=[])
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        help=f"{POSTLAYOUT}|<test>: <expectation>||<why>",
+    )
+    args = arguments.parse(parser, argv)
+    listed = known_expectations(args.known)
     checks = merge(read(args.reports))
     if len(checks) != 1:
         print(
@@ -214,8 +317,8 @@ def main(argv: Sequence[str]) -> int:
         report = select(report, args.test)
     # Its shards' summaries, in order.
     summarize(report)
-    print_summary(report)
-    found = failures(report)
+    print_summary(report, listed)
+    found = problems(report, listed, args.test)
     if not report.measurements and not report.errors:
         found.append("the reports record no evaluation")
     if found:

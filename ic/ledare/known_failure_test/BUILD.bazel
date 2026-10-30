@@ -23,7 +23,33 @@ _ONE_CPU = {
 # so the test requires its target to say so.
 _NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec declares no DC state and no activity"
 
-# A block that is known to fail post-layout, and what that blocks.
+proto_library(
+    name = "unfinished_proto",
+    srcs = ["unfinished.proto"],
+    deps = ["//ic/ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "unfinished_py_pb2",
+    deps = [":unfinished_proto"],
+)
+
+# What the unfinished block's parameters on gf180mcuD make it break, each a
+# shortfall that a foundry or its use rejects, which marks it unfinished:
+# the antenna rules, under the hazard's key, as gf180mcuD's answer to it
+# names the rule of its KLayout deck; DRC's width rule of m1; and the spec
+# after layout. Its tests pass, each only by its own check's entries
+# (reports_test, below), but its `name` and its GDS there fail to build,
+# printing them.
+_UNFINISHED = {
+    "antenna": {"ANT.16_i_ANT.2": {"why": "a test of a listed antenna: the gate on 300 um of m1"}},
+    "drc": {"M1.1": {"why": "a test of a listed DRC violation: a stub narrower than m1's least"}},
+    "postlayout": {"schematic_only: unextracted": {"why": "a test of a listed post-layout shortfall, with $ and | and ' in its reason"}},
+}
+
+# A block that lists what marks it unfinished on gf180mcuD, and what that
+# blocks; on sky130A it breaks nothing, so its GDS there builds, but its
+# `name` fails on every process.
 ledare_block(
     name = "unfinished",
     srcs = [
@@ -31,12 +57,28 @@ ledare_block(
         "unfinished_spec.py",
     ],
     generator = "unfinished:unfinished",
-    known_postlayout_failures = {"gf180mcuD": "a test of known failures"},
+    known_violations = {"gf180mcuD": _UNFINISHED},
     layout = "unfinished:unfinished_layout",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
+    # on gf180mcuD, on 300 um of m1, about 8 of ANT.2's limit, with a stub
+    # 220 nm wide, where m1's least is 230; on sky130A, on 2 um.
+    parameters = {
+        "gf180mcuD": {
+            "antenna": {"um": 300},
+            "l": {"um": 0.28},
+            "schematic_only": True,
+            "stub": {"nm": 220},
+            "w": {"um": 0.36},
+        },
+        "sky130A": {
+            "antenna": {"um": 2},
+            "l": {"um": 0.15},
+            "w": {"um": 0.42},
+        },
+    },
     spec = "unfinished_spec:UnfinishedSpec",
     unchecked = {"electromigration": _NOTHING_TO_READ},
-    deps = ["//ic/ledare/layout/routing/pictures"],
+    deps = [":unfinished_py_pb2"],
 )
 
 # A block that would use it.
@@ -46,9 +88,13 @@ py_library(
     deps = [":unfinished"],
 )
 
+# Its `name` fails to build, naming its entries, on gf180mcuD, by check,
+# then item.
+_UNFINISHED_ENTRIES = "antenna's ANT.16_i_ANT.2 (a test of a listed antenna: the gate on 300 um of m1), drc's M1.1 (a test of a listed DRC violation: a stub narrower than m1's least), postlayout's schematic_only: unextracted (a test of a listed post-layout shortfall, with $ and | and ' in its reason)"
+
 fails_to_build_test(
     name = "parent_test",
-    message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout (gf180mcuD: a test of known failures), so no other block can use it",
+    message = "//ic/ledare/known_failure_test:unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD " + _UNFINISHED_ENTRIES + ", so no other block can use it until that is fixed; see known_violations in its BUILD.bazel. (Scratch code can use :unfinished_library.)",
     target_under_test = ":parent",
 )
 
@@ -102,6 +148,13 @@ ledare_block(
 # which no listing reaches: each passes by what the block lists, and fails
 # on a listed shortfall that no longer falls short and on one that falls
 # short unlisted.
+#
+# And the unfinished block's DRC and spec tests after layout, on each
+# process: the antenna's rule and DRC's each under its own key, and the
+# spec's expectation, which the target lists on gf180mcuD; there each fails
+# unlisted, a listed one that no longer fails or names nothing fails, and
+# the antenna's rule listed under `drc` fails, naming its key; on sky130A,
+# where it breaks nothing, gf180mcuD's entries fail.
 py_test(
     name = "reports_test",
     size = "small",
@@ -111,6 +164,10 @@ py_test(
         "--symmetry=$(rlocationpath :mismatched_gf180mcuD_symmetry_report)",
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
+        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binarypb)",
+        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binarypb)",
+        "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
+        "--unfinished-postlayout=sky130A=$(rlocationpaths :unfinished_sky130A_postlayout_report)",
     ],
     data = [
         ":mismatched_gf180mcuD_drc_report",
@@ -118,9 +175,21 @@ py_test(
         ":mismatched_gf180mcuD_electromigration_report",
         ":mismatched_gf180mcuD_matching_report",
         ":mismatched_gf180mcuD_symmetry_report",
+        ":unfinished_gf180mcuD_drc_report",
+        ":unfinished_gf180mcuD_drc_report.binarypb",
+        ":unfinished_gf180mcuD_postlayout_report",
+        ":unfinished_sky130A_drc_report",
+        ":unfinished_sky130A_drc_report.binarypb",
+        ":unfinished_sky130A_postlayout_report",
     ],
-    # None of the block's code: the tests read the reports alone.
-    deps = ["//ic/ledare/layout:reading"],
+    # None of the block's code: the tests read the reports alone, and DRC's
+    # the PDKs' descriptors, by which it tells a hazard's rules.
+    deps = [
+        "//ic/ledare/layout:reading",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/spec:reading",
+    ],
 )
 
 # The arguments that listing_args gives what the block lists for its
@@ -217,10 +286,20 @@ block_info_test(
     name = "unfinished_block_info_test",
     block = "//ic/ledare/known_failure_test:unfinished",
     generator = "ic.ledare.known_failure_test.unfinished:unfinished",
+    known_violations = json.encode({"gf180mcuD": _UNFINISHED}),
     layout = "ic.ledare.known_failure_test.unfinished:unfinished_layout",
-    parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
-    processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto"},
+    parameters_files = {
+        "gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
+        "sky130A": "ic/ledare/known_failure_test/unfinished_sky130A_parameters.textproto",
+    },
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        "gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
+        "sky130A": "ic/ledare/known_failure_test/unfinished_sky130A_requirements.textproto",
+    },
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ic/ledare/known_failure_test/unfinished.py",
@@ -232,10 +311,19 @@ block_info_test(
     unchecked = {"electromigration": _NOTHING_TO_READ},
 )
 
+# Its GDS fails to build where it is unfinished, printing the entries
+# there, and builds where it isn't, for other packages, as a finished
+# block's does.
 fails_to_build_test(
     name = "gds_test",
-    message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout on gf180mcuD (a test of known failures), so its layout can't be used",
+    message = "//ic/ledare/known_failure_test:unfinished is unfinished on gf180mcuD: its BUILD.bazel lists what a foundry or its use rejects, " + _UNFINISHED_ENTRIES + ", so its layout can't be used until that is fixed",
     target_under_test = ":unfinished_gf180mcuD_gds",
+)
+
+gds_test(
+    name = "unfinished_sky130A_gds_test",
+    gds = "ic/ledare/known_failure_test/unfinished_sky130A.gds",
+    target_under_test = ":unfinished_sky130A_gds",
 )
 
 # A spec check's reports and simulations, which its rules build from the
@@ -273,7 +361,7 @@ spec_report_test(
         "--cells=ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted=ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice",
         "--lvs=ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
-        "--parameters-file=ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--parameters-file=ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
         "--requirements-file=ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
         "--simulation-manifest=ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
         "--simulation-mismatch-results=ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/mismatch_results_0",
@@ -294,7 +382,7 @@ spec_simulations_test(
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted": "ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice",
         "--lvs": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
-        "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
         "--requirements-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
     },
     target_under_test = ":unfinished_gf180mcuD_postlayout_simulations",
@@ -394,7 +482,7 @@ layout_action_test(
     block = "//ic/ledare/known_failure_test:unfinished",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/known_failure_test/unfinished_layout_generator",
-    inputs = {"--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
+    inputs = {"--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto"},
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
@@ -468,19 +556,59 @@ layout_action_test(
 )
 
 # The DRC and LVS tests' arguments, from DRC's and LVS's providers: their
-# reports, which the tests read.
+# reports, which the tests read; and the DRC test's, what the block lists
+# on the process for `drc` and for the hazards that a deck answers, from
+# its LedareBlockInfo, `drc`'s first, each with its reason whole: on
+# gf180mcuD its entries, not `postlayout`'s; on sky130A none, as it lists
+# none there.
 check_arguments_test(
     name = "unfinished_drc_arguments_test",
     arguments = [
         "drc",
         "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binarypb",
         "--files=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_files",
+        "--known=drc|M1.1||" + _UNFINISHED["drc"]["M1.1"]["why"],
+        "--known=antenna|ANT.16_i_ANT.2||" + _UNFINISHED["antenna"]["ANT.16_i_ANT.2"]["why"],
     ],
     files = [
         "--files",
         "--report",
     ],
     target_under_test = ":unfinished_gf180mcuD_drc_arguments",
+)
+
+check_arguments_test(
+    name = "unfinished_sky130A_drc_arguments_test",
+    arguments = [
+        "drc",
+        "--report=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_report.binarypb",
+        "--files=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_files",
+    ],
+    files = [
+        "--files",
+        "--report",
+    ],
+    target_under_test = ":unfinished_sky130A_drc_arguments",
+)
+
+# The spec test's after layout: the check's reports, and what the block
+# lists for `postlayout` on the process, its reason whole, `$`, `|` and `'`
+# included; on sky130A the reports alone.
+check_arguments_test(
+    name = "unfinished_postlayout_arguments_test",
+    arguments = [
+        "_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_report_0.textproto",
+        "--known=postlayout|schematic_only: unextracted||" + _UNFINISHED["postlayout"]["schematic_only: unextracted"]["why"],
+    ],
+    files = [],
+    target_under_test = ":unfinished_gf180mcuD_postlayout_arguments",
+)
+
+check_arguments_test(
+    name = "unfinished_sky130A_postlayout_arguments_test",
+    arguments = ["_main/ic/ledare/known_failure_test/unfinished_sky130A_postlayout_report_0.textproto"],
+    files = [],
+    target_under_test = ":unfinished_sky130A_postlayout_arguments",
 )
 
 check_arguments_test(
@@ -497,8 +625,9 @@ check_arguments_test(
     target_under_test = ":unfinished_gf180mcuD_lvs_arguments",
 )
 
-# The GDS of a block that passes post-layout, for other packages; the
-# unfinished block's fails to build (gds_test, above).
+# The GDS of a block that lists nothing that marks it unfinished, for other
+# packages; the unfinished block's fails to build where it does (gds_test,
+# above).
 gds_test(
     name = "mismatched_gds_test",
     gds = "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
@@ -1023,6 +1152,9 @@ check_arguments_test(
         "--drawing=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drawing.binpb",
         "--cells=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--circuit=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
+        "--drawing=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_drawing.binpb",
+        "--cells=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_cells.binpb",
+        "--circuit=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_circuit.binpb",
         "--golden=_main/ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
     ],
     files = [
@@ -1040,8 +1172,10 @@ check_arguments_test(
         "--block=//ic/ledare/known_failure_test:unfinished",
         "--generator=ic.ledare.known_failure_test.unfinished:unfinished",
         "--spec=ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
-        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
+        "--parameters-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_parameters.textproto",
         "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
+        "--requirements-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_requirements.textproto",
         "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
         "--magic=+http_archive+magic/magic",
         "--netgen=+conda+eda/netgen",
@@ -1382,8 +1516,8 @@ ledare_block(
     deps = [":mismatched"],
 )
 
-# A parent's parameters fail to build for a child that is known to fail
-# post-layout, with its reason, for a child without a spec, also as its
+# A parent's parameters fail to build for an unfinished child, with its
+# entries, for a child without a spec, also as its
 # library, which its package can use, for a child without parameters on
 # the process, naming the processes that it has, and, for a parent with a
 # layout, for a child without one.
@@ -1399,7 +1533,7 @@ rules_for_tests.block_parameters(
 
 fails_to_build_test(
     name = "unfinished_child_test",
-    message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout (gf180mcuD: a test of known failures), so no other block can use it",
+    message = "//ic/ledare/known_failure_test:unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD " + _UNFINISHED_ENTRIES,
     target_under_test = ":unfinished_child_parameters",
 )
 

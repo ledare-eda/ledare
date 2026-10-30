@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:listing.bzl", "CHECKS")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
@@ -19,17 +20,28 @@ py_proto_library(
     deps = [":report_proto"],
 )
 
+# The catalogue's hazards as the descriptors answer them, in a library of
+# its own: the DRC test judges by it (`claims`), so no action's program may
+# contain it, and a check of this package that the rows call (step 5 of
+# proposals/signoff.md), a library of its own, mustn't bring it into a
+# layout's (decisions/verification.md, "No action's program contains a
+# test's judging code").
+py_library(
+    name = "catalogue",
+    srcs = ["catalogue.py"],
+    deps = ["//ic/ledare/pdk:pdk_py_pb2"],
+)
+
 # The checks of the hazards that sign-off checks, which the steps of
-# ic/ledare/docs/proposals/signoff.md add, a module each, their report, and
-# the catalogue's hazards as the descriptors answer them.
+# ic/ledare/docs/proposals/signoff.md add, a module each, and their report.
 py_library(
     name = "signoff",
     srcs = [
         "__init__.py",
-        "catalogue.py",
         "report.py",
     ],
     deps = [
+        ":catalogue",
         ":report_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -84,6 +96,7 @@ py_library(
         ],
         main = "conformance_test.py",
         deps = [
+            ":catalogue",
             ":fixtures",
             ":report_py_pb2",
             ":signoff",
@@ -101,3 +114,21 @@ py_library(
     )
     for pdk in PDKS
 ]
+
+# That the keys of CHECKS that DRC's action runs, but `drc`, are the
+# hazards that every PDK's descriptor answers by a deck: Starlark can't
+# read a descriptor, so the keys reach the test as its arguments.
+py_test(
+    name = "deck_checks_test",
+    size = "small",
+    srcs = ["deck_checks_test.py"],
+    args = PDKS + [
+        "--deck=" + check
+        for check, rules in CHECKS.items()
+        if rules.deck and check != "drc"
+    ],
+    deps = [
+        ":catalogue",
+        "//ic/ledare/pdk",
+    ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in PDKS],
+)
