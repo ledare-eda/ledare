@@ -96,14 +96,14 @@ it, to the array.
 * **Slew rate, at least the full scale over 20 ns, and unity-gain
   frequency, at least 66.2 MHz.** The stage settles within its 50 ns
   phase: 40 % of it, 20 ns, for slewing across the full scale (0.6 of the
-  supply on sky130A, 0.5 on gf180mcuD: 59.4 V/µs and 90.8 V/µs at 1.1 of
-  the supply), and the rest, 30 ns, for settling linearly to 2^-9, which
-  takes ln(2^9) = 6.2 time constants of the closed loop, 1/(2π β f_u). The
-  folded cascode's spec gives all 50 ns to settling linearly, so it asks
-  for 39.7 MHz and no slew rate: this one asks for more speed of the same
-  stage. The split is an allocation, not a requirement of the stage, so
-  the spec also measures what the two stand for, as the folded cascode's
-  does:
+  supply on sky130A, 0.5 on gf180mcuD: 58.5 V/µs at 1.083 of the supply
+  and 90.8 V/µs at 1.1 of it), and the rest, 30 ns, for settling
+  linearly to 2^-9, which takes ln(2^9) = 6.2 time constants of the
+  closed loop, 1/(2π β f_u). The folded cascode's spec gives all 50 ns to
+  settling linearly, so it asks for 39.7 MHz and no slew rate: this one
+  asks for more speed of the same stage. The split is an allocation, not
+  a requirement of the stage, so the spec also measures what the two
+  stand for, as the folded cascode's does:
 * **Settling within 50 ns**, each way across the full scale, to half an
   LSB, in the switched-capacitor stage itself.
 * **Phase margin, at least 60°**, at unity feedback, where it is the
@@ -231,13 +231,16 @@ for the extra capacitance on `x` and `y`.
 
 ## Results
 
-The figures of this section are of sky130A's layout before its well tap
-between the tail and the pair (see [The well tap between the tail and the
-pair](#the-well-tap-between-the-tail-and-the-pair)), and on sky130A at
-1.1 of the supply, which a use's supplies were before step 6b-1 of
-[proposals/signoff.md](../../ledare/docs/proposals/signoff.md) capped
-them at 1.95 V; that proposal's step 6b-2 refreshes them. The spec's
-current figures are in [qualification.md](qualification.md).
+The figures of this section are of today's layout, its well tap between
+the tail and the pair among it (see [The well tap between the tail and
+the pair](#the-well-tap-between-the-tail-and-the-pair)), on sky130A at
+up to 1.1 of the supply as the spec caps it, 1.95 V, measured on
+2026-10-30 ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+step 6b-2). Where the text compares them with the rows engine's layout,
+which the block no longer has, or with the original sizing, those
+figures are dated, and on sky130A at up to 1.98 V, above the 1.95 V up to
+which SKY130's models are valid. The spec's current figures are in
+[qualification.md](qualification.md).
 
 The ordinary block spec uses nominal passive models. The independent
 passive characterization additionally uses `ll`, `lh`, `hl` and `hh`
@@ -252,54 +255,57 @@ samples are evidence of margin, not a production-yield guarantee.
 The ordinary nominal-passive specification also passes before and after
 layout on both PDKs, 633 measurements in each of the four
 schematic/extracted PDK columns. On SKY130, minimum midpoint phase margin
-is 74.18° before layout and, in the routing picture's layout, 73.43°
-after it, and minimum unity-gain frequency 84.74 and 80.35 MHz (the rows
-engine's layout, its pair and mirror kept clear: 73.20° and 80.34 MHz; see
-[Before and after](#before-and-after)). The spec checks the phase margin
-at the output's ends too (`test_output_swing`), from the simulations of
-their gains: at least 74.41° (low) and 73.44° (high) before layout and,
-in the picture's layout, 73.69° and 72.81° after it, at sf and 125 °C;
-on GF180MCU 68.25° and 67.88° before and 66.57° and 66.25° after, at
-sf, 125 °C and 2.97 V, where its midpoint's is 68.17° and 66.51°. The
-stronger passive-corner checks below use the same gain, speed, current
-and area limits.
+is 74.18° before layout and, in the routing picture's layout, 73.50°
+after it, and minimum unity-gain frequency 84.74 and 80.31 MHz (the rows
+engine's layout, its pair and mirror kept clear, on 2026-10-19: 73.20°
+and 80.34 MHz; see [Before and after](#before-and-after)). The spec
+checks the phase margin at the output's ends too (`test_output_swing`),
+from the simulations of their gains: at least 74.41° (low) and 73.46°
+(high) before layout and, in the picture's layout, 73.76° and 72.89°
+after it, at sf and 125 °C; on GF180MCU 68.25° and 67.88° before and
+66.67° and 66.32° after, at sf, 125 °C and 2.97 V, where its midpoint's
+is 68.17° and 66.59°. The stronger passive-corner checks below use the
+same gain, speed, current and area limits.
 
 The fixed selected geometry passes all 5048 functional measurements across
 the four passive corners, before and after layout, with no simulation
 errors, in the picture's layout as in the rows engine's (the
 `sky130_passive_sweep`, `sweeps/sky130A_passives.textproto`). The table
-gives each quantity's worst value over those 180 PVT conditions; offset
-statistics are the separate nominal-passive, 50-sample Monte Carlo
-check.
+gives each quantity's worst value over those 180 PVT conditions, by its
+margin to its limit; offset statistics are the separate nominal-passive,
+50-sample Monte Carlo check. The rows engine's column is of its layout
+with the pair and the mirror kept clear, on 2026-10-19, at up to 1.98 V;
+the others are of today's, at up to 1.95 V, on 2026-10-30.
 
 | | Schematic | Extracted, rows engine | Extracted, picture | Limit |
 |---|---|---|---|---|
 | DC gain, midpoint | 63.47 dB | 63.41 dB | 63.39 dB | 54.19 dB |
-| DC gain, low output | 55.15 dB | 54.88 dB | 54.82 dB | 54.19 dB |
+| DC gain, low output | 55.15 dB | 54.88 dB | 54.81 dB | 54.19 dB |
 | DC gain, high output | 58.70 dB | 58.50 dB | 58.49 dB | 54.19 dB |
-| Unity-gain frequency, midpoint | 72.85 MHz | 69.42 MHz | 69.42 MHz | 66.19 MHz |
-| Phase margin, midpoint | 64.74° | 64.16° | 64.38° | 60° |
-| Phase margin, low output | 65.13° | 64.52° | 64.73° | 60° |
-| Phase margin, high output | 64.08° | 63.56° | 63.78° | 60° |
-| Slew rate, rising | 88.70 V/µs | 83.99 V/µs | 84.51 V/µs | Full scale / 20 ns, up to 59.4 V/µs |
-| Slew rate, falling | 109.8 V/µs | 103.3 V/µs | 103.5 V/µs | As rising |
-| Settling, rising step | 40.075 ns | 42.025 ns | 41.875 ns | 50 ns |
+| Unity-gain frequency, midpoint | 72.85 MHz | 69.42 MHz | 69.39 MHz | 66.19 MHz |
+| Phase margin, midpoint | 64.76° | 64.16° | 64.45° | 60° |
+| Phase margin, low output | 65.14° | 64.52° | 64.80° | 60° |
+| Phase margin, high output | 64.11° | 63.56° | 63.87° | 60° |
+| Slew rate, rising | 88.86 V/µs | 83.99 V/µs | 84.77 V/µs | Full scale / 20 ns, up to 58.5 V/µs |
+| Slew rate, falling | 109.8 V/µs | 103.3 V/µs | 103.7 V/µs | As rising |
+| Settling, rising step | 39.925 ns | 42.025 ns | 41.725 ns | 50 ns |
 | Settling, falling step | 30.025 ns | 31.375 ns | 31.375 ns | 50 ns |
-| Supply current, highest | 318.2 µA | 317.5 µA | 318.2 µA | 560 µA; within 20 % of 320 µA |
+| Supply current, highest | 317.7 µA | 317.5 µA | 317.7 µA | 560 µA; within 20 % of 320 µA |
 | Offset without mismatch | −0.280 mV | −0.281 mV | −0.285 mV | ±0.972 to ±1.188 mV |
 | 3-sigma offset, nominal passives (its 95 % bound) | 8.61 mV (10.35) | 8.63 mV (10.38) | 8.63 mV (10.38) | 10.8 mV |
 | Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.29 mV (0.98) | 0.29 mV (0.97) | 1.08 mV |
-| Area | 1240 µm² | 1443 µm² | 1240 µm² | 3500 µm² |
+| Area | 1263 µm² | 1443 µm² | 1263 µm² | 3500 µm² |
 
-The lowest phase margins are at `ll`, sf, 125 °C and 1.98 V; minimum
+The lowest phase margins are at `ll`, sf, 125 °C and 1.95 V; minimum
 bandwidth at `lh`, ss, 125 °C and 1.62 V. The longest extracted settling
-times are at `hh`: 41.875 ns rising at ss, −40 °C and 1.98 V, and
+times are at `hh`: 41.725 ns rising at ss, −40 °C and 1.95 V, and
 31.375 ns falling at fs, 125 °C and 1.62 V. The low-output gain remains the
-tightest gain margin, 0.63 dB, 0.06 dB less than in the rows engine's
-layout. The current falls from the original 439.0 µA maximum schematic
-current to 318.2 µA, 27.5 % less, and the area from the original
-1544 µm² to 1240 µm², 20 % less (the rows engine's layout of these sizes
-took 1366 µm², and 1443 µm² kept clear). GF180's sizing is unchanged.
+tightest gain margin, 0.62 dB, 0.07 dB less than in the rows engine's
+layout. The current falls from the original sizing's 439.0 µA maximum
+schematic current (2026-10-18, at up to 1.98 V) to 317.7 µA, 27.6 % less,
+and the area from the original 1544 µm² to 1263 µm², 18 % less (the rows
+engine's layout of these sizes took 1366 µm², and 1443 µm² kept clear).
+GF180's sizing is unchanged.
 The schematic's and the layouts' offsets are of the same 50 samples,
 each device's values dealt by its identity (ic/ledare/sim/mismatch.py),
 and differ by what the layout does. These 50 samples are low: 400 of
@@ -315,15 +321,16 @@ matters to this choice. The picture's extraction adds 33.5868 fF between
 `n` and `out` (the rows engine's 33.5817 fF), beside CC's explicit MIM
 model. Three 3.9 µm RZ strips passed the native extraction of the rows
 engine's layout but, with that parasitic capacitance removed, the
-high-output phase margin was only 59.70° at `ll`, sf, 125 °C and 1.98 V. The 4.3 µm strips pass this
-conservative AC check over all four passive corners and all 45 PVT
-conditions at 0.2, 0.5 and 0.8 VDD: 540 operating points and 1260
-passing expectations, without errors. In the picture's layout the minima
-are 62.46° at the midpoint, 62.83° at the low endpoint and 61.87° at the
-high endpoint (`ll`, sf, 125 °C, 1.98 V), and the minimum midpoint
-bandwidth 71.55 MHz (`lh`, ss, 125 °C, 1.62 V); in the rows engine's,
-62.24°, 62.62° and 61.65° and 71.55 MHz, kept clear, and 62.26°, 62.64°,
-61.67° and 71.41 MHz without the groups. These deliberately perturbed
+high-output phase margin was only 59.70° at `ll`, sf, 125 °C and 1.98 V
+(2026-10-18). The 4.3 µm strips pass this conservative AC check over all
+four passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD:
+540 operating points and 1260 passing expectations, without errors. In
+the picture's layout the minima are 62.53° at the midpoint, 62.91° at
+the low endpoint and 61.96° at the high endpoint (`ll`, sf, 125 °C,
+1.95 V), and the minimum midpoint bandwidth 71.51 MHz (`lh`, ss, 125 °C,
+1.62 V); in the rows engine's, on 2026-10-19 at up to 1.98 V, 62.24°,
+62.62° and 61.65° and 71.55 MHz, kept clear, and 62.26°, 62.64°, 61.67°
+and 71.41 MHz without the groups. These deliberately perturbed
 circuits are kept separate from the verified source extraction, as the
 reproduction instructions below describe.
 
@@ -387,7 +394,7 @@ unity-gain frequency in MHz over the 45 ordinary MOS PVT conditions. Those
 two minima can occur at different conditions. Rows vary resistance;
 columns vary capacitor area. All points meet the gain and bandwidth
 limits. The −20 %/−20 % point fails phase margin at two conditions
-(59.69° worst); every other point and the entire ±10 % grid passes these
+(59.71° worst); every other point and the entire ±10 % grid passes these
 three AC checks. This diagnostic grid does not replace the fixed-layout
 passive-corner and transient checks.
 
@@ -397,7 +404,7 @@ passive-corner and transient checks.
 | −10 % | 62.4 / 96.3 | 67.2 / 88.6 | 71.4 / 81.9 | 75.0 / 76.1 | 78.2 / 70.9 |
 | nominal | 64.7 / 99.2 | 69.8 / 91.5 | 74.2 / 84.7 | 78.0 / 78.8 | 81.3 / 73.5 |
 | +10 % | 66.6 / 102.8 | 71.9 / 95.1 | 76.5 / 88.3 | 80.5 / 82.3 | 84.1 / 77.0 |
-| +20 % | 65.2 / 107.1 | 69.6 / 99.6 | 73.4 / 92.9 | 76.6 / 86.9 | 79.4 / 81.4 |
+| +20 % | 65.4 / 107.1 | 69.8 / 99.6 | 73.6 / 92.9 | 76.8 / 86.9 | 79.7 / 81.4 |
 
 ## Original sizing and passive sensitivity
 
@@ -817,8 +824,9 @@ gf180mcuD the composition of frames, on sky130A the single stack, both
 with the pair and the mirror kept clear) against the pictures', on
 gf180mcuD at the least widths, before
 [Electromigration](#electromigration)'s, which gives its own figures
-before and after. Every one
-passes on both PDKs, before
+before and after, and on sky130A before its well tap, with 1.1 of the
+supply at 1.98 V, above the 1.95 V up to which SKY130's models are valid
+([Results](#results) gives today's). Every one passes on both PDKs, before
 and after layout, as before; the Monte Carlo offsets are of the same 50
 samples, each device's values dealt by its identity, and their 95 %
 bounds in brackets.
@@ -936,7 +944,7 @@ The rest of the nets' wires, at the least widths, carry at most 0.41 of
 the limit (`out`'s `m1` escapes), and the bias's, tail's and first
 stage's cuts 0.34. On sky130A, whose limits are higher, the least widths
 pass as before (finding 7): one `via1` where a `vss` strap lands on the
-bottom rail, at sf and 1.1 of the supply and the low resistances, at
+bottom rail, at sf and 1.083 of the supply and the low resistances, at
 0.60, the most; the parameters state no width there, and its layout is
 unchanged.
 

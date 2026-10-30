@@ -369,7 +369,7 @@ The electromigration test (`:resistor_preamp_sky130A_electromigration`)
 holds the picture's wires and cuts to SKY130's limits at its use's 90 °C
 (its standard cells' tech LEF, the only temperature that it covers;
 `SAR_ADC`), at the DC states that the spec declares, at every MOSFET
-corner with every passive corner, and 0.9, 1.0 and 1.1 of the supply.
+corner with every passive corner, and 0.9, 1.0 and 1.083 of the supply.
 The spec declares three: the inputs equal (`inputs_equal`), and the
 large input, half the supply, held either way (`steered_outn`,
 `steered_outp`), as a SAR holds its comparator's inputs off balance
@@ -390,8 +390,8 @@ runs 0.29 and `vdd`'s landings 0.38; steered, 0.75, 0.56 and 0.71, below.
 The tail's current, eight times the bias current, is
 0.422 mA at most, at ss with the loads' low resistances (passives `ll`)
 and 0.9 of the supply, 1.1 % more than the typical corners' 0.417 mA,
-and steered through one load 0.406 mA, at fs, passives `ll` and 1.1 of
-the supply. It reaches the loads from `vdd`'s straps at the cell's
+and steered through one load 0.405 mA, at fs, passives `ll` and 1.083
+of the supply. It reaches the loads from `vdd`'s straps at the cell's
 edges, and where a parent joins `vdd` at one strap alone, all of it
 runs through that end of `vdd`'s run and that strap's `via2`.
 
@@ -478,7 +478,9 @@ rows, and the replica's furthest point is 6.901 µm from them, so a run
 would report its layout refused. The load sweep holds bias fixed while
 changing each of the loads' three parallel strips' lengths to 5.2, 5.38,
 or 5.6 µm; the table below is its run with two strips, of 3.2, 3.4, or
-3.6 µm, before step 6c widened the loads ("Resistor current"). Both run
+3.6 µm, before step 6c widened the loads ("Resistor current"), and with
+the supply's 1.1 at 1.98 V, above the 1.95 V up to which SKY130's
+models are valid, where the spec now caps it. Both run
 the spec's deterministic electrical and area checks before layout, and
 after it, with DRC, LVS, matching, and electrical symmetry, each variant
 that draws, which on sky130A `replica_long_bias` doesn't:

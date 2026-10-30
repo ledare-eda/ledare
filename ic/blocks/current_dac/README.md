@@ -153,14 +153,14 @@ compares them with the rows engine's, which it replaced.
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | --- | ---: | ---: | ---: |
-| DNL (LSB) | 2.630×10⁻⁷ → 0.0002666 | 0.00001765 → 0.0006066 | 0.05 |
-| INL (LSB) | 2.630×10⁻⁷ → 0.0001609 | 0.000008895 → 0.0003199 | 0.05 |
-| Gain error | 1.205 % → 1.214 % | 1.011 % → 1.052 % | 3 % |
-| Offset (nominal LSB) | 0.04821 → 0.04857 | 0.04043 → 0.04193 | 0.15 |
+| DNL (LSB) | 1.804×10⁻⁷ → 0.0002666 | 0.00001765 → 0.0006058 | 0.05 |
+| INL (LSB) | 9.405×10⁻⁸ → 0.0001609 | 0.000008899 → 0.0003197 | 0.05 |
+| Gain error | 1.205 % → 1.214 % | 0.943 % → 0.984 % | 3 % |
+| Offset (nominal LSB) | 0.04821 → 0.04857 | 0.03772 → 0.03922 | 0.15 |
 | Per-code mismatch, 3 sigma (LSB) | 0.03806 → 0.03761 | 0.04686 → 0.04682 | 0.25 |
-| Reference, outputs and supply current (µA) | 45.482 → 45.486 | 45.404 → 45.419 | 49.5 |
-| Error at 500 ns (nominal LSB) | 1.561×10⁻⁷ → 7.836×10⁻⁷ | 8.671×10⁻⁷ → 5.243×10⁻⁷ | 0.05 |
-| Driver energy per update (pJ) | 0.4065 → 0.8728 | 0.1989 → 0.3535 | 16.5 GF; 9 SKY |
+| Reference, outputs and supply current (µA) | 45.482 → 45.486 | 45.377 → 45.392 | 49.5 |
+| Error at 500 ns (nominal LSB) | 1.561×10⁻⁷ → 7.814×10⁻⁷ | 8.605×10⁻⁷ → 8.666×10⁻⁷ | 0.05 |
+| Driver energy per update (pJ) | 0.4065 → 0.8728 | 0.1911 → 0.3428 | 16.5 GF; 9 SKY |
 
 Every update also meets the last-excursion settling check by 500 ns,
 through the end of the 600 ns observation. The broad runs establish
@@ -254,7 +254,9 @@ they route currents whose values the long source devices set.
 
 Both drew the same rows of the same circuit, and both passed the whole
 spec after layout. Post-layout, worst over each test's conditions
-but the mismatch, as the acceptance table measures them; wiring
+but the mismatch, as the acceptance table measures them, though on
+SKY130 up to 1.1 of the supply, 1.98 V, above the 1.95 V up to which
+SKY130's models are valid, where the spec now caps it; wiring
 capacitances are the extraction's, without the devices' own:
 
 | | GF180MCU: rows engine → picture | SKY130: rows engine → picture |

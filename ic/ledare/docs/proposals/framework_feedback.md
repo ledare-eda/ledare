@@ -1900,6 +1900,40 @@ history.
   `DRAWS`' from a print added to the test, as its failure stops at the
   first of its five assertions. *Proposal:* `--update` for a picture
   test's pinned constants, as the goldens have, printing them to paste.
+- **A record's verdict goes stale without a word, and its run names no
+  commit** (!302). The mirror bank's qualification record said that
+  its 7.2 µm point met its output range after layout, from a run on
+  2026-10-26; on main before the cap, at the same 1.98 V, its four outputs
+  left their band below 0.8 of the supply at ff and fs, -40 °C, 1.552 to
+  1.5838 V against at least 1.584 V. A flat output current leaves its
+  band where a small change of it moves the edge far, but it isn't the
+  DC sweeps' tolerance of !231 either: main of 2026-10-28, before it,
+  fails alike. Nothing says which change it was: the record gives a date,
+  the sweep's report no commit, and each guess costs a worktree at a
+  commit, a cold build there and a run, five minutes each for one point.
+  *Proposal:* a sweep's report and table name the commit that they ran
+  at, and the record quotes it, so that a change to the simulator or a
+  solver's options can list the records whose runs it predates.
+- **A README's figure doesn't name the report that it quotes** (!302).
+  Refreshing the sky130A figures that the cap moved meant reading every
+  README for figures of the tests that state a supply, most of which
+  don't name it ("worst over PVT", a table of results), and matching each
+  with the reports' evaluations by condition, which the datasheet doesn't
+  print, as it gives each expectation's worst alone: three agents each
+  wrote a scratch parser of the reports' textproto, and one of them took
+  a condition's own assignment (a common mode, `code_transition`'s index)
+  for the value, which another caught. The match found figures stale for
+  other reasons, which nothing had flagged: the current DAC's error at
+  500 ns, worst at 0.9 of the supply, and its gf180mcuD column; the Monte
+  Carlo figures of the Miller OTA's "Matching" and of the double tail's
+  and the mirror bank's records, since the samples were dealt by device
+  (!191); the mirror bank's smallest margin, of the wrong output; the
+  power switch's worst drop's condition. A qualification table is checked
+  against its reports; a README's table of the same results isn't.
+  *Proposal:* `datasheet --label`, each evaluation of an expectation with
+  its condition; and a README's table of current results generated and
+  checked as the qualification table is, or each figure naming its test,
+  label and condition, so that a check can compare it with the report.
 
 ## Deferred
 
