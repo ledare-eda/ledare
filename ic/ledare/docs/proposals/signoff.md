@@ -28,10 +28,11 @@ sky130A (!297), 5b-4, the power switch's tap rows (!296), 6d, the
 checks that read the electromigration check's pool sharing one pair of
 rules and one verdict on an opt-out, and the three that read it beside it
 one program's shape (!299), 5c, sky130A's 6 µm in its descriptor
-(!300), and 8b-1, the tap contacts, the contact coverage and G.MIM, with
+(!300), 8b-1, the tap contacts, the contact coverage and G.MIM, with
 the two lines of the sign-off table that 2e left unbuilt (!301), after
 step 8b's probe of the guidelines, whose figures the user decided on
-(decisions 14 to 18).
+(decisions 14 to 18), and 6b-2, the sweep tables and READMEs that quoted
+sky130A at 1.1 of the supply (!302).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1823,11 +1824,13 @@ order in which they're built, below the list.
        1.083 on sky130A with no spec edit.
 
      The sky130A qualification tables are refreshed: the Miller OTA's
-     and the inverter's, and the mirror bank's, the double tail's and
-     the voltage divider's sweep tables. So are the READMEs that quote
-     sky130A figures at 1.1 of the supply. The electromigration tests'
-     figures on sky130A move with the supply: a listed shortfall that no
-     longer falls short is removed;
+     and the inverter's, and the mirror bank's and the double tail's
+     sweep tables. So are the READMEs that quote sky130A figures at 1.1
+     of the supply. The voltage divider's sweep table and its README's
+     figures are 8b-3's, which lengthens its units and raises its use's
+     area, and so redoes them at the capped supply. The electromigration
+     tests' figures on sky130A move with the supply: a listed shortfall
+     that no longer falls short is removed;
    - resistor current density, with the resistor-load preamplifier's
      loads widened or listed;
    - SKY130's high-voltage wells, with their conformance fixture;
@@ -1870,6 +1873,32 @@ order in which they're built, below the list.
    voltage checks simulate, are a dimension of their own,
    `use_supplies(…)`, which is never capped. The inverter's and the Miller
    OTA's tables are regenerated.
+
+   6b-2 is **built** (!302):
+   - the sweep tables, rerunning with the sweep's `--tests` only the tests
+     that state the supply (decisions/specs.md, "A change that moves some
+     figures of a record or a README that a sweep or a probe wrote reruns
+     only the tests whose results it can move, ..."): the mirror bank's
+     ratios and output range at its five sky130A points, which pass at the
+     cap but the 7.2 µm length, whose `outc` after layout leaves its band
+     at 1.552 V at fs and -40 °C, short of 0.8 of 1.95 V, as all four
+     outputs were short of 0.8 of 1.98 V on main before the cap and before
+     !231, though its record's run of 2026-10-26 passed them; and the
+     double tail's decisions, whose energy alone moves, 0.029 pJ less in
+     each sky130A column, 1.180 to 1.151 pJ at the parameter files' sizes;
+   - the READMEs' sky130A figures at 1.1 of the supply: those of the
+     blocks as they are, from their reports at the cap (the current DAC's
+     acceptance table, the mirror bank's ranges, the double tail's, the
+     low-offset OTA's and the blocks' overview's energies and currents,
+     the Miller OTA's slew-rate limit, and the electromigration figures
+     that still said 1.1, which 6a moved to 1.083), and those of past
+     layouts, sizes and probes as they were measured, with a clause where
+     a reader could take one for the block's; and, as the user decided on
+     2026-10-30, the Miller OTA's "Results", its passive corners, overlap
+     check and RZ/CC grid rerun on today's layout at the cap, as 5b-2
+     (!293) said, every one passing as before;
+   - the voltage divider's record and README figures are 8b-3's, which
+     lengthens its units and so redoes them at the cap.
 
    6c is **built** (!290):
    - `Signoff.resistor_currents` (`ResistorCurrents`,
@@ -2096,8 +2125,11 @@ order in which they're built, below the list.
      decided on 2026-10-30, after a probe of today's groups.
    - 8b-3: SKY130's preferred 100 µA per µm in the resistor current check,
      marked a guideline; the voltage dividers lengthened (decision 16) and
-     the preamplifier listed (decision 17). After !299's restructuring of
-     the check.
+     the preamplifier listed (decision 17); and, as the longer units move
+     them anyway, the divider's sky130A sweep table and its README's
+     figures at the capped supply, which 6b-2 left to it (its README's
+     123 µA "at 1.1 of the supply" among them). After !299's
+     restructuring of the check.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8).
 
@@ -2123,7 +2155,7 @@ it reads, and what else is in flight:
 | 4b (!289, built) | 4 | A patch of Magic's antenna check, which checks each piece of a node at each plane, through stacked contacts too, from each of its gates that no check from another has reached; the antenna fixture's gate joined on `m3` alone, through stacked vias, to a larger one, which Magic visits first. It costs no block anything | 4 |
 | 6a (!282, built) | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
 | 6b-1 (!284, built) | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
-| 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
+| 6b-2 (!302, built) | 6 | The sweep tables (the mirror bank's and the double tail's; the voltage divider's is 8b-3's, which redoes it with longer units) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c (!290, built) | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture; and, decided by the user, as it changes the descriptors anyway, the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
 | 6d (!299, built) | 6 | The checks that read the electromigration check's pool consolidated, as the user asked: one pair of rules and one verdict on an opt-out for the four, one program's shape for the three that read it beside it; no report, verdict or action's key changes | 6c, 7c |
 | 7a (!285, built) | 7 | Transients: the activity readers keeping the voltages, part 3 of the check, reported and not judged; the benches' realistic edges first (the logic blocks' inputs from gates), then the count of what remains, to the user | 6b-1 |
@@ -2140,7 +2172,7 @@ it reads, and what else is in flight:
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b-1 (!301, built) | 8 | After a probe of the guidelines (step 8), decided by the user (decisions 14 to 18): the tap contacts (LU.7, per region) and the contact coverage (licon.12, li.2), each a hazard with its fixture; G.MIM in the matching test, a geometric intent of its own, which renames every module with a moderate or precise group (decision 18); the Miller OTA's third well tap on gf180mcuD; and the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table read stated them: the DRC line's reason that density isn't checked, and the matching line's matched-pair guidelines that its rules hold to tolerances of Ledare's own, in part or not at all, GF180MCU's MP.3, MP.7 and MP.8, MP.6 and MP.10, and MP.9, not yet, both in the PDKs' sign-off files (`left_out`); and the goldens, qualification and sign-off tables that they move | 5a, 6c |
 | 8b-2 | 8 | SKY130's redundant cuts (x.18, "a second cut fits") with its fixture; `tap_row` putting as many mcons as fit; the inverter's, inverter_x3's and the buffer's layouts and tables that it moves; and, after a probe of today's groups, GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, which gf180mcuD's `left_out` names unchecked until then | 8b-1 |
-| 8b-3 | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves | 8b-1, !299 |
+| 8b-3 | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
 | 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-3 |
 

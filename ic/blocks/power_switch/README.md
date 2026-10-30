@@ -42,14 +42,14 @@ The drop is from pin to pin: the bench holds `vdd` at the supply and draws
 the domain's current from `vvdd`, so after layout the drop has the
 wiring's resistance from the pins to the fingers, and the contacts', as
 well as the switch's. It is at most 1 % of the supply at every condition,
-worst at the slow corner, 125 °C and the lowest supply, where the switch
-conducts least: 16.2 mV on sky130A and 29.7 mV on gf180mcuD. The 1 % is a
-choice, as no use gives the switch a budget, and it is counted inside the
-supply's range: the domain's blocks are checked from 0.9 of the supply at
-their own pins, so with the switch in front of them, the supply ahead of
-it keeps 1 % more, at least 0.909 of nominal; at 0.9 of it, where the
-spec checks the switch too, the domain would stand at 0.891, where its
-blocks weren't checked.
+worst at the lowest supply, where the switch conducts least, at ss and
+125 °C on gf180mcuD and at fs and -40 °C on sky130A: 16.2 mV on sky130A
+and 29.7 mV on gf180mcuD. The 1 % is a choice, as no use gives the switch
+a budget, and it is counted inside the supply's range: the domain's
+blocks are checked from 0.9 of the supply at their own pins, so with the
+switch in front of them, the supply ahead of it keeps 1 % more, at least
+0.909 of nominal; at 0.9 of it, where the spec checks the switch too, the
+domain would stand at 0.891, where its blocks weren't checked.
 
 The domain's current is what its blocks may draw, the stage's amplifier
 and the preamplifier, which the SAR ADC states by role (`SAR_ADC`'s
@@ -144,8 +144,9 @@ on both PDKs, its tap rows go on both, ..."). What they cost:
 ## Widths
 
 At least width, the switch fails its drop on both PDKs, and with the
-parameters' widths it passes. The worst drop over the spec's 45
-conditions (ss, 125 °C and 0.9 of the supply), after layout, against the
+parameters' widths it passes. The worst drop over the spec's 45 conditions
+(at 0.9 of the supply, at the parameters' widths at ss and 125 °C on
+gf180mcuD and at fs and -40 °C on sky130A), after layout, against the
 limit, from the block's sweep (`power_switch_sweep`) of `wire_width` and
 `rail_width`, the rows' gaps `auto`, with the cell's area, its tap rows
 among it ([The tap rows](#the-tap-rows)):

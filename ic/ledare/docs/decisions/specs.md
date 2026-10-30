@@ -412,6 +412,36 @@ datasheet did (it keeps what an earlier build left, and Bazel can't give
 a test's outputs to another target).
 [Usage](../writing_a_block.md#qualification-tables).
 
+**A change that moves some figures of a record or a README that a sweep or
+a probe wrote reruns only the tests whose results it can move, and on
+today's layout a tool's characterization that the text gives as the
+block's, and says which figures are of which run; a figure of the past
+stays as measured, with a clause where a reader could take it for the
+block's and its condition is one that the spec no longer simulates.** The
+records (`qualification/README.md`) and the READMEs quote runs by hand,
+each figure of a run on a date. A test that the change can't move keeps
+its figures and their run's date, and a figure of the block as it is comes
+from its reports, or, for a characterization of its sizes that a tool
+beside the spec runs, from that tool rerun on today's layout. The user
+decided so for the Miller OTA's passive corners on 2026-10-30; this entry
+extends it to every such tool. Where a rerun moves a verdict more than the
+change explains, the test runs again at the commit before the change, and
+the text says what the change moved and what it didn't. A figure of a
+layout or a size that the block no longer has, or of a scratch probe, is
+the reason for a choice: it stays, with a clause where its condition is
+beyond what the spec now simulates, such as a supply above the PDK's
+figure (above, "A supply that a test states is capped ..."), and a reader
+could take it for the block's or compare it with a current one
+(proposals/signoff.md, step 6b-2, with the sweep's `--tests`). *Rejected:*
+rerunning every test of the sweep (it repeats what the change can't move,
+such as the 100 samples at five conditions that are most of the mirror
+bank's run, and folds in what other changes moved since the last run,
+which the text would then give to this one); remeasuring past experiments
+(their layouts and sizes are gone); dropping them (a README keeps
+historical experiments, above); giving a characterization of a layout that
+the block no longer has as the block's figures (it would describe a block
+that isn't; kept as the reason for a choice, it stays, as above).
+
 ## Sweeps
 
 **Sweeps run the block's own spec, through layout.** A sweep

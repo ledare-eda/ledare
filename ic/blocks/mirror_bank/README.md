@@ -103,20 +103,21 @@ layout; the bank's ratio spec does not stand in for those checks.
   1.56 V (at ss and 125 °C), which leaves the output at 0.47 of 0.9 of
   its 3.3 V supply. The high limit is above where these long diodes put
   the output (at most 0.56 of the supply: 64 × 8 µm in fingers of 2 µm
-  on sky130A, 0.88 V at sf and 125 °C, at 1.1 of the supply) and near
+  on sky130A, 0.88 V at sf and 125 °C, at 1.1 of the supply, 1.98 V,
+  above the 1.95 V up to which SKY130's models are valid) and near
   where a short one does at its lowest threshold (2 × 0.15 µm at 100 nA
   times W/L: 0.32 V at sf and 125 °C, 0.84 of 1.98 V). The lowest
   voltage of the range is each output's compliance, and the highest is
   the output-impedance requirement: from half the supply to 0.8 of it, an
   output may sink at most 2.5 % more than its nominal current, less the up
-  to 0.7 % more that it sinks at half the supply (0.8 % on gf180mcuD), so
-  its output resistance must be at least about 17 times the supply over
-  its current (6.0 Mohm for `outa` on sky130A). gf180mcuD is held to the
+  to 0.65 % more that it sinks at half the supply (0.8 % on gf180mcuD), so
+  its output resistance must be at least about 16 times the supply over
+  its current (5.8 Mohm for `outa` on sky130A). gf180mcuD is held to the
   same fractions of its supply. Before layout, the narrower band leaves
   the compliance 11.8 % below its limit on sky130A (0.286 V at sf, 125 °C
   and 0.9 of the supply, against 0.324 V) and 52.7 % on gf180mcuD, the
-  highest output 6.9 % and 6.0 % above it, and the ratio at half the
-  supply within 0.69 % and 0.79 % of its weight.
+  highest output 8.5 % and 6.0 % above it, and the ratio at half the
+  supply within 0.65 % and 0.79 % of its weight.
 * **Input.** The reference's gate voltage, `ibias`, is at least 0.4 V
   below the supply, the room a PMOS current source feeding it needs.
 * **Matching.** Each ratio's 3-sigma spread from mismatch is at most
@@ -452,13 +453,13 @@ Before and after layout, the range over each test's conditions:
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0026 to 1.0080 | 1.0003 to 1.0069 | 1.0009 to 1.0075 | 1 ± 1.5 % |
-| `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0167 | 2.0006 to 2.0137 | 2.0029 to 2.0162 | 2 ± 1.5 % |
-| `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0332 | 4.0013 to 4.0275 | 4.0047 to 4.0312 | 4 ± 1.5 % |
-| Compliance (within 2.5 %) | 0.177 to 0.281 V | 0.177 to 0.281 V | 0.215 to 0.286 V | 0.213 to 0.285 V | 0.2 of the supply |
-| Highest output (within 2.5 %) | 2.97 to 3.39 V | 2.97 to 3.37 V | 1.62 to 1.98 V | 1.62 to 1.98 V | 0.8 of the supply |
+| `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0026 to 1.0080 | 1.0003 to 1.0065 | 1.0009 to 1.0071 | 1 ± 1.5 % |
+| `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0167 | 2.0006 to 2.0130 | 2.0029 to 2.0154 | 2 ± 1.5 % |
+| `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0332 | 4.0013 to 4.0259 | 4.0047 to 4.0297 | 4 ± 1.5 % |
+| Compliance (within 2.5 %) | 0.177 to 0.281 V | 0.177 to 0.281 V | 0.215 to 0.286 V | 0.210 to 0.285 V | 0.2 of the supply |
+| Highest output (within 2.5 %) | 2.97 to 3.39 V | 2.97 to 3.37 V | 1.62 to 1.95 V | 1.62 to 1.95 V | 0.8 of the supply |
 | Input voltage | 0.772 to 1.070 V | 0.772 to 1.070 V | 0.680 to 0.797 V | 0.680 to 0.798 V | at most the supply - 0.4 V |
-| Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.11 to 45.33 µA | 45.01 to 45.28 µA | 45.05 to 45.31 µA | at most 49.5 µA |
+| Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.11 to 45.33 µA | 45.01 to 45.26 µA | 45.05 to 45.30 µA | at most 49.5 µA |
 | 3-sigma ratio spread, `outa` (its 95 % bound) | 2.45 % (2.78) | 2.42 % (2.74) | 2.59 % (2.93) | 2.59 % (2.93) | 3.5 % |
 | `outb` | 2.30 % (2.61) | 2.27 % (2.58) | 2.96 % (3.35) | 2.97 % (3.36) | 3.5 % |
 | `outc` | 1.91 % (2.16) | 1.88 % (2.13) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
@@ -472,11 +473,12 @@ at one voltage, whatever the supply; the highest output is the supply
 where that voltage is above it. Within the band of 2.5 %, on gf180mcuD
 that voltage is below the supply after layout at every corner and
 temperature at 1.1 of the supply, at -40 and 27 °C at the nominal
-supply, and nowhere at 0.9 of it; on sky130A, below the supply at 1.1
+supply, and nowhere at 0.9 of it; on sky130A, below the supply at 1.083
 of it at -40 °C and, but at ss and sf, at 27 °C, and at the nominal
 supply at -40 °C but at sf. The smallest
-margins are there: 3.06 V post-layout against 2.90 V on gf180mcuD (at
-ff), and 1.67 V against 1.58 V on sky130A (at fs), 5.2 and 5.4 %. The
+margins are there, `outc`'s: 3.045 V post-layout against 2.904 V on
+gf180mcuD (at ff), and 1.646 V against 1.56 V on sky130A (at fs), 4.9 and
+5.5 %. The
 spreads before and after layout are of the same samples, each finger's
 values dealt by its identity and a schematic device's its fingers' sum
 over the root of their number (ic/ledare/sim/mismatch.py), so they

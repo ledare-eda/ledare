@@ -1189,7 +1189,9 @@ clock energy against 500 ps and 1.2625 pJ, in 173.6 µm². A sweep of the
 pictures' layout measured the latch's alternatives with one-finger
 switches, as one of the authored construction had (the qualification
 README): 4/16 µm, the size before, takes 597 ps and 6/24 µm 515 ps;
-7/28 µm 495 ps; 8/32 µm decides in 479 ps but exceeds the energy limit.
+7/28 µm 495 ps; 8/32 µm decides in 479 ps, and took 1.267 pJ, 4.1 fJ
+over the energy limit, at 1.98 V, 1.1 of the supply, which the spec now
+caps at 1.95 V (specs.md, "A supply that a test states is capped ...").
 The whole spec through layout then compared the switches: one 3 µm
 finger, the size before, 495.4 ps and 1.216 pJ in 187.3 µm²; two 1.5 µm
 fingers, which share their drain, so that the outputs' junctions are
@@ -1198,11 +1200,13 @@ against 26.6 mV); two of 1.25 µm 32.1 mV, over the 30 mV limit (the
 spec's verdict, though 30 samples can't tell it sharply from 26.3 mV),
 and two of 1.75 µm 501 ps and 1.30 pJ. *Rejected:* relaxing the timing,
 the energy or the parasitic intent; the 8/32 µm latch with one-finger
-switches (over the energy limit); narrower or wider two-finger switches
-(above); the 6/24 µm latch with two-finger switches, which decides in
-491.8 ps in 1.118 pJ and 169 µm² (the latch sweep; not through the whole
-spec): 7/28 µm keeps 27 ps of the 500 ps limit against its 8 ps, within
-the energy and area limits still.
+switches (it decides later, in 479.4 ps, than 7/28 µm with two-finger
+switches, 473.0 ps, 471.6 at the gaps that the rows now derive, and in
+more energy, 1.267 against 1.180 pJ at 1.98 V); narrower or wider
+two-finger switches (above); the 6/24 µm latch with two-finger
+switches, which decides in 491.8 ps in 1.118 pJ and 169 µm² (the latch
+sweep; not through the whole spec): 7/28 µm keeps 27 ps of the 500 ps
+limit against its 8 ps, within the energy and area limits still.
 
 ## OTA
 

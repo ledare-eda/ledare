@@ -13,11 +13,15 @@ repository root, using the pinned Bazel version via bazelisk:
 
 ```sh
 for pdk in gf180mcuD sky130A; do
-  timeout 2400s bazelisk run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
+  timeout -k 60 -s INT 2400 bazelisk run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
     ic/blocks/mirror_bank/qualification/$pdk.textproto \
     --out scratch/bank_qualification/$pdk
 done
 ```
+
+Append `--tests=test_ratios,test_output_range` to run only the two tests
+that state the supply, as the SKY130 points' last run did at the cap
+(below).
 
 Each directory contains `report.textproto` (`ledare.SweepReport`), each
 variant's complete parameters, GDS, extracted SPICE, and DRC and LVS outputs.
@@ -99,25 +103,38 @@ units; each other point changes only the named field. Only the base is
 checked by `bazel test //...`, so the others are sweep points, not qualified
 variants, and their results below are those of the last run, on 2026-10-26,
 with the gaps `auto` and the array's symmetry top to bottom stated (the
-base's from its own tests). Each derives gaps that read the same from the
+base's from its own tests). On SKY130 the two tests that state the
+supply, the ratios and the output range, which `pvt` takes to 1.1 of it,
+ran again at every point on 2026-10-30, at 1.95 V, 1.083 of it, where the
+spec now caps that supply, the highest at which SKY130's models are
+valid (proposals/signoff.md, decision 3); the bank's other
+tests are at the nominal supply or none, so their results are those of
+2026-10-26. Each derives gaps that read the same from the
 top as from the bottom: without that statement, the 3.6 µm units on GF180
 derived the middle pair 35 nm off the array's middle, and common centroid
 failed.
 
 All five GF180 points pass every expectation before and after layout. On
-SKY130, base, both widths and the 8.8 µm length pass every expectation. The
-7.2 µm length is a boundary: its schematic's `outa` spread exceeds 3 % at
-three matching conditions, up to 3.16 %. Its post-layout expectations pass
-(`outb` 2.90 %, the nearest its limit of any point after layout), but that
-doesn't make a point whose schematic fails pass, and no limit or sample
-population changes to accept it.
+SKY130, base, both widths and the 8.8 µm length pass every expectation, at
+the cap too. The 7.2 µm length is a boundary twice over. On 2026-10-26,
+when the spec held the estimate to 3 %, its schematic's `outa` spread
+exceeded that at three matching conditions, up to 3.16 %, though its
+post-layout spreads passed (`outb` 2.90 %, the nearest its limit of any
+point after layout). And at the cap, after layout, `outc`'s output
+resistance falls short at fs and -40 °C, where it sinks 2.5 % more than
+its nominal current from 1.552 V, below 0.8 of the supply, 1.56 V. The cap
+doesn't cause it: at 1.98 V all four outputs fell short after layout at ff
+and fs, -40 °C, from 1.552 to 1.5838 V against at least 1.584 V, on main
+just before the cap (c7b1782e) and on main of 2026-10-28 (96b48d29, before
+!231 changed the solver's tolerances), though the run of 2026-10-26 passed
+them. No limit or sample population changes to accept the point.
 
 | Point | GF180 area (µm²) | SKY130 area (µm²) | Last sweep |
 |---|---:|---:|---|
 | Base | 1554.52 | 1500.29 | Passes on both PDKs |
 | Unit width 3.6 µm | 1522.14 | 1348.79 | Passes on both PDKs |
 | Unit width 4.4 µm | 1619.26 | 1517.13 | Passes on both PDKs |
-| Unit length 7.2 µm | 1416.21 | 1363.40 | Passes on GF180; SKY130's schematic Monte Carlo fails |
+| Unit length 7.2 µm | 1416.21 | 1363.40 | Passes on GF180; on SKY130 its schematic Monte Carlo and, after layout, `outc`'s highest output fail |
 | Unit length 8.8 µm | 1692.82 | 1637.19 | Passes on both PDKs |
 
 With the gaps stated before, the areas were 2094.75, 2032.16, 2181.07,
@@ -136,7 +153,7 @@ mismatch. Area limits remain 2709 µm² (GF180) and 2240 µm² (SKY130).
 Render the default with the block's manual targets:
 
 ```sh
-timeout 180s bazelisk build \
+timeout -k 60 -s INT 180 bazelisk build \
   //ic/blocks/mirror_bank:mirror_bank_gf180mcuD_render \
   //ic/blocks/mirror_bank:mirror_bank_sky130A_render
 ```
@@ -145,7 +162,7 @@ The PNGs are in `bazel-bin/ic/blocks/mirror_bank/`. To inspect a resized
 layout, render its sweep GDS:
 
 ```sh
-timeout 180s bazelisk run //ic/ledare/layout:render -- \
+timeout -k 60 -s INT 180 bazelisk run //ic/ledare/layout:render -- \
   --gds="$PWD/scratch/bank_qualification/sky130A/width3p6/layout.gds" \
   --pdk=sky130A --out="$PWD/scratch/bank_sky130A_width3p6.png"
 ```

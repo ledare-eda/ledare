@@ -148,7 +148,8 @@ the double tail is for:
   sources drive into `clk` and `clkb`), a quarter more than the most that
   a decision took when the limit was set, after layout at the decision
   test's worst condition (1.01 pJ at sf, 125 °C and 1.1 of the supply on
-  sky130A; 2.95 pJ at ff, 125 °C and 1.1 of the supply on gf180mcuD): as
+  sky130A, 1.98 V, above the 1.95 V up to which SKY130's models are valid;
+  2.95 pJ at ff, 125 °C and 1.1 of the supply on gf180mcuD): as
   for the StrongARM, the converter has a clock but no power budget. A
   larger latch, which decides sooner (see the parameter files), pays for
   its charge.
@@ -210,7 +211,9 @@ are in [Layout](#layout)). These were measured on each comparator's first
 layout, the rows engine's, and on sky130A with the double tail's PMOS
 latch and its tail at 4 and 16 µm, before its parameter file's sizes. Decision times after layout at common modes of
 0.5 / 0.8 of the supply; "none" where some decision isn't made, or made
-wrongly, within the evaluation phase:
+wrongly, within the evaluation phase. On sky130A, 1.1 of the supply is
+1.98 V, above the 1.95 V up to which SKY130's models are valid
+(proposals/signoff.md, decision 3):
 
 | Supply | gf180mcuD StrongARM | gf180mcuD double tail | sky130A StrongARM | sky130A double tail |
 |---|---|---|---|---|
@@ -408,7 +411,7 @@ Before and after layout, the worst over each test's conditions:
 | Mean offset (magnitude; its 95 % bound) | 0.05 mV (0.83) | 0.33 mV (1.15) | 0.04 mV (0.96) | 0.04 mV (1.02) | 5 mV |
 | Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.98 µm | 4.02 µm | 300 µm |
 | Offset per current-factor gradient | 8.49 µV per %/mm | 9.52 µV per %/mm | 0.96 µV per %/mm | 0.92 µV per %/mm | 3 mV per %/mm |
-| Energy per decision | 2.48 pJ | 2.76 pJ | 1.080 pJ | 1.180 pJ | 3.69 pJ, 1.2625 pJ |
+| Energy per decision | 2.48 pJ | 2.76 pJ | 1.042 pJ | 1.151 pJ | 3.69 pJ, 1.2625 pJ |
 | Weighted input coupling | 0 | 0.0227 fC | 0 | 0.0163 fC | 0.077 fC, 0.118 fC |
 | Width | 14.41 µm | | 9.16 µm | | 57.58 µm, 37.575 µm |
 | Area | 205.3 µm² | | 138.6 µm² | | 339 µm², 279 µm² |
@@ -417,7 +420,7 @@ Before and after layout, the worst over each test's conditions:
 margins are sky130A's after layout: its precharge, 3.3 % inside, then its
 decision time, 28.4 ps (5.7 %) inside its 500 ps limit, both at ss,
 -40 °C, 0.9 of the supply and a common mode of 0.8 of it (at half of it,
-470.5 ps), and its energy, 6.5 %. Layout adds 29 % to sky130A's worst
+470.5 ps), and its energy, 8.8 %. Layout adds 29 % to sky130A's worst
 decision and 17 % to gf180mcuD's, from the wiring: the extraction puts
 3.8 fF on each output's nodes on gf180mcuD and 4.4 fF on sky130A, against
 its 5 fF load, and 2.9 and 3.8 fF on `fn`'s and `fp`'s. With the gaps

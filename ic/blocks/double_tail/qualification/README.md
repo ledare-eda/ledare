@@ -31,14 +31,21 @@ switches as its own sizes. After layout, the worst over each test's
 conditions, at the gaps that each layout derives: the pictures' at the
 parameter files' sizes from the block's own tests, the rest from the
 block's sweep (`double_tail_sweep`, its `--layout` the authored
-construction's for its columns), on 2026-10-25:
+construction's for its columns), on 2026-10-25. SKY130's decisions, which
+the spec states at up to 1.1 of the supply, and the delayed `clkb` are of
+2026-10-30, at 1.95 V, 1.083 of it, where the spec now caps that supply,
+the highest at which SKY130's models are valid (proposals/signoff.md,
+decision 3): the pictures' from the block's own tests at main, the rest
+from the sweep with `--tests` (below). Of their figures only the energy
+moved, 0.029 pJ less in each column, at sf, 125 °C and the cap, where it
+is most:
 
 | Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, pictures, one switch finger | SKY130, authored, one switch finger |
 |---|---:|---:|---:|---:|---:|
 | Width x height (µm) | 14.41 x 14.245 | 14.81 x 14.21 | 9.16 x 15.135 | 9.16 x 16.635 | 9.16 x 16.57 |
 | Area (µm², limit 339 / 279) | 205.3 | 210.4 | 138.6 | 152.4 | 151.8 |
 | Worst decision (ps, limit 1500 / 500) | 586.4 | 585.9 | 471.6 | 494.1 | 493.5 |
-| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.761 | 2.759 | 1.180 | 1.215 | 1.214 |
+| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.761 | 2.759 | 1.151 | 1.186 | 1.185 |
 | Kickback (µV, limit 1000) | 166.9 | 166.5 | 408.9 | 409.7 | 409.6 |
 | Residual (µV, limit 1000) | 1.2 | 1.2 | 76.8 | 73.4 | 74.1 |
 | `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.966 | 2.966 | 1.589 | 1.588 | 1.589 |
@@ -79,10 +86,10 @@ authored construction's outputs coupled 1.526 (`outp`) and 1.499 fF
 (`outn`) to ground, 27.0 aF apart, 1.07 of the symmetry test's tolerance
 (0.01 fF and 1 % of the larger). At the gaps that it derives, 1.437 and
 1.414 fF, 23.2 aF apart, 0.95 of the tolerance: it passes the symmetry
-test and the whole spec there (the same sweep: 470.4 ps, 1.179 pJ,
-24.0 mV at 3 sigma, in 9.16 x 15.07 µm), by a margin too thin to make
-the parameter file's sizes its own. The figures below are at the gaps
-stated before.
+test and the whole spec there (the same sweep: 470.4 ps, 1.179 pJ
+(1.150 at the cap), 24.0 mV at 3 sigma, in 9.16 x 15.07 µm), by a margin
+too thin to make the parameter file's sizes its own. The figures below
+are at the gaps stated before.
 The second finger adds about 4 aF to that difference in both layouts, and
 takes a quarter of the pictures' margin; the authored construction's
 difference stays about 8 aF more than the pictures' (each of its outputs'
@@ -124,14 +131,19 @@ the parameter file's two fingers too, as a size variant.
 A sweep of the PMOS latch and its tail, changed together, and of the
 switches in two fingers, through layout, with the decisions, the area, the
 coupling and the offset without mismatch (`latch_sky130A.textproto`), with
-the pictures' layout, and before them with the authored construction:
+the pictures' layout, and before them with the authored construction. It
+ran, as the switches' sweep below did, at the gaps stated before and at up
+to 1.1 of the supply, 1.98 V, above the 1.95 V up to which SKY130's
+models are valid and at which the spec now simulates it: their energies,
+the most at that supply, stay as measured, and at the cap the parameter
+file's sizes take 0.029 pJ less ([above](#both-layouts-against-the-spec)):
 
 | PMOS latch / tail (µm), switch fingers | Worst decision, pictures (ps) | Energy, pictures (pJ) | Parasitic mismatches, pictures | Worst decision, authored (ps) | Parasitic mismatches, authored | Result |
 |---|---:|---:|---:|---:|---:|---|
 | 4 / 16, one | 597.2 | 0.954 | 0 | 600.5 | 0 | Timing fails at five conditions |
 | 6 / 24, one | 514.8 | 1.151 | 0 | 515.7 | 0 | Timing fails at two conditions |
 | 7 / 28, one | 495.4 | 1.216 | 0 | 496.2 | 0 | Full spec passes; adopted until two fingers |
-| 8 / 32, one | 479.4 | 1.267 | 0 | 480.1 | 1 | Energy exceeds 1.2625 pJ, by 4.1 fJ |
+| 8 / 32, one | 479.4 | 1.267 | 0 | 480.1 | 1 | Energy exceeds 1.2625 pJ by 4.1 fJ, at 1.98 V |
 | 6 / 24, two | 491.8 | 1.118 | 0 | 492.6 | 1 | Passes these tests with the pictures |
 | 7 / 28, two | 473.0 | 1.180 | 0 | 475.9 | 1 | Full spec passes with the pictures (below); adopted |
 
@@ -160,7 +172,7 @@ over each test's conditions:
 | One 3 µm finger | 9.16 x 20.45 | 495.4 | 1.216 | 26.6 | 0.074 | 4.06 | 11 | Full spec passes |
 | Two 1.5 µm fingers | 9.16 x 18.95 | 473.0 | 1.180 | 26.3 | 0.088 | 4.02 | 10 | Full spec passes; adopted |
 | Two 1.25 µm fingers | 9.16 x 18.70 | 496.5 | 1.065 | 32.1 | 0.095 | 4.08 | 10 | 3-sigma offset over 30 mV, the spec's verdict, though 30 samples can't tell it sharply from 1.5 µm's |
-| Two 1.75 µm fingers | 9.16 x 19.20 | 501.4 | 1.302 | 22.2 | 0.083 | 3.96 | 10 | Decision time over 500 ps at one condition, energy over 1.2625 pJ |
+| Two 1.75 µm fingers | 9.16 x 19.20 | 501.4 | 1.302 | 22.2 | 0.083 | 3.96 | 10 | Decision time over 500 ps at one condition, energy over 1.2625 pJ at 1.98 V |
 
 Two fingers share their drain, so that a switch's junction on its output
 is 0.42 rather than 0.795 µm²; the extracted wiring on each output is
@@ -222,7 +234,7 @@ each variant's parameters, GDS, SPICE, verification logs and the complete
 
 ```sh
 for pdk in gf180mcuD sky130A; do
-  timeout 1500s bazel run //ic/blocks/double_tail:double_tail_sweep -- \
+  timeout -k 60 -s INT 1500 bazel run //ic/blocks/double_tail:double_tail_sweep -- \
     ic/blocks/double_tail/qualification/$pdk.textproto \
     --out=scratch/double_tail_$pdk
 done
@@ -237,19 +249,22 @@ and the symmetry test at two more (with either layout), and
 `timing_sky130A.textproto` and
 `latch_sky130A.textproto` the SKY130 sizing screens (area, decisions,
 coupling and the offset without mismatch; they don't qualify Monte Carlo
-or gradients). A completed sweep can contain failed expectations or
-errors; read its report.
+or gradients). `--tests=test_decisions,test_late_clkb` runs only the
+tests that state the supply, as the first table's SKY130 decisions at the
+cap ran, of `switches_sky130A.textproto`'s `one_finger` with either
+layout and its `base` with the authored construction. A completed sweep
+can contain failed expectations or errors; read its report.
 
 Update the goldens after a change meant to draw something else, every
 one (`bazel run //ic/ledare/layout:golden_update`) or the block's two
 and their size variants:
 
 ```sh
-timeout 300s bazel run //ic/blocks/double_tail:double_tail_layout_golden -- --update
-timeout 300s bazel run //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update
-timeout 900s bazel run --test_sharding_strategy=disabled \
+timeout -k 60 -s INT 300 bazel run //ic/blocks/double_tail:double_tail_layout_golden -- --update
+timeout -k 60 -s INT 300 bazel run //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update
+timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
   //ic/framework_tests:double_tail_size_variants_golden -- --update
-timeout 900s bazel run --test_sharding_strategy=disabled \
+timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
   //ic/framework_tests:double_tail_authored_size_variants_golden -- --update
 ```
 
@@ -258,9 +273,9 @@ Write either layout's GDS and route inspection reports for `inp`, `fn` and
 render it:
 
 ```sh
-timeout 180s bazel run //ic/blocks/double_tail:double_tail_inspection -- \
+timeout -k 60 -s INT 180 bazel run //ic/blocks/double_tail:double_tail_inspection -- \
   sky130A --layout=authored --out="$PWD/scratch/double_tail_inspection"
-timeout 180s bazel run //ic/ledare/layout:render -- --pdk=sky130A \
+timeout -k 60 -s INT 180 bazel run //ic/ledare/layout:render -- --pdk=sky130A \
   --gds="$PWD/scratch/double_tail_inspection/layout.gds" \
   --out="$PWD/scratch/double_tail_inspection.png"
 ```

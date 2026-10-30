@@ -626,7 +626,7 @@ tap rows" says.
 ### Results
 
 Before and after layout, the worst case over each test's conditions (the
-operating point's include 0.9 and 1.1 of the supply):
+operating point's include 0.9 and 1.1 of the supply, 1.083 on sky130A):
 
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
@@ -634,7 +634,7 @@ operating point's include 0.9 and 1.1 of the supply):
 | Unity-gain frequency of the loop (10 pF) | 1.99 MHz | 1.96 MHz | 2.06 MHz | 2.05 MHz | 1 MHz |
 | Phase margin of the loop | 75.2° | 75.1° | 83.8° | 83.2° | 60° |
 | Supply current (target 30 µA) | 27.00 µA | 26.97 µA | 29.53 µA | 29.54 µA | ±20 % |
-| Supply current, highest | 29.42 µA | 29.40 µA | 30.22 µA | 30.22 µA | 33 µA |
+| Supply current, highest | 29.37 µA | 29.36 µA | 30.22 µA | 30.22 µA | 33 µA |
 | Offset without mismatch | 2.21 mV | 2.22 mV | 0.88 mV | 0.88 mV | ±5 mV |
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.582 to 1.537 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |

@@ -123,10 +123,12 @@ leaves for the SAR logic gives no reason to relax it.
 The spec holds the supply at its nominal value. At 0.9 of it (1.62 V on
 sky130A), the drawn layout decides too slowly at 6 of the 20 conditions,
 in up to 854 ps (sf, -40 °C, a common mode of 0.5), and its schematic at
-one (544 ps); at 1.1 of it, the worst decision takes 327 ps. On gf180mcuD
-the worst is 765 ps at 0.9 of the supply and 677 ps at 1.1, within the
-limit, so the preamplifier, which has gf180mcuD's sizes only and whose
-spec varies the supply by 10 %, can rely on the comparator's speed there.
+one (544 ps); at 1.1 of it, 1.98 V, above the 1.95 V up to which
+SKY130's models are valid (proposals/signoff.md, decision 3), the worst
+decision takes 327 ps. On gf180mcuD the worst is 765 ps at 0.9 of the
+supply and 677 ps at 1.1, within the limit, so the preamplifier, which
+has gf180mcuD's sizes only and whose spec varies the supply by 10 %, can
+rely on the comparator's speed there.
 On sky130A the block meets its 500 ps limit only near its nominal supply:
 an ADC that uses it has to keep the supply there, or clock the comparator
 more slowly (854 ps is half the evaluation phase of a 3.4 ns clock).
@@ -1636,9 +1638,9 @@ runs (a measurement with both ends declared).
 
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
-| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.29: the tail's `m2`, 1.79 mA/µm RMS, at ff and 1.083, a large input positive at 0.8 (0.21 with the smallest input alone, at 1.1) |
+| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.29: the tail's `m2`, 1.79 mA/µm RMS, at ff and 1.083, a large input positive at 0.8 (0.21 with the smallest input alone, at 1.1, 1.98 V, the use's highest supply until step 6a of proposals/signoff.md) |
 | Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.26: the tail's `m1` source stub, 0.14 µm, 1.61 mA/µm RMS, a large input positive at 0.8 |
-| Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15, at 1.1 of the supply |
+| Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15, at 1.1 of the supply, 1.98 V, as above |
 
 So the layout passes, and lists no electromigration shortfall in
 `known_violations`. The test's pool simulates 90 transients a PDK, 12.5 s of
