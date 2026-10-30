@@ -5,7 +5,8 @@ crossing. The default's picture is kept formatted, draws a pin of each port,
 its inputs' where the parameters state, and its rails to its left and right
 edges, keeps its clock from its outputs, and can't keep its pair clear of the
 clock. The four tracks' picture, the alternative, is kept formatted and draws
-what the default's does but for the crossing.
+what the default's does but for the crossing. On sky130A the rows draw each
+with every diffusion within 6 um of its taps.
 
 The default is the block's layout, so DRC, LVS and the parasitic-symmetry
 check are the block's own (:strongarm_<pdk>_drc, :strongarm_<pdk>_lvs and
@@ -23,7 +24,10 @@ from collections.abc import Sequence
 
 from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_four_tracks_layout import FOUR_TRACKS
+from ic.blocks.strongarm.strongarm_four_tracks_layout import (
+    FOUR_TRACKS,
+    strongarm_four_tracks_layout,
+)
 from ic.blocks.strongarm.strongarm_layout import (
     ROUTING,
     SYMMETRY,
@@ -32,22 +36,65 @@ from ic.blocks.strongarm.strongarm_layout import (
     draw_strongarm,
     place_strongarm,
     routing,
+    strongarm_layout,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, LayoutGenerator
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     clear,
     expand,
     parse,
 )
+from ic.ledare.layout.signoff import tap_distance
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk import pdk_pb2
 from tools.python import sharded_unittest
 
 
 def params(name: str) -> StrongArmParameters:
     return strongarm_parameters.parameters(name)
+
+
+def assert_within_6_um(
+    case: unittest.TestCase, generator: LayoutGenerator[StrongArmParameters]
+) -> None:
+    """`generator`'s sky130A layout, drawn with a copy of the descriptor at
+    6 um, is the cell drawn at the descriptor's figure, with every diffusion
+    within 6 um of its taps, as the sign-off check measures it.
+
+    sky130A holds its blocks to 6 um, SkyWater's tap distance where the chip
+    doesn't mark them low tap density (proposals/signoff.md, decision 4),
+    which its descriptor gives from step 5c of that proposal, and the
+    sign-off test then holds the cell to; until then it gives Magic's
+    15 um. So this draws the layout as the rows and the lowering will hold
+    it then, and measures the cell as the sign-off check will: the same cell
+    as at 15 um, so that 5c moves nothing, and every diffusion within 6 um."""
+    pdk = pdks.load("sky130A")
+    six = pdk_pb2.Pdk()
+    six.CopyFrom(pdk.descriptor)
+    for rule in six.signoff.tap_distance.limits.rules:
+        for step in rule.steps:
+            step.distance_nm = 6000
+    at_six = pdks.Pdk(six)
+    drawn = generator.draw(params("sky130A"), at_six)
+    case.assertEqual(
+        drawn.cell.fingerprint(),
+        generator.draw(params("sky130A"), pdk).cell.fingerprint(),
+    )
+    found = tap_distance.findings(drawn.cell, drawn.schematic.package, Tech(at_six))
+    case.assertTrue(found)
+    for finding in found:
+        with case.subTest(item=finding.item):
+            case.assertEqual(finding.limit, 6)
+            case.assertLessEqual(
+                finding.value,
+                6,
+                f"{finding.item}'s diffusion is {finding.value:.3f} um from "
+                f"its taps at ({finding.x_um:g}, {finding.y_um:g}) um",
+            )
 
 
 class StrongArmLayoutTest(unittest.TestCase):
@@ -141,6 +188,11 @@ class StrongArmLayoutTest(unittest.TestCase):
                         techniques=[*TECHNIQUES, clear("pair")],
                     )
 
+    def test_sky130A_draws_every_diffusion_within_6_um_of_its_taps(self) -> None:
+        # The tap row between the latch and the pair, vss2, holds both
+        # (place_strongarm).
+        assert_within_6_um(self, strongarm_layout)
+
 
 class FourTracksLayoutTest(unittest.TestCase):
     def test_picture_is_kept_formatted(self) -> None:
@@ -166,8 +218,12 @@ class FourTracksLayoutTest(unittest.TestCase):
         self.assertEqual(four[2:4], [default[2].replace("top", "   ", 1), default[3]])
         # From the vdd rail down.
         self.assertEqual(four[at(four, "vdd") :], default[at(default, "vdd") :])
-        # Twenty-one lines and the text's last line break.
-        self.assertEqual(len(default) - at(default, "vdd"), 22)
+        # Twenty-two lines and the text's last line break.
+        self.assertEqual(len(default) - at(default, "vdd"), 23)
+
+    def test_sky130A_draws_every_diffusion_within_6_um_of_its_taps(self) -> None:
+        # On the default's rows, with its tap rows.
+        assert_within_6_um(self, strongarm_four_tracks_layout)
 
 
 if __name__ == "__main__":

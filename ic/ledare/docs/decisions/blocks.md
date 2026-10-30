@@ -868,26 +868,61 @@ argues against a contract conditional on `outputs_crossing`).
 
 **The StrongARM's rows are as near as its routing lets them, but for its
 clock's jog on GF180MCU.** Both pictures place the rows with their gaps
-`auto`, but for the channel between the latch and the pair on GF180MCU,
+`auto`, but for the channel of the latch's drains and the clock's jog on
+GF180MCU, between the latch and the tap row below it (`vss2`; "The
+StrongARM's picture has a tap row between the latch and the pair, ..."),
 `at_least(1200)`. At the gap that `auto` derives there, the clock's jog
 runs under the outputs' drain tracks at twice `m2`'s least spacing, the
 least that the picture's `spacing` keeps, and the clock couples more into
 each output than the spec's ceiling allows; the ceiling, not the routing,
 sets this gap, so it is stated, at the value that it had when the ceiling
-was set, near the least that passes (1000 nm doesn't). On SKY130 `auto`
-keeps the coupling within its ceiling. Measurements: the block's README,
-"The rows' gaps". *Rejected* (cell and what is left of the 520 aF
-ceiling on GF180MCU): `auto` throughout with a higher ceiling (the
-ceiling states the intent, the clock kept from the outputs, and the spec
-stays unchanged); the channel at least 1600 nm (266.8 µm², 11.4 aF, the
-margin that the gaps stated before had), and it and the pair's and the
-tail's channel at 1200 nm (268.1 µm², 12.2 aF), against 260.9 µm² and
-3.5 aF: nothing that the spec states asks for the margin, and a gap that
-the ceiling doesn't need is one that the routing should set; the spacing
-at three times the least, with every gap `auto` (263.1 µm², 3.6 aF),
-which says why rather than where, but adds 38 aF between the outputs,
-puts the clock's columns over the pair's gates and fits no gaps on
-SKY130, so it would be a technique per PDK.
+was set, near the least that passes (at the 1000 nm that `auto` derives,
+535.1 aF; at 1200 nm, 518.2 aF). On SKY130 `auto` keeps the coupling
+within its ceiling. Measurements: the block's README, "The rows' gaps".
+*Rejected* (cell and what is left of the 520 aF ceiling on GF180MCU,
+measured before `vss2`, when the pair stood below the channel): `auto`
+throughout with a higher ceiling (the ceiling states the intent, the
+clock kept from the outputs, and the spec stays unchanged); the channel
+at least 1600 nm (266.8 µm², 11.4 aF, the margin that the gaps stated
+before had), and it and the pair's and the tail's channel at 1200 nm
+(268.1 µm², 12.2 aF), against 260.9 µm² and 3.5 aF: nothing that the
+spec states asks for the margin, and a gap that the ceiling doesn't need
+is one that the routing should set; the spacing at three times the
+least, with every gap `auto` (263.1 µm², 3.6 aF), which says why rather
+than where, but adds 38 aF between the outputs, puts the clock's columns
+over the pair's gates and fits no gaps on SKY130, so it would be a
+technique per PDK.
+
+**The StrongARM's picture has a tap row between the latch and the pair,
+on both PDKs, which holds every diffusion within sky130A's 6 µm of a
+tap.** sky130A holds blocks to 6 µm (proposals/signoff.md, decision 4),
+which the NMOS latch, 7.85 µm from the ground's tap below the tail,
+didn't meet. One substrate tap row, `vss2`, below the clock's jog and
+above the pair, holds every row within 0.38 of 6 µm, the latch 2.30 µm
+from its taps, so the block needs no other; the channel above it holds
+the latch's drains and the jog, with the gap that GF180MCU states
+(above). As no other column of the picture is `vss`'s, two columns at the
+cell's sides, beyond the pair's ends, join its rail to the ground's. One
+picture draws both PDKs, so gf180mcuD, whose 20 µm the ground's tap met,
+has the row as well ("Where one picture draws a block on both PDKs, its
+tap rows go on both, ..."): its cell is 0.54 µm taller, 268.9 rather
+than 260.9 µm² (3.1 %), and no wider. The columns of `vss` are `m2` rather
+than `m3`, the other columns' layer, only to work around a gap in the
+picture tests (proposals/framework_feedback.md, "The edits check misses an
+order that a row's bracket implies"): on `m3` they draw cells of the same
+size, each input 30 to 31 aF and the clock 42 (gf180mcuD) and 60 aF
+(sky130A) less coupled to `vss`, the clock's coupling into each output the
+same, but the check reports a line inserted between `vss2` and the pair as
+changing the routing. *Rejected:* a picture per PDK, the row on sky130A
+alone (the tap rows' entry in All blocks rejects it: two pictures to edit
+alike, for 3.1 % of gf180mcuD's area); the row between the outputs' drain
+tracks and the jog (its rail would stand between the clock and the
+outputs, which the stated gap's measurements don't cover); between the
+PMOS row and the latch (the outputs' trunks and gates' columns would cross
+its rail); below the inputs' tracks (the clock reaches the tail's gate on
+`m1`, which can't cross the rail); a column of `vss` over the pair (on
+gf180mcuD no other net's metal crosses its gates, which the matching test
+checks).
 
 **A clocked comparator's offset under a gradient is found from where its
 regeneration starts, with cycles centred on it.** The comparators' specs

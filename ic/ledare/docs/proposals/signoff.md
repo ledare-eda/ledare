@@ -21,7 +21,8 @@ any is listed (!285), 7b, the switching blocks' excursions listed
 the low-offset OTA's tap rows (!287), 6c, resistor current density,
 SKY130's high-voltage wells and the sign-off answers in files of their
 own (!290), 7c, the excursions listed per node, as the user decided
-(!292), and 5b-2, the Miller OTA's tap row (!293).
+(!292), 5b-2, the Miller OTA's tap row (!293), and 5b-3, the
+StrongARM's tap row (!294).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1696,6 +1697,17 @@ order in which they're built, below the list.
    driver's, 5.21 µm, 0.87 of 6 µm, as before; its sky130A cell is 1.9 %
    larger. Its layout test draws the sky130A cell at 6 µm and measures
    it, as 5b-1's does.
+
+   5b-3 is **built** (!294): the StrongARM's picture has a substrate tap
+   row between the latch and the pair, on both PDKs, as its one picture
+   draws both (decision 13; decisions/blocks.md, "The StrongARM's picture
+   has a tap row between the latch and the pair, ..."), joined to the
+   ground's rail by two `m2` columns at the cell's sides. Its worst
+   sky130A diffusion, the latch's, is 2.30 µm from its taps, 0.38 of 6 µm,
+   where it was 7.85 µm; each PDK's cell is 3.1 % larger, gf180mcuD's
+   0.54 µm taller, its worst 2.50 µm, 0.13 of 20 µm. The DAC comparator,
+   which places it, moves with it. Its layout test draws both pictures'
+   sky130A cells at 6 µm and measures them, as 5b-1's does.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -1949,7 +1961,8 @@ it reads, and what else is in flight:
 | 5a-2 (!291, built) | 5 | The reach of a row that two tap rows hold together, by the more of L − t − F and 2(L − t) − S, S the greatest sum of a point's distances to each (`widest_sum`), t the module's tolerance; the premise that it is derived from, and a test that probes it. No layout moves | 5a |
 | 5b-1 (!287, built) | 5 | Tap rows in the low-offset OTA, one between each quad's rows on both PDKs, with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2 |
 | 5b-2 (!293, built) | 5 | Tap rows in the Miller OTA, a well tap between the tail and the pair on sky130A, whose picture is its own (decision 13), with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2, !272 merged |
-| 5b-3 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a-2 |
+| 5b-3 (!294, built) | 5 | A tap row in the StrongARM, between its latch and its pair on both PDKs, the DAC comparator following it, with their goldens and the post-layout table; a layout test that draws both pictures' sky130A cells at 6 µm and measures them | 5a-2 |
+| 5b-4 and 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the power switch, the buffer (with inverter_x3) | 5a-2 |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |

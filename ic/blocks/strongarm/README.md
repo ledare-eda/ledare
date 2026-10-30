@@ -1357,10 +1357,11 @@ not an allocation of a decision's time or energy: halfway between the
 layout's coupling when it was set, 508.8 and 621.7 aF, and the picture's
 without the spacing, 534.5 and 726.7 aF, rounded down to 10 aF; the
 picture without the spacing failed by 14 and 57 aF, on that test alone of
-the spec. The layout as drawn now, at its derived gaps, couples 516.5 and
-633.2 aF (see The rows' gaps): it may drift by 3.5 aF (0.7 %) on
-gf180mcuD and 36.8 aF (5.5 %) on sky130A before it fails, where at the
-gaps stated before it could by 11 and 48 aF.
+the spec. The layout as drawn now, at its derived gaps and with the tap
+row between the latch and the pair, couples 518.2 and 630.8 aF (see The
+rows' gaps and The tap row between the latch and the pair): it may drift
+by 1.8 aF (0.3 %) on gf180mcuD and 39.2 aF (5.9 %) on sky130A before it
+fails, where at the gaps stated before it could by 11 and 48 aF.
 
 The four-track picture states the same spacing, on the same rows: at the
 gaps stated before (see The rows' gaps), it took
@@ -1385,13 +1386,16 @@ axis stood where the solve's tie-break put it, and at the gaps that `auto`
 derives on gf180mcuD that was 0.605 µm left of the axis, where the clock
 coupled 0.663 fF into `outn` and 0.502 fF into `outp`, so that the
 symmetry test failed and the threshold scan found no transition. One gap
-stays stated, the channel between the latch and the pair on gf180mcuD,
-at least 1.2 µm, for the spec's ceiling on the clock's coupling into
-each output: at the 790 nm that `auto` derives there, the clock's jog
-runs under the outputs' drain tracks at twice `m2`'s least spacing, and
-the clock couples more than the ceiling allows (decisions/blocks.md,
-"The StrongARM's rows are as near as its routing lets them, ..."). On
-gf180mcuD, each variant tried, `auto` but where stated, its cell, and
+stays stated on gf180mcuD, at least 1.2 µm, the channel of the latch's
+drains and the clock's jog below the latch, above the pair and, since the
+tap row between them (below), above the tap row, for the spec's ceiling
+on the clock's coupling into each output: at the 790 nm that `auto`
+derived there, and the 1000 nm that it derives with the tap row below the
+jog, the clock's jog runs under the outputs' drain tracks at twice `m2`'s
+least spacing, and the clock couples more than the ceiling allows, 535.8
+and 535.1 aF (decisions/blocks.md, "The StrongARM's rows are as near as
+its routing lets them, ..."). On gf180mcuD, before the tap row, each
+variant tried, `auto` but where stated, its cell, and
 the clock's coupling into each output after layout, with what it leaves
 of the ceiling of 520 aF:
 
@@ -1411,7 +1415,8 @@ test and the spec on gf180mcuD, deciding in 670 ps, its clock's columns
 over 9.33 % of each of the pair's gates, but on sky130A no
 gaps fit it: three times `m3`'s spacing between the clock's column and
 each output's trunk doesn't fit between the PMOS row's internal-node
-contacts. The rows as drawn, top to bottom, in nm:
+contacts. The rows as drawn, top to bottom, in nm, before the tap row
+and after the gaps became `auto`:
 
 | | gf180mcuD, before | after | sky130A, before | after |
 |---|---|---|---|---|
@@ -1434,6 +1439,112 @@ outputs' trunks (see Matching). The clock couples more to each input,
 alike on both sides, which moves their common mode and not their
 difference. The drawing's time is the least of six in one session; the
 derived gaps take a lowering for each step that widens them.
+
+### The tap row between the latch and the pair
+
+sky130A holds its blocks to 6 µm from a diffusion's furthest point to its
+tap, SkyWater's distance where the chip doesn't mark them low tap density
+([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+decision 4). With the ground's tap alone below the tail, the NMOS latch
+was 7.851 µm from it, beyond that; a substrate tap row between the latch
+and the pair, `vss2`, holds it and the pair within reach of a tap
+(`place_strongarm`). It stands below the clock's jog, so the channel
+above it holds what the channel between the latch and the pair held,
+the internal nodes' and the outputs' drain tracks and the jog, with the
+gap that gf180mcuD states (see The rows' gaps); A, B, C and D cross its
+rail on `m3`, and two `m2` columns of `vss` at the cell's sides, beyond
+the pair's ends, join it to the ground's rail, landing on each beyond its
+bracket. The block has one picture for both PDKs, so gf180mcuD, whose
+20 µm the ground's tap met, has the row too (decisions/blocks.md, "The
+StrongARM's picture has a tap row between the latch and the pair, ...").
+`:strongarm_layout_test` draws each picture's sky130A cell with the
+descriptor at 6 µm, which the rows and the lowering hold it to from step
+5c of the proposal, and checks that it is the same cell and that every
+diffusion is within 6 µm, as the sign-off check measures it.
+
+Each row's furthest point from its taps, by the sign-off check's module
+(`:strongarm_<pdk>_signoff` reports the worst):
+
+| Row | sky130A, before | after | gf180mcuD, before | after |
+|---|---|---|---|---|
+| PMOS | 1.275 µm | 1.275 µm | 2.465 µm | 2.465 µm |
+| Latch (M3, M4) | **7.851 µm, 1.31 of 6** | **2.303 µm, 0.38 of 6** | **8.739 µm, 0.44 of 20** | **2.504 µm, 0.13 of 20** |
+| Pair (M1, M2) | 5.561 µm | 2.285 µm | 6.100 µm | 2.466 µm |
+| Tail (M0) | 2.274 µm | 2.274 µm | 2.465 µm | 2.465 µm |
+
+What it costs, after layout:
+
+| | gf180mcuD, before | after | sky130A, before | after |
+|---|---|---|---|---|
+| Gaps, nm | 160, 1550, 1200, 715, 160 | 160, 1550, 1200, 160, 715, 160 | 65, 1020, 640, 370, 65 | 65, 1020, 695, 65, 370, 65 |
+| Cell | 14.86 × 17.555 µm, 260.9 µm² | 14.86 × 18.095 µm, 268.9 µm² | 11.16 × 14.035 µm, 156.6 µm² | 11.16 × 14.475 µm, 161.5 µm² |
+| Four tracks' cell | 14.86 × 18.115 µm, 269.2 µm² | 14.86 × 18.655 µm, 277.2 µm² | 11.16 × 14.455 µm, 161.3 µm² | 11.16 × 14.895 µm, 166.2 µm² |
+| Clock to `outp` / `outn` | 516.5 / 516.5 aF | 518.2 / 518.2 aF | 633.0 / 633.2 aF | 630.7 / 630.8 aF |
+| `outp` / `outn` to `vss` | 606.3 / 606.4 aF | 629.2 / 629.3 aF | 578.5 / 578.0 aF | 613.5 / 613.0 aF |
+| Each internal node's coupling | 1.90 fF | 2.05 fF | 3.77 fF | 3.93 fF |
+| Each input's coupling | 2.64 fF | 2.74 fF | 3.39 fF | 3.55 fF |
+| Extracted resistors | 144 | 148 | 834 | 1017 |
+| Worst decision | 667.1 ps | 667.5 ps | 374.5 ps | 374.6 ps |
+| Energy per decision, at most | 1.468 pJ | 1.473 pJ | 402.2 fJ | 403.6 fJ |
+| Offset per threshold gradient | 6.34 µm | 6.341 µm | 4.702 µm | 4.701 µm |
+| Offset per current-factor gradient | 9.525 µV per %/mm | 9.634 µV per %/mm | 2.047 µV per %/mm | 2.087 µV per %/mm |
+
+(A net's coupling is the sum of its capacitances to every other net in
+the extracted netlist.) Each cell is 3.1 % larger, 0.54 µm taller on
+gf180mcuD and 0.44 µm on sky130A, and as wide: the columns of `vss` stand
+beyond the pair's ends within the width that the cell had. The rail and
+the columns add to the NMOS nets' coupling to `vss`, on gf180mcuD and
+sky130A the inputs' 124 and 204 aF each, the internal nodes' 163 and
+225 aF, the outputs' 23 and 35 aF, and take some of the clock's coupling
+to the inputs and the internal nodes, and of the outputs' to the inputs;
+the clock's to each output moves by 1.7 aF on gf180mcuD and -2.3 aF on
+sky130A, where the jog's channel is 55 nm taller. Every expectation of
+the spec passes on both PDKs; the offsets, the thresholds without
+mismatch and the decisions' correctness are the same to their last
+digit. The orders that `draw` completes fall from 85 to 24
+on gf180mcuD and from 83 to 32 on sky130A, as the rail stands between the
+jog and the pair's collectors, whose vias and buses below the jog were
+most of them. The electromigration and voltage tests find what they found
+before.
+
+Where else one tap row could stand, which one picture draws on both PDKs
+alike:
+
+* Between the outputs' drain tracks and the jog, so that the rail would
+  stand between the clock and the outputs: it would change what the
+  stated gap on gf180mcuD is for, which the spec's ceiling set where the
+  jog runs under the outputs' tracks.
+* Between the PMOS row and the latch, in the gates' channel: the outputs'
+  trunks and gates' columns (N, P, G, H) would cross its rail, and the
+  columns of `vss` would run from there past the latch and the pair.
+* Below the inputs' tracks, above the tail: the clock reaches the tail's
+  gate on `m1` from its track, which can't cross the rail's `m1`, and by
+  the rows' heights the latch would stand about 5 µm from it on sky130A,
+  where the rail between it and the pair holds it at 2.3 µm.
+
+The columns of `vss` are `m2` rather than `m3`, the other columns'
+layer, only to work around a gap in the picture tests
+([framework_feedback.md](../../ledare/docs/proposals/framework_feedback.md),
+"The edits check misses an order that a row's bracket implies"). On `m3`
+they draw cells of the same size, but the edits check of
+`//ic/framework_tests:strongarm_picture_test` reports a line inserted
+between `vss2` and the pair as changing the routing: it gains an order on
+`m3` between a column of `vss` and A's (B's) column, which the pair's
+bracket between them already implies, as the inserted line draws the
+same cell on both PDKs and `draw` completes no order on the columns of
+`vss` on either layer. What `m2` costs, by the extractions with the
+columns on each layer:
+
+| | gf180mcuD, `m2` | `m3` | sky130A, `m2` | `m3` |
+|---|---|---|---|---|
+| Each input to `vss` | 1717.8 aF | 1686.7 aF | 1714.4 aF | 1684.4 aF |
+| The clock to `vss` | 1053.4 aF | 1011.1 aF | 1486.6 aF | 1426.2 aF |
+| The clock into each output | 518.2 aF | 518.2 aF | 630.7 / 630.8 aF | 630.7 / 630.8 aF |
+
+So each input couples 30 to 31 aF more to `vss`, 1.8 % more, and the
+clock 42 and 60 aF more, 4.2 % more, and the clock's coupling into each
+output, which gf180mcuD's 520 aF ceiling bounds, is the same. The columns go back to `m3` once the check counts what the
+bracket implies.
 
 ## Post-layout
 

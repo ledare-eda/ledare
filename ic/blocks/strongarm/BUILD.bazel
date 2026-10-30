@@ -405,13 +405,14 @@ layout_golden_test(
 
 # Each picture's kept form; where the default draws its pins and rails,
 # that it keeps its clock from its outputs and can't keep its pair clear;
-# that the four tracks' draws what the default does but for the crossing.
-# The tests of Ledare on these pictures are
-# //ic/framework_tests:strongarm_picture_test. Small, in two
-# shards, a test class each (the default's and the four tracks'): they draw
-# the pictures on both PDKs, lowering them again for each order that draw()
-# completes, in up to 19 s in a `bazel test //...` at a load average of 35
-# to 51 on 32 cores.
+# that the four tracks' draws what the default does but for the crossing;
+# and each picture's tap distance on sky130A at 6 um. The tests of Ledare
+# on these pictures are //ic/framework_tests:strongarm_picture_test. Small,
+# in two shards, a test class each (the default's and the four tracks'):
+# they draw the pictures on both PDKs, lowering them again for each order
+# that draw() completes, and each on sky130A twice more, at 6 um and at the
+# descriptor's figure. The test took 8.6 s run alone at a load average of
+# 11 on 32 cores, and 12.6 to 16.1 s run with the block's other tests.
 py_test(
     name = "strongarm_layout_test",
     size = "small",
@@ -423,9 +424,12 @@ py_test(
         ":strongarm_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
     ],
