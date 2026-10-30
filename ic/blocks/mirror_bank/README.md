@@ -666,3 +666,10 @@ layout:
   along the poly heads that join a row's gates and along the tap rows,
   which Magic extracts one by one (gf180mcuD's has 350), so its
   post-layout simulations take longer than the schematic's.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](mirror_bank_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

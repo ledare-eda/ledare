@@ -40,6 +40,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",
     },
+    signoff_table = "signoff/voltage_divider.md",
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [
         ":voltage_divider_py_pb2",
@@ -64,6 +65,7 @@ ledare_variant(
         }
         for pdk in _PARAMETERS_FILES
     },
+    signoff_table = "signoff/voltage_divider_units2_2.md",
 )
 
 # What each element of the routing pictures expands to, for reading them:

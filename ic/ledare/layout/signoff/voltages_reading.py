@@ -29,8 +29,9 @@ from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
 # (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
 CHECK = "voltages"
 
-# What a kind of figures is, for people, as the sign-off table says it.
-_KINDS = {
+# What a kind of figures is, for people, as the test and the sign-off table
+# (table.py) say it.
+KINDS = {
     pdk_pb2.VoltageFigures.RELIABILITY: "limits for a device's life",
     pdk_pb2.VoltageFigures.MODEL_VALIDITY: (
         "model validity, not limits for a device's life"
@@ -479,7 +480,7 @@ def summary(report: voltages_report_pb2.VoltagesReport) -> str:
     states = ", ".join(report.states) or "none, as its spec declares none"
     covers = coverage(report)
     lines = [
-        f"{head}, held to {report.source} ({_KINDS.get(report.kind, 'figures')})",
+        f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})",
         f"  At the use's highest supply, {_volts(report.supply_v)}, each class:",
         *(f"    {describe(finding)}" for finding in report.supplies),
         f"  At the DC states, {states}"

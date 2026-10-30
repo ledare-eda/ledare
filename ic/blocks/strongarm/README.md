@@ -2211,3 +2211,10 @@ Distances between columns and pins are from centre to centre.
     `generating._columns` gives, mirror images first). *Classification:*
     trade-off: width against the columns' neighbours; the 1.26 µm of
     finding 5 is part of it.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](strongarm_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

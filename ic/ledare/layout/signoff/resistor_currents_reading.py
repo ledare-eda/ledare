@@ -22,8 +22,9 @@ from ic.ledare.pdk import pdk_pb2
 # (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
 CHECK = "resistor_currents"
 
-# What a kind of figures is, for people, as the sign-off table says it.
-_KINDS = {
+# What a kind of figures is, for people, as the test and the sign-off table
+# (table.py) say it.
+KINDS = {
     pdk_pb2.VoltageFigures.RELIABILITY: "a limit for a resistor's life",
     pdk_pb2.VoltageFigures.MODEL_VALIDITY: (
         "model validity, not a limit for a resistor's life"
@@ -175,7 +176,7 @@ def summary(report: resistor_currents_report_pb2.ResistorCurrentsReport) -> str:
         return f"{head}: unchecked: {report.unchecked}"
     if report.error:
         return f"{head}: not measured: {report.error}"
-    lines = [f"{head}, held to {report.source} ({_KINDS.get(report.kind, 'figures')})"]
+    lines = [f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})"]
     if not report.resistors and not report.transients:
         lines.append("  No resistors")
         return "\n".join(lines)

@@ -695,10 +695,12 @@ def drc_problems(
     answers: pdk_pb2.Signoff,
     listed: Mapping[str, Mapping[str, listing.Entry]],
     checked: Collection[str] = (),
-) -> list[str]:
+) -> dict[str, list[str]]:
     """What fails DRC's report of a layout by what its target lists for
     `drc` and for the hazards that a deck answers, `listed`, by key and
-    item: a rule that fails and that the target doesn't list under its key
+    item, by the key whose check it fails, so that the DRC test and the
+    sign-off table, which gives each key a line, read one verdict: a rule
+    that fails and that the target doesn't list under its key, its key's
     (`drc_findings`), which says under which where the target lists it
     under another; and a listed one that doesn't fail: of a hazard that the
     PDK's whole catalogue, `answers`, answers by no deck, of another key,
@@ -707,16 +709,21 @@ def drc_problems(
     a deck checked, by name, where its report lists them (a KLayout deck's
     categories), by which a rule that no longer fails is told from one
     that names none; Magic names its rules by description, and only those
-    that fail. A report whose decks' rules don't count its violations is
-    refused too."""
+    that fail; each the key's that lists it. A report whose decks' rules
+    don't count its violations is refused too, as DRC's (`DRC`)."""
     decked = catalogue.decked(answers)
     found = drc_findings(report, answers)
-    problems: list[str] = []
+    problems: dict[str, list[str]] = {}
+
+    def fails(key: str, problem: str) -> None:
+        problems.setdefault(key, []).append(problem)
+
     counted = sum(finding.rule.violations for finding in found)
     if counted != report.violations:
-        problems.append(
+        fails(
+            DRC,
             f"the report counts {report.violations} violation(s), but its decks' "
-            f"rules {counted}"
+            f"rules {counted}",
         )
     failing = {(finding.key, finding.item) for finding in found}
     keys = {finding.item: finding.key for finding in found}
@@ -733,15 +740,17 @@ def drc_problems(
             key for key, items in listed.items() if finding.item in items
         )
         if elsewhere:
-            problems.append(
+            fails(
+                finding.key,
                 f"known_violations lists {finding.item} for {', '.join(elsewhere)}, "
-                f"but it is {whose(finding.key)}: list it under {finding.key}"
+                f"but it is {whose(finding.key)}: list it under {finding.key}",
             )
         else:
-            problems.append(
+            fails(
+                finding.key,
                 f"{finding.item} fails, {finding.rule.violations} violation(s) of "
                 f"{finding.deck}, which known_violations doesn't list for "
-                f"{finding.key} on {report.pdk}"
+                f"{finding.key} on {report.pdk}",
             )
     # Of a rule that doesn't fail, the key that names it, where the PDK's
     # answers name their rules (a KLayout deck's), and else DRC's, where a
@@ -761,35 +770,38 @@ def drc_problems(
                 continue
             owner = keys.get(item) or named.get(item, DRC if item in checked else None)
             if key != DRC and key not in decked:
-                problems.append(
+                fails(
+                    key,
                     f"{lists}, but {report.pdk} answers {key} by no deck that "
-                    "DRC's action runs, so the DRC test doesn't check it"
+                    "DRC's action runs, so the DRC test doesn't check it",
                 )
             elif item in keys:
-                problems.append(
+                fails(
+                    key,
                     f"{lists}, but it is {whose(keys[item])}, which lists it too: "
-                    f"remove it from {key}"
+                    f"remove it from {key}",
                 )
             elif owner is not None and owner != key:
-                problems.append(
+                fails(
+                    key,
                     f"{lists}, but it is {whose(owner)}, and it no longer fails: "
-                    "remove it from the list"
+                    "remove it from the list",
                 )
             elif owner is not None:
-                problems.append(
-                    f"{lists}, which no longer fails: remove it from the list"
-                )
+                fails(key, f"{lists}, which no longer fails: remove it from the list")
             elif unnamed:
-                problems.append(
+                fails(
+                    key,
                     f"{lists}, which no deck reports on {report.pdk}: it no longer "
                     "fails, or names no rule of the decks, each by its name in its "
                     "deck's report (\"M1.1\") or Magic's description of it, as this "
-                    "test prints it: remove it from the list"
+                    "test prints it: remove it from the list",
                 )
             else:
-                problems.append(
+                fails(
+                    key,
                     f"{lists}, which names no rule of the decks that ran on "
-                    f"{report.pdk}: {'; '.join(_deck(deck) for deck in report.decks)}"
+                    f"{report.pdk}: {'; '.join(_deck(deck) for deck in report.decks)}",
                 )
     return problems
 
@@ -845,7 +857,11 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
                     print(f"            {describe_antenna(violation)}")
     if report.violations and lyrdb.exists():
         print("Where each violation is: drc/drc.lyrdb in the test's outputs")
-    problems = drc_problems(report, answers, listed, checked)
+    problems = [
+        problem
+        for found in drc_problems(report, answers, listed, checked).values()
+        for problem in found
+    ]
     if problems:
         print("\nThe DRC check fails:")
         for problem in problems:

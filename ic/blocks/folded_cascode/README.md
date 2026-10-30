@@ -1196,3 +1196,10 @@ holds their 95 % bounds to the limits. Over 800 of ngspice's samples
 (scratch code, the same conditions) the schematic's and the rows engine's
 layout's are 6.50 and 6.39 mV, ±2.5 %, so layout doesn't change the
 spread.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](folded_cascode_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

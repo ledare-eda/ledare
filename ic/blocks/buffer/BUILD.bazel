@@ -157,6 +157,7 @@ ledare_variant(
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
         "sky130A": "requirements/inverter_x3/sky130A.textproto",
     },
+    signoff_table = "signoff/inverter_x3.md",
 )
 
 ledare_block(
@@ -203,6 +204,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",
     },
+    signoff_table = "signoff/buffer.md",
     spec = "buffer_spec:BufferSpec",
     deps = [
         ":buffer_py_pb2",

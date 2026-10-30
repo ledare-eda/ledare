@@ -1070,7 +1070,8 @@ def ledare_block(
         simulations = None,
         visibility = None,
         layout_golden = None,
-        qualification_table = None):
+        qualification_table = None,
+        signoff_table = None):
     """An IC block: its code, and tests that check it against its spec.
 
     Creates:
@@ -1149,6 +1150,18 @@ def ledare_block(
       (`name_<pdk>_children_arguments`) from the LedareBlockInfo of `name`,
       which names the children, and of the blocks that it depends on.
     * `name_purity`: a test that the block's code has no side effects.
+    * `name_signoff_table_check`: a test that `name_signoff.md` in the
+      package (or `signoff_table`) is the block's sign-off table: on each
+      PDK, a line per check that a foundry's sign-off asks for, rated OK,
+      Not OK or Unchecked, what came of it and what checked the block,
+      from every check's report, the PDK's answers to what sign-off checks
+      and what the block lists (see
+      ic/ledare/layout/signoff/table.py). `name_signoff_table`: `bazel
+      run` it with `-- --update` to write the table, which it builds the
+      reports for first. It doesn't read the table, so it writes a block's
+      first one too. A rule writes their arguments
+      (`name_signoff_table_arguments`) from the LedareBlockInfo of `name`
+      and the reports.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
       block has a layout, and reports the cells that a variant places that
@@ -1518,6 +1531,11 @@ def ledare_block(
         "qualification.md"), which `name_qualification_table_check`
         checks, or None for a block that publishes none. Only with a
         `spec`.
+      signoff_table: The path within the package of the block's sign-off
+        table, which `name_signoff_table_check` checks and
+        `name_signoff_table` writes (default `name_signoff.md`); may include
+        a subdirectory, as a package with more than one table puts each in
+        `signoff/`, `signoff/<name>.md`.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -1625,6 +1643,7 @@ def ledare_block(
         unfinished = unfinished_by_pdk,
         visibility = library_visibility,
         qualification_table = qualification_table,
+        signoff_table = signoff_table or name + "_signoff.md",
     )
 
     # The block's own sources have no side effects.
@@ -1652,7 +1671,8 @@ def ledare_variant(
         simulations = None,
         visibility = None,
         layout_golden = None,
-        qualification_table = None):
+        qualification_table = None,
+        signoff_table = None):
     """A declared parameter set of a block, and every check of the block at it.
 
     A variant is the block at other parameters, or for a use with other
@@ -1674,8 +1694,11 @@ def ledare_variant(
     Its targets are its block's, with the same names, made from the
     variant's `name` as `ledare_block` makes a block's from its own
     (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
-    `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`
-    and `name_sweep`, and for a block with a layout, the layout's and its
+    `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
+    `name_signoff_table_check` and `name_signoff_table`, whose table,
+    `name_signoff.md` or `signoff_table`, is in the variant's package, and
+    `name_sweep`, and
+    for a block with a layout, the layout's and its
     checks, the spec after layout, `name_<pdk>_gds` and
     `name_layout_golden`; see `ledare_block`), but none of a block's code:
     no `name_code`, binaries or purity test. Which they are is chosen when
@@ -1749,6 +1772,8 @@ def ledare_variant(
         with `has_layout = False`.
       qualification_table: The path within the package of the variant's
         qualification table, as `ledare_block`'s `qualification_table`.
+      signoff_table: The path within the package of the variant's sign-off
+        table, as `ledare_block`'s `signoff_table`.
     """
     if type(block) != "string":
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
@@ -1825,6 +1850,7 @@ def ledare_variant(
         unfinished = unfinished_by_pdk,
         visibility = library_visibility,
         qualification_table = qualification_table,
+        signoff_table = signoff_table or name + "_signoff.md",
     )
 
 def _requirements(name, package, spec, processes, requirements_files, requirements):
@@ -3584,7 +3610,8 @@ def _block_checks(
         unfinished,
         visibility,
         spec = True,
-        qualification_table = None):
+        qualification_table = None,
+        signoff_table = None):
     """Every check of a block, its sweep and its parameters library.
 
     Each is made from the block's target, `block`. Rules build each check's
@@ -3621,6 +3648,7 @@ def _block_checks(
         checks and no sweep.
       qualification_table: The path in the package of the block's
         qualification table, which its reports check, or None.
+      signoff_table: The path in the package of the block's sign-off table.
     """
 
     # Its parameters and requirements on each process, for the tests and
@@ -3635,8 +3663,10 @@ def _block_checks(
         fail("qualification_table: %s has no spec, whose reports the table would be of" % name)
 
     # The spec checks' reports, before and after layout on each process,
-    # which the qualification table is of.
+    # which the qualification table is of; and every check's report on each
+    # process, by "<pdk>|<check>", which the sign-off table is of.
     reports = []
+    signoff_reports = {}
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -3658,6 +3688,7 @@ def _block_checks(
                 shard_count = shard_count,
                 layout = drawn,
             ))
+            signoff_reports[pdk + "|spec"] = reports[-1]
         if not layout:
             continue
         _layout_targets(
@@ -3672,6 +3703,8 @@ def _block_checks(
             block = block,
             pdk = pdk,
         )
+        for check in _TABLE_CHECKS:
+            signoff_reports[pdk + "|" + check] = ":%s_%s_%s_report" % (name, pdk, check)
         if spec:
             # It passes when exactly the expectations that the block lists
             # for `postlayout` on the process fall short, so it isn't tagged
@@ -3685,6 +3718,7 @@ def _block_checks(
                 extracted = name + "_" + pdk + "_extracted.spice",
                 lvs = name + "_" + pdk + "_lvs_report.binarypb",
             ))
+            signoff_reports[pdk + "|postlayout"] = reports[-1]
 
     # Golden hashes of what the layout generator draws from the parameters
     # on every PDK, which the layout actions drew; see "Changing what
@@ -3701,6 +3735,10 @@ def _block_checks(
 
     if qualification_table:
         _qualification_table(name, qualification_table, reports)
+
+    # What a foundry's sign-off asks of the block, check by check, on each
+    # process, for every block and variant.
+    _signoff_table(name, block, processes, signoff_reports, signoff_table)
 
     # Checks variants of the parameters against the spec, which a block
     # may lack; see ic/ledare/docs/sweeps.md. It
@@ -3764,6 +3802,139 @@ def _qualification_table(name, table, reports):
         main_module = "ic.ledare.spec.qualification",
         args = args,
         data = reports,
+        deps = deps,
+    )
+
+# The checks of a layout whose reports the sign-off table reads, each
+# `<block>_<pdk>_<check>_report` (`_layout_targets`, `_layout_checks`): with
+# the spec's before and after layout, every check of the block.
+_TABLE_CHECKS = [
+    "drc",
+    "lvs",
+    "signoff",
+    "matching",
+    "symmetry",
+    "electromigration",
+    "voltages",
+] + [check.check for check in _POOL_CHECKS]
+
+def _signoff_table_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    args = ["--block=" + info.block]
+    if info.layout:
+        args.append("--layout")
+    if info.spec:
+        args.append("--spec")
+    args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
+    args += unchecked_arguments(info.unchecked, sorted(CHECKS))
+    files = []
+    for pdk in info.processes:
+        args.append("--process=" + pdk)
+        for key, target in ctx.attr.reports.items():
+            process, _, check = key.partition("|")
+            if process != pdk:
+                continue
+            if LedareDrcInfo in target:
+                # With the directory of KLayout's report, whose rules that a
+                # deck checked the DRC test's verdict reads, as the table's.
+                drc = target[LedareDrcInfo]
+                args += [
+                    "--report=%s|%s" % (check, _rlocationpath(ctx, drc.report)),
+                    "--report=drc_files|" + _rlocationpath(ctx, drc.files),
+                ]
+                files += [drc.report, drc.files]
+                continue
+            if LedareLvsInfo in target:
+                found = [target[LedareLvsInfo].report]
+            else:
+                found = target[DefaultInfo].files.to_list()
+            args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
+            files += found
+        args += known_arguments(info.known_violations, pdk, sorted(CHECKS))
+    out = _arguments_file(ctx, args)
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + files),
+    )]
+
+# The sign-off table's arguments, a file of them, one a line, which its
+# check and its binary read (`@` and its path in the runfiles; see
+# ic/ledare/layout/signoff/table.py): what the block is (its label, whether
+# it has a layout and a spec), the checks whose listed shortfall marks a
+# block unfinished, from `CHECKS`, and what its `unchecked` names; then, on
+# each of its processes, every check's report there and its entries of
+# `known_violations`, from its LedareBlockInfo, as listing.bzl writes them
+# for every test. With the reports in its runfiles.
+_signoff_table_arguments = rule(
+    implementation = _signoff_table_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # Every check's report, by "<pdk>|<check>": the checks of
+        # `_TABLE_CHECKS`, `spec` (its shards) and `postlayout`; DRC's
+        # with the directory of its files, as `drc_files`.
+        "reports": attr.string_keyed_label_dict(mandatory = True),
+    },
+)
+
+def _signoff_table(name, block, processes, reports, table):
+    """A block's sign-off table's test, and the binary that writes it.
+
+    The test checks that `table` in the package is the sign-off table of
+    the block's checks' reports on every process, by what the
+    block lists; both run ic/ledare/layout/signoff/table.py on a file of
+    arguments that a rule writes from the block's LedareBlockInfo and the
+    reports, so that `bazel run` of the binary builds the reports first,
+    and neither reads a report that an earlier build left in
+    `bazel-testlogs` or `bazel-bin`, as the qualification table's targets
+    (`_qualification_table`). Neither is an action: what the block lists
+    reaches tests alone (decisions/verification.md, "A check's action
+    measures, and its test judges by what the block lists"). The binary
+    doesn't have the table, which it writes without reading, so that it
+    writes a block's first table.
+
+    Args:
+      name: The block's name.
+      block: The block's `name` (`name_library` for an unfinished
+        block, or for one without a spec), which returns its
+        LedareBlockInfo.
+      processes: The block's processes, whose PDKs' answers the table reads.
+      reports: Every check's report, by "<pdk>|<check>".
+      table: The table's path in the package, `name_signoff.md` or
+        `signoff/name.md`.
+    """
+    package = native.package_name()
+    binary = name + "_signoff_table"
+    _signoff_table_arguments(
+        name = binary + "_arguments",
+        testonly = True,
+        block = block,
+        reports = reports,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+    args = [
+        "--source=%s/%s" % (package, table),
+        "--target=//%s:%s" % (package, binary),
+        "@$(rlocationpath :%s_arguments)" % binary,
+    ]
+
+    # The PDKs' answers, the descriptors' and the sign-off files', whose
+    # sources and reasons the table gives.
+    deps = ["//ic/ledare/layout/signoff:table"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in processes]
+    py_test(
+        name = binary + "_check",
+        size = "small",
+        main_module = "ic.ledare.layout.signoff.table",
+        args = ["--table=$(rlocationpath %s)" % table] + args,
+        data = [table, ":" + binary + "_arguments"],
+        deps = deps,
+    )
+    py_binary(
+        name = binary,
+        testonly = True,
+        main_module = "ic.ledare.layout.signoff.table",
+        args = args,
+        data = [":" + binary + "_arguments"],
         deps = deps,
     )
 

@@ -882,3 +882,12 @@ picture's.
     and the order of the feeds' tracks (the inputs' side by side).
     Trade-off: the crossing keeps the inputs' wiring alike on both sides,
     which the symmetry test checks and the low-offset target needs.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in the generated sign-off
+tables of the OTA, [ota](signoff/ota.md), of
+[ota_fast](signoff/ota_fast.md) and of
+[ota_low_offset](signoff/ota_low_offset.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

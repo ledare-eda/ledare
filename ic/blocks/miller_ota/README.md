@@ -2299,3 +2299,10 @@ What was not:
   beside the core, on one side (finding 1). The DSL made writing what it
   can say easy; what it can't say had to be drawn across the cell, and
   the cost measured.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](miller_ota_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

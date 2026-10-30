@@ -3,7 +3,7 @@
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current and high-voltage
 wells' checks, floating conductors, the report of the checks of what
-sign-off checks, the tap distance and the well bias.
+sign-off checks, the sign-off table, the tap distance and the well bias.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -32,9 +32,10 @@ the block lists where the report has a field for it (DRC's hasn't), as
 textproto to its undeclared outputs for people, with
 KLayout's DRC report, `drc/drc.lyrdb`, or netgen's report. So a check
 runs once, for its test and for whatever else reads its report: the
-sign-off table (proposals/signoff.md, step 2e), a parent's test that
-reads its children's (framework_feedback.md). A test judges as the check in a test did, so
-making a check an action changes no verdict. As of a spec check,
+sign-off table ("Every block and variant has a sign-off table, ..."), a
+parent's test that reads its children's (framework_feedback.md). A test
+judges as the check in a test did, so making a check an action changes no
+verdict. As of a spec check,
 `bazel build` of a test runs its check. A sweep, whose variants have no
 targets, calls the functions that the actions call,
 `drc_check.drc_report`, `lvs_check.extract_verified` (LVS and the
@@ -569,8 +570,9 @@ can't read a descriptor); and no two answers claim one rule
 it: its name in its deck's report, a KLayout deck's category ("M1.1",
 "ANT.16_i_ANT.2"), or Magic's description, as Magic names its rules by
 description alone ("Antenna violation detected at plane metal1"). The
-test (ic/ledare/layout/reading.py's `drc_problems`) loads the PDK's
-answers itself, `pdk.signoff` of the report's PDK, from its sign-off file,
+test (ic/ledare/layout/reading.py's `drc_problems`, whose failures are
+by the key that they fail, which the sign-off table's lines read too)
+loads the PDK's answers itself, `pdk.signoff` of the report's PDK, from its sign-off file,
 `//ic/ledare/pdk:<pdk>_signoff`, which the macro makes a dependency of
 it and no action's program has (pdks_and_tools.md, "A sign-off answer is
 in a file that only its readers load, ..."), and gets what the block lists for `drc` and for each hazard that
@@ -2684,9 +2686,14 @@ value, limit and ratio 0, and its every finding falls short. Each check
 that ran without error is in the report's `checked` (since 8a), so that a
 check of a rule that finds nothing reads as passed, not as not run, and
 the sign-off test says so, with the descriptor's source ("well_bias: none
-falls short"). What else the table needs beside it (what the block lists
-and why; what a check left out and why; the voltages' kind) is added with
-the step that first has it.
+falls short"). The table needed nothing more of the reports when it was
+built (2e): what the block lists, and why, is its LedareBlockInfo's, which
+the table reads beside the reports, as the tests do; what a check left out,
+and why, its report says already (a layer that no source limits, a figure
+that the PDK leaves unchecked, a hook that the spec refuses, the
+transients' resistor currents); and the voltages' kind is
+`VoltagesReport.kind` ("The sign-off table ...", below). A field is added
+with the step whose line first needs it.
 *Rejected:* findings grouped by hazard, a worst and those over, as
 `ElectromigrationReport`'s layers have them (the same with a message
 more, and each check would fill two places); findings that fall short
@@ -2720,6 +2727,133 @@ every voltage action, and what the voltage test reads beside its
 findings is this check's alone: "A report is in a file that only its
 readers load"); the items that fall short and the worst alone (a listed
 item within its figure would read as one that names nothing).
+
+## The sign-off table
+
+**Every block and variant has a sign-off table, `<name>_signoff.md` in
+its package, or `signoff/<name>.md` in one with more than one, of every
+check's report on each of its processes, by what it lists, which a test
+checks and a binary writes, as a qualification table's; no action renders
+it (proposals/signoff.md, step 2e and decision 9).** `ledare_block` and
+`ledare_variant` make `name_signoff_table_check` and `name_signoff_table`
+(`_signoff_table`, ic/ledare/ledare.bzl) for every target, Ledare's
+fixtures too, at the path that their optional `signoff_table` gives,
+`name_signoff.md` by default; a package with more than one table sets it
+for each, to `signoff/<name>.md`, so that its tables stand together, as
+the user decided on 2026-10-30, as a block's `qualification_table` names
+its table's path. Each runs
+ic/ledare/layout/signoff/table.py on a file of arguments that a rule
+writes from the target's LedareBlockInfo (its label, whether it has a
+layout and a spec, its `unchecked` and, on each process, its
+`known_violations`), from `CHECKS` (the checks whose listed shortfall marks
+a block unfinished) and from every report that its checks' actions wrote:
+DRC's, with the KLayout report among its files, LVS's, the sign-off
+checks', the matching, symmetry and electromigration checks', the voltage,
+resistor current and high-voltage wells' checks', and the spec's before
+and after layout. The program loads each process's whole catalogue
+(`pdk.signoff`), for the source of the figures that a check holds where
+its report doesn't carry it (the electromigration limits'), and the reason
+of each hazard that nothing checks. It judges each report with its test's
+own verdict, the functions that the test calls: reading.py's, DRC's by key
+(`drc_problems`), as DRC and each hazard that a deck answers have a line
+each; matching_reading.py's; the electromigration package's report.py's;
+the pool checks' readers'; and the spec's reading.py's. So a line says
+what the test decides, and a check that fails says what fails it, in its
+test's words; a hazard that the PDK answers as unchecked shows its test's
+failure too, a listing of it among them, rather than the PDK's reason
+alone; and the block's own opt-out reads as the block's ("Unchecked, as
+its BUILD.bazel lists: ..."), apart from what the PDK leaves unchecked.
+So what
+the block lists reaches tests alone, as "A check's action measures, and
+its test judges by what the block lists" has it, and an edit of a
+listing reruns the block's tests and its table's check; and a report is
+read as its action wrote it, never from `bazel-testlogs`. A target's check
+fails to build until its table exists, as a qualification table's does,
+and its binary, which doesn't read it, writes the first. *Rejected:*
+- an action that renders the table, compared by its test (the action
+  would read the listing and hold the tests' verdicts, both the tests'
+  alone: "No action's program contains a test's judging code"; and it
+  would save a fraction of a second of rendering);
+- a table for the blocks that publish a qualification table alone, as
+  `qualification_table` opts in (decision 9 is every block's and
+  variant's);
+- tables for `ic/blocks` alone (the macro would tell a fixture from a
+  block by its package or an attribute, where the fixtures' tables check
+  the table on what no block has: a block without a layout, an unfinished
+  one, a variant in another package);
+- the tests' own summaries (they name the cell by its content hash, and
+  places and values that every change moves);
+- every table in `signoff/`, or every one beside its BUILD.bazel (a
+  directory of one file, or a package's files crowded by its variants'
+  tables, as the current mirror's six).
+
+**A line of the sign-off table is rated, OK, Not OK or Unchecked, and says
+in a few words what came of its check and what checked the block, its
+worst ratio to two significant figures naming every item at it, and
+nothing that a run or a small change moves.** Its columns are "Check |
+Result | What checked it", the check rated after its name, "DRC: OK", as
+the user decided on 2026-10-30 (proposals/signoff.md, decision 9), and
+each process's heading counts its lines of each rating, all three in that
+order, a count of 0 too, so that every heading reads alike, "## gf180mcuD:
+23 OK, 10 Unchecked, 10 Not OK", as the user asked the same day: OK
+where the check identified no issue; Not OK where it identified one, also
+one that the block's BUILD.bazel accepts, whose result says what it
+accepts and why, or that leaves the block unfinished; and Unchecked where
+nothing checked the line, a hazard that the PDK answers unchecked, a
+check not built, the block's own opt-out or what is the chip's, which is
+no Not OK. A line checked in part, as the voltages with a quantity that
+no figure holds, is rated on what was checked, and Unchecked where that
+is nothing. A check with nothing at risk in the block, no matched group,
+no resistor, no well, identifies no issue: OK. A placed block's
+shortfall that its own block's test checks and lists is an issue of the
+parent's cell too: Not OK. Each
+process has a line for DRC, LVS, matching, symmetry and the drops, for
+each hazard of its catalogue in the catalogue's order, for the spec and
+for what is the chip's (proposals/signoff.md, "What is the chip's"), a
+check's named by its key, the drops' of their own as they are a check of
+their own ("The symmetry test reads `symmetry` and `drops`, ..."). What
+checked it: the decks with their options, a hazard's deck on its own line,
+the figures' source and their kind where it isn't a rule's (model validity,
+a guideline), and the DC states, the activities and the conditions read.
+What came of it: a check that passed says so ("No violations", "Every
+rule met", "None falls short"); a check that holds a figure gives its
+worst ratio and the items at it, those that its test holds over their
+figures first (within the analysis's tolerance, so that an item at its
+figure exactly comes after them), each in natural order, M9 before M10,
+the first three and how many more where there are more than four; what
+the block lists, by why, each item with the `at_most` that it accepts, a
+node and its cause where the block lists that (step 7c), and, of every
+check, that listing it marks the block unfinished where it does; what the
+check left out, and why (a layer that no source limits, a quantity that
+the PDK gives no figure for, a hook that the spec refuses, the supplies
+that the spec's tests state above the cap); each hazard that nothing
+checks, with the PDK's reason; and, for a block without a layout, one
+line that its layout's checks don't apply. A passing line gives no place,
+no worst item's value, state or condition, no count of what was compared,
+and not the cell's name, whose content hash every change of the circuit
+moves; a failing line gives its test's words, which do. So a change that
+moves a ratio by less than its second figure leaves the file as it was,
+unless the ratio sits at a rounding boundary, which a small change crosses,
+moving the ratio and the items at it; two mirror images that round alike
+are both named, whichever the solver puts ahead, and two that straddle a
+boundary are not, as proposals/signoff.md's step 7c found of its mirror
+nodes. *Rejected:*
+- the worst item alone, as the tests print it (which of two mirror images
+  that round alike is worst is the solver's noise, so the file would
+  change with a change of the bench or the simulator that moves neither);
+- the worst item's value, place, state and condition (each moves with a
+  change of the layout or the bench that leaves the ratio as it was);
+- every item with its ratio (a table of each check's findings, which the
+  test's outputs already hold, where decision 9 asks for a line per
+  check);
+- the drops on the symmetry line, as the proposal's abridged example has
+  them (the drops are a check of their own, with an opt-out of their own,
+  which the line would mix with the parasitics');
+- an accepted issue rated OK (a reader would read the block's trade-off,
+  or its unfinished state, as a pass), and an unchecked line rated Not OK
+  (the user: "unchecked should not result in a 'Not OK' rating");
+- what checked it before the result, as the proposal first had it (the
+  result matters more to the table's reader).
 
 
 ## The tap distance
