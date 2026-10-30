@@ -97,14 +97,17 @@ class Held:
     latch-up distance, `limit` (nm): `sides`, the nearest tap row that
     reaches it below it and above it, where there is one, each with how far
     its diffusion's furthest point is from that tap row's contacts alone
-    (`alone`), and from both together where there are two and neither holds
-    it alone (`both`, else None)."""
+    (`alone`); and where there are two and neither holds it alone, how far
+    its furthest point is from both together (`both`), and, where both hold
+    it, the greatest sum of a point's distances to each (`summed`); else
+    None."""
 
     row: int
     limit: int
     sides: tuple[int, ...]
     alone: tuple[distance.Furthest, ...]
     both: distance.Furthest | None
+    summed: distance.Furthest | None
 
     @property
     def furthest(self) -> distance.Furthest:
@@ -138,7 +141,7 @@ def check_distances(
     spaces = distance.Distances(drawn)
     alone: dict[tuple[int, ...], distance.Distances] = {}
 
-    def furthest(i: int, taps: tuple[int, ...]) -> distance.Furthest:
+    def of(taps: tuple[int, ...]) -> distance.Distances:
         if taps not in alone:
             only = distance.Drawing(
                 drawn.wells,
@@ -151,7 +154,10 @@ def check_distances(
                 drawn.ncomp,
             )
             alone[taps] = distance.Distances(only)
-        return alone[taps].furthest(placed[i].active)
+        return alone[taps]
+
+    def furthest(i: int, taps: tuple[int, ...]) -> distance.Furthest:
+        return of(taps).furthest(placed[i].active)
 
     found: list[Held] = []
     for i, row in enumerate(rows):
@@ -167,12 +173,16 @@ def check_distances(
         if not sides:
             continue
         each = tuple(furthest(i, (j,)) for j in sides)
-        both = (
-            furthest(i, sides)
-            if len(sides) == 2 and min(f.distance for f in each) > limit
-            else None
-        )
-        held = Held(i, limit, sides, each, both)
+        both: distance.Furthest | None = None
+        summed: distance.Furthest | None = None
+        if len(sides) == 2 and min(f.distance for f in each) > limit:
+            both = furthest(i, sides)
+            if both.distance <= limit:
+                lower, upper = sides
+                summed = distance.widest_sum(
+                    of((lower,)), of((upper,)), placed[i].active
+                )
+        held = Held(i, limit, sides, each, both, summed)
         found.append(held)
         far = held.furthest
         if far.distance > limit:
@@ -208,32 +218,46 @@ class Hold:
 
 
 def holds(held: Sequence[Held]) -> list[Hold]:
-    """What holds each transistor row within its latch-up distance as the
-    gaps between the rows widen, from how it is held as placed
-    (`check_distances`): as the rows move apart, a point's distance to a tap
-    grows by no more than the rows between them move.
+    """What holds each transistor row within its latch-up distance, L, as
+    the gaps between the rows widen, from how it is held as placed
+    (`check_distances`), each reach keeping the row's distance, measured
+    again, within L - t, t the module's tolerance, by which its measure
+    may exceed the furthest point's distance. Derived from the premise that
+    a point's distance to a tap row grows by no more than the gaps between
+    them widen, which the rows' wells keep (decisions/rows.md, "As a
+    lowering spreads the rows, ..."):
     - The tap row that holds it nearer alone, where that is within its
-      distance: the two rows may move apart by what is left (the lower of
-      two as near).
+      distance: the two rows may move apart by L - t - d, d its furthest
+      point's distance from the tap row (the lower of two as near).
     - Else the tap rows either side, which hold it together: they may move
-      apart by what is left of the distance from both.
+      apart by the more of L - t - F, F its furthest point's distance from
+      both together, and 2(L - t) - S, S the greatest sum of a point's
+      distances to each. Widened by s1 below the row and s2 above it, a
+      point's distance from both is at most min(dA + s1, dB + s2), which is
+      at most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2,
+      so within L - t where s1 + s2 <= L - t - F, or where
+      (S + s1 + s2) / 2 <= L - t.
     - Else the row and the nearer may move no further apart."""
+    t = distance.TOLERANCE_NM
     found: list[Hold] = []
     for h in held:
         far, j = min(zip((f.distance for f in h.alone), h.sides, strict=True))
         lower, upper = min(h.row, j), max(h.row, j)
         if far <= h.limit:
-            found.append(Hold(h.row, lower, upper, _left(h.limit, far), (j,), h.limit))
+            found.append(
+                Hold(h.row, lower, upper, _left(h.limit - t - far), (j,), h.limit)
+            )
         elif h.both is not None:
             below, above = h.sides
-            slack = _left(h.limit, h.both.distance)
+            slack = _left(h.limit - t - h.both.distance)
+            if h.summed is not None and math.isfinite(h.summed.distance):
+                slack = max(slack, _left(2 * (h.limit - t) - h.summed.distance))
             found.append(Hold(h.row, below, above, slack, h.sides, h.limit))
         else:
             found.append(Hold(h.row, lower, upper, 0, (j,), h.limit))
     return found
 
 
-def _left(limit: int, far: float) -> int:
-    """How far, in whole nm, `far` may grow before it is beyond `limit`;
-    none if it is."""
-    return max(0, math.floor(limit - far))
+def _left(room: float) -> int:
+    """`room`, in whole nm, none where it is less than none."""
+    return max(0, math.floor(room))

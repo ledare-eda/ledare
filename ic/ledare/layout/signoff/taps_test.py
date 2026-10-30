@@ -2,7 +2,9 @@
 both PDKs: taps as the rows and `substrate_tap` draw them (`mos.tap_row`),
 n-type diffusion under its implant, and n-wells, each from the PDK's rules.
 A brute force over a fine grid of each diffusion's points checks the search
-for the furthest."""
+for the furthest, and for the greatest sum of a point's distances to two
+tap rows (`widest_sum`); and drawings whose gaps are widened, as a lowering
+widens the rows', what that does to a point's distance."""
 
 from __future__ import annotations
 
@@ -216,6 +218,169 @@ class FurthestTest(unittest.TestCase):
                 self.assertLessEqual(found.distance, brute + slack + taps.TOLERANCE_NM)
                 alone = taps.Distances(taps.Drawing.of([Shape("nwell", well), *ptap]))
                 self.assertEqual(alone.furthest(run).distance, math.inf)
+
+
+def _grid(diffusion: Rect, step: int) -> tuple[np.ndarray, np.ndarray]:
+    """A grid of `diffusion`'s points, `step` apart, its edges among them."""
+    xs = np.arange(diffusion.x0, diffusion.x1 + 1, step, dtype=float)
+    ys = np.arange(diffusion.y0, diffusion.y1 + 1, step, dtype=float)
+    px, py = np.meshgrid(xs, ys)
+    return px.ravel(), py.ravel()
+
+
+def _alone(drawing: taps.Drawing, contacts: Sequence[Rect]) -> taps.Distances:
+    """The distances in `drawing` to `contacts` alone."""
+    return taps.Distances(taps.Drawing(drawing.wells, tuple(contacts), drawing.ncomp))
+
+
+class WidestSumTest(unittest.TestCase):
+    """The greatest sum of a point's distances to two tap rows' contacts,
+    around n-wells, which says how far apart the two may move and still
+    hold a row between them (rows/taps.py)."""
+
+    def test_between_straight_tap_rows_every_sum_is_their_distance(self) -> None:
+        """Between two straight runs of contact, each longer than the run of
+        diffusion, a point's distances to the two add up to the space
+        between them wherever it is: that is the sum."""
+        below, above = Rect(-1000, 0, 7000, 200), Rect(-1000, 9000, 7000, 9200)
+        run = Rect(0, 2000, 6000, 7000)
+        drawing = taps.Drawing((), (below, above), ())
+        found = taps.widest_sum(_alone(drawing, [below]), _alone(drawing, [above]), run)
+        space = above.y0 - below.y1
+        self.assertGreaterEqual(found.distance, space)
+        self.assertLessEqual(found.distance, space + taps.TOLERANCE_NM)
+
+    def test_no_point_sums_to_more(self) -> None:
+        """Tap rows of contacts, as the rows draw them, either side of a run
+        and a well beside it that some paths go around: a brute force over a
+        20 nm grid of the run's points, of their exact distances, agrees
+        with the search within the grid's reach, twice its half diagonal, as
+        each of the two distances changes by no more than a point moves."""
+        for name in PDKS:
+            with self.subTest(name):
+                tech = Tech(pdk_lib.load(name))
+                below = _tap(tech, "ptap", 0, 6000, 0)
+                above = _tap(tech, "ptap", 0, 6000, 9000)
+                run = Rect(500, 3000, 4500, 6000)
+                well = Shape("nwell", Rect(4800, 2500, 9000, 7000))
+                drawing = taps.Drawing.of([*below, *above, *_ndiff(run), well])
+                a = _alone(drawing, _contacts(below))
+                b = _alone(drawing, _contacts(above))
+                found = taps.widest_sum(a, b, run)
+                px, py = _grid(run, 20)
+                sums = a.at(run, px, py) + b.at(run, px, py)
+                brute = float(sums.max())
+                self.assertGreaterEqual(found.distance, brute)
+                self.assertLessEqual(
+                    found.distance, brute + 2 * 10 * math.sqrt(2) + taps.TOLERANCE_NM
+                )
+                self.assertTrue(run.x0 <= found.x <= run.x1, found)
+                self.assertTrue(run.y0 <= found.y <= run.y1, found)
+                x, y = np.array([found.x]), np.array([found.y])
+                there = a.at(run, x, y) + b.at(run, x, y)
+                self.assertGreaterEqual(
+                    float(there[0]), found.distance - taps.TOLERANCE_NM
+                )
+
+    def test_a_tap_row_that_reaches_no_point_leaves_no_sum(self) -> None:
+        """Where either tap row's contacts are in another region, the sum is
+        infinite, as the furthest point's distance is."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        ptap = _tap(tech, "ptap", 0, 6000, 0)
+        ntap = _tap(tech, "ntap", 500, 5500, 9000)
+        well = Shape("nwell", Rect(0, 8500, 6000, 11_000))
+        run = Rect(500, 3000, 4500, 6000)
+        drawing = taps.Drawing.of([*ptap, *ntap, *_ndiff(run), well])
+        found = taps.widest_sum(
+            _alone(drawing, _contacts(ptap)), _alone(drawing, _contacts(ntap)), run
+        )
+        self.assertEqual(found.distance, math.inf)
+
+
+def _widened(drawing: taps.Drawing, at: int, by: int) -> taps.Drawing:
+    """`drawing` with the gap at y = `at` widened by `by`, as a lowering
+    places rows further apart: what is above it moves up, and a well
+    across it stretches."""
+
+    def moved(rect: Rect) -> Rect:
+        if rect.y0 >= at:
+            return rect.moved(0, by)
+        if rect.y1 > at:
+            return Rect(rect.x0, rect.y0, rect.x1, rect.y1 + by)
+        return rect
+
+    return taps.Drawing(
+        tuple(moved(w) for w in drawing.wells),
+        tuple(moved(c) for c in drawing.contacts),
+        tuple(moved(n) for n in drawing.ncomp),
+    )
+
+
+class WidenedTest(unittest.TestCase):
+    """What widening a gap does to a point's distance to a tap's contacts:
+    the premise of the rows' reach (rows/taps.py, `holds`), that it grows
+    by no more than the gaps between the two widen, which holds of a
+    shortest path that crosses each of those gaps once, as the rows' wells
+    let a path do; and of one that a well sends over and back across a
+    gap, which they don't, it fails."""
+
+    def _grown(self, drawing: taps.Drawing, run: Rect, at: int, by: int) -> np.ndarray:
+        """How much further each of a 50 nm grid of `run`'s points is from
+        the contacts with the gap at `at` widened by `by`, the run below it
+        or above it."""
+        px, py = _grid(run, 50)
+        was = taps.Distances(drawing).at(run, px, py)
+        moved = run.moved(0, by) if run.y0 >= at else run
+        now = taps.Distances(_widened(drawing, at, by)).at(
+            moved, px, py + (moved.y0 - run.y0)
+        )
+        self.assertTrue(np.isfinite(was).all())
+        return now - was
+
+    def test_a_path_that_crosses_a_widened_gap_once_grows_by_no_more(self) -> None:
+        """A run above its tap's contacts, an L-shaped well between them,
+        whose ends and the top of whose leg the paths go around, and a well
+        beside them across the gaps: widened anywhere between the run and
+        its tap, through the L's leg, which stretches, or above it or below
+        it, each point's distance grows by no more than the widening, and
+        shrinks nowhere; widened above the run, beyond it from its tap, not
+        at all."""
+        contacts = tuple(Rect(x, 0, x + 200, 200) for x in range(0, 10_000, 500))
+        wells = (
+            Rect(-1000, 3000, 5000, 4000),
+            Rect(4000, 3000, 5000, 6000),
+            Rect(8000, 4500, 9000, 7500),
+        )
+        run = Rect(2000, 8000, 6000, 9000)
+        drawing = taps.Drawing(wells, contacts, ())
+        for at in (2000, 5000, 7000, 9500):
+            for by in (500, 3000):
+                with self.subTest(at=at, by=by):
+                    grown = self._grown(drawing, run, at, by)
+                    self.assertLessEqual(
+                        float(grown.max()), (by if at < run.y0 else 0) + 1e-6
+                    )
+                    self.assertGreaterEqual(float(grown.min()), -1e-6)
+
+    def test_a_well_that_a_path_crosses_a_widened_gap_over_and_back_breaks_it(
+        self,
+    ) -> None:
+        """A run whose path to its tap's contacts climbs over the arm of an
+        L-shaped well beside it and back down: widened above the run, beyond
+        it from its tap, through the arm, the gap stretches the arm, and
+        each point's distance grows, by up to nearly twice the widening,
+        though nothing between the run and its tap moved. The rows' wells,
+        from edge to edge of the rows, send no path so; a cell's other wells
+        are the sign-off test's, which measures the finished cell."""
+        contact = Rect(3000, 0, 3200, 200)
+        wells = (Rect(-50_000, 1000, 2000, 2000), Rect(1000, 1000, 2000, 6000))
+        run = Rect(-3000, 3000, 0, 4000)
+        drawing = taps.Drawing(wells, (contact,), ())
+        by = 1000
+        grown = self._grown(drawing, run, 5000, by)
+        self.assertGreater(float(grown.min()), 0)
+        self.assertGreater(float(grown.max()), 1.8 * by)
+        self.assertLessEqual(float(grown.max()), 2 * by + 1e-6)
 
 
 class WellSpaceTest(unittest.TestCase):

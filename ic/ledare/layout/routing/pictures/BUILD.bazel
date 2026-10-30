@@ -663,8 +663,8 @@ py_test(
 )
 
 # The room between native rows that a lowering's constraints need, where
-# they can't hold as the rows are placed. Small: it draws the TRACK case
-# about a dozen times, in a few seconds.
+# they can't hold as the rows are placed. Small: it draws the TRACK case,
+# alone or between two tap rows, about twenty times, in a few seconds.
 py_test(
     name = "room_test",
     size = "small",
@@ -674,6 +674,7 @@ py_test(
         ":pictures",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/signoff",
         "//ic/ledare/layout/signoff:taps",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",

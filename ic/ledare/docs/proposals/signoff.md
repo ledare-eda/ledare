@@ -13,11 +13,11 @@ and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
 and DRC's, with a listing that marks a block unfinished (!281), step 3,
 the invariants (!274), step 4, SKY130's antenna rules (!279), 6a, the
 voltages at DC (!282), 5a, the tap distance by its context, with
-GF180MCU's LU table (!283), 8a, the well bias (!286), 6b-1, every
-stated supply capped (!284), 7a, the voltages in transients, reported
-before any is listed (!285), 7b, the switching blocks' excursions
-listed (!288), and 4b, Magic's antenna check of each piece of a node
-(!289).
+GF180MCU's LU table (!283), 5a-2, the reach of a row that two tap rows
+hold together (!291), 8a, the well bias (!286), 6b-1, every stated
+supply capped (!284), 7a, the voltages in transients, reported before
+any is listed (!285), 7b, the switching blocks' excursions listed
+(!288), and 4b, Magic's antenna check of each piece of a node (!289).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1621,6 +1621,19 @@ order in which they're built, below the list.
      does.
 
    No block's test falls short on either PDK, and no layout moves.
+
+   5a-2 is **built** (!291), as 5b-1 found the low-offset OTA's routing,
+   at sky130A's 6 µm, needing its tap rows further apart than 5a let them
+   move. With L a row's tap distance, F its furthest point's distance from
+   the two tap rows that hold it together, and S the greatest sum of a
+   point's distances to each (the module's `widest_sum`), the two may move
+   apart by the more of L − t − F and 2(L − t) − S, where 5a gave L − F
+   alone. Each reach keeps the row's distance, measured again, within
+   L − t, t being the module's tolerance. The rule is derived from the
+   premise that a point's distance to a tap row grows by no more than the
+   gaps between them widen, which the rows' wells keep and a test probes
+   on random widenings (decisions/rows.md, "As a lowering spreads the
+   rows, ..."). No layout moves.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -1807,7 +1820,8 @@ it reads, and what else is in flight:
 | 7a (!285, built) | 7 | Transients: the activity readers keeping the voltages, part 3 of the check, reported and not judged; the benches' realistic edges first (the logic blocks' inputs from gates), then the count of what remains, to the user | 6b-1 |
 | 7b (!288, built) | 7 | The switching targets' excursions listed as the user decided, and the test judging the activities' items | 7a, the user's decision |
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
-| 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a; the Miller OTA's, !272 merged |
+| 5a-2 (!291, built) | 5 | The reach of a row that two tap rows hold together, by the more of L − t − F and 2(L − t) − S, S the greatest sum of a point's distances to each (`widest_sum`), t the module's tolerance; the premise that it is derived from, and a test that probes it. No layout moves | 5a |
+| 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a-2; the Miller OTA's, !272 merged |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |

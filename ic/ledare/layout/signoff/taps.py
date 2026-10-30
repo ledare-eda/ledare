@@ -44,6 +44,14 @@ that can't hold a point further than the furthest found, by more than
 it gives is the most that any square dropped could hold: no point is
 further, and the furthest is within `TOLERANCE_NM` of it.
 
+`widest_sum` searches so for the greatest sum of a point's distances to
+two tap rows' contacts, each in a drawing of its own, which the rows ask of
+a row that the two hold together (rows/taps.py, `holds`): a square's sums
+are no more than its middle's and twice its half diagonal, nor than, over
+a pair of targets that the whole diffusion sees, one of each, the greatest
+of the two's distances together at the square's corners, as that sum is
+convex too.
+
 `Distances.well_space` gives LU.3 and LU.4's y, "Minimum NWELL to (NCOMP
 outside Nwell) space", within a rule's reach of the diffusion
 (`TapRule.well_space_within_nm`, GF180MCU's "within 50um"): the least space
@@ -85,6 +93,11 @@ _GRAZING = 1e-9
 # targets near them, which bounds its arrays and keeps the batch, ordered
 # along x, near few targets.
 _BATCH = 256
+
+# How many targets of each of two fields, the nearest a cell's corners,
+# `_paired` pairs: any pair bounds a cell's sum, and the nearest bound it
+# best, so a few cost little and lose little.
+_PAIRED = 3
 
 
 @dataclass(frozen=True)
@@ -209,6 +222,13 @@ class Distances:
         TOLERANCE_NM."""
         return self._field(self._region_key(diffusion)).furthest(diffusion)
 
+    def at(self, diffusion: Rect, px: np.ndarray, py: np.ndarray) -> np.ndarray:
+        """How far each point (px, py) of `diffusion` is from the contacts of
+        the taps of its region, around n-wells, in nm, exactly: math.inf
+        where none reaches it."""
+        field = self._field(self._region_key(diffusion))
+        return _Targets.every(field).evaluate(px.astype(float), py.astype(float))
+
     def well_space(self, diffusion: Rect, within: int) -> float:
         """y of `diffusion`: the least space from an n-well to n-type
         diffusion outside n-wells within `within` nm of it either way, in
@@ -280,6 +300,21 @@ def measure(
     against what the PDK's rules allow at its space to an n-well."""
     allowed, space, within = limit(tech, distances, diffusion, device_class)
     return Measured(distances.furthest(diffusion), allowed, space, within)
+
+
+def widest_sum(a: Distances, b: Distances, diffusion: Rect) -> Furthest:
+    """The greatest sum, over the points of `diffusion`, of a point's
+    distances to the contacts of its region's taps in `a` and in `b`,
+    around n-wells, in nm: two drawings of the same wells, each with
+    another tap row's contacts, of which rows/taps.py asks how far apart
+    the two may move and still hold a row between them together. No
+    point's sum is greater, and that of the point found, (x, y), is no
+    more than TOLERANCE_NM less; math.inf where either reaches none."""
+    assert a.drawing.wells == b.drawing.wells, "two drawings of other wells"
+    return _search(
+        (a._field(a._region_key(diffusion)), b._field(b._region_key(diffusion))),
+        diffusion,
+    )
 
 
 class _Region(Protocol):
@@ -560,63 +595,128 @@ class _Field:
     def furthest(self, diffusion: Rect) -> Furthest:
         """The point of `diffusion`, in the region, furthest from its taps'
         contacts along paths in the region (see the module's docstring)."""
-        d = diffusion
-        cx, cy = (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2
-        everything = _Targets.every(self)
-        # The corners and the middle first: the furthest point is often a
-        # corner.
-        px = np.array([d.x0, d.x1, d.x0, d.x1, cx], dtype=float)
-        py = np.array([d.y0, d.y0, d.y1, d.y1, cy], dtype=float)
-        first = everything.evaluate(px, py)
-        if not np.isfinite(first).all():
-            return Furthest(math.inf, cx, cy)
-        # A point's nearest target is no further than the furthest point,
-        # which is no further than the middle's distance and the half
-        # diagonal.
-        bound = float(first[4]) + math.hypot(d.width, d.height) / 2 + TOLERANCE_NM
-        targets = everything.near(diffusion, bound)
-        best = int(np.argmax(first))
-        found = float(first[best])
-        where = (float(px[best]), float(py[best]))
-        # Each cell is its middle and half its width and height, with how far
-        # its furthest point can be; `ceiling`, how far those dropped can.
-        cells = np.array([[cx, cy, d.width / 2, d.height / 2]], dtype=float)
+        return _search((self,), diffusion)
+
+
+def _search(fields: Sequence[_Field], diffusion: Rect) -> Furthest:
+    """The point of `diffusion` furthest from the contacts of `fields`, one
+    or two of its region's: of one, from its contacts; of two, the sum of
+    its distances from each one's (`widest_sum`). Branch and bound, as the
+    module's docstring says, each cell's sum no greater than its middle's
+    and its half diagonal for each field, nor than each field's bound
+    added, nor, of two, than `_paired`'s."""
+    d = diffusion
+    cx, cy = (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2
+    half = math.hypot(d.width, d.height) / 2
+    every = [_Targets.every(f) for f in fields]
+    # The corners and the middle first: the furthest point is often a
+    # corner.
+    px = np.array([d.x0, d.x1, d.x0, d.x1, cx], dtype=float)
+    py = np.array([d.y0, d.y0, d.y1, d.y1, cy], dtype=float)
+    first = [e.evaluate(px, py) for e in every]
+    if not all(np.isfinite(f).all() for f in first):
+        return Furthest(math.inf, cx, cy)
+    # A point's nearest target is no further than the furthest point,
+    # which is no further than the middle's distance and the half diagonal.
+    targets = [
+        e.near(diffusion, float(f[4]) + half + TOLERANCE_NM)
+        for e, f in zip(every, first, strict=True)
+    ]
+    total = sum(first[1:], first[0])
+    best = int(np.argmax(total))
+    found = float(total[best])
+    where = (float(px[best]), float(py[best]))
+    # Each cell is its middle and half its width and height, with how far
+    # its furthest point can be from each field's contacts (`reach`) and how
+    # great its sum can be (`bounds`); `ceiling`, how great those dropped
+    # can.
+    cells = np.array([[cx, cy, d.width / 2, d.height / 2]], dtype=float)
+    reach = [
+        np.minimum(f[4:5] + half, t.bound(cells))
+        for f, t in zip(first, targets, strict=True)
+    ]
+    bounds = reach[0]
+    if len(fields) == 2:
         bounds = np.minimum(
-            first[4:5] + math.hypot(d.width, d.height) / 2, targets.bound(cells)
+            np.minimum(total[4:5] + 2 * half, reach[0] + reach[1]),
+            _paired(targets[0], targets[1], cells),
         )
-        ceiling = found
-        while len(cells):
-            kept = bounds > found + TOLERANCE_NM
-            if (~kept).any():
-                ceiling = max(ceiling, float(bounds[~kept].max()))
-            cells, bounds = cells[kept], bounds[kept]
-            if not len(cells):
-                break
-            # A half's points are no further than its whole's, so their
-            # nearest targets are within that of them; batched along x, so
-            # that each batch's targets are those near it.
-            cells, bounds = _halved(cells), np.concatenate([bounds, bounds])
-            order = np.argsort(cells[:, 0], kind="stable")
-            cells, bounds = cells[order], bounds[order]
-            values: list[np.ndarray] = []
-            limits: list[np.ndarray] = []
-            for i in range(0, len(cells), _BATCH):
-                batch = cells[i : i + _BATCH]
-                near = targets.within(batch, float(bounds[i : i + _BATCH].max()))
-                values.append(near.evaluate(batch[:, 0], batch[:, 1]))
-                limits.append(near.bound(batch))
-            value = np.concatenate(values)
+    ceiling = found
+    while len(cells):
+        kept = bounds > found + TOLERANCE_NM
+        if (~kept).any():
+            ceiling = max(ceiling, float(bounds[~kept].max()))
+        cells, bounds = cells[kept], bounds[kept]
+        reach = [r[kept] for r in reach]
+        if not len(cells):
+            break
+        # A half's points are no further than its whole's, so their
+        # nearest targets are within that of them; batched along x, so
+        # that each batch's targets are those near it.
+        cells, bounds = _halved(cells), np.concatenate([bounds, bounds])
+        reach = [np.concatenate([r, r]) for r in reach]
+        order = np.argsort(cells[:, 0], kind="stable")
+        cells, bounds = cells[order], bounds[order]
+        reach = [r[order] for r in reach]
+        values: list[list[np.ndarray]] = [[] for _ in fields]
+        limits: list[list[np.ndarray]] = [[] for _ in fields]
+        pairs: list[np.ndarray] = []
+        for i in range(0, len(cells), _BATCH):
+            batch = cells[i : i + _BATCH]
+            near = [
+                t.within(batch, float(r[i : i + _BATCH].max()))
+                for t, r in zip(targets, reach, strict=True)
+            ]
+            for k, n in enumerate(near):
+                values[k].append(n.evaluate(batch[:, 0], batch[:, 1]))
+                limits[k].append(n.bound(batch))
+            if len(near) == 2:
+                pairs.append(_paired(near[0], near[1], batch))
+        diagonal = np.hypot(cells[:, 2], cells[:, 3])
+        value = [np.concatenate(v) for v in values]
+        reach = [
+            np.minimum(r, np.minimum(v + diagonal, np.concatenate(m)))
+            for r, v, m in zip(reach, value, limits, strict=True)
+        ]
+        total = sum(value[1:], value[0])
+        if len(fields) == 2:
             bounds = np.minimum(
                 bounds,
                 np.minimum(
-                    value + np.hypot(cells[:, 2], cells[:, 3]), np.concatenate(limits)
+                    np.minimum(total + 2 * diagonal, reach[0] + reach[1]),
+                    np.concatenate(pairs),
                 ),
             )
-            best = int(np.argmax(value))
-            if value[best] > found:
-                found = float(value[best])
-                where = (float(cells[best, 0]), float(cells[best, 1]))
-        return Furthest(max(found, ceiling), *where)
+        else:
+            bounds = reach[0]
+        best = int(np.argmax(total))
+        if total[best] > found:
+            found = float(total[best])
+            where = (float(cells[best, 0]), float(cells[best, 1]))
+    return Furthest(max(found, ceiling), *where)
+
+
+def _paired(a: _Targets, b: _Targets, cells: np.ndarray) -> np.ndarray:
+    """How great, at most, the sum of any point of each cell (middle x, y,
+    half width, half height) is, of its distances to its nearest target of
+    `a` and of `b`: the least, over pairs of targets that every point of
+    the diffusion sees, one of each, of the greatest at the cell's corners
+    of the two's distances together, as that sum is convex; of the
+    `_PAIRED` of each that are nearest the corners, as any pair bounds it.
+    math.inf where either sees none from everywhere. Between two tap rows,
+    where a point's distances to the two trade off along the line between
+    them, this is the sum's, where each one's bound added is more by the
+    cell's height."""
+    picked: list[np.ndarray] = []
+    for targets in (a, b):
+        far = targets.from_corners(cells)
+        if not far.shape[2]:
+            return np.full(len(cells), math.inf)
+        k = min(_PAIRED, far.shape[2])
+        nearest = np.argpartition(far.max(axis=0), k - 1, axis=1)[:, :k]
+        picked.append(np.take_along_axis(far, nearest[None, :, :], axis=2))
+    sums = picked[0][:, :, :, None] + picked[1][:, :, None, :]
+    return sums.max(axis=0).min(axis=(1, 2))
 
 
 @dataclass(frozen=True)
@@ -722,6 +822,30 @@ class _Targets:
             best = np.minimum(best, via.min(axis=1))
         return best
 
+    def from_corners(self, cells: np.ndarray) -> np.ndarray:
+        """How far each target that every point of the diffusion sees is
+        from each corner of each cell (middle x, y, half width, half
+        height): straight to a contact, or to a bend point and on from
+        there; (4, cells, targets)."""
+        contacts = self.contacts[self.seen_contacts]
+        v = self.corners[self.seen_corners]
+        reach = self.reach[self.seen_corners]
+        far: list[np.ndarray] = []
+        for sx, sy in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            x = cells[:, 0] + sx * cells[:, 2]
+            y = cells[:, 1] + sy * cells[:, 3]
+            far.append(
+                np.concatenate(
+                    [
+                        self.field.straight(x, y, contacts),
+                        np.hypot(x[:, None] - v[None, :, 0], y[:, None] - v[None, :, 1])
+                        + reach[None, :],
+                    ],
+                    axis=1,
+                )
+            )
+        return np.stack(far)
+
     def bound(self, cells: np.ndarray) -> np.ndarray:
         """How far, at most, any point of each cell (middle x, y, half width,
         half height) is from its nearest target: the least, over the targets
@@ -731,30 +855,10 @@ class _Targets:
         math.inf where no target is seen from everywhere. Near a furthest
         point between two contacts, this is far nearer the truth than the
         middle's distance and the half diagonal."""
-        best = np.full(len(cells), math.inf)
-        signs = ((-1, -1), (-1, 1), (1, -1), (1, 1))
-        corners = [
-            (cells[:, 0] + sx * cells[:, 2], cells[:, 1] + sy * cells[:, 3])
-            for sx, sy in signs
-        ]
-        if self.seen_contacts.any():
-            contacts = self.contacts[self.seen_contacts]
-            far = np.max(
-                [self.field.straight(x, y, contacts) for x, y in corners], axis=0
-            )
-            best = np.minimum(best, far.min(axis=1))
-        if self.seen_corners.any():
-            v = self.corners[self.seen_corners]
-            reach = self.reach[self.seen_corners]
-            far = np.max(
-                [
-                    np.hypot(x[:, None] - v[None, :, 0], y[:, None] - v[None, :, 1])
-                    for x, y in corners
-                ],
-                axis=0,
-            )
-            best = np.minimum(best, (far + reach[None, :]).min(axis=1))
-        return best
+        far = self.from_corners(cells)
+        if not far.shape[2]:
+            return np.full(len(cells), math.inf)
+        return far.max(axis=0).min(axis=1)
 
 
 def _halved(cells: np.ndarray) -> np.ndarray:

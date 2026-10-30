@@ -151,19 +151,14 @@ one side holds no point nearer, so that is the module's measure with
 every tap row of the rows, or more. It refuses a row whose furthest point
 is beyond what `Tech.tap_distance` gives its class at its space to an
 n-well, naming the point, the distance, what the PDK allows and that
-space. As the gaps between the rows widen, a point's distance to a tap
-grows by no more than the rows between them move, and the space to an
-n-well only grows, which never lowers what the rules allow
-(`DescriptorTest` holds each rule's steps so), so `taps.holds` gives the
-lowering the rows that keep a row within reach (`Reach`), from those
-measures: the row and the tap row that holds it alone, by what is left of
-its distance; or, where only the two hold it together, those two tap
-rows, by what is left from both. The rows hold themselves to their own
-taps and wells; a cell's other shapes (another frame's well, a parent's
-taps) are the sign-off test's. A descriptor that leaves the hazard unanswered,
-answers it by a deck or as unchecked, or gives a class no rule is an
-error that names the hazard, as the rows draw their taps by the figure and
-a deck gives them none.
+space. As the gaps between the rows widen, `taps.holds` gives the
+lowering the rows that keep each transistor row within reach (`Reach`;
+"As a lowering spreads the rows, ..."). The rows hold themselves to their
+own taps and wells; a cell's other shapes (another frame's well, a
+parent's taps) are the sign-off test's. A descriptor that leaves the
+hazard unanswered, answers it by a deck or as unchecked, or gives a class
+no rule is an error that names the hazard, as the rows draw their taps by
+the figure and a deck gives them none.
 *Rejected:* the rows' own measure, from the middle of the nearest tap row
 that reaches a row to the row's far edge, as before step 5a (where taps
 stand on both sides it reads more than the furthest point's distance to
@@ -177,13 +172,61 @@ was, "a PDK without a latch-up distance allows any", without a word (a
 descriptor without the field, a third PDK's or a fixture's, drew taps
 anywhere); a deck's answer that leaves the rows unchecked (they would
 place taps by nothing, and only the deck would find the shortfall, at
-DRC); a Reach from the row to its nearest tap row alone where two hold it
-together (it would be broken as placed, so that a lowering found no room);
-every tap row of the rows at once, as the sign-off check takes every tap
-of a cell (a third search a row, each with every contact, where the
-nearest on each side hold every point nearer; with it, and a coarser
+DRC); every tap row of the rows at once, as the sign-off check takes
+every tap of a cell (a third search a row, each with every contact, where
+the nearest on each side hold every point nearer; with it, and a coarser
 bound in the module, the current DAC's layout took seconds more, and
 framework tests that draw many timed out).
+
+**As a lowering spreads the rows, a row's tap rows may move apart by what
+the premise allows, less the module's tolerance: L − t − d from one tap
+row, max(L − t − F, 2(L − t) − S) between two.**
+`taps.holds` gives the lowering the rows that keep each transistor row
+within its tap distance L as the gaps between them widen (`Reach`), from
+the measures of the rows as placed (`taps.check_distances`): d, the
+furthest point's distance from the one tap row that holds it alone; or,
+where only the nearest tap rows either side hold it together, F, the
+furthest point's distance from both together (the greatest, over its
+points, of the nearer of the two), and S, the greatest sum of a point's
+distances to each (the module's `widest_sum`). Each reach keeps the
+row's distance, measured again, within L − t, t being the module's
+tolerance (`TOLERANCE_NM`), by which its measure may exceed the furthest
+point's distance; and the space to an n-well only grows as the gaps
+widen, which never lowers what the rules allow (`DescriptorTest` holds
+each rule's steps so). The rule is derived from the premise that a
+point's distance to a tap row grows by no more than the gaps between
+them widen. Widened by s1 below the row and s2 above it, a point is then
+at most min(dA + s1, dB + s2) from the two tap rows, which is at most
+min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2: within L − t
+where s1 + s2 ≤ L − t − F, or where (S + s1 + s2) / 2 ≤ L − t. The
+rows keep the premise. Placed again wider (`Layout._widened`), each row
+moves up whole by the gaps below it, its x kept, and
+`stacking.implants_and_wells` draws each run of rows in a well as one
+rectangle from edge to edge of the rows, which stretches where a gap
+within the run widens. As no row of the other kind stands between a row
+and a tap row that reaches it (`taps.reaching`), no well stands between
+them, and a point's shortest path to the tap row's contacts is a
+straight segment, outside every well or within the one rectangle of
+both, which crosses each gap between them once and no other. A well
+that sent a path across a widened gap and back, as one beside the row
+whose arm the path climbs over does, would lengthen it by up to twice
+that gap's widening, a gap that needn't be between the row and the tap
+row at all; the rows draw none (rows/taps_test.py widens random gaps of
+rows in wells and outside them, and signoff/taps_test.py draws such a
+well). If the premise ever failed, the rows placed again, which
+`check_distances` measures again, or the sign-off test, which measures
+the finished cell, would find the row beyond its distance.
+*Rejected:* the two tap rows that hold a row together moving apart by
+L − F alone, as step 5a had them (up to half what the premise allows:
+for a row midway between straight tap rows D apart, L − D/2 against
+2L − D; the low-offset OTA's routing at sky130A's 6 µm needs its tap rows
+10.29 µm apart, which L − F held to 9.63 µm, and 2L − S holds to 12.0);
+reaches that leave out the module's tolerance (a lowering that takes one
+whole places rows that the module, measuring them again, refuses: a row
+8 µm tall between tap rows 8 µm from it, placed again 2L − S further
+apart, measured 1 to 3 nm beyond 15 µm); a Reach from the row to its
+nearest tap row alone where two hold it together (it would be broken as
+placed, so that a lowering found no room).
 
 **Rows only draw core devices.** Thick-oxide devices need markers (GF180's
 Dualgate, SKY130's hvi) and their own rules; they can be added to
