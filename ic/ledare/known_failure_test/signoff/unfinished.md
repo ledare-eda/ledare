@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 6 OK, 12 Unchecked, 4 Not OK
+## gf180mcuD: 7 OK, 11 Unchecked, 4 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -22,7 +22,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Tap contacts: OK | Worst 32 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unchecked | Unchecked: GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Aging: Unchecked | Unchecked: GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unchecked | Unchecked: GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: GF180MCU has no rule for density gradients |  |
@@ -31,7 +31,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: Not OK | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |
 | The chip's: Unchecked | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 9 OK, 13 Unchecked, 0 Not OK
+## sky130A: 10 OK, 12 Unchecked, 0 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -48,8 +48,8 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | High-voltage wells: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
-| Contact coverage: OK | Worst 0.15 of 10 squares, `b: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Contact coverage: OK | Worst 0.047 of 10 squares, `b: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
+| Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
 | Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |

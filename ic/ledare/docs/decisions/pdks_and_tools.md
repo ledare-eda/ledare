@@ -273,9 +273,9 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Eight have their own, `TapDistance`, `WellBias`,
+text formats don't. Nine have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
-`TapContacts` and `ContactCoverage`.
+`TapContacts`, `ContactCoverage` and `RedundantCuts`.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -481,6 +481,29 @@ sign-off file. *Rejected:* a hazard each (one PDK's two guidelines of
 contacts, which one check reads in one pass); the cuts in the answer (the
 descriptor's cuts already say which reach a layer).
 
+**A PDK's redundant cuts are the cuts that it names, each connection by
+one of them held to room for two: SKY130's x.18, mcon and via1 to via4
+with capm_via, a guideline; GF180MCU's every contact and via, by the notes
+of its contact and via pages, a guideline (decided by the user,
+2026-10-30).** `RedundantCuts.limits` (`RedundantCutRules.cuts`), each a
+cut of the descriptor's layout by its name. sky130A's are from SkyWater's
+periphery rules' x.18, "Use redundant mcon, via, via2, via3 and via4",
+flagged RR, "Recommended rule at any IP level", and capm_via, which is
+drawn on via3's layer (70/44). gf180mcuD's are its contact, via1 to via4
+and capm_via, from the design manual's 7.12, note 2, "For better yield and
+reliability try to avoid single contacts on any layer", and 7.14, note 3,
+"... try to avoid single vias on any layer (put multiple)", notes that no
+rule numbers and the deck doesn't code. Both set `guideline`; neither
+states a figure, and what fits is the descriptor's cuts' sizes and spaces
+and its enclosures (verification.md, "The redundant cuts hold each
+connection by one cut ..."). `DescriptorTest` requires an answer by them
+to name cuts of the layout, each once, whose conductors' enclosures of
+them the layout gives. It is in the PDK's sign-off file. *Rejected:* a
+hazard per cut layer (one rule, which one check reads in one pass);
+gf180mcuD unchecked, as the proposal first had it (its notes ask what x.18
+asks, and none of its 25 layouts has a single contact or via with room for
+two); sky130A's licon (x.18 names mcon and the vias, not licon).
+
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
 what and why, of DRC's decks as their options run them and of the
@@ -498,15 +521,16 @@ state no threshold, to tolerances of Ledare's own; MP.6 and MP.10 in part
 (no rule compares wires' widths and lengths; no unrelated metal holds
 other nets' metal over the gates, at precise, but not poly or diffusion,
 nor what lies under them); MP.9, matched sizes 2 or 3 times the least, not
-yet, which proposals/signoff.md's step 8b-2 checks after a probe. sky130A leaves out its density rules, which neither of its decks as
-run checks (sky130A_mr.drc has none; the PDK's met_min_ca_density.lydrc and
-Magic's `density` style, which do, aren't run). The sign-off file is a
-dependency of every program that reads a sign-off answer, so an edit of a
-reason reruns what an edit of any answer there does: every layout's
-sign-off report action on both PDKs (the action's program carries both
-files), the resistor current and high-voltage wells' report actions of the
-PDK's targets, the DRC and sign-off tests and the table checks, and no
-layout, DRC, LVS, extraction, planning or simulation.
+yet, which proposals/signoff.md's step 8b-4 checks. sky130A leaves out its
+density rules, which neither of its decks as run checks (sky130A_mr.drc
+has none; the PDK's met_min_ca_density.lydrc and Magic's `density` style,
+which do, aren't run). The sign-off file is a dependency of every program
+that reads a sign-off answer, so an edit of a reason reruns what an edit
+of any answer there does: every layout's sign-off report action on both
+PDKs (the action's program carries both files), the resistor current and
+high-voltage wells' report actions of the PDK's targets, the DRC and
+sign-off tests and the table checks, and no layout, DRC, LVS, extraction,
+planning or simulation.
 *Rejected:* the reasons in the descriptor's comments, as the density's
 was (no reader of the table could find them); a reason beside each deck's
 option in `Verification` (the descriptor, which every program loads, and

@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue, Not OK where it identified one, also one that the BUILD.bazel accepts, and Unchecked where nothing checked it; a check of part of what its line names is rated on that part. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## sky130A: 13 OK, 9 Unchecked, 0 Not OK
+## sky130A: 14 OK, 8 Unchecked, 0 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -21,8 +21,8 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | High-voltage wells: OK | No `nwell` | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi` |
 | Electromigration: OK | Worst 0.88 of its limit, `vdd: via2`. `contact` and `li` unchecked: no source limits them. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC states carry, balanced and steered either way", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC states inputs_equal, steered_outn and steered_outp, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Tap contacts: Unchecked | Unchecked: SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
-| Contact coverage: OK | Worst 0.15 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
-| Redundant cuts: Unchecked | Unchecked: not built (signoff.md, step 8b-2) |  |
+| Contact coverage: OK | Worst 0.10 of 10 squares, `ibias: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
+| Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
 | Aging: Unchecked | Unchecked: SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unchecked | Unchecked: SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unchecked | Unchecked: SkyWater has no rule for density gradients |  |

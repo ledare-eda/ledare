@@ -694,6 +694,7 @@ def tap_row(
         below = tech.snap_down((rail_width - rail.height) // 2)
         rail = Rect(rail.x0, rail.y0 - below, rail.x1, rail.y0 - below + rail_width)
         shapes = [s for s in shapes if s.layer != "m1"] + [Shape("m1", rail, net)]
+    shapes = _strip_cuts(tech, shapes, d.straps, net)
     bottom = min(s.rect.y0 for s in shapes)
     top = max(s.rect.y1 for s in shapes)
     return Row(
@@ -706,3 +707,34 @@ def tap_row(
         net=net,
         rail=rail,
     )
+
+
+def _strip_cuts(
+    tech: Tech, shapes: list[Shape], straps: tuple[str, ...], net: str
+) -> list[Shape]:
+    """A tap's `shapes` with as many cuts between each two of its strap
+    layers as fit along the strips that run from end to end of it, in the
+    row of the cuts that its contacts' strap stack put there, where more
+    fit than that stack's: SKY130's x.18, redundant cuts, "recommended at
+    any IP level", which a strap over one contact, as a short tap has,
+    would leave a single mcon. Where no more fit, the stack's stay as they
+    are."""
+    for lower, upper in zip(straps, straps[1:]):
+        cut = tech.cut_between(lower, upper).name
+        cuts = [s for s in shapes if s.layer == cut]
+        (low,) = [s.rect for s in shapes if s.layer == lower]
+        (high,) = [s.rect for s in shapes if s.layer == upper]
+        ends = max(tech.enclosure(lower, cut).ends, tech.enclosure(upper, cut).ends)
+        row = Rect.bounding(c.rect for c in cuts)
+        region = Rect(
+            tech.snap_up(max(low.x0, high.x0) + ends),
+            row.y0,
+            tech.snap_down(min(low.x1, high.x1) - ends),
+            row.y1,
+        )
+        if primitives.cut_count(tech, cut, region.width) <= len(cuts):
+            continue
+        shapes = [s for s in shapes if s.layer != cut] + primitives.cuts(
+            tech, cut, region, net
+        )
+    return shapes

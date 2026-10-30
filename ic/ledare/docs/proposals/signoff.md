@@ -31,8 +31,10 @@ one program's shape (!299), 5c, sky130A's 6 µm in its descriptor
 (!300), 8b-1, the tap contacts, the contact coverage and G.MIM, with
 the two lines of the sign-off table that 2e left unbuilt (!301), after
 step 8b's probe of the guidelines, whose figures the user decided on
-(decisions 14 to 18), and 6b-2, the sweep tables and READMEs that quoted
-sky130A at 1.1 of the supply (!302).
+(decisions 14 to 18), 6b-2, the sweep tables and READMEs that quoted
+sky130A at 1.1 of the supply (!302), and 8b-2, the redundant cuts on both
+PDKs, with as many mcons as fit along a tap row's strips (!303, decision
+19).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -137,12 +139,13 @@ publish enough to check goes on a list of its own. What it proposes:
 | Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/layout/signoff/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
 | Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
 | Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
+| Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/layout/signoff/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
 | Floating gates | The circuit's validation | | |
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
-| Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9 not yet (step 8b-2) | |
+| Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9 not yet (step 8b-4) | |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
 | Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
@@ -1214,6 +1217,7 @@ Some uncoded entries are guidelines whose figure a block can meet:
 | SKY130 licon.12 (NC) | Source or drain no wider than 5.7 µm without a contact | `contact_coverage`, from the cell |
 | SKY130 li.2 (NC) | li1 without licon or mcon, its length at most 10 times its width | `contact_coverage` |
 | SKY130 x.18 (RR, "recommended at any IP level") | Redundant mcon, via, via2 to via4 | `redundant_cuts`: a connection by one cut where two fit |
+| GF180MCU 7.12 note 2, 7.14 note 3 | Avoid single contacts and vias "on any layer" | `redundant_cuts`, as x.18 (decision 19) |
 | GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | A hazard of its own, held on the matched devices' cuts, which the rows draw at 0.12 µm there (decision 15, step 8c) |
 | SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline |
 | GF180MCU G.MIM, G.MIMTM | No sensitive matched circuitry under a MIM | A rule of the matching test, "no MIM above", of a geometric intent of its own that the moderate and precise presets include (step 8b-1, decision 18) |
@@ -1238,6 +1242,15 @@ asks for no MIM above its gates, ..."). How far the matching rules hold
 the matched-pair guidelines is said on the sign-off table's matching line,
 from gf180mcuD's sign-off file (`left_out`). Step 8 gives 8b's probe and
 what the user decided on it.
+
+**Built** in step 8b-2 (!303): the redundant cuts, a hazard of its own
+with its conformance fixture, SKY130's x.18 and GF180MCU's notes on single
+cuts (decision 19) read as "a second cut fits": each connection by one cut
+where the shapes that it lands on have room for two, the single one moved
+if need be, Ledare's reading (decisions/verification.md, "The redundant
+cuts hold each connection by one cut ..."); and the rows' tap strips,
+which hold as many mcons as fit (decisions/rows.md, "A tap row's strips
+carry as many cuts between them as fit, ...").
 
 ## What the PDKs don't publish enough to check
 
@@ -2070,7 +2083,7 @@ order in which they're built, below the list.
    | GF180MCU LU.7, tap contacts over 3 % of the channels' area | Guideline (drm_16) | Per region, each n-well and the substrate: the Miller OTA's second stage, M7's well, 80 contacts against 144 µm² of channel, 2.69 %, 0.90 of the figure; the power switch's well 0.99 before !296's tap rows, 2.97 after. Over the whole cell, nothing (the Miller OTA 1.58) |
    | SKY130 licon.12, 5.7 µm of source or drain without a licon | NC, a guideline | Nothing: the rows contact every source and drain along its width, the worst stretch 0.225 µm, 0.04 |
    | SKY130 li.2, 10 squares of li without a licon or mcon | NC, a guideline | Nothing: li stands only over cuts, the worst 1.5 squares, 0.15 |
-   | SKY130 x.18, redundant mcon and vias | RR, "recommended at any IP level" | 10 mcons where a second fits in the drawn metal: the inverter's tap strips, 0.68 µm of li and m1 over one licon, which `tap_row` gives one mcon each, in the inverter (2), inverter_x3 (3) and the buffer (5). 1,301 of 16,375 connections are a single cut, almost all at least-width crossings that no second cut fits |
+   | SKY130 x.18, redundant mcon and vias | RR, "recommended at any IP level" | 10 mcons whose li and m1 have room for two: the inverter's tap strips, 0.68 µm of li and m1 over one licon, which `tap_row` gives one mcon each, in the inverter (2) and inverter_x3 (3), and again in the buffer (5), which places both. 1,301 of 16,375 connections are a single cut, almost all at least-width crossings that no second cut fits |
    | GF180MCU CO.6iii, Vn.3iii and Vn.4iii, metal over cuts by 0.12 µm on every side | Guideline (drm_16) | Every layout: 12,422 of 12,758 contacts (the least enclosure 20 nm), all 5,081 on matched devices' sources and drains, 94 % of the vias' metal below and 59 % above. The descriptor's enclosures at 0.12 µm draw 17 of the 25 layouts, every cut meeting it, at 1.9 % to 16.8 % more area; 8 need a picture edit |
    | GF180MCU G.MIM, no matched circuitry under a MIM | Guideline, no figure | Nothing: no channel and no resistor under a MIM in any block |
    | SKY130 res_high_po, 100 µA per µm preferred | Guideline | The resistor-load preamplifier's loads, 386 µA/µm, 3.9 of it; the voltage divider's 345, 3.5; its two-and-two variant's 258, 2.6 |
@@ -2086,7 +2099,8 @@ order in which they're built, below the list.
    the vias' on matched devices only, step 8c; the dividers lengthened,
    their use's area to 80 µm²; the preamplifier listed. x.18 reads "a
    second cut fits", and `tap_row` puts as many mcons as fit, at no area.
-   So 8b is three merge requests, and 8c a chain of its own:
+   So 8b is four merge requests, 8b-4 split from 8b-2 on its probe, and
+   8c a chain of its own:
 
    - 8b-1 is **built** (!301): `Signoff.tap_contacts` and
      `Signoff.contact_coverage` messages of their own, `TapContacts`
@@ -2117,12 +2131,27 @@ order in which they're built, below the list.
      Ledare's own, MP.6 and MP.10 in part, MP.9 not yet
      (decisions/pdks_and_tools.md, "What a check leaves out of a PDK's
      sources is the PDK's answer, ...").
-   - 8b-2: `redundant_cuts`, x.18 as "a second cut fits", SKY130's;
-     `tap_row` puts as many mcons as fit along its strip, which the
-     inverter, inverter_x3 and the buffer redraw; gf180mcuD answers it
-     unchecked. Beside it, GF180MCU's MP.9, matched devices' L and W at
-     least twice the least, a rule of the matching test, as the user
-     decided on 2026-10-30, after a probe of today's groups.
+   - 8b-2 is **built** (!303): `Signoff.redundant_cuts` a message of its
+     own, `RedundantCuts` (`RedundantCutRules`, the cuts that it holds:
+     sky130A's mcon, via1 to via4 and capm_via, x.18, a guideline;
+     gf180mcuD's every contact and via, by its manual's notes on single
+     cuts, a guideline, decision 19); the check in the sign-off checks'
+     action, ic/ledare/layout/signoff/redundant_cuts.py, each connection
+     by one cut where the shapes that it lands on have room for two, the
+     single one moved if need be, an item a net and the cut's layer, a
+     listed one a trade-off; its conformance fixture, a pad of m1 and m2
+     beyond a tap's end, joined by one via1 with room for three more,
+     found on both PDKs; and `tap_row`, which puts as many mcons as fit
+     along a tap's strips, at no area. The check finds on the layouts that
+     main drew the probe's 10, the inverter's and inverter_x3's 5 tap
+     strips, which the buffer places too, and on today's 49 none.
+     `tap_row` moved six sky130A layouts, as the user decided after !303's
+     review (decision 19): the inverter's, inverter_x3's and the buffer's
+     short taps, from one mcon to two, and current_mirror_ratio1's,
+     ota_fast's and resistor_preamp's long ones, one or two more where
+     their strips had room, with their post-layout simulations. Its probe
+     of MP.9 found 24 matched groups on gf180mcuD shorter than twice the
+     least, all of them on L, which 8b-4 takes up.
    - 8b-3: SKY130's preferred 100 µA per µm in the resistor current check,
      marked a guideline; the voltage dividers lengthened (decision 16) and
      the preamplifier listed (decision 17); and, as the longer units move
@@ -2130,6 +2159,9 @@ order in which they're built, below the list.
      figures at the capped supply, which 6b-2 left to it (its README's
      123 µA "at 1.1 of the supply" among them). After !299's
      restructuring of the check.
+   - 8b-4: GF180MCU's MP.9, matched devices' L and W at least twice the
+     least, a rule of the matching test, as the user decided on 2026-10-30
+     after 8b-2's probe of today's groups, split from 8b-2.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8).
 
@@ -2171,10 +2203,11 @@ it reads, and what else is in flight:
 | 5c (!300, built) | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves; the blocks' copies of the layout test that draws their sky130A cells at 6 µm go, as the sign-off test holds the cells to it from then. As built, with Ledare's fixtures that 6 µm refuses drawn at 15 µm through one test helper, the reaches' fixtures held to 6 µm, and the layout generators' cache keyed by the `Pdk`, not its name | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b-1 (!301, built) | 8 | After a probe of the guidelines (step 8), decided by the user (decisions 14 to 18): the tap contacts (LU.7, per region) and the contact coverage (licon.12, li.2), each a hazard with its fixture; G.MIM in the matching test, a geometric intent of its own, which renames every module with a moderate or precise group (decision 18); the Miller OTA's third well tap on gf180mcuD; and the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table read stated them: the DRC line's reason that density isn't checked, and the matching line's matched-pair guidelines that its rules hold to tolerances of Ledare's own, in part or not at all, GF180MCU's MP.3, MP.7 and MP.8, MP.6 and MP.10, and MP.9, not yet, both in the PDKs' sign-off files (`left_out`); and the goldens, qualification and sign-off tables that they move | 5a, 6c |
-| 8b-2 | 8 | SKY130's redundant cuts (x.18, "a second cut fits") with its fixture; `tap_row` putting as many mcons as fit; the inverter's, inverter_x3's and the buffer's layouts and tables that it moves; and, after a probe of today's groups, GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, which gf180mcuD's `left_out` names unchecked until then | 8b-1 |
+| 8b-2 (!303, built) | 8 | The redundant cuts (SKY130's x.18, "a second cut fits", and GF180MCU's notes on single cuts, decision 19) with its fixture; `tap_row` putting as many mcons as fit, which moved six sky130A layouts, the inverter's, inverter_x3's, the buffer's, current_mirror_ratio1's, ota_fast's and resistor_preamp's, with their goldens and the tables that they move; MP.9 went to 8b-4 | 8b-1 |
 | 8b-3 | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
+| 8b-4 | 8 | GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, after 8b-2's probe of today's groups, which gf180mcuD's `left_out` names unchecked until then | 8b-2 |
 | 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
-| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-3 |
+| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-4 |
 
 So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
 comes before step 5 because:
@@ -2191,8 +2224,8 @@ added, when the user answered the questions that step 1's probe raised
 ([What it would find today](#what-it-would-find-today)); 12 when the user
 answered the question that step 5a's review raised; 7 again on
 2026-10-30, when the user saw step 7b's listing (step 7c); and 14 to 17
-on 2026-10-30, when the user saw step 8b's probe of the guidelines, and
-18 the same day, on !301's review.
+on 2026-10-30, when the user saw step 8b's probe of the guidelines, 18
+the same day, on !301's review, and 19 on !303's.
 
 1. **One attribute lists what any check finds that a block accepts,
    and one what a check has nothing to read in**:
@@ -2456,3 +2489,13 @@ on 2026-10-30, when the user saw step 8b's probe of the guidelines, and
     simulation of those blocks reruns. *Rejected:* the rule brought by the
     same metal (it renamed and reran nothing, but made one intent carry two
     rules, which a group couldn't ask for apart).
+19. **gf180mcuD answers the redundant cuts by the check, every contact and
+    via held to "a second cut fits" as SKY130's are, from its design
+    manual's 7.12 note 2 and 7.14 note 3, guidelines without a rule ID;
+    and `tap_row` fills every tap's strips with as many cuts as fit**,
+    decided on 2026-10-30, on !303's review, which confirmed the six
+    sky130A layouts that the strips move. *Rejected:* gf180mcuD unchecked,
+    as the proposal first had it (its notes ask what x.18 asks, and none
+    of its layouts has a single cut with room for two); more cuts only
+    where the stack put one (it moved three layouts, not six, but left
+    long strips with fewer cuts than fit).

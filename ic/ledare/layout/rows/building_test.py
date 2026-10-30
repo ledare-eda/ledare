@@ -484,5 +484,60 @@ class MoveTest(unittest.TestCase):
                     self.assertEqual((along.bottom, along.top), (row.bottom, row.top))
 
 
+class TapRowTest(unittest.TestCase):
+    """A tap row's strips carry as many cuts between them as fit
+    (`mos._strip_cuts`)."""
+
+    def test_a_tap_one_contact_long_gets_two_mcons(self) -> None:
+        """sky130A's inverter's tap, 0.68 um long, one licon, whose li and
+        m1 strips have room for two mcons, not the stack's one."""
+        tech = testing.tech("sky130A")
+        row = mos.tap_row(tech, "ptap", "vss", -340, 340)
+        layers = [shape.layer for shape in row.shapes]
+        self.assertEqual(layers.count("contact"), 1)
+        self.assertEqual(layers.count("mcon"), 2)
+
+    def test_each_mcon_is_within_both_strips(self) -> None:
+        """At every length up to 5 um, each mcon is within the li strip and
+        the m1 rail by their enclosures of it, its ends along the tap, and
+        there are at least as many as fit along them, or the stack's over
+        the contacts where it put more."""
+        tech = testing.tech("sky130A")
+        m1 = tech.enclosure("m1", "mcon")
+        ends = max(tech.enclosure(layer, "mcon").ends for layer in ("li", "m1"))
+        for half in range(340, 2500, 35):
+            row = mos.tap_row(tech, "ptap", "vss", -half, half)
+            with self.subTest(length=2 * half):
+                (li,) = [s.rect for s in row.shapes if s.layer == "li"]
+                (rail,) = [s.rect for s in row.shapes if s.layer == "m1"]
+                cuts = [s.rect for s in row.shapes if s.layer == "mcon"]
+                for cut in cuts:
+                    self.assertTrue(li.contains(cut))
+                    self.assertGreaterEqual(cut.x0 - rail.x0, ends)
+                    self.assertGreaterEqual(rail.x1 - cut.x1, ends)
+                    self.assertGreaterEqual(cut.y0 - rail.y0, m1.sides)
+                    self.assertGreaterEqual(rail.y1 - cut.y1, m1.sides)
+                room = tech.snap_down(min(li.x1, rail.x1) - ends) - tech.snap_up(
+                    max(li.x0, rail.x0) + ends
+                )
+                self.assertGreaterEqual(
+                    len(cuts), primitives.cut_count(tech, "mcon", room)
+                )
+
+    def test_strips_without_room_keep_their_cuts(self) -> None:
+        """A tap whose strips hold no more cuts than it has keeps them where
+        they are: filling a tap's strips twice changes nothing."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for half in (340, 1000, 2210):
+                row = mos.tap_row(tech, "ptap", "vss", -half, half)
+                d = mos.dimensions(tech, tech.width("poly"))
+                with self.subTest(name, length=2 * half):
+                    self.assertEqual(
+                        mos._strip_cuts(tech, row.shapes, d.straps, "vss"),
+                        row.shapes,
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()

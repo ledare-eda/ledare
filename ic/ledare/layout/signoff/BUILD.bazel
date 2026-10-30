@@ -54,6 +54,7 @@ py_library(
     srcs = [
         "__init__.py",
         "contact_coverage.py",
+        "redundant_cuts.py",
         "report.py",
         "tap_contacts.py",
         "tap_distance.py",
@@ -544,6 +545,28 @@ py_test(
     name = "contact_coverage_test",
     size = "small",
     srcs = ["contact_coverage_test.py"],
+    deps = [
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+    ],
+)
+
+# The redundant cuts' check: each connection by one cut where a second
+# fits, on cells drawn with the layout's own API, and the inverter of
+# Ledare's layout tests on sky130A, whose taps the rows fill with mcons.
+py_test(
+    name = "redundant_cuts_test",
+    size = "small",
+    srcs = ["redundant_cuts_test.py"],
     deps = [
         ":main",
         ":report_py_pb2",

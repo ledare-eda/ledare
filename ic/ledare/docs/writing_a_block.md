@@ -1167,7 +1167,9 @@ gf180mcuD, `Antenna violation detected at plane metal1` on sky130A);
 the qualification table names its rows, which falls short after layout
 at any of its conditions; `well_bias`, a device whose body isn't on
 a net of a port of the role that the PDK's rules ask for, in
-`tap_distance`'s form, which the sign-off test reads too; and
+`tap_distance`'s form, which the sign-off test reads too;
+`redundant_cuts`, a net and a cut's layer with a connection by one cut
+where two fit, `vdd: mcon`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
 and `voltages`, the node that puts a shortfall over its figure and its
 cause, `fn: overshoot`, `X1:mid: forward bias`, or, where no node does, a
