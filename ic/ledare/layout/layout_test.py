@@ -34,6 +34,7 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import RowsError
+from ic.ledare.layout.signoff import tap_distance_testing
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import (
@@ -1014,6 +1015,30 @@ class GeneratorTest(unittest.TestCase):
         same = inverter_layout(units_pb2.Length(nm=1000), self.pdk)
         self.assertIsNot(same, cell)
         self.assertEqual(same.fingerprint(), cell.fingerprint())
+
+    def test_a_copy_of_a_descriptor_draws_cells_of_its_own(self) -> None:
+        """A copy of sky130A's descriptor at another tap distance, of the
+        same name, is another PDK, whose cells its own rules draw, as a
+        child's that a parent places: an inverter whose PMOS, 8 um wide, is
+        beyond 6 um of its tap, drawn at 15 um first, is refused at the
+        descriptor's 6 um, by itself and placed, and the same parameters at
+        either draw the cell of their own PDK. A cache keyed by the PDK's
+        name gave the cell drawn at 15 um at 6 um too."""
+        pdk = pdk_lib.load("sky130A")
+        at_15 = tap_distance_testing.at_tap_distance(pdk, 15_000)
+        wide, narrow = units.um(4), units.um(1)
+        cell = inverter_layout(wide, at_15)
+        self.assertIs(inverter_layout(wide, at_15), cell)
+        refused = "sky130A allows 6 um"
+        with self.assertRaisesRegex(LayoutError, refused):
+            inverter_layout(wide, pdk)
+        with self.assertRaisesRegex(LayoutError, refused):
+            _two_layout()(wide, pdk)
+        self.assertIsNot(inverter_layout(narrow, pdk), inverter_layout(narrow, at_15))
+        self.assertIs(
+            _two_layout()(narrow, at_15).instances[0].cell,
+            inverter_layout(narrow, at_15),
+        )
 
     def test_errors_of_cells_name_the_generator(self) -> None:
         def missing_pin_layout(p: units_pb2.Length, layout: Layout) -> None:

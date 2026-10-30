@@ -87,9 +87,8 @@ joining up to a second stage 4.95 times as wide as the first
 ([buffer](../buffer)), rather than 4.9.
 
 Each point of each row's diffusion is within the PDK's latch-up distance
-of a tap, which sky130A holds blocks to at 6 µm from step 5c of
-proposals/signoff.md (decision 4; until then its descriptor gives 15 µm):
-at its own widths the PMOS is 2.38 µm from its tap at its furthest on
+of a tap, which sky130A holds blocks to at 6 µm (proposals/signoff.md,
+decision 4): at its own widths the PMOS is 2.38 µm from its tap at its furthest on
 sky130A and 2.99 µm on gf180mcuD. A PMOS too wide for its one tap row to
 hold within it needs a tap on each side: at 6 µm the rows hold one up to
 5.67 µm wide on sky130A, 2.7 times the parameters' widths, and refuse one
@@ -103,14 +102,15 @@ there, so that its pin starts by the NMOS's gates, as in `ROUTING`. The
 buffer's second stage, `inverter_x3`, sets it on sky130A, where its
 6.3 µm PMOS was 6.575 µm from its tap, and is 3.715 µm with it, in a
 cell 0.525 µm taller ([buffer](../buffer#its-stages)). It is a parameter, set
-by the parent that needs it on the PDK that needs it, as a picture chosen
-by the descriptor's tap distance, 15 µm on sky130A until step 5c of that
-proposal, would draw another cell then (decisions/blocks.md, "The
+by the parent that needs it on the PDK that needs it, rather than a
+picture chosen by the descriptor's tap distance, which the layout would
+have to ask the rows before placing them (decisions/blocks.md, "The
 inverter draws a well tap between its rows where its parameters ask,
 ..."). At the inverter's own widths it would cost 9.7 % of the cell on
 sky130A and 20 % on gf180mcuD, for a row that neither needs.
-`inverter_layout_test` draws it on both PDKs, at three times the widths:
-no target draws it on gf180mcuD. `//ic/framework_tests:inverter_picture_test`
+`inverter_layout_test` draws it on both PDKs, at three times the widths,
+as no target draws it on gf180mcuD, and checks that sky130A's rows refuse
+the plain picture there. `//ic/framework_tests:inverter_picture_test`
 checks that the edit tools keep both pictures' routing.
 
 The layout passes DRC and LVS on both PDKs. Its current spec results,

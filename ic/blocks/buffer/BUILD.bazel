@@ -220,13 +220,11 @@ ledare_block(
 )
 
 # The range of second stages over which the stages' pins join
-# (decisions/blocks.md, "Inverter"), and on sky130A the buffer and
-# inverter_x3 drawn at 6 um, every diffusion within it of its taps
-# (ic/ledare/docs/proposals/signoff.md, step 5). Its second stages, at
-# sizes that no target declares, check the layout generator; they aren't
-# uses of the inverter, which would need targets
-# (proposals/done/block_instances.md, "The rule"). Small: it draws the
-# buffer 14 times and a stage 9 times by itself, in about 2 s.
+# (decisions/blocks.md, "Inverter"), and the stages beyond it that the
+# buffer refuses. Its second stages, at sizes that no target declares,
+# check the layout generator; they aren't uses of the inverter, which would
+# need targets (proposals/done/block_instances.md, "The rule"). Small: it
+# draws the buffer seven times.
 py_test(
     name = "buffer_layout_test",
     size = "small",
@@ -235,13 +233,9 @@ py_test(
         ":buffer",
         ":buffer_parameters",
         ":buffer_py_pb2",
-        ":inverter_x3_parameters",
-        "//ic/blocks/inverter",
         "//ic/ledare/layout",
-        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
     ],
 )

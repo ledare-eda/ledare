@@ -4,8 +4,9 @@ that they are drawn to, a parent joins every port, each load's terminals
 are left on m2 by two landings, vdd's run spans strap to strap as wide as
 the parameters state, the layout refuses the tail ratio, finger counts
 and loads' strips that the picture isn't drawn for, and parameters
-without a vdd width, and draws other sizes. The tests of Ledare that use these pictures are in
-ic/framework_tests.
+without a vdd width, and draws other sizes, but not the bias sweep's
+longer bias devices, which sky130A's 6 um refuses. The tests of Ledare
+that use these pictures are in ic/framework_tests.
 """
 
 import textwrap
@@ -220,10 +221,10 @@ class ResistorPreampLayoutTest(unittest.TestCase):
 
     def test_draws_other_sizes(self) -> None:
         # The pair's width, the loads' length and the bias devices' width and
-        # length (the bias sweep's longer ones, whose tail rows are wider
-        # than the quad) move contacts and rows, which the lowering places
-        # the routing on; draw() finishes the cell, checking opens, shorts
-        # and every device's terminals.
+        # length (twice as wide and 1 um long, whose tail rows are wider than
+        # the quad) move contacts and rows, which the lowering places the
+        # routing on; draw() finishes the cell, checking opens, shorts and
+        # every device's terminals.
         pdk = pdks.load(PDK)
         for pair, length in ((32, 2), (96, 3)):
             with self.subTest(width=pair, length=length):
@@ -233,9 +234,23 @@ class ResistorPreampLayoutTest(unittest.TestCase):
                 cell = resistor_preamp_layout.draw(p, pdk).cell
                 self.assertGreater(cell.bbox.width, 0)
         p = params()
-        p.bias.w.CopyFrom(units.um(16))
+        p.bias.w.CopyFrom(units.um(9.6))
         p.bias.l.CopyFrom(units.um(1))
         self.assertGreater(resistor_preamp_layout.draw(p, pdk).cell.bbox.width, 0)
+
+    def test_refuses_the_bias_sweeps_longer_bias_devices(self) -> None:
+        # The bias sweep's longer bias devices, 16/1 um
+        # (sweeps/bias.textproto), set the replica's and the reference's
+        # rows so tall that the replica's furthest point is 6.901 um from the
+        # tap rows either side of them, beyond sky130A's 6 um, which the rows
+        # refuse (README.md, "Reproducing comparisons").
+        p = params()
+        p.bias.w.CopyFrom(units.um(16))
+        p.bias.l.CopyFrom(units.um(1))
+        with self.assertRaisesRegex(
+            LayoutError, r"is 6\.901 um from .* sky130A allows 6 um"
+        ):
+            resistor_preamp_layout.draw(p, pdks.load(PDK))
 
 
 if __name__ == "__main__":

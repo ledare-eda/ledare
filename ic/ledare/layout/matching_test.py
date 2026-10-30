@@ -33,6 +33,7 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing.pictures import clear, draw, expand, parse
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -356,9 +357,12 @@ class RowsTest(unittest.TestCase):
     def test_quad_with_a_row_between(self) -> None:
         """The tail's row between the quad's halves, 2 um from each, puts
         its fingers in the quad's array, and its halves more than 5 um
-        apart: still a common centroid, but not compact."""
+        apart: still a common centroid, but not compact. The quad's rows,
+        8.84 um from their taps there, are beyond sky130A's 6 um, so it
+        draws at Magic's 15 um (decisions/rows.md, "A fixture of Ledare's
+        whose subject isn't the tap distance ...")."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = fixture_pdk(pdk_name)
             block = _pair(pdk, 4)
             with self.subTest(pdk=pdk_name):
                 cell = _drawn(block, pdk, *QUAD_APART, gaps=_APART)

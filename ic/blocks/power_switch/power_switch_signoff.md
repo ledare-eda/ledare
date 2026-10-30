@@ -41,7 +41,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: OK | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare |  |
 | Drops: OK | No matched group asks for the same drops |  |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
-| Tap distance: OK | Worst 0.28 of 15 µm, `MP` | Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld marks low tap density |
+| Tap distance: OK | Worst 0.69 of 6 µm, `MP` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 | Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: OK | Worst 1.0 of 1.95 V, `MP: V_GD`, `MP: V_GS` and `core: supply`. `V_GB` unchecked: SkyWater's ranges give none. No activity: "a switch whose wires carry its domain's DC current, which its DC state carries: a parent turns it on for conversions, and its gate's charge, at a cycle a conversion, averages about a hundredth of that current (13 uA at 10 MS/s on gf180mcuD)", as the spec says | SkyWater's device details: the operating voltages where the SPICE models are valid (model validity, not limits for a device's life): the use's highest supply, 1.949 V, against each class, and each device at the DC state switched_on, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Resistor currents: OK | No resistors | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life) |

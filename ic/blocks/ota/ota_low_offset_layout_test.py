@@ -1,7 +1,6 @@
-"""The low-offset OTA's layout: its pictures are kept formatted, it draws
-every finger and its ports' pins on the layers that the picture exports,
-and on sky130A the rows draw it with every diffusion within 6 um of its
-taps.
+"""The low-offset OTA's layout: its pictures are kept formatted, and it
+draws every finger and its ports' pins on the layers that the picture
+exports.
 
 What the layout draws is pinned by the block's layout golden. The tests of
 Ledare that use the low-offset OTA's picture are in ic/framework_tests.
@@ -14,10 +13,7 @@ from ic.blocks.ota import ota_low_offset_parameters
 from ic.blocks.ota.ota_low_offset_layout import COLUMNS, ROUTING, ota_low_offset_layout
 from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.layout.routing.pictures import parse
-from ic.ledare.layout.signoff import tap_distance
-from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
-from ic.ledare.pdk import pdk_pb2
 
 PDKS = ota_low_offset_parameters.PROCESSES
 
@@ -63,40 +59,6 @@ class OtaLowOffsetLayoutTest(unittest.TestCase):
                 (inn,) = (p for p in cell.pins if p.net == "inn")
                 self.assertLess(inp.rect.x1, 0)
                 self.assertGreater(inn.rect.x0, 0)
-
-    def test_sky130A_draws_every_diffusion_within_6_um_of_its_taps(self) -> None:
-        # sky130A holds its blocks to 6 um, SkyWater's tap distance where the
-        # chip doesn't mark them low tap density (proposals/signoff.md,
-        # decision 4), which its descriptor gives from step 5c of that
-        # proposal, and the sign-off test then holds the cell to; until
-        # then it gives Magic's 15 um. So this draws the layout with a copy
-        # of the descriptor at 6 um, as the rows and the lowering will hold
-        # it then, and measures the cell as the sign-off check will: the
-        # same cell as at 15 um, so that 5c moves nothing, and every
-        # diffusion within 6 um.
-        pdk = pdks.load("sky130A")
-        six = pdk_pb2.Pdk()
-        six.CopyFrom(pdk.descriptor)
-        for rule in six.signoff.tap_distance.limits.rules:
-            for step in rule.steps:
-                step.distance_nm = 6000
-        at_six = pdks.Pdk(six)
-        drawn = ota_low_offset_layout.draw(params("sky130A"), at_six)
-        self.assertEqual(
-            drawn.cell.fingerprint(),
-            ota_low_offset_layout.draw(params("sky130A"), pdk).cell.fingerprint(),
-        )
-        found = tap_distance.findings(drawn.cell, drawn.schematic.package, Tech(at_six))
-        self.assertTrue(found)
-        for finding in found:
-            with self.subTest(item=finding.item):
-                self.assertEqual(finding.limit, 6)
-                self.assertLessEqual(
-                    finding.value,
-                    6,
-                    f"{finding.item}'s diffusion is {finding.value:.3f} um from "
-                    f"its taps at ({finding.x_um:g}, {finding.y_um:g}) um",
-                )
 
 
 if __name__ == "__main__":

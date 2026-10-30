@@ -247,8 +247,8 @@ class PdkTest(unittest.TestCase):
         """gf180mcuD's 3.3 V devices: LU.3 and LU.4's 15 um where an n-well
         is less than 1 um from n-diffusion, else DF.13 and DF.14's 20 um,
         which hold before LU's 30 and 50 um; its 5/6 V devices 15 um at
-        any space; Magic's LU.2 and LU.3 on sky130A, 15 um. LU's space is
-        asked within 50 um; a flat rule asks none."""
+        any space; on sky130A SkyWater's 6 um, outside areaid.ld. LU's
+        space is asked within 50 um; a flat rule asks none."""
         asked: list[int] = []
 
         def at(space: float) -> Callable[[int], float]:
@@ -269,9 +269,9 @@ class PdkTest(unittest.TestCase):
                 self.assertEqual(
                     self.gf180.tap_distance("thick_oxide", at(space)), 15_000
                 )
-                self.assertEqual(self.sky130.tap_distance("core", at(space)), 15_000)
+                self.assertEqual(self.sky130.tap_distance("core", at(space)), 6_000)
                 self.assertEqual(
-                    self.sky130.tap_distance("thick_oxide", at(space)), 15_000
+                    self.sky130.tap_distance("thick_oxide", at(space)), 6_000
                 )
         self.assertEqual(asked, [])
 

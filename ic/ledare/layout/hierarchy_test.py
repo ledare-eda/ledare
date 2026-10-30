@@ -17,6 +17,7 @@ from ic.ledare.layout.layout import (
     Rect,
     layout,
 )
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -30,6 +31,12 @@ from ic.ledare.schematic.schematic import (
 )
 
 _PDKS = ("gf180mcuD", "sky130A")
+
+# The tests that place inverter_case's inverter 3 um wide draw sky130A at
+# Magic's 15 um, from `fixture_pdk`: its PMOS, 6 um wide, is 6.275 um from
+# its tap, which sky130A's 6 um refuses (decisions/rows.md, "A fixture of
+# Ledare's whose subject isn't the tap distance draws sky130A at Magic's
+# 15 um, ...").
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
@@ -209,7 +216,7 @@ class SideBySideTest(unittest.TestCase):
     def test_blocks_keep_the_rules_between_them(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = fixture_pdk(name)
                 tech = Tech(pdk)
                 first, second = chain_layout(units.um(3), pdk).instances
                 self.assertEqual(first.bbox.y0, second.bbox.y0)
@@ -267,7 +274,7 @@ class ConnectTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 # Finishing checks that the wires join the blocks by net,
                 # without shorts.
-                cell = chain_layout(units.um(3), pdk_lib.load(name))
+                cell = chain_layout(units.um(3), fixture_pdk(name))
                 box = cell.bbox
                 spans = {
                     pin.net: (pin.layer, pin.rect.x0, pin.rect.x1) for pin in cell.pins
@@ -340,7 +347,7 @@ class ConnectTest(unittest.TestCase):
         wire spans them."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = fixture_pdk(name)
                 tech = Tech(pdk)
                 cell = beside_layout(units.um(5), pdk)
                 (capacitor,) = [s.rect for s in cell.shapes if s.layer == "capm"]
@@ -367,7 +374,7 @@ class ConnectTest(unittest.TestCase):
 
     def test_keeps_more_space_from_wide_metal(self) -> None:
         """met4.5b: 0.4 um from met4 wider than 3 um, rather than 0.3."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = fixture_pdk("sky130A")
         layout = Layout(chain(units.um(3), pdk), pdk)
         first, _ = _place(layout)
         box = first.bbox
@@ -403,7 +410,7 @@ class ConnectTest(unittest.TestCase):
         their pins reach from one edge each, at heights that those reach."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = fixture_pdk(name)
                 layout = Layout(stages(units.um(3), pdk), pdk)
                 first = layout.instance("X1", stage_layout)
                 second = layout.instance("X2", stage_layout)

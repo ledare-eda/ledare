@@ -505,10 +505,9 @@ What the picture draws:
 **The tap rows.** sky130A holds blocks to 6 µm, SkyWater's tap distance
 where the chip doesn't mark them low tap density
 ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
-decision 4), which its descriptor gives from that proposal's step 5c;
-until then it gives Magic's 15 µm. `ota_low_offset_layout_test` draws the
-sky130A cell with a copy of the descriptor at 6 µm and holds it to 6 µm by
-the sign-off check's own measure. With a tap row above and below each quad
+decision 4), which its descriptor gives, and by which the rows draw the
+cell and the sign-off test (`:ota_low_offset_sky130A_signoff`) holds it.
+With a tap row above and below each quad
 alone, as the rows stood until then, the quads' rows, 6.25 µm (the load)
 and 6 µm (the pair) tall on sky130A, were 7.59, 7.59, 8.32 and 10.62 µm
 from their taps at their furthest, top to bottom, 1.77 of 6 µm at worst.

@@ -41,7 +41,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: OK | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare |  |
 | Drops: OK | No matched group asks for the same drops |  |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
-| Tap distance: OK | Worst 0.049 of 15 µm, `M1` | Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld marks low tap density |
+| Tap distance: OK | Worst 0.12 of 6 µm, `M1` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 | Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |

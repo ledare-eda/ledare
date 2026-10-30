@@ -32,11 +32,11 @@ load (see [Its stages](#its-stages)).
   picture fits, and 0.5 times on sky130A, its least NMOS width) up to
   4.95 times as wide on gf180mcuD, and on sky130A, with the well tap
   between its rows that `inverter_x3` has there ([Its
-  stages](#its-stages)), 5.1 times; at 5.05 and 5.2 times its gates stand
-  above the first's top, and `connect` refuses the pins
-  (`buffer_layout_test`). On sky130A the pins join at 5.15 times too, at
-  15 µm, but the rows' reach rule refuses that stage at sky130A's 6 µm
-  (below), though the cell drawn at 15 µm measures 5.97 µm; and a second
+  stages](#its-stages)), 5.1 times (`buffer_layout_test`). On gf180mcuD
+  at 5.05 times its gates stand above the first's top, and `connect`
+  refuses the pins; on sky130A the rows' reach rule refuses the stage at
+  5.15 times, at sky130A's 6 µm (below), though drawn at Magic's 15 µm
+  its pins join there and it measures 5.97 µm. A second
   stage at the first's own widths with the well tap can't be placed beside
   the first, as it is the same circuit drawn otherwise, and the cells are
   named after their circuits.
@@ -156,10 +156,8 @@ rather than 1.24. gf180mcuD's 15 µm holds its PMOS without it, 7.98 µm, 0.53 o
 15 µm, so there it doesn't: there the well tap would cost the stage and
 the buffer 8.9 % of their area, 1.21 µm of height (decisions/blocks.md,
 "Where one picture draws a block on both PDKs, its tap rows go on both,
-..."). `buffer_layout_test` draws both stages' sky130A cells with a copy
-of the descriptor at 6 µm, which the descriptor gives from step 5c of
-that proposal, checks that each is the cell drawn at 15 µm, and holds
-each and the buffer to 6 µm with the sign-off check's own measure.
+..."). The sign-off tests hold `inverter_x3`'s sky130A cell and the
+buffer's to the 6 µm that the descriptor gives.
 
 This stage's delay limit is a quarter over what it takes alone, from a
 20 ps input edge, at the buffer's load (`requirements/inverter_x3/`); the

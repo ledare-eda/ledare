@@ -41,7 +41,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: Unchecked | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare. `C0/C1/C2/C3/C4/CD` not compared: groups of capacitors aren't compared yet |  |
 | Drops: OK | No matched group asks for the same drops |  |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
-| Tap distance: OK | None falls short | Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld marks low tap density |
+| Tap distance: OK | None falls short | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 | Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |

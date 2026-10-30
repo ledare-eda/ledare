@@ -2118,7 +2118,11 @@ def _polygons(rects: list[Rect]) -> list[int]:
 class LayoutGenerator(Generic[P]):
     """A layout generator: a function from parameters and a PDK to a layout.
 
-    Generators are pure, so layouts are cached by parameters and PDK.
+    Generators are pure, so layouts are cached by parameters and PDK: by the
+    `Pdk` object itself, not its name, so that a copy of a descriptor with
+    another figure, as a test draws with, is a PDK of its own, whose cells
+    its own rules draw, and never shares a cell with the descriptor that it
+    copies. `pdk.load` gives one object a name.
     """
 
     def __init__(
@@ -2130,15 +2134,18 @@ class LayoutGenerator(Generic[P]):
         self.name = name
         self.schematic = schematic
         self._build = build
-        self._cache: dict[tuple[bytes, str], Cell] = {}
+        # By the parameters and the Pdk's identity (a Pdk compares and
+        # hashes by its descriptor, a message, which hashes not at all), the
+        # entry holding the Pdk so that its id stays its own.
+        self._cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = {}
 
     def __call__(self, parameters: P, pdk: Pdk) -> Cell:
-        key = (parameters.SerializeToString(deterministic=True), pdk.name)
-        cell = self._cache.get(key)
-        if cell is None:
-            cell = self.draw(parameters, pdk).cell
-            self._cache[key] = cell
-        return cell
+        key = (parameters.SerializeToString(deterministic=True), id(pdk))
+        entry = self._cache.get(key)
+        if entry is None:
+            entry = (pdk, self.draw(parameters, pdk).cell)
+            self._cache[key] = entry
+        return entry[1]
 
     def draw(self, parameters: P, pdk: Pdk) -> Layout:
         """The layout drawn afresh, without the cache, and finished: its

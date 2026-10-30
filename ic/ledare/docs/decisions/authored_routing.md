@@ -1570,10 +1570,15 @@ only the whole composition shows, and expanded without an overlay, the picture
 isn't the one the block draws. Where a block joins two vias over a label on
 two layers, each join, a run on its layer, takes an overlay of its own, as a
 cell holds one glyph; without either overlay, the lowering keeps the two vias
-apart on that layer. *Rejected:* checking edits against the declarations in
-the tools, which would have to run the block's layout code; checking each
-overlay over the stack in a composition of its own (each would expand a
-picture that the block doesn't draw, and an edit's misalignment against the
+apart on that layer. Ledare's own picture fixtures, which test the pictures
+rather than a block (crossing_cases.py, width_cases.py, the statements' and
+the rows' cases), draw sky130A at Magic's 15 um where its 6 um would refuse
+them (rows.md, "A fixture of Ledare's whose subject isn't the tap distance
+draws sky130A at Magic's 15 um, ...").
+*Rejected:* checking edits against the declarations in the tools, which
+would have to run the block's layout code; checking each overlay over the
+stack in a composition of its own (each would expand a picture that the
+block doesn't draw, and an edit's misalignment against the
 other overlay would go unseen); expanding without the declarations (a line
 inserted in the bank's crossing moves its axis, drops correspondences without
 a new entry in the asymmetric report, and changes what the bank draws);

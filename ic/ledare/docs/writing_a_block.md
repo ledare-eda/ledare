@@ -1828,7 +1828,7 @@ what it accepts and why, or why a check has nothing to read in it
 ```markdown
 ## sky130A: 12 OK, 10 Unchecked, 0 Not OK
 ...
-| Tap distance: OK | Worst 0.32 of 15 µm, `M6` | Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld marks low tap density |
+| Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 | Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 ```
 

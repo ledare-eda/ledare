@@ -265,9 +265,10 @@ tap vss
   outputs' drain diffusion: the outputs, which every decision has to
   charge, as short as can be, and apart from each other and from the
   inputs. The tail below the pair, next to the ground's tap.
-* The second `tap vss` row only because SKY130's latch-up rule wants a tap
-  within 15 µm of the NMOS latch, which the two rows of the quad put
-  15.07 µm from the bottom one.
+* The second `tap vss` row because sky130A holds the NMOS latch within
+  6 µm of a tap (and Magic's LU.2 within 15 µm), which the two rows of the
+  quad put 15.07 µm from the bottom one (see "The tap row between the latch
+  and the pair").
 * The inputs' pins at the bottom edge, towards the DAC, the outputs' at the
   top, towards the SAR logic, and the clock away from the inputs.
 
@@ -1457,10 +1458,9 @@ the pair's ends, join it to the ground's rail, landing on each beyond its
 bracket. The block has one picture for both PDKs, so gf180mcuD, whose
 20 µm the ground's tap met, has the row too (decisions/blocks.md, "The
 StrongARM's picture has a tap row between the latch and the pair, ...").
-`:strongarm_layout_test` draws each picture's sky130A cell with the
-descriptor at 6 µm, which the rows and the lowering hold it to from step
-5c of the proposal, and checks that it is the same cell and that every
-diffusion is within 6 µm, as the sign-off check measures it.
+sky130A's descriptor gives its 6 µm, by which the rows and the lowering
+draw each picture's cell, the four tracks' too, and the sign-off test
+holds the block's.
 
 Each row's furthest point from its taps, by the sign-off check's module
 (`:strongarm_<pdk>_signoff` reports the worst):

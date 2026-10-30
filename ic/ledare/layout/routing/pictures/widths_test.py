@@ -44,6 +44,7 @@ from ic.ledare.layout.routing.pictures.width_cases import (
     Case,
     switch,
 )
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -51,7 +52,13 @@ _PDKS = ("gf180mcuD", "sky130A")
 
 
 def _drawn(pdk: str, case: Case) -> tuple[Layout, DrawnGraph]:
-    p = pdks.load(pdk)
+    # The switch's rows are 6.65 um from their taps on sky130A, and 7.72 um
+    # in one case, beyond its 6 um, so the width cases draw it at Magic's
+    # 15 um (decisions/rows.md, "A fixture of Ledare's whose subject isn't
+    # the tap distance ..."), as do the tests below that place it with
+    # widths on sky130A; drawn without widths, it holds 6 um
+    # (`test_without_widths_nothing_changes`).
+    p = fixture_pdk(pdk)
     layout = Layout(switch(p), p)
     native = case.place(layout)
     expansion = expand(
@@ -101,7 +108,7 @@ class WidthsTest(unittest.TestCase):
     def test_the_rail_is_as_tall_as_stated_and_its_landing_fills_it(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                p = pdks.load(pdk)
+                p = fixture_pdk(pdk)
                 layout = Layout(switch(p), p)
                 native = CASES["arrays"].place(layout)
                 rail = next(r.rail for r in native.rows if r.rail is not None)
@@ -449,7 +456,7 @@ class LayersTest(unittest.TestCase):
         for routing, layers in ((STACKED_ROUTING, ("m2", "m3")), (ROUTING, ("m2",))):
             for pdk in _PDKS:
                 with self.subTest(pdk=pdk, layers=layers):
-                    p = pdks.load(pdk)
+                    p = fixture_pdk(pdk)
                     layout = Layout(switch(p), p)
                     native = CASES["stacked"].place(layout)
                     stated = width(("out", "vss"), 2400, layers=layers)
@@ -613,7 +620,7 @@ class LayersTest(unittest.TestCase):
 
 class RefusalsTest(unittest.TestCase):
     def _graph(self, pdk: str, nm: int = 2400) -> tuple[Layout, Graph, NativeRows]:
-        p = pdks.load(pdk)
+        p = fixture_pdk(pdk)
         layout = Layout(switch(p), p)
         native = CASES["arrays"].place(layout)
         expansion = expand(
@@ -821,7 +828,7 @@ class FinishTest(unittest.TestCase):
         # drains' track at its least, which finish refuses.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                p = pdks.load(pdk)
+                p = fixture_pdk(pdk)
                 layout = Layout(switch(p), p)
                 native = CASES["arrays"].place(layout)
                 layout.state(layout_width("out", 2400))

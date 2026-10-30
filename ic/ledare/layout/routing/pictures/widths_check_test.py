@@ -22,8 +22,8 @@ from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.pictures import draw, expand
 from ic.ledare.layout.routing.pictures.picture import parse
 from ic.ledare.layout.routing.pictures.width_cases import CASES, ROUTING, switch
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 
@@ -42,7 +42,10 @@ class WidthsCheckTest(unittest.TestCase):
         self.assertEqual(parse(ROUTING).formatted(), source)
 
     def test_widths_pass_drc_and_lvs(self) -> None:
-        pdk = pdks.load(PDK)
+        # The switch's rows are beyond sky130A's 6 um in every case, so they
+        # draw it at Magic's 15 um, which its DRC checks (decisions/rows.md,
+        # "A fixture of Ledare's whose subject isn't the tap distance ...").
+        pdk = fixture_pdk(PDK)
         tech = Tech(pdk)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for name, case in CASES.items():

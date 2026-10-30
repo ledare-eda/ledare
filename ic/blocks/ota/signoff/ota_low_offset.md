@@ -41,7 +41,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: OK | Every rule met. Not compared as mirror images, as the pairs give them none: `out` and `x` | The parasitics of its mirrored pairs' nets, each against its mirror image's, and the same coupling of `M1/M2` and `M3/M4` |
 | Drops: OK | Within their limits | The same drops of `M1/M2` and `M3/M4` across their wiring, at the DC state follower |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
-| Tap distance: OK | Worst 0.39 of 15 µm, `M1` | Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld marks low tap density |
+| Tap distance: OK | Worst 0.99 of 6 µm, `M1` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 | Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: OK | Worst 1.0 of 1.95 V, `core: supply`. `V_GB` unchecked: SkyWater's ranges give none. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC state carries", as the spec says | SkyWater's device details: the operating voltages where the SPICE models are valid (model validity, not limits for a device's life): the use's highest supply, 1.949 V, against each class, and each device at the DC state follower, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Resistor currents: OK | No resistors | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life) |

@@ -286,11 +286,11 @@ class ConformanceTest(unittest.TestCase):
         TAP_REACH of the least distance that the rules allow, as the path
         from its furthest point goes around the well: on gf180mcuD within
         DF.13 and DF.14's 20 um, so that only LU.3's 15 um, by the well
-        within 1 um of it, finds it."""
+        within 1 um of it, finds it; on sky130A, SkyWater's 6 um."""
         _, signoff, _ = self._reports("tap_distance")
         (finding,) = [f for f in signoff.findings if f.hazard == "tap_distance"]
         self.assertEqual(finding.item, "M1")
-        self.assertEqual(finding.limit, 15)
+        self.assertEqual(finding.limit, {"gf180mcuD": 15, "sky130A": 6}[self.pdk.name])
         self.assertAlmostEqual(finding.ratio, fixtures.TAP_REACH, delta=0.08)
         self.assertLess(finding.value, 20)
         if self.pdk.name == "gf180mcuD":
