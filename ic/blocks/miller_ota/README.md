@@ -595,12 +595,15 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **64.01 × 30.89 µm (1977 µm²) on gf180mcuD**, its
+section 3 and step 7): **64.01 × 31.96 µm (2046 µm²) on gf180mcuD**, its
 supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
 electromigration limits (see [Electromigration](#electromigration)), its
 frames aligned at their bottom rails (see [The bottom rails on one
 line](#the-bottom-rails-on-one-line)), `out`'s lane to CC on `m4` at its
-least (see [`out`'s lane on m4](#outs-lane-on-m4)), and **40.32 × 31.33 µm
+least (see [`out`'s lane on m4](#outs-lane-on-m4)), a third well tap in
+its second stage for GF180MCU's LU.7 (see [The third well tap of
+gf180mcuD's second stage](#the-third-well-tap-of-gf180mcuds-second-stage)),
+and **40.32 × 31.33 µm
 (1263 µm²) on sky130A**, with a well tap between the tail and the pair,
 which holds every diffusion within sky130A's 6 µm of a tap (see [The well
 tap between the tail and the pair](#the-well-tap-between-the-tail-and-the-pair)).
@@ -620,8 +623,8 @@ ground rail, the second stage's and RZ's tap's (`align=("ground",
   gates up; a well tap and a substrate tap; the mirror; a substrate tap.
   The pair and the mirror are interdigitated, `M1 M2 | M1 M2` and
   `M3 M4 | M3 M4`.
-* **The second stage**, in a well of its own: M7 in two rows between a
-  well tap above and one below them, then M6 between substrate taps.
+* **The second stage**, in a well of its own: M7 in two rows with a well
+  tap above, between and below them, then M6 between substrate taps.
 * **The compensation**: CC over RZ, turned over, both centred on its
   frame's axis, CC's bottom plate's contacts on the left.
 
@@ -899,8 +902,11 @@ parameters state the widths now (`parameters/gf180mcuD.textproto`):
   the via up to it is one cut, its pads on them narrow. Its lane to CC,
   its feed and its column K, is `m4` at its least too (see
   [`out`'s lane on m4](#outs-lane-on-m4)).
-* **`rail_width`, 0.9 µm**: every tap row's `m1` rail, from 0.38 µm, so
-  that a strap's landing on it is 2 x 2 cuts too. The frames' top rails,
+* **`rail_width`, 0.9 µm**: every tap row's `m1` rail that carries
+  current, from 0.38 µm, so that a strap's landing on it is 2 x 2 cuts
+  too; the second stage's middle well tap's, since 8b-1, which carries
+  none, at its least (`UNLOADED`; see [The third well tap of gf180mcuD's
+  second stage](#the-third-well-tap-of-gf180mcuds-second-stage)). The frames' top rails,
   which one `m2` run joined along their line while the frames aligned at
   their tops, stood as tall alike.
 * **`vdd`'s run between the top rails landed beyond the core's bracket**,
@@ -959,7 +965,8 @@ and 39 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
 15.1 % more, against 3500 µm²; 2021 µm² since the frames align at their
-bottom rails, and 1977 µm² since `out`'s lane is `m4`. The supplies'
+bottom rails, 1977 µm² since `out`'s lane is `m4`, and 2046 µm² since the
+second stage's third well tap. The supplies'
 widths and the rails make it 2.33 µm taller and 0.45 µm wider
 (2097 µm²), four rails 0.52 µm taller in each frame; `out`'s three
 tracks in the second stage's channels, 0.62 µm wider each, 1.56 µm
@@ -1240,6 +1247,40 @@ its 20 µm doesn't need: 64.01 × 32.36 µm, 2071 µm² rather than 1977, 1.47 �
 taller, as its rail is 0.9 µm tall (`rail_width`) and the core's inputs'
 crossing then sets the cell's top edge, and `ibias`'s coupling to the
 inputs, 0.68 of the symmetry test's tolerance, its nearest.
+
+### The third well tap of gf180mcuD's second stage
+
+GF180MCU's LU.7 asks that a region's tap contacts be more than 3 % of the
+area of the channels in it, a guideline that the sign-off check holds in
+each n-well and in the substrate since proposals/signoff.md's step 8b
+(`tap_contacts`). M7's well, its 144 µm² of channel, had the taps above
+and below its two rows, 80 contacts of 3.87 µm²: 2.69 %, 0.90 of the
+figure, the only region of any block that fell short. A third well tap,
+between M7's rows (`well_mid`), its rail landing on `vdd`'s strap Q, as
+the user decided on 2026-10-30:
+
+| | Before | After |
+|---|---:|---:|
+| M7's well: contacts, % of its channels' area | 80, 2.69 %, **0.90 of 3 %** | 120, 4.03 %, 1.34 |
+| The core's well (M1, M2, M5, M8) | 70, 3.26 %, 1.09 | the same, now the worst |
+| The substrate (M3, M4, M6) | 154, 12.0 %, 4.0 | the same |
+| Tap distance, worst | M7, 9.48 µm, 0.47 of 20 | M5, 9.19 µm, 0.46 |
+| Cell | 64.01 × 30.89 µm, 1977 µm² | 64.01 × 31.96 µm, **2046 µm² (+3.5 %)** |
+
+* **The rail** carries no current, as M7's sources strap to the taps above
+  and below its rows, so `rail_width` leaves it at its least (`UNLOADED`):
+  at the stated 0.9 µm the cell was 32.48 µm tall, 2079 µm².
+* **The spec after layout**, every expectation passing, each figure within
+  0.2 % of what it was (qualification.md), the systematic offset's
+  227.3 µV to 226.9 the most: the unity-gain frequency
+  94.28 MHz (94.26), the phase margin 66.59° (66.58), the rising slew rate
+  95.68 V/µs (95.59), the supply current 520.4 µA (520.2).
+* **Drawing**: in 3 lowerings completing 4 orders, from 5 completing 5
+  (`miller_ota_picture_test`'s `DRAWS`). The framework tests' size
+  variants draw, and refuse, as before (`miller_ota_size_variants_golden`).
+
+*Rejected:* listing the shortfall, a guideline's trade-off; the rail at
+`rail_width` (0.52 µm taller for a rail that carries nothing).
 
 ### The rows engine's layouts
 

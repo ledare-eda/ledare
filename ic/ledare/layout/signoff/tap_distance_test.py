@@ -136,7 +136,9 @@ class ReportTest(unittest.TestCase):
                 self.assertEqual(
                     (found.cell, found.pdk, list(found.errors)), (cell.name, name, [])
                 )
-                self.assertEqual([f.hazard for f in found.findings], ["tap_distance"])
+                hazards = [f.hazard for f in found.findings]
+                self.assertEqual(hazards[:1], ["tap_distance"])
+                self.assertEqual(hazards.count("tap_distance"), 1)
                 self.assertIn("aging", [u.hazard for u in found.unchecked])
 
     def test_an_unchecked_tap_distance_has_no_findings(self) -> None:
@@ -148,7 +150,7 @@ class ReportTest(unittest.TestCase):
         found = main.measure(
             cell.library(pdk.name), block.package, pdk_lib.Pdk(descriptor)
         )
-        self.assertEqual(list(found.findings), [])
+        self.assertNotIn("tap_distance", [f.hazard for f in found.findings])
         self.assertIn(
             report_pb2.UncheckedHazard(hazard="tap_distance", reason="a test's"),
             found.unchecked,
@@ -167,10 +169,12 @@ class ReportTest(unittest.TestCase):
         extra.CopyFrom(top.netlist.devices[0])
         extra.name = "MX"
         found = main.measure(cell.library(pdk.name), package, pdk)
+        # sky130A answers the tap contacts unchecked, so the tap distance alone
+        # reads the fingers there (tap_contacts_test has gf180mcuD's two).
         (error,) = found.errors
         self.assertEqual(error.hazard, "tap_distance")
         self.assertIn("MX has 1 finger in the schematic but 0", error.reason)
-        self.assertEqual(list(found.findings), [])
+        self.assertNotIn("tap_distance", [f.hazard for f in found.findings])
 
 
 class SignoffTestTest(unittest.TestCase):

@@ -37,7 +37,12 @@ Moderate, also:
   by which BSIM4's stress model shifts threshold and mobility, within 2 %
   of each other's;
 * same metal: on each metal, the fractions of the members' gate area under
-  it, of any net, within 1 % of the gate area of each other.
+  it, of any net, within 1 % of the gate area of each other;
+* no MIM above: none of any member's gate area under a MIM capacitor's top
+  plate, as GF180MCU's G.MIM and G.MIMTM, its MIM options A's and B's, ask
+  of "sensitive matching analog circuitry", a guideline that Ledare holds on
+  every PDK (`NO_MIM_ABOVE`, decided by the user, 2026-10-30), which a MIM
+  over every member alike, as the same metal allows, would break.
 
 Precise, also:
 
@@ -172,6 +177,9 @@ RULES: dict[str, Level] = {
     "compactness": "precise",
     "same well edges": "precise",
     "no unrelated metal": "precise",
+    # Moderate's too, last, as its intent's number is, which orders a group's
+    # rules (circuit/canonical.py).
+    "no MIM above": "moderate",
 }
 
 # The tolerances, from proposals/done/matching.md's measurements: each between
@@ -207,6 +215,12 @@ ROUNDING = 1e-9
 # The layers that are metal over a gate: SKY130's local interconnect, the
 # metals, and MIM capacitors' top plates.
 METALS = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
+
+# A MIM capacitor's top plate, which "no MIM above" holds the gates from.
+MIM = "capm"
+
+# GF180MCU's G.MIM and G.MIMTM, the rule of `NO_MIM_ABOVE`.
+NO_MIM = "no MIM above"
 
 
 @dataclass(frozen=True)
@@ -772,6 +786,24 @@ def _same_metal(
     return rule, spreads
 
 
+def _no_mim(
+    members: Sequence[_Member], metal: Mapping[str, Sequence[Shape]]
+) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
+    """The rule, and the percentage of each member's gate area under a MIM
+    capacitor's top plate."""
+    under = {m.name: _covered(m, metal.get(MIM, [])) for m in members}
+    worst = max(under.values())
+    if worst == 0:
+        detail = "no MIM over the gates"
+    else:
+        ranked = sorted(under.items(), key=lambda item: -item[1])
+        parts = [f"{three_digits(v * 100)} % of {name}'s" for name, v in ranked if v]
+        parts[0] += " gate area"
+        detail = f"a MIM's top plate ({MIM}) over {in_words(parts)}"
+    rule = _rule(NO_MIM, worst * 100, 0, "%", worst == 0, detail)
+    return rule, {name: fraction * 100 for name, fraction in under.items()}
+
+
 def _common_centroid(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     apart = _apart(members)
     k = 0 if apart[0] >= apart[1] else 1
@@ -986,7 +1018,7 @@ def _measure(
     ]
     metal = (
         _metal_over(members, measured)
-        if {"same metal", "no unrelated metal"} & set(rules)
+        if {"same metal", NO_MIM, "no unrelated metal"} & set(rules)
         else {}
     )
     out: dict[str, matching_report_pb2.MatchingRule] = {}
@@ -1008,6 +1040,8 @@ def _measure(
             out[rule] = _diffusion_lengths(members)
         elif rule == "same metal":
             out[rule], parts[rule] = _same_metal(members, metal)
+        elif rule == NO_MIM:
+            out[rule], parts[rule] = _no_mim(members, metal)
         elif rule == "common centroid":
             out[rule] = _common_centroid(members)
         elif rule == "dispersion":

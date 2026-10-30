@@ -28,8 +28,9 @@ message SignoffReport {
   reserved 5;
   // What kept a check from measuring the cell, a hazard each, which fails
   // the test: of the tap distance, the transistors' fingers that can't be
-  // recognised (FingerError), which it names its items by; of the well
-  // bias, a module of SPICE text, whose bodies it can't see.
+  // recognised (FingerError), which it names its items by, and so of the
+  // tap contacts; of the well bias, a module of SPICE text, whose bodies it
+  // can't see.
   repeated SignoffError errors = 6;
   // The hazards whose check ran without error, by their fields of
   // `Signoff`, in the catalogue's order: those that the descriptor answers
@@ -54,7 +55,8 @@ message SignoffFinding {
   // What the check measures there, as a block lists it in
   // known_violations: a device and a quantity ("M3: V_GS"), a device's
   // diffusion or its body, by the device ("M3", "XC:M3", by the path of the
-  // block placed as XC), a net and a layer ("vdd: m3").
+  // block placed as XC), a net and a layer ("vdd: m3", "vss: li"), a region
+  // of the tap contacts ("substrate", "n-well of M7").
   string item = 2;
   // Where in the cell, in um; unset for a check that reads the circuit
   // alone.
@@ -62,7 +64,9 @@ message SignoffFinding {
   optional double y_um = 4;
   // The worst value, the figure that holds it, in `unit`, and their ratio,
   // above 1 where the item falls short; all 0 for a check that holds no
-  // figure but a rule, which reports only what breaks it.
+  // figure but a rule, which reports only what breaks it. Of a figure that is
+  // the least that the value may be (`at_least`), the ratio is the figure's
+  // to the value, so that it is above 1 where the item falls short too.
   double value = 5;
   double limit = 6;
   double ratio = 7;
@@ -87,6 +91,9 @@ message SignoffFinding {
   // Of the tap distance, that space, y, in um, where a rule of the item's
   // class steps by it, as `context` says it in words.
   optional double well_space_um = 14;
+  // Whether `limit` is the least that the value may be, as GF180MCU's LU.7
+  // asks of the tap contacts, rather than the most.
+  bool at_least = 15;
 }
 
 // A hazard that the descriptor answers as unchecked.

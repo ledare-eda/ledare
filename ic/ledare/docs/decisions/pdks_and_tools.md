@@ -148,8 +148,10 @@ preference:
 
 `guideline` marks an answer whose source states it as a guideline.
 `DescriptorTest` (tech_test.py) finds the hazards by reflection
-(`signoff/catalogue.py`), as `requirements.lifetime` finds a requirement
-by its type, and fails a PDK whose two files leave one unset, its answer
+(`signoff/catalogue.py`), each a field of `Signoff` whose message has an
+`answer`, so that `left_out`, which is none ("What a check leaves out of a
+PDK's sources is the PDK's answer, ..."), isn't one, as
+`requirements.lifetime` finds a requirement by its type, and fails a PDK whose two files leave one unset, its answer
 empty, figures empty or without their source, a deck that it doesn't run,
 without rules or, a deck of the hazard alone, with them, Magic's DRC, or
 an unchecked hazard without a reason; so a new PDK answers every hazard,
@@ -271,8 +273,9 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Six have their own, `TapDistance`, `WellBias`,
-`Voltages`, `ResistorCurrents`, `HighVoltageWells` and `Electromigration`.
+text formats don't. Eight have their own, `TapDistance`, `WellBias`,
+`Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
+`TapContacts` and `ContactCoverage`.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -294,7 +297,10 @@ The rest:
   latch-up rules under NDA, its reason;
 - the resistor current's: the transient current, whose figure no source
   says is an average, an RMS or a peak;
-- the matching test's: the matched-pair guidelines without a threshold;
+- the matching test's: the matched-pair guidelines without a threshold,
+  which the PDK's `left_out` names, for the table's matching line, since
+  step 8b ("What a check leaves out of a PDK's sources is the PDK's
+  answer, ...");
 - none: SKY130's generic resistors, of which the descriptor has no
   class; a class of them would come with its figures or reasons.
 
@@ -431,7 +437,7 @@ valid", so where its models are valid. Neither says whether its figure is
 an average, an RMS or a peak, so it holds the DC states, and the check
 reports a transient's unchecked (verification.md, "A block's resistors
 are held to the PDK's current figure per µm of their width ..."). SKY130's
-"preferred use ≤ 100 µA/µm" is a guideline, which step 8 of
+"preferred use ≤ 100 µA/µm" is a guideline, which step 8b-3 of
 proposals/signoff.md answers. They are in the PDKs' sign-off files.
 `DescriptorTest` requires a figure or a reason of every resistor class,
 and of no other. *Rejected:* a figure
@@ -439,6 +445,79 @@ per strip, by its cell's width (a resistor's strips share its current, and
 a block sizes a resistor by their number); one kind for all figures of a
 PDK (a PDK's sources differ by hazard: SKY130's voltage and current
 figures are both its models', but GF180MCU's are its manual's limits).
+
+**A PDK's tap contacts figure is a least fraction of the channels' area,
+which each region's taps' contacts must exceed: GF180MCU's LU.7, 3 %, a
+guideline; SKY130's unchecked.** `TapContacts.limits`
+(`TapContactArea.at_least_fraction`), from the design manual's 14.3.1:
+"Total equivalent contact area to the channel area generating substrate
+current (Poly2 intersecting COMP) should be more than 3%. This is a
+guideline only", which drm_16 calls "Guideline and not codeable", so
+`guideline` is set; holding it per region, each n-well's and the
+substrate's, is Ledare's check's, the same on every PDK (verification.md,
+"The tap contacts are held per region, ..."). sky130A answers it
+unchecked: SkyWater's latch-up rules beyond the tap distance are under
+NDA. `DescriptorTest` requires a fraction above 0 and below 1. It is in
+the PDK's sign-off file. *Rejected:* a figure in contacts per µm of a tap,
+or a fraction of a tap's area (neither is what LU.7 states); the channels'
+area over the contacts', a most (a figure that GF180MCU doesn't publish).
+
+**A PDK's contact coverage is the widest diffusion without a contact and
+the most squares of each conductor that it names without a cut: SKY130's
+licon.12 and li.2, guidelines; GF180MCU's unchecked.**
+`ContactCoverage.limits` (`ContactCoverageRules`):
+`diffusion_without_contact_nm`, licon.12's "Max SD width without licon",
+5.7 µm, and `conductors`, each a layer of the descriptor's layout and its
+most squares, li.2's "Max ratio of length to width of LI without licon or
+mcon", 10 for `li`, from SkyWater's periphery rules, which flag both NC,
+"Rule not checked by DRC. It should be used as a guideline only", so
+`guideline` is set. Which cuts reach a conductor, from below or above, is
+the descriptor's `cuts`', so that the answer names the layer alone.
+gf180mcuD answers it unchecked: its contact rules (CO.1 to CO.11) bound
+no diffusion that a contact doesn't cover, and it has no local
+interconnect. `DescriptorTest` requires both figures of an answer by
+them, each conductor once and one that cuts join. It is in the PDK's
+sign-off file. *Rejected:* a hazard each (one PDK's two guidelines of
+contacts, which one check reads in one pass); the cuts in the answer (the
+descriptor's cuts already say which reach a layer).
+
+**What a check leaves out of a PDK's sources is the PDK's answer, in its
+sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
+what and why, of DRC's decks as their options run them and of the
+matching test's rules, which the sign-off table says on the check's
+line.** It is no hazard, as nothing checks it: its message has no
+`answer`, so the hazards' readers pass it by (`hazards.py`), and
+`DescriptorTest` requires a what and a why of each omission, the table
+writing each as a sentence, its what the subject ("Density isn't checked:
+its rules are a die's, ..."). gf180mcuD leaves out its deck's density
+rules, which `decks=all,-density` drops, as a die's, which fill brings up
+to their coverage and a block alone can't be held to; and says how far the
+matching rules hold its matched-pair guidelines (10.6.2), its sign-off
+file's comment naming the rule that holds each: MP.3, MP.7 and MP.8, which
+state no threshold, to tolerances of Ledare's own; MP.6 and MP.10 in part
+(no rule compares wires' widths and lengths; no unrelated metal holds
+other nets' metal over the gates, at precise, but not poly or diffusion,
+nor what lies under them); MP.9, matched sizes 2 or 3 times the least, not
+yet, which proposals/signoff.md's step 8b-2 checks after a probe. sky130A leaves out its density rules, which neither of its decks as
+run checks (sky130A_mr.drc has none; the PDK's met_min_ca_density.lydrc and
+Magic's `density` style, which do, aren't run). The sign-off file is a
+dependency of every program that reads a sign-off answer, so an edit of a
+reason reruns what an edit of any answer there does: every layout's
+sign-off report action on both PDKs (the action's program carries both
+files), the resistor current and high-voltage wells' report actions of the
+PDK's targets, the DRC and sign-off tests and the table checks, and no
+layout, DRC, LVS, extraction, planning or simulation.
+*Rejected:* the reasons in the descriptor's comments, as the density's
+was (no reader of the table could find them); a reason beside each deck's
+option in `Verification` (the descriptor, which every program loads, and
+the matching test's rules have no options); a hazard per omission (the
+sign-off table would show it unchecked beside the check that covers what
+it qualifies, which "A row of proposals/signoff.md's ..." rejects); a
+third file per PDK that only the tables load, `<pdk>_left_out.textproto`
+(an edit of a reason would rerun the table checks alone, where in the
+sign-off file it reruns seconds' actions and tests of every layout; a file
+and a loader more a PDK for a few reasons, which change about as rarely as
+the answers beside them).
 
 **A PDK's high-voltage wells' rule is a well layer, a voltage, a marker,
 which every well on a net above the voltage needs over it, and the supply

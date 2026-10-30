@@ -18,7 +18,7 @@ without a finding."""
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
@@ -31,22 +31,30 @@ HAZARD = "tap_distance"
 
 
 def findings(
-    cell: Cell, package: circuit_pb2.Package, tech: Tech
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    *,
+    fingers: Sequence[fingers_lib.Finger] | None = None,
+    distances: taps.Distances | None = None,
 ) -> list[report_pb2.SignoffFinding]:
     """The tap distance's findings of finished `cell`, whose modules
     `package` has: each device whose diffusion is further from its taps
     than the PDK's rules allow, worst first, or, where none is, the one that
     comes nearest; none where the PDK doesn't answer the hazard by its
-    figures, or the cell has no transistor. Raises a FingerError where its
-    fingers can't be recognised."""
+    figures, or the cell has no transistor. The cell's `fingers` and its
+    taps' `distances` are found where they aren't given, as the sign-off
+    checks' action gives those that the tap contacts read too. Raises a
+    FingerError where its fingers can't be recognised."""
     hazard = tech.pdk.descriptor.signoff.tap_distance
     if hazard.WhichOneof("answer") != "limits":
         return []
-    found = fingers_lib.fingers(cell, package)
+    found = fingers_lib.fingers(cell, package) if fingers is None else fingers
     if not found:
         return []
     classes = _classes(cell, package)
-    distances = taps.Distances(taps.Drawing.of(s for _, s in cell.flat()))
+    if distances is None:
+        distances = taps.Distances(taps.Drawing.of(s for _, s in cell.flat()))
     runs: dict[Rect, set[tuple[str, str]]] = defaultdict(set)
     for finger in found:
         runs[finger.diffusion].add((item(finger), classes[finger.path, finger.device]))

@@ -213,6 +213,16 @@ class NoUnrelatedMetal(GroupIntent):
 
 
 @dataclass(frozen=True)
+class NoMimAbove(GroupIntent):
+    """Require no MIM capacitor's top plate over the members' gates in the drawn
+    layout: GF180MCU's G.MIM and G.MIMTM, "There cannot be any sensitive
+    matching analog circuitry underneath MIM" (proposals/signoff.md, step 8b-1).
+    Moderate and precise matching ask for it."""
+
+    geometry = circuit_pb2.MatchGroup.NO_MIM_ABOVE
+
+
+@dataclass(frozen=True)
 class WiringDropMatch(GroupIntent):
     """Match wiring drops on shared nets at the Spec's operating point."""
 
@@ -235,6 +245,7 @@ _GEOMETRY: tuple[type[GroupIntent], ...] = (
     EndDummies,
     EqualDiffusionLengths,
     EqualMetalCoverage,
+    NoMimAbove,
     CommonCentroid,
     EqualSecondMoments,
     CompactPlacement,
@@ -277,7 +288,7 @@ def moderate_match(
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (WiringDropMatch(),),
 ) -> tuple[Intent, ...]:
     """Moderate geometric matching and wiring drops, or the electrical override."""
-    return _match(members, 8, electrical, "moderate_match")
+    return _match(members, 9, electrical, "moderate_match")
 
 
 def precise_match(
@@ -289,7 +300,7 @@ def precise_match(
     ),
 ) -> tuple[Intent, ...]:
     """Precise geometry, wiring drops and per-unit coupling, unless overridden."""
-    return _match(members, 13, electrical, "precise_match")
+    return _match(members, 14, electrical, "precise_match")
 
 
 @dataclass(frozen=True)

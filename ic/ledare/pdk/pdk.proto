@@ -553,10 +553,10 @@ message Signoff {
   // Guidelines with a figure (signoff.md, "Guidelines with a figure"):
   // the area of a tap's contacts against the channels that it guards
   // (GF180MCU's LU.7);
-  Hazard tap_contacts = 8;
+  TapContacts tap_contacts = 8;
   // diffusion and li that no contact covers within a distance (SKY130's
   // licon.12 and li.2);
-  Hazard contact_coverage = 9;
+  ContactCoverage contact_coverage = 9;
   // a connection by one cut where two fit (SKY130's x.18).
   Hazard redundant_cuts = 10;
 
@@ -574,6 +574,38 @@ message Signoff {
   Hazard self_heating = 14;
   // current that a device injects into the substrate.
   Hazard substrate_injection = 15;
+
+  // No hazard, but what the checks that sign-off checks leave out of the
+  // source's rules, and why, which the sign-off table says on their lines
+  // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
+  // one is a hazard, a message with an `answer`, which the hazards' readers
+  // find by it (ic/ledare/layout/signoff/hazards.py).
+  LeftOut left_out = 16;
+}
+
+// What a check of a layout leaves out of what the PDK's sources state,
+// each with why, for the sign-off table's line of the check: what a deck's
+// options drop, as the descriptor runs it, and the guidelines that a check
+// of Ledare's covers in part. Only the table reads it, in the PDK's sign-off
+// file.
+message LeftOut {
+  // Of DRC's decks, as their options in `Verification` run them: GF180MCU's
+  // `decks=all,-density`.
+  repeated Omission drc = 1;
+  // Of the matching test's rules, which are Ledare's own on every PDK: a
+  // source's matched-pair guidelines that no rule holds, or holds to the
+  // source's words in part.
+  repeated Omission matching = 2;
+}
+
+message Omission {
+  // What is left out, in words, the subject of `reason`'s sentence, as the
+  // table names it: "Density", "MP.9".
+  string what = 1;
+  // The rest of the sentence: how far the check holds it, and why, "isn't
+  // checked: its rules are a die's, ...", which the table writes after
+  // `what`.
+  string reason = 2;
 }
 
 // A hazard that no check of Ledare's reads: one that a deck answers, or
@@ -701,6 +733,74 @@ message WellBiasRules {
   string n_well = 1;
   // That the substrate is on the lowest: "LU.10".
   string substrate = 2;
+}
+
+// The contacts of a well's or the substrate's taps against the channels in
+// it (GF180MCU's LU.7), which Ledare's check reads from the drawn cell
+// (ic/ledare/layout/signoff/tap_contacts.py). Only that check and the tests
+// read it, in the PDK's sign-off file.
+message TapContacts {
+  oneof answer {
+    TapContactArea limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's LU.7 is a guideline, which its deck
+  // doesn't code.
+  bool guideline = 4;
+  // Where `limits` come from ("GF180MCU design manual, 14.3.1 (LU.7)");
+  // required with them.
+  string source = 5;
+}
+
+// The least area of the contacts on a region's taps, as a fraction of the
+// area of the channels in the region, each n-well's and the substrate's
+// (decided by the user, 2026-10-30): GF180MCU's "Total equivalent contact
+// area to the channel area generating substrate current (Poly2 intersecting
+// COMP) should be more than 3%".
+message TapContactArea {
+  // Above 0 and below 1: 0.03.
+  double at_least_fraction = 1;
+}
+
+// Source and drain diffusion and a conductor that no contact reaches within
+// a distance (SKY130's licon.12 and li.2), which Ledare's check reads from
+// the drawn cell (ic/ledare/layout/signoff/contact_coverage.py). Only that
+// check and the tests read it, in the PDK's sign-off file.
+message ContactCoverage {
+  oneof answer {
+    ContactCoverageRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: SKY130's licon.12 and li.2 are flagged NC, "not
+  // checked by DRC; it should be used as a guideline only".
+  bool guideline = 4;
+  // Where `limits` come from ("SkyWater's periphery rules, licon.12 and
+  // li.2"); required with them.
+  string source = 5;
+}
+
+// How far a contact may be from a transistor's source or drain, and from a
+// conductor's every stretch; both required.
+message ContactCoverageRules {
+  // The widest stretch of a source or drain, along its gate, that no
+  // contact reaches: SKY130's licon.12, "Max SD width without licon",
+  // 5.7 um.
+  int64 diffusion_without_contact_nm = 1;
+  // The conductors whose stretches that no cut reaches are bounded: SKY130's
+  // li.2, of li.
+  repeated ConductorSquares conductors = 2;
+}
+
+// The longest stretch of a conductor that no cut to it, from below or from
+// above, reaches, over the conductor's width there.
+message ConductorSquares {
+  // A conductor of the descriptor's layout, e.g. "li".
+  string layer = 1;
+  // SKY130's li.2, "Max ratio of length to width of LI without licon or
+  // mcon", 10.
+  double at_most_squares = 2;
 }
 
 // What the voltage check holds the voltages across each device's terminals

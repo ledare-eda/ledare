@@ -78,13 +78,28 @@ tap_contacts {
       "\"Latchup and soft design rules\")"
   }
 }
-# licon.12 and li.2, which DRC doesn't check (NC).
+# The periphery rules' licon.12, "Max SD width without licon", 5.7 um, and
+# li.2, "Max ratio of length to width of LI without licon or mcon", 10, each
+# flagged NC: "Rule not checked by DRC. It should be used as a guideline
+# only." Ledare's check holds each source or drain's widest stretch along
+# its gate that no licon reaches, and each stretch of li that no licon or
+# mcon reaches (ic/ledare/layout/signoff/contact_coverage.py).
 contact_coverage {
-  unchecked { reason: "not built (signoff.md, step 8)" }
+  source: "SkyWater's periphery rules, licon.12 and li.2"
+  guideline: true
+  limits {
+    # licon.12: 5.7 um.
+    diffusion_without_contact_nm: 5700
+    # li.2: 10.
+    conductors {
+      layer: "li"
+      at_most_squares: 10
+    }
+  }
 }
 # x.18, recommended at any IP level (RR).
 redundant_cuts {
-  unchecked { reason: "not built (signoff.md, step 8)" }
+  unchecked { reason: "not built (signoff.md, step 8b-2)" }
 }
 aging {
   unchecked {
@@ -105,5 +120,19 @@ self_heating {
 substrate_injection {
   unchecked {
     reason: "SkyWater publishes no data on injection into the substrate"
+  }
+}
+# What the checks leave out of SkyWater's rules, with why, which the
+# sign-off table says on their lines.
+left_out {
+  # The density rules (m1.pd.1 to m4.pd.1, li1.pd, ...), which neither deck
+  # as run checks: sky130A_mr.drc has none, and the PDK's
+  # met_min_ca_density.lydrc and Magic's `density` style, which check them,
+  # aren't run.
+  drc {
+    what: "Density"
+    reason:
+      "isn't checked: its rules are a die's, in windows of 700 um, which fill "
+      "brings up to their coverage; a block alone can't be held to them"
   }
 }

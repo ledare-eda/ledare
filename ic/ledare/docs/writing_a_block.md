@@ -1147,10 +1147,14 @@ it, so copy it from the failure; an entry is `why`, and `at_most`, the
 worst ratio to the PDK's figure that the block accepts, above 1, where
 the check holds one. The checks that take them, with their items' forms,
 are `CHECKS` in `ic/ledare/listing.bzl`: so far `electromigration`, whose
-item is a net and a layer, and `tap_distance`, a device whose diffusion
+item is a net and a layer, `tap_distance`, a device whose diffusion
 is further from its taps than the PDK allows, `M3`, or `XC:M3` for one
-of the block placed as XC, which the sign-off test reads, both of which
-hold a figure;
+of the block placed as XC, `tap_contacts`, a region whose taps' contacts
+fall short of the PDK's least against its channels, `substrate` or
+`n-well of M7`, its `at_most` the worst ratio of the figure to the value,
+and `contact_coverage`, a net and a layer whose shapes run further
+without a contact than the PDK allows, `vdd: diff`, `vss: li`, the last
+three of which the sign-off test reads, all of which hold a figure;
 `matching`, a group
 and a geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a
 group's coupling; `drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks

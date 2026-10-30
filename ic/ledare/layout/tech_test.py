@@ -708,11 +708,13 @@ class DescriptorTest(unittest.TestCase):
                     sorted(field.name for field, _ in signoff.ListFields()),
                     sorted(pdk_lib.IN_DESCRIPTOR),
                 )
-                catalogue_fields = pdk_pb2.Signoff.DESCRIPTOR
-                assert catalogue_fields is not None
                 answers = pdk_lib.signoff(pdk_lib.load(name))
                 self.assertEqual(
-                    len(answers.ListFields()), len(catalogue_fields.fields)
+                    sorted(field.name for field, _ in answers.ListFields()),
+                    sorted(
+                        [hazard for hazard, _ in catalogue.hazards(answers)]
+                        + ["left_out"]
+                    ),
                 )
 
     def test_what_is_unanswered_is_named(self) -> None:
@@ -788,14 +790,20 @@ class DescriptorTest(unittest.TestCase):
                 self.assertEqual(broken(change), problems)
 
     def test_every_hazard_is_answered_alike(self) -> None:
-        """Each field of `Signoff` is a hazard's message, so that a new
-        hazard is answered as the others are, by the same field numbers: a
-        oneof `answer` of the hazard's figures, if any, as `limits` (1), a
-        deck's rules (2) and unchecked (3); and `guideline` (4) and
-        `source` (5)."""
+        """Each field of `Signoff` but `left_out`, what the checks leave out,
+        is a hazard's message, so that a new hazard is answered as the others
+        are, by the same field numbers: a oneof `answer` of the hazard's
+        figures, if any, as `limits` (1), a deck's rules (2) and unchecked
+        (3); and `guideline` (4) and `source` (5)."""
         signoff = pdk_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
+        hazards = {name for name, _ in catalogue.hazards(pdk_pb2.Signoff())}
+        self.assertEqual(
+            {field.name for field in signoff.fields} - hazards, {"left_out"}
+        )
         for field in signoff.fields:
+            if field.name not in hazards:
+                continue
             with self.subTest(hazard=field.name):
                 message = field.message_type
                 assert message is not None
@@ -852,6 +860,47 @@ class DescriptorTest(unittest.TestCase):
                 with self.subTest(pdk=name):
                     self.assertTrue(answer.limits.n_well)
                     self.assertTrue(answer.limits.substrate)
+
+    def test_tap_contact_area(self) -> None:
+        """A PDK that answers the tap contacts by its figure gives a least
+        fraction of the channels' area, above 0 and below 1."""
+        for name in _PDKS:
+            answer = pdk_lib.signoff(pdk_lib.load(name)).tap_contacts
+            if answer.WhichOneof("answer") == "limits":
+                with self.subTest(pdk=name):
+                    self.assertGreater(answer.limits.at_least_fraction, 0)
+                    self.assertLess(answer.limits.at_least_fraction, 1)
+
+    def test_contact_coverage_rules(self) -> None:
+        """A PDK that answers the contact coverage by its figures gives the
+        widest stretch of a source or drain without a contact and, for each
+        conductor that it bounds, one of its layout's conductors, once, the
+        most squares of it without a cut."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            answer = pdk_lib.signoff(pdk).contact_coverage
+            if answer.WhichOneof("answer") != "limits":
+                continue
+            with self.subTest(pdk=name):
+                rules = answer.limits
+                self.assertGreater(rules.diffusion_without_contact_nm, 0)
+                self.assertTrue(rules.conductors)
+                layers = [c.layer for c in rules.conductors]
+                self.assertEqual(len(layers), len(set(layers)))
+                conductors = Tech(pdk).conductors
+                for conductor in rules.conductors:
+                    self.assertIn(conductor.layer, conductors)
+                    self.assertGreater(conductor.at_most_squares, 0)
+
+    def test_what_the_checks_leave_out_says_why(self) -> None:
+        """Each omission that a PDK's answers name, of DRC's decks or of the
+        matching test's rules, says what and why."""
+        for name in _PDKS:
+            left_out = pdk_lib.signoff(pdk_lib.load(name)).left_out
+            for omission in (*left_out.drc, *left_out.matching):
+                with self.subTest(pdk=name, what=omission.what):
+                    self.assertTrue(omission.what)
+                    self.assertTrue(omission.reason)
 
     def test_resistor_current_figures(self) -> None:
         """Every PDK gives the resistor current check a figure or a reason

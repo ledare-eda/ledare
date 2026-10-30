@@ -11,5 +11,5 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "gf180mcuD" drawn { sha256: "0eb78098ec89698fef65afd3f969441c79a0db266885e293bf4466d71e45153c" shapes: 81 pins: 3 cells: 1 bbox { x0: -3.45 y0: -0.16 x1: 3.45 y1: 3.72 } description_sha256: "5c31a1a14f75b260cfbb08f260f7a9178831fa87faf92c358ec62d4616eb4821" } }
-entries { name: "sky130A" drawn { sha256: "1d31a5eb3ba143f21dce829a526040784eadccf2eb018d96fc78ca9ef0483a30" shapes: 162 pins: 3 cells: 1 bbox { x0: -2.81 y0: -0.125 x1: 2.81 y1: 3.35 } description_sha256: "d49a337f8422974a01e9a4f107762b503041e72c5058fe01e27a8e1b1e2ae2f9" } }
+entries { name: "gf180mcuD" drawn { sha256: "c4b01f7211c299085c424e42367193f32158d67fdecce267c7094e4d28566888" shapes: 81 pins: 3 cells: 1 bbox { x0: -3.45 y0: -0.16 x1: 3.45 y1: 3.72 } description_sha256: "5c31a1a14f75b260cfbb08f260f7a9178831fa87faf92c358ec62d4616eb4821" } }
+entries { name: "sky130A" drawn { sha256: "660be9fb81e895977f2839ef198611647178e570a7b0da9c22f95b3695c7b4e9" shapes: 162 pins: 3 cells: 1 bbox { x0: -2.81 y0: -0.125 x1: 2.81 y1: 3.35 } description_sha256: "d49a337f8422974a01e9a4f107762b503041e72c5058fe01e27a8e1b1e2ae2f9" } }

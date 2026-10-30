@@ -102,7 +102,7 @@ ASYMMETRIC = {
         "via.B.tail has no image (mirror_x 0)",
         "tail.ibias.gate.access.via is drawn unlike its image "
         "tail.ibias.gate.access.via (mirror_x 0)",
-        "via.B.tail+2 has no image (mirror_x 0)",
+        "via.B.well_mid+1 has no image (mirror_x 0)",
         "input.y.sd.collect.spine has no image (mirror_x 0)",
         "input.x.sd.collect.spine has no image (mirror_x 0)",
         "load.y.sd.collect.spine has no image (mirror_x 0)",
@@ -129,8 +129,10 @@ ASYMMETRIC = {
 # least gaps that its constraints need, from scratch, where the proof
 # lacks what it completes. On gf180mcuD, its supplies' and out's wires
 # 0.9 um wide (wire_width) and its rails as tall (rail_width), and out's
-# lane to CC (K) on m4: 5, completing 5, as with the lane 0.9 um wide on m2
-# and m3. One of them keeps two pieces of one conductor apart:
+# lane to CC (K) on m4, and the second stage's middle well tap (well_mid):
+# 3, completing 4, where without the tap it made 5, completing 5, as with
+# the lane 0.9 um wide on m2 and m3. One of them keeps two pieces of one
+# conductor apart:
 # via.Q+13.well left of wire.K.tail-well (on m4), the via up to the lane
 # from M6's drains' track and K's column, which the lane's m4 feed and its
 # bend at K join (ic/ledare/docs/proposals/framework_feedback.md, "A
@@ -138,7 +140,7 @@ ASYMMETRIC = {
 # while the frames aligned at their tops, the core's gaps growing to the
 # second stage's height step by step.
 DRAWS = {
-    "gf180mcuD": (5, 5, "40c341fc37f4ca91"),
+    "gf180mcuD": (3, 4, "2c29f4caaaf2c044"),
     "sky130A": (3, 1, "d0274ddbdc5612b7"),
 }
 
@@ -157,17 +159,17 @@ DRAWS = {
 GAPS = {
     "gf180mcuD": (
         (5860, 1630),
-        (625, 260, 1945, 460, 1285, 180, 915, 670, 915, 460, 915, 345, 1200),
+        (625, 260, 1945, 460, 1285, 180, 915, 760, 600, 915, 460, 915, 345, 1200),
     ),
     "sky130A": ((5000,), (340, 975, 310, 310, 1760, 870, 1135, 370, 500, 1200)),
 }
 
 TECHNIQUES_STATED = {
     "gf180mcuD": [
-        'clear("input"): holds: input\'s brackets, L19C29–103, hold the metal of '
+        'clear("input"): holds: input\'s brackets, L20C29–103, hold the metal of '
         "inn, inp, tail, vdd, x and y only, the rows' devices' terminals and bulks "
         "and their taps' nets",
-        'clear("load"): holds: load\'s brackets, L27C37–95, hold the metal of vss, '
+        'clear("load"): holds: load\'s brackets, L28C37–95, hold the metal of vss, '
         "x and y only, the rows' devices' terminals and bulks and their taps' nets",
         'width(("vdd", "vss"), 900): holds: vdd and vss\'s wires on each layer from '
         "m2 up (m2, m3) 0.9 um wide, with arrays of cuts where they meet at a via",
@@ -194,7 +196,7 @@ TECHNIQUES_STATED = {
 # second stage's top rail (G), which moves W against its image, S, and
 # which the mirror declaration refuses. On gf180mcuD vss's straps W and F
 # face each other across the gap with nothing between them on one line
-# only, the blank line between the load's row and the bottom rails (28),
+# only, the blank line between the load's row and the bottom rails (29),
 # where y's lane (L) has ended: deleting it loses W's order left of F,
 # which the run between the bottom rails' landings, from W's to the second
 # stage's, implies. A swap of out's strap O and vdd's Q (162>170) moves
@@ -203,25 +205,25 @@ TECHNIQUES_STATED = {
 # goes to O's, which Q's left of O implies.
 EDITS = """
 ROUTING_GF180MCUD
-  ROUTING_GF180MCUD: 225 same, 71 symmetry, 1 changed
+  ROUTING_GF180MCUD: 227 same, 71 symmetry, 1 changed
     moves and swaps: 76 same, 6 symmetry, 1 changed
     symmetry: insert_columns 25-40 45-66 73-78 92-108, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
-    changed: delete_lines 28 (orders lost 1, gained 0), swap_columns 162>170 (orders lost 1, gained 1)
-    tolerated: insert_lines 24: wire.S.L1-substrate left of wire.D.well-ground+2
-    tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>121: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>122: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>123: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>124: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>125: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>126: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>127: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 114>128: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 118>110: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 118>111: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 118>112: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
-    tolerated: move_column 118>113: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
-    tolerated: swap_columns 114>118: load.y.sd.collect.spine below via.B.tail+2
+    changed: delete_lines 29 (orders lost 1, gained 0), swap_columns 162>170 (orders lost 1, gained 1)
+    tolerated: insert_lines 25: wire.S.L1-substrate left of wire.D.well-ground+2
+    tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>121: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>122: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>123: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>124: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>125: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>126: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>127: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 114>128: load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 118>110: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 118>111: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 118>112: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: move_column 118>113: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.well_mid+1
+    tolerated: swap_columns 114>118: load.y.sd.collect.spine below via.B.well_mid+1
 ROUTING_SKY130A
   ROUTING_SKY130A: 128 same, 114 symmetry
     moves and swaps: 9 same, 23 symmetry

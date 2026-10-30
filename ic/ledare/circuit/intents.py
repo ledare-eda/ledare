@@ -20,13 +20,16 @@ GEOMETRY = {
     G.COMPACT_PLACEMENT: "compactness",
     G.EQUAL_WELL_EDGES: "same well edges",
     G.NO_UNRELATED_METAL: "no unrelated metal",
+    G.NO_MIM_ABOVE: "no MIM above",
 }
 ELECTRICAL = {
     G.WIRING_DROP_MATCH: "same drops",
     G.EQUAL_COUPLING_PER_UNIT: "same coupling",
 }
 MINIMAL = tuple(GEOMETRY)[:3]
-MODERATE = tuple(GEOMETRY)[:8]
+# Moderate's are the eight after minimal's and no MIM above, G.MIM's, which
+# was added after precise's (proposals/signoff.md, step 8b-1).
+MODERATE = (*tuple(GEOMETRY)[:8], G.NO_MIM_ABOVE)
 PRECISE = tuple(GEOMETRY)
 
 
