@@ -224,7 +224,7 @@ class LayersTest(unittest.TestCase):
         # with only its own pad on m3: on a layer that the width leaves out,
         # that pad stays one cut's, and so do the cuts on both its sides;
         # with every metal sized (no layers named), every cut there is an
-        # array. Naming m3, where out has no run, the expansion refuses.
+        # array.
         p = pdks.load("gf180mcuD")
         tech = Tech(p)
         least = primitives.via(tech, "m2", "m4", 0, 0, "out")
@@ -350,21 +350,26 @@ class LayersTest(unittest.TestCase):
                         layout, graph, native.pins, native.objects, native.object_layers
                     )
 
-    def test_a_layer_that_a_net_doesnt_draw_is_refused(self) -> None:
-        # The expansion, from the picture, names the net and the layer, and
-        # a layer that isn't a metal that a picture draws from m2 up.
+    def test_a_layer_where_a_net_has_no_metal_is_refused(self) -> None:
+        # The picture doesn't show a via's pads, which a width on their
+        # layer sizes, so the expansion takes a layer on which a net has no
+        # run, and finish, reading the cell, refuses one on which it has no
+        # metal at all; the expansion refuses a layer that isn't a metal
+        # that a picture draws from m2 up.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)
         native = CASES["arrays"].place(layout)
+        stated = width("out", 2400, layers=("m3", "m4"))
+        draw(
+            layout,
+            expand(CASES["arrays"].routing(), native, name="w", techniques=(stated,)),
+            native,
+        )
         with self.assertRaisesRegex(
-            PictureError, "out has no run on m4, which layers= names"
+            LayoutError,
+            re.escape(f"{stated}: out has no metal on m4 to size"),
         ):
-            expand(
-                CASES["arrays"].routing(),
-                native,
-                name="w",
-                techniques=(width("out", 2400, layers=("m3", "m4")),),
-            )
+            layout.finish()
         with self.assertRaisesRegex(
             PictureError, "m1 and via2 are no metal that a width"
         ):
@@ -375,34 +380,91 @@ class LayersTest(unittest.TestCase):
                 techniques=(width("out", 2400, layers=("m1", "via2")),),
             )
 
-    def test_a_via_pad_is_no_run_that_a_width_sizes(self) -> None:
+    def test_a_via_pad_alone_on_the_named_layers_sizes_nothing(self) -> None:
         # out's column on m4 over its track on m2: its only m3 is the via's
-        # pad between them, which a width on m3 doesn't size, so the
-        # expansion refuses it, as explain says.
+        # pad between them, which a width on m3 alone would size only as an
+        # array that sized wires meeting it hold, and none does: the
+        # expansion takes it, as the picture doesn't show the pad, and the
+        # lowering refuses a width that sizes nothing.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)
         native = CASES["stacked"].place(layout)
-        with self.assertRaisesRegex(
-            PictureError,
-            re.escape(
-                "out has no run on m3, which layers= names (a via's pad there is "
-                "no wire that it sizes)"
-            ),
-        ):
-            expand(
-                parse(STACKED_ROUTING),
-                native,
-                name="w",
-                techniques=(width("out", 2400, layers="m3"),),
-            )
+        expansion = expand(
+            parse(STACKED_ROUTING),
+            native,
+            name="w",
+            techniques=(width("out", 2400, layers="m3"),),
+        )
         with explaining():
-            listed = expand(
-                parse(STACKED_ROUTING),
-                native,
-                name="w",
-                techniques=(width("out", 2400, layers="m3"),),
-            ).explain()
-        self.assertIn('width("out", 2400, layers="m3"): doesn\'t hold', listed)
+            listed = expansion.explain()
+        # Explain says that it holds, as the picture shows no via's pads:
+        # framework_feedback.md, "A picture's via shows only the layers of
+        # the runs that it joins". Once the expansion gives each via its
+        # stack's layers, it can say that this sizes nothing: flip this.
+        self.assertIn('width("out", 2400, layers="m3"): holds', listed)
+        with self.assertRaisesRegex(
+            LayoutError, re.escape("out has no segment on m3, so it sizes nothing")
+        ):
+            draw(layout, expansion, native)
+
+    def test_a_landings_pads_on_named_layers_are_sized_as_the_default_does(
+        self,
+    ) -> None:
+        # vss's column on m3 lands on the rail through a via whose only m2
+        # is its pad: naming m2 and m3, which are every metal that the nets
+        # are drawn on, draws ARRAYS' cell, the landing's cuts arrays as
+        # the rail and the wide column hold them.
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                cells = []
+                for name in ("arrays", "pads"):
+                    layout, _ = _drawn(pdk, CASES[name])
+                    cells.append(layout.finish().fingerprint())
+                self.assertEqual(cells[0], cells[1])
+
+    def test_a_column_on_a_metal_left_out_stays_narrow(self) -> None:
+        # STACKED_ROUTING, out sized on m2 and m3: out's track wide, the via
+        # from it to out's column on m4 an array to its pad on m3 and one
+        # cut above it, the column at its least.
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                layout, drawn = _drawn(pdk, CASES["stacked_pads"])
+                tech = layout.tech
+                self.assertEqual(
+                    _widths_by_layer(layout, drawn)[("out", "m4")],
+                    {tech.width("m4")},
+                )
+                self.assertEqual(_widths_by_layer(layout, drawn)[("out", "m2")], {2400})
+                cell = layout.finish()
+                cuts = _cuts(cell.shapes, ("out",), ("via2", "via3"))
+                self.assertGreater(cuts[("out", "via2")], 1)
+                self.assertEqual(cuts[("out", "via3")], 1)
+
+    def test_a_net_that_a_width_sizes_no_wire_of_is_refused(self) -> None:
+        # vss's only m2 and m3 are its landing's pads, which no sized wire
+        # of vss meets, so a width that names vss on those metals sizes
+        # nothing of it, and finish refuses it: under STACKED_ROUTING, its
+        # column on m4, and under ROUTING named on m2 alone, its column on
+        # m3 left at its least.
+        for routing, layers in ((STACKED_ROUTING, ("m2", "m3")), (ROUTING, ("m2",))):
+            for pdk in _PDKS:
+                with self.subTest(pdk=pdk, layers=layers):
+                    p = pdks.load(pdk)
+                    layout = Layout(switch(p), p)
+                    native = CASES["stacked"].place(layout)
+                    stated = width(("out", "vss"), 2400, layers=layers)
+                    draw(
+                        layout,
+                        expand(parse(routing), native, name="w", techniques=(stated,)),
+                        native,
+                    )
+                    with self.assertRaisesRegex(
+                        LayoutError,
+                        re.escape(
+                            f"{stated}: vss has no wire on {', '.join(layers)} to size"
+                        ),
+                    ):
+                        layout.finish()
 
     def test_two_lowerings_of_a_net_share_its_width(self) -> None:
         # One statement sizes a net that two lowerings draw, one on m2 and
@@ -446,7 +508,7 @@ class LayersTest(unittest.TestCase):
                 self.assertEqual(
                     unsized,
                     [
-                        'width("out", 2400, layers=("m2", "m3")): out has no wire on m3 '
+                        'width("out", 2400, layers=("m2", "m3")): out has no metal on m3 '
                         "to size"
                     ],
                 )
@@ -479,15 +541,19 @@ class LayersTest(unittest.TestCase):
         )
         self.assertEqual(len(bare), 2)
         self.assertIn(
-            'width("a", 1000, layers=("m2", "m3")): a has no wire on m3 to size', bare
+            'width("a", 1000, layers=("m2", "m3")): a has no metal on m3 to size', bare
         )
-        # A via's pad is no wire on its layer, which the width would size.
+        # A via's pad is metal on its layer, which the width sizes as the
+        # array that sized wires meeting it hold, or leaves one cut's; but a
+        # net with pads alone on the layers that it names, which no sized
+        # wire meets, is one that it sizes nothing of.
         pad = Shape("m3", Rect(0, 0, 380, 380), "a")
         cut = Shape("via2", Rect(60, 60, 320, 320), "a")
         self.assertEqual(
             techniques.narrow_wires(tech, [pad, cut, narrow_m2], [stated]),
             ['width("a", 1000, layers="m3"): a has no wire on m3 to size'],
         )
+        self.assertEqual(techniques.narrow_wires(tech, [pad, cut, wide], [stated]), [])
 
     def test_the_edit_tool_keeps_what_a_width_sizes(self) -> None:
         # check reads the picture beside its width as before, an edit writes

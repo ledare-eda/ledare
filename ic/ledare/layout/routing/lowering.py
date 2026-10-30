@@ -3128,8 +3128,9 @@ def _widths(
                 "sizes nothing"
             )
     # A layer that the width names, on which a net has no segment here, may
-    # be drawn by another lowering of the cell, before or after this one:
-    # finish checks that each has a wire there, in the whole cell
+    # be drawn by another lowering of the cell, before or after this one, or
+    # hold only its vias' pads: finish checks that each net has metal there,
+    # a wire or a via's pad, and a wire on one of them, in the whole cell
     # (techniques.narrow_wires).
     return replace(graph, segments=tuple(segments)), frozenset(stated), sized
 

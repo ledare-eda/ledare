@@ -627,10 +627,13 @@ def narrow_wires(
     than the cuts that it holds and their enclosure, nor are the rows' own
     metal, "m1" and below, nor the net's wires on metals that `layers`
     leaves out. A net without metal from "m2" up is a problem too, as the
-    statement would size nothing, and so is one without a wire on a layer
-    that `layers` names, which a lowering of the net there sizes: this
-    checks the whole cell, whichever lowerings drew it. Each layer's
-    narrowest wire is named, with how many others are narrow there."""
+    statement would size nothing, and so is one without metal on a layer
+    that `layers` names, a wire or a via's pad, which a lowering of the net
+    there sizes (a pad as the array that the sized wires meeting it hold),
+    and one without a wire on any of them, whose pads no sized wire meets,
+    so that the statement sizes nothing of it: this checks the whole cell,
+    whichever lowerings drew it. Each layer's narrowest wire is named, with
+    how many others are narrow there."""
     problems: list[str] = []
     for statement in statements:
         upper = sized_layers(tech, statement)
@@ -654,20 +657,25 @@ def narrow_wires(
                     f"{statement}: {net} has no metal on {', '.join(upper)} to size"
                 )
                 continue
-            # A layer that it names, on which the net has no wire, only via
-            # pads, which a lowering that draws the net there would size.
-            bare = [
-                layer
-                for layer in statement.layers
-                if not any(
-                    max(r.width, r.height) > _pad_length(tech, layer)
-                    and not _array_pad(tech, layer, r, cuts[layer])
-                    for r in on[layer]
-                )
-            ]
+            # A layer that it names, on which the net has no metal, neither
+            # a wire nor a via's pad, which a lowering that draws the net
+            # there would size.
+            bare = [layer for layer in statement.layers if not on[layer]]
             if bare:
                 problems.append(
-                    f"{statement}: {net} has no wire on {', '.join(bare)} to size"
+                    f"{statement}: {net} has no metal on {', '.join(bare)} to size"
+                )
+            # Pads alone on the layers that it names, which no sized wire of
+            # the net meets: the statement sizes nothing of the net.
+            if statement.layers and not any(
+                max(r.width, r.height) > _pad_length(tech, layer)
+                and not _array_pad(tech, layer, r, cuts[layer])
+                for layer in statement.layers
+                for r in on[layer]
+            ):
+                problems.append(
+                    f"{statement}: {net} has no wire on "
+                    f"{', '.join(statement.layers)} to size"
                 )
             for layer, rects in on.items():
                 wide = [r for r in rects if min(r.width, r.height) >= statement.nm]

@@ -2130,8 +2130,10 @@ carry none); "at least" a width. Since !260 a width may name its layers
 (`layers=`); a width over a region of the picture, some of a net's
 columns or rows, and a second width on a net's other layers were weighed
 on !272 and aren't built, as no block would gain from them but by 11 µm²
-on one (decisions/authored_routing.md, "A picture's width names the
-metals that it sizes, ..."). Electromigration checking comes
+on one and about 7 µm² on another; since !298 it may name a metal where a
+net has only its vias' pads (decisions/authored_routing.md, "A picture's
+width names the metals that it sizes (`layers=`), and a metal where a net
+has only its vias' pads; ..."). Electromigration checking comes
 after, as its own proposal (decisions/verification.md, Deferred).
 
 ## Composition (paper)

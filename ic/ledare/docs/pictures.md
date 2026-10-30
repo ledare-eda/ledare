@@ -1208,29 +1208,40 @@ width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wid
   the plate's 0.44 µm window, where no wider wire fits
   (`ic/blocks/miller_ota/miller_ota_layout.py`, `OUT_LAYERS`). On a layer
   that it leaves out the net's metal stays narrow, a via's pad included: a
-  via where a wire of a sized layer meets one of a layer that it leaves out
-  keeps one cut between them, as at a wire of its layer's least width,
+  via where a wire of a sized layer meets one of a layer that it leaves
+  out keeps one cut between them, as at a wire of its layer's least width,
   and so does a via through a layer that it leaves out where only the
-  via's pad is, which stays one cut's on that layer and between it and
-  its neighbours, as the stacked via of a column on `m4` over a track on
-  `m2`, its `m3` the pad alone, is under `layers=("m2", "m4")`.
-  `width_cases.py`'s LAYERS sizes `m3` alone, out's column wide over its
-  track on `m2` at its least and vss's landing one cut at each level, and
-  STACKED sizes `m4` alone over pads on `m2` and `m3`;
-  `:widths_check_test_<pdk>` checks both with DRC and LVS.
+  via's pad is, which stays one cut's on that layer and between it and its
+  neighbours, as the stacked via of a column on `m4` over a track on `m2`,
+  its `m3` the pad alone, is under `layers=("m2", "m4")`. A metal that it
+  names may hold a net's vias' pads alone, as a landing's on `m2` below a
+  column on `m3`: such a pad is sized as the array that the sized wires
+  meeting it hold, as without `layers=`, and one that no sized wire meets
+  stays one cut's. So a column that carries nothing, as one that joins a
+  tap row, can stand on a metal that the width leaves out, at its least,
+  above the net's sized wires, while a sized column of the net lands on a
+  rail through arrays. `width_cases.py`'s LAYERS sizes `m3` alone, out's
+  column wide over its track on `m2` at its least and vss's landing one
+  cut at each level; STACKED sizes `m4` alone over pads on `m2` and `m3`;
+  PADS sizes `m2` and `m3`, where vss's only `m2` is its landing's pad,
+  and draws ARRAYS' cell; and STACKED_PADS sizes out's on them under its
+  column on `m4`, which keeps its least; `:widths_check_test_<pdk>` checks
+  them all with DRC and LVS.
 
   `expand` refuses a layer that isn't a metal that a picture draws from
-  `m2` up, one on which a net that it names has no run (`out has no run on
-  m4, which layers= names`: a via's pad there is no wire that it sizes),
-  and an image stated on other layers. The layout and the lowering refuse,
-  naming the statement, its nets and the layer, `m1`, whose wires are the
-  contacts' stubs and straps and whose rails are `rail_widths`', a cut,
-  and a layer that isn't one of the PDK's metals; and `finish` refuses a
-  named layer on which a net has no wire in the whole cell, which another
-  lowering of it may draw. An empty collection, which would read as the
+  `m2` up and an image stated on other layers. The layout and the lowering
+  refuse, naming the statement, its nets and the layer, `m1`, whose wires
+  are the contacts' stubs and straps and whose rails are `rail_widths`', a
+  cut, and a layer that isn't one of the PDK's metals; and `finish`, not
+  `expand`, refuses a named layer on which a net has no metal in the whole
+  cell, neither a wire nor a via's pad (`out has no metal on m4 to size`),
+  and a net with no wire on any named layer, whose pads there no sized
+  wire meets, which the width sizes nothing of (`vss has no wire on m2, m3
+  to size`), as another lowering may draw the net there and the picture
+  doesn't show a via's pads. An empty collection, which would read as the
   default, is refused, as is what isn't a layer's name. The statement
-  names no position in the picture, so the edit tools' edits leave what
-  it sizes as it was.
+  names no position in the picture, so the edit tools' edits leave what it
+  sizes as it was.
 
 `expand` refuses a picture that breaks a statement, naming the cells, with
 what the statement asks of the picture:
@@ -1274,7 +1285,8 @@ the cell names them:
   metal longer than a lone via's pads on the layer, which neither a wider
   one of its net covers (the pads under a wide track) nor is an array's
   pad, no bigger than its cuts and their enclosure; and that each net has
-  metal there, and a wire on each layer that `layers=` names.
+  metal there, and where `layers=` names its metals, metal, a wire or a
+  via's pad, on each, and a wire on one of them.
 
 So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps. A layout

@@ -447,11 +447,13 @@ def _spacing(traced: Traced, statement: Spaced) -> Verdict:
 def _width(traced: Traced, statement: Widened) -> Verdict:
     """A width holds in a picture if each of its nets is drawn on a metal
     from m2 up, which the lowering draws that wide (the picture has no
-    widths to check), or, where it names its layers, has a run on each of
-    them, which are metals that a picture draws from m2 up, as the lowering
-    sizes a net's runs there, not its vias' pads; and if each net's image
-    under a symmetry declaration, drawn there too, is as wide on the same
-    layers, so that the images stay alike."""
+    widths to check), and if each net's image under a symmetry declaration,
+    drawn there too, is as wide on the same layers, so that the images stay
+    alike. The layers that it names are metals that a picture draws from m2
+    up, on which a net may have runs or only its vias' pads, as a landing's
+    below a sized column, which the lowering sizes as the arrays that the
+    sized wires meeting them hold: the picture doesn't show a via's pads,
+    so finish checks that the cell has metal of each net on each."""
     upper = glyphs.LAYERS[_SPACED:]
     drawn: dict[str, set[str]] = {}
     for metal in _metal(traced).values():
@@ -492,13 +494,6 @@ def _width(traced: Traced, statement: Widened) -> Verdict:
     for net in nets:
         if net not in drawn:
             problems.append(f"{net} has no metal on m2 or above, which it would size")
-            continue
-        bare = [k for k in named if k in upper and k not in wired.get(net, ())]
-        if bare:
-            problems.append(
-                f"{net} has no run on {' or '.join(bare)}, which layers= names "
-                "(a via's pad there is no wire that it sizes)"
-            )
     alike = f"{statement.nm / 1000:g} um wide" + (
         f" on {', '.join(named)}" if named else ""
     )

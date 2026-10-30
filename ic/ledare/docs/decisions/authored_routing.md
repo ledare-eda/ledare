@@ -911,25 +911,41 @@ wouldn't say it).
 
 ## Routing pictures
 
-**A picture's width names the metals that it sizes (`layers=`); a width
-over a region of the picture, and a second width on a net's other layers,
-were weighed and aren't built, as no block would gain from them but by
-11 µm² on one.** (decided on !260; the region weighed on !272)
-`width(nets, nm, layers=(...))` sizes the nets' wires on those
-metals, each from `m2` up, and leaves their other metals at their least, a
-via's pad there included, which stays one cut's, as do the cuts beside it:
-the Miller OTA's `out` on gf180mcuD carries the second stage's 0.377 mA on
-its `m2` drain tracks and `m3` strap, whose landings need 0.9 µm both ways
-for 2 x 2 cuts of `via2`, but runs onto the capacitor's bottom-plate
-terminal on `m5`, within the plate's 0.44 µm window, which a whole-net
-width would widen past, as the lowering refuses. One statement still sizes
-a net, on the layers that it names. `m1`, a cut, a layer that isn't the
-PDK's metal, an empty collection, which would read as the default, a layer
-on which a net has no run in the picture, and an image stated on other
-layers are refused, naming the statement, its nets and the layer, not
-ignored; a layer on which one lowering draws no segment of a net may be
-another lowering's, so `finish` checks the whole cell for a wire there. It
-names no position in the picture, so no edit changes what it sizes.
+**A picture's width names the metals that it sizes (`layers=`), and a
+metal where a net has only its vias' pads; a width over a region of the
+picture, and a second width on a net's other layers, were weighed and
+aren't built, as no block would gain from them but by 11 µm² on one and
+about 7 µm² on another.** (decided on !260; the region weighed on !272;
+the pads by the user's decision of 2026-10-30, on !298) `width(nets, nm,
+layers=(...))` sizes the nets' wires on those metals, each from `m2` up,
+and leaves their other metals at their least, a via's pad there included,
+which stays one cut's, as do the cuts beside it: the Miller OTA's `out` on
+gf180mcuD carries the second stage's 0.377 mA on its `m2` drain tracks and
+`m3` strap, whose landings need 0.9 µm both ways for 2 x 2 cuts of `via2`,
+but runs onto the capacitor's bottom-plate terminal on `m5`, within the
+plate's 0.44 µm window, which a whole-net width would widen past, as the
+lowering refuses. One statement still sizes a net, on the layers that it
+names. A layer that it names may hold a net's vias' pads alone, as a
+landing's `m2` below a column on `m3`: the lowering sizes such a pad as
+the array that the sized wires meeting it hold, as it does without
+`layers=`, and leaves one that no sized wire meets one cut's. So a column
+that carries nothing stands at its least on a metal that the width leaves
+out, while the net's sized column keeps its landing's arrays: the power
+switch's W, which joins the tap rows beyond its rows' gates, stands on
+`m4` at its least under `width(("vdd", "vvdd"), 1500, layers=("m2",
+"m3"))`, which until then refused `m2`, where `vdd` has only pads, so that
+W was 1.5 µm wide for no current and its cells 23 and 20 µm² larger on
+sky130A and gf180mcuD (!298's description and the switch's README give the
+figures; blocks.md, "Where one picture draws a block on both PDKs, its tap
+rows go on both, ..."). `m1`, a cut, a layer that isn't the PDK's metal,
+an empty collection, which would read as the default, and an image stated
+on other layers are refused, naming the statement, its nets and the layer,
+not ignored. As the picture doesn't show a via's pads, and a layer on
+which one lowering draws no segment of a net may be another lowering's,
+`finish`, not `expand`, refuses a named layer on which the cell has no
+metal of a net, neither a wire nor a pad, and a net with no wire on any
+named layer, whose pads no sized wire meets, which the width sizes nothing
+of. It names no position in the picture, so no edit changes what it sizes.
 
 A wire that carries less than its width is for is drawn on a layer that
 the width leaves out, where the picture can draw it there: the Miller
@@ -939,7 +955,11 @@ overlap of a wide column and a narrower track, which it would need there,
 it would save a further 11 µm² on that block alone, and nothing on the
 other blocks that state a width (!272's description gives the figures
 block by block, measured in scratch code on the drawn cells with each
-wire's current from the electromigration check).
+wire's current from the electromigration check). A width per column would
+save the power switch about 7 µm² of sky130A's cell beyond what this
+saves, W at its least on `m3`, estimated from the 0.22 µm of the cell's
+height that its landings' pads on `m3` set where W is on `m4` (!298's
+description).
 
 Had it paid, a region would be named by what edits carry, header letters
 (the nets' vertical runs in those columns) and rows (the tracks that
@@ -948,22 +968,29 @@ it and none crosses its edge, and statements on one net of disjoint
 scopes would take a width each.
 
 *Rejected:* a width over ranges of columns and lines (their edges cut
-runs, and moving a column across one would change what it sizes, which
-the edit tools, which don't read statements, can't refuse); a width
-within a frame (the Miller OTA's lane stands in a gap between frames, and
-its feed crosses the second stage's edge); a width per column or row, and
-arrays over the overlap of a wide column and a narrower track, for a
-further 11 µm² less on one block (a statement's scopes, several
-statements per net, `finish` checking the sized wires rather than the
-net, explain and the edit test, about 600 to 900 lines with their
-tests); no width on such a net, its
-current split over several least-width columns spread along its tracks (no
-framework change and no taller channels, but the tracks' labels leave no
-room for them on the Miller OTA, and where the lowering puts each column,
-and so each one-cut landing's share, is the solve's tie-break, so the
-margins would be fragile); a via's pad on a layer that the width leaves
-out as wide as the wires either side of it (the net would widen where it
-is stated to stay narrow).
+runs, and moving a column across one would change what it sizes, which the
+edit tools, which don't read statements, can't refuse); a width within a
+frame (the Miller OTA's lane stands in a gap between frames, and its feed
+crosses the second stage's edge); a width per column or row, and arrays
+over the overlap of a wide column and a narrower track, for a further 11
+µm² less on one block (a statement's scopes, several statements per net,
+`finish` checking the sized wires rather than the net, explain and the
+edit test, about 600 to 900 lines with their tests), and for about 7 µm²
+of the power switch's; a named layer refused where a net has only pads
+there, as until !298 (the power switch's W 1.5 µm wide for no current, 23
+and 20 µm² of its cells); `finish` refusing nothing that `expand` takes (a
+layer mistyped, `m5` for `m4`, would be ignored); giving each via its
+stack's layers in the expansion, so that `expand` could refuse what
+`finish` does (framework_feedback.md, "A picture's via shows only the
+layers of the runs that it joins"; deferred, as `finish` refuses it on the
+drawn cell); no width on such a net, its current split over several
+least-width columns spread along its tracks (no framework change and no
+taller channels, but the tracks' labels leave no room for them on the
+Miller OTA, and where the lowering puts each column, and so each one-cut
+landing's share, is the solve's tie-break, so the margins would be
+fragile); a via's pad on a layer that the width leaves out as wide as the
+wires either side of it (the net would widen where it is stated to stay
+narrow).
 
 **A picture's arrow ends a run at the cell's edge.** `↑`, `↓`, `←` or `→` (ASCII
 `^`, `v`, `<`, `>`) standing alone as a run's last cell, pointing out of it,
