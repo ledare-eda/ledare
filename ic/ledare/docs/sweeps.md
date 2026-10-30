@@ -55,23 +55,23 @@ spec declares no DC state; `-` if nothing was compared or left
 unchecked: the schematic has no symmetric or mirrored pairs, and its
 groups' rules compared no members, as for groups of capacitors or
 resistors, which aren't compared yet). A sweep doesn't read the block's
-`known_mismatches`, so `short` counts the shortfalls that the block lists
-too, which its symmetry test accepts. Here the 3 are the drops of the
-StrongARM's input pair and latches, which a clocked comparator, with no
-DC state to declare, leaves unchecked, and its `known_mismatches`
-lists; every parasitic of a mirror image is alike. `report.textproto`
+`known_violations` or `unchecked`, so `short` counts the shortfalls that
+the block lists too, which its symmetry test accepts. Here the 3 are the
+drops of the StrongARM's input pair and latches, which a clocked
+comparator, with no DC state to declare, leaves unchecked, and which its
+target's `unchecked` names; every parasitic of a mirror image is alike. `report.textproto`
 lists what differs, and for each group's rule the worst comparison and
 those over their limits, with their values and limits.
 `match` says whether the layout does what the levels of the schematic's
 matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how
 many rules the groups fall short of, counted over all groups, with those
-that `known_mismatches` lists (a sweep doesn't read them), and those of
+that `known_violations` lists (a sweep doesn't read them), and those of
 the blocks that the variant places, which their own tests' cells may
 fall short of too (a sweep doesn't know those cells); `-` if no group of
 transistors is checked; `error` if the layout's fingers aren't the
 schematic's, which `report.textproto` explains (a variant's sizes can
 draw what no test has). Here the 10 are the rules that the StrongARM's
-`known_mismatches` lists on gf180mcuD, four of its input pair's and three
+`known_violations` lists on gf180mcuD, four of its input pair's and three
 of each latch's, whatever the tail. `report.textproto` has each rule's
 value, so a sweep over pictures, chosen by a parameter, shows what each
 one buys: how far apart a pair's centroids are, how much of its gate area
@@ -403,7 +403,7 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   skips LVS can be badly misleading: an n-well that wasn't connected to the
   supply once made a StrongARM look 10 % faster than it was. So a variant
   that fails LVS isn't simulated after layout, and scratch code gets
-  post-layout blocks from `check.extract_verified`, which runs LVS and
+  post-layout blocks from `lvs_check.extract_verified`, which runs LVS and
   extraction within the shared worker budget; `extracted.block` refuses a
   netlist without a passing LVS report of the same GDS.
 * A netlist intervention is an **unverified diagnostic copy**, even when

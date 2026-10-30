@@ -31,31 +31,23 @@ _ROWS_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet 
 _DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route; a parameter and a sweep after layout would have to show that worth it"
 
 # The base OTA's moderate pair and load, drawn as plain mirrored pairs.
-_OTA_MISMATCHES = {
-    "M1/M2": {
-        "dummies": _DUMMIES,
-        "interdigitation": "a plain mirrored pair: M1 M2 | M1 M2, three fingers a place, would fall short of current direction instead, and M1 M2 M1 | M2 M1 M2, two a place, meets both in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)",
-    },
-    "M3/M4": {
-        "dummies": _DUMMIES,
-        "interdigitation": "a plain mirrored pair, as the input pair is; M3 M4 | M3 M4, two fingers a place, meets interdigitation and current direction in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)",
-    },
-}
+_OTA_MISMATCHES = {"matching": {
+    "M1/M2: dummies": {"why": _DUMMIES},
+    "M1/M2: interdigitation": {"why": "a plain mirrored pair: M1 M2 | M1 M2, three fingers a place, would fall short of current direction instead, and M1 M2 M1 | M2 M1 M2, two a place, meets both in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)"},
+    "M3/M4: dummies": {"why": _DUMMIES},
+    "M3/M4: interdigitation": {"why": "a plain mirrored pair, as the input pair is; M3 M4 | M3 M4, two fingers a place, meets interdigitation and current direction in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)"},
+}}
 
 # The fast OTA's moderate pair and load, plain mirrored pairs for the
 # bandwidth.
 _FAST_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route, and their diffusion would load the tail; a parameter and a sweep after layout would have to show that worth it"
 
-_OTA_FAST_MISMATCHES = {
-    "M1/M2": {
-        "dummies": _FAST_DUMMIES,
-        "interdigitation": "a plain mirrored pair, which keeps x's drains left of the axis and out's right of it; M1 M2 | M1 M2, two fingers a place, meets interdigitation and current direction in the matching test, but puts both nets' drains on both sides, and their wiring costs the bandwidth that is the target; it hasn't been through DRC, LVS and the spec (README.md, Matching)",
-    },
-    "M3/M4": {
-        "dummies": _FAST_DUMMIES,
-        "interdigitation": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead, and would put x's and out's drains on both sides of the axis",
-    },
-}
+_OTA_FAST_MISMATCHES = {"matching": {
+    "M1/M2: dummies": {"why": _FAST_DUMMIES},
+    "M1/M2: interdigitation": {"why": "a plain mirrored pair, which keeps x's drains left of the axis and out's right of it; M1 M2 | M1 M2, two fingers a place, meets interdigitation and current direction in the matching test, but puts both nets' drains on both sides, and their wiring costs the bandwidth that is the target; it hasn't been through DRC, LVS and the spec (README.md, Matching)"},
+    "M3/M4: dummies": {"why": _FAST_DUMMIES},
+    "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead, and would put x's and out's drains on both sides of the axis"},
+}}
 
 # The low-offset OTA's precise quads, whose picture keeps other nets' metal
 # off both (README.md, "Matching").
@@ -71,7 +63,7 @@ ledare_block(
     ],
     generator = "ota:ota",
     # See README.md, "Matching".
-    known_mismatches = {
+    known_violations = {
         "gf180mcuD": _OTA_MISMATCHES,
         "sky130A": _OTA_MISMATCHES,
     },
@@ -96,7 +88,7 @@ ledare_variant(
     name = "ota_fast",
     block = ":ota",
     # See README.md, "Matching".
-    known_mismatches = {
+    known_violations = {
         "gf180mcuD": _OTA_FAST_MISMATCHES,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
@@ -127,15 +119,15 @@ ledare_block(
     ],
     generator = "ota:ota",
     # See README.md, "Matching".
-    known_mismatches = {
-        "gf180mcuD": {
-            "M1/M2": {"dummies": _PAIR_DUMMIES},
-            "M3/M4": {"dummies": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
-        },
-        "sky130A": {
-            "M1/M2": {"dummies": _PAIR_DUMMIES},
-            "M3/M4": {"dummies": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3784 rather than 3367 um^2, as the load's rows set its width, two fifths of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
-        },
+    known_violations = {
+        "gf180mcuD": {"matching": {
+            "M1/M2: dummies": {"why": _PAIR_DUMMIES},
+            "M3/M4: dummies": {"why": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
+        }},
+        "sky130A": {"matching": {
+            "M1/M2: dummies": {"why": _PAIR_DUMMIES},
+            "M3/M4: dummies": {"why": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3784 rather than 3367 um^2, as the load's rows set its width, two fifths of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
+        }},
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
     layout_golden = "golden/ota_low_offset_layout_golden.textproto",

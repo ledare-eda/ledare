@@ -1,6 +1,7 @@
 """A block whose layout is known to fall short of its matched group's level,
-for testing `known_mismatches` in `ledare_block`: two transistors that must
-match precisely, drawn side by side, which no common centroid is."""
+for testing `known_violations` in `ledare_block` for the matching and
+symmetry tests: two transistors that must match precisely, drawn side by
+side, which no common centroid is."""
 
 from __future__ import annotations
 

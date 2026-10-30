@@ -566,8 +566,11 @@ def compare(
     return Comparison(compared, mismatches, sorted(flat.unmirrored), comparisons)
 
 
-# The parasitic rules of matched groups, by the name that reports and
-# `known_mismatches` give them, with the explicit proto intents that ask for them.
+# The parasitic rules of matched groups, by the name that reports give
+# them, with the explicit proto intents that ask for them. A target lists
+# the coupling's shortfalls under `symmetry` in its `known_violations`,
+# "M1/M2: same coupling", and the drops', a check of their own, under
+# `drops`, by group, "M1/M2".
 DROPS = "same drops"
 COUPLING = "same coupling"
 RULES = {
@@ -684,8 +687,8 @@ class GroupComparison:
     """A matched group of the top module, and the parasitic rules that its
     level asks for."""
 
-    # Its members joined by "/", e.g. "M1/M2", as `known_mismatches` names
-    # it.
+    # Its members joined by "/", e.g. "M1/M2", as a target's
+    # `known_violations` names it.
     group: str
     # "minimal", "moderate" or "precise".
     level: str

@@ -335,7 +335,7 @@ findings:
   within the same 0.01 fF and 1 %. In the mirror bank that is the
   outputs' coupling to `ibias` (and to `vss`): 0.28, 0.28, 0.32 and
   0.39 fF a finger on GF180MCU, 0.60, 0.60, 0.62 and 0.60 fF on SKY130.
-  The bank falls short of it and lists it in `known_mismatches`
+  The bank falls short of it and lists it in `known_violations`
   (`_COUPLING`, its README's Matching). It asks that the members couple
   alike per finger, not that they couple little.
 - **The spec after layout** sees coupling only where it measures what
@@ -398,7 +398,7 @@ the schematic (the inputs at the bottom, from the DAC; the outputs and
 `clkb` at the top, to the logic; `clk`, which drives the input stage,
 none), and each of those pins reaching only its edge (`plan.port`).
 Each layout goes through DRC (0 violations, but for the quads with
-shielded inputs, below), LVS and extraction (`check.extract_verified`),
+shielded inputs, below), LVS and extraction (`lvs_check.extract_verified`),
 then:
 
 - the extracted netlist's capacitance between each two nets, the
@@ -552,7 +552,7 @@ of the unrounded values:
 - **What sees it.** The symmetry test's pairs compare nothing between
   these nets, as `outd` and `ibias` are each their own mirror image. Its
   same coupling compares the outputs' drains per finger, which the bank
-  falls short of in every variant and lists in `known_mismatches`. With
+  falls short of in every variant and lists in `known_violations`. With
   the shield, `outd`'s drains couple 0.21 fF a finger to `ibias` on
   GF180MCU, against 0.28 to 0.32 fF for the other outputs' (0.39 fF as
   drawn), and 0.42 fF on SKY130, against 0.59 to 0.62 fF (0.60 fF as
@@ -1331,7 +1331,7 @@ while completed/authored plans retain their stored choices.
 | MR | What | Evidence, and measure | Changes what is drawn |
 |---|---|---|---|
 | 1 (built) | The declaration: `Sensitive(net)` and `Aggressor(net)` in `intents=` or `Netlist.add_intents`, the `Sensitive` and `Aggressor` intents, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; `Spec.coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and !33/10. On the spike's extracted netlists, `coupling("ibias")` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `coupling("inp")` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
-| 2 (built) | `Shield`: the stack-local statement and immutable editor, storage within `Plan.placement`, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_mismatches` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | original spike (current sweep in Step 2 as built): −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | the mirror bank chooses grounded ibias flanks; other layouts unchanged |
+| 2 (built) | `Shield`: the stack-local statement and immutable editor, storage within `Plan.placement`, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_violations` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | original spike (current sweep in Step 2 as built): −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | the mirror bank chooses grounded ibias flanks; other layouts unchanged |
 | 3 (built) | `Spacing`: the stack-local statement and editor, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | evidence gate met: the [mirror-bank comparison](#column-spacing-evidence) measures a useful transient/matching trade-off against shielding and existing routing choices | no by default; then a block may adopt it after its sweep |
 | 4 (built) | Complete the existing `Stack.columns` order from `Sensitive` and `Aggressor`, including bias/clock role defaults. A mirror pair or twins are one unit; either member's sensitivity wins over aggression. Within each class retain kind, reach and segment order | deterministic completion, validation, manual override and Plan serialization; no coupling-benefit evidence gate | defaults may change; completed/authored plans keep their explicit order |
 
@@ -1491,7 +1491,7 @@ Both paired sweeps reproduce the adopted layouts' normal post-layout results.
 Grounded flanks and displaced columns increase unequal gate-metal coverage:
 on GF180MCU, 7 % over M0, 4.81 % over M4 and 2.62 % over M1/M2/M3. This
 adds a `same metal` geometric shortfall, explicitly recorded in
-`known_mismatches` and the README. It is a deliberate tradeoff for measured
+`known_violations` and the README. It is a deliberate tradeoff for measured
 coupling and settling, not a claim that electrical specs model metal-induced
 stress. Other matching requirements and all numerical regression limits stay
 in force. The bank's README recorded the measurements until its picture
@@ -1727,7 +1727,7 @@ schematic is the same on both PDKs, and its declarations change its
 module's name.
 
 **A test of its own**, `:<block>_<pdk>_coupling`, with limits in
-`BUILD.bazel` as `known_mismatches` are. Limits there are no budget's,
+`BUILD.bazel` as `known_violations` are. Limits there are no budget's,
 and the spec already has the extracted netlist, shows its expectations
 before and after layout, and is what a sweep ranks by.
 

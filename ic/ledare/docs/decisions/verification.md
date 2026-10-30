@@ -30,9 +30,11 @@ sign-off table (proposals/signoff.md, step 2e), a parent's test that
 reads its children's (framework_feedback.md). A test judges as the check in a test did, so
 making a check an action changes no verdict. As of a spec check,
 `bazel build` of a test runs its check. A sweep, whose variants have no
-targets, calls the functions that the actions call, `check.drc_report`,
-`check.symmetry_report`, `matching.report` and `measure_layout`, without
-what the block lists, as before. *Rejected:* the checks in their tests,
+targets, calls the functions that the actions call,
+`drc_check.drc_report`, `lvs_check.extract_verified` (LVS and the
+extraction), `check.symmetry_report`, given the spec's class,
+`matching.report` and `measure_layout`, without what the block lists, as
+before. *Rejected:* the checks in their tests,
 writing to the undeclared outputs (no other target can read a test's
 outputs, so the table could be checked only by hand, from
 `bazel-testlogs`, which keeps the last report that passed); a test that
@@ -42,7 +44,7 @@ test's).
 
 **A check's action measures, and its test judges by what the block
 lists.** What the block lists, and what its children list
-(`known_mismatches`, `known_violations`, `unchecked`), reaches the tests
+(`known_violations`, `unchecked`), reaches the tests
 alone, as lines of their files of arguments, never an action, so that
 editing a listing reruns only a test that reads a report, and moving a
 check's listing into `known_violations` and `unchecked` (below) changes no
@@ -52,34 +54,34 @@ which records what the spec declares and refuses (`declared`,
 `no_operating_point`, `no_activity`), by which the test holds the opt-out
 (`opt_out_problem`), and what is wrong with its steered states
 (`steering`, from `steering_problem`), as its action finds them, from the
-spec's class and the circuit. The action measures what the spec declares,
-as the pool has simulated it, also where the steered states are wrong,
+spec's class and the circuit; and the symmetry test holds the drops'
+opt-out to its report's `typical_state` and `no_operating_point`
+(`drops_opt_out_problem`), which its action records from the spec's class
+(`check.symmetry_report`). The action measures what the spec declares, as
+the pool has simulated it, also where the steered states are wrong,
 which fails the test alone. An action does take what isn't a listing but a
 fact of the build: which cells blocks' own tests draw and whose code each
 module is (the matching action's `--tested` and `--other`), and a parent's
 children (the electromigration action's `--child`, by which it names the
 child whose cell holds a wire over its limit, `WireCurrent.child`, which
-the test marks `inner` where that child lists it). It doesn't hold for
-`known_asymmetries`, which tags the symmetry test manual: its report, as
-every check's, is built through what reads it, so it is left unmade too
-(no block lists one). *Rejected:* the listing in the action (each edit
-would rerun the check, an activity's minutes, and step 2d would rerun
-every check); an action that judges and writes its verdict in the report
-(the report would say what the block lists rather than what the layout is;
-the sign-off table reads the listing from the block's LedareBlockInfo
-beside it); the electromigration test importing the block's spec to judge
-its declarations (a test that reads a report would need the block's code,
-and an edit of it would rerun the test).
+the test marks `inner` where that child lists it). *Rejected:* the listing
+in the action (each edit would rerun the check, an activity's minutes, and
+step 2d would rerun every check); an action that judges and writes its
+verdict in the report (the report would say what the block lists rather
+than what the layout is; the sign-off table reads the listing from the
+block's LedareBlockInfo beside it); the electromigration test importing
+the block's spec to judge its declarations (a test that reads a report
+would need the block's code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a
 layout's checks run ic/ledare/layout/reading.py, whose verdicts are
 reading.py's own (DRC's, LVS's and the symmetry check's),
 matching_reading.py's and the electromigration package's report.py
 (`judge`, `opt_out_problem`, `known_problems`, `summary`), libraries that
-no action's program depends on: DRC's and the symmetry check's actions run
-check.py, LVS's lvs.py, the matching check's matching.py, the
-electromigration check's main.py, which hold what measures and none of
-what judges, and the action's report records what a verdict needs of the
+no action's program depends on: DRC's action runs drc_check.py, LVS's
+lvs.py, the symmetry check's check.py, the matching check's matching.py,
+the electromigration check's main.py, which hold what measures and none
+of what judges, and the action's report records what a verdict needs of the
 check's code. So an edit of how a test judges, or of how it reads a
 listing, reruns its tests alone, as an edit of what the block lists does
 ("A check's action measures, and its test judges by what the block
@@ -152,40 +154,56 @@ description alone), as the answer's `rules` name them, so that the
 sign-off table, the conformance suite and step 2d match a hazard to the
 rules of the deck that ran it exactly. The electromigration
 report says the spec's reasons for declaring no DC state or no activity
-(`no_operating_point`, `no_activity`). The decks' string (`deck`) stays as
-it was, for people. Of the decks' files, the action keeps KLayout's report
-of where each violation is (`<name>_drc_files/drc.lyrdb`), the GDS named
-by its file's name and the deck by its path in the PDK, so that it is the
-same wherever it ran; the logs, which name the run's paths and time, print
-where a deck fails. *Rejected:* a deck's tool as a string ("klayout"),
+(`no_operating_point`, `no_activity`), and the symmetry report the typical
+DC state at which it took the groups' drops, or the spec's reason for
+declaring none (`typical_state`, `no_operating_point`). The decks' string
+(`deck`) stays as it was, for people. Of the decks' files, the action
+keeps KLayout's report of where each violation is
+(`<name>_drc_files/drc.lyrdb`), the GDS named by its file's name and the
+deck by its path in the PDK, so that it is the same wherever it ran; the
+logs, which name the run's paths and time, print where a deck fails.
+*Rejected:* a deck's tool as a string ("klayout"),
 which a reader would map to an answer's deck by a table of its own; an
-enum of verification.proto's own, mirroring `DeckRules.Deck` (two lists
+enum of the report's own, mirroring `DeckRules.Deck` (two lists
 of decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
-verification.proto imports pdk.proto instead, which every reader of a
+drc_report.proto imports pdk.proto instead, which every reader of a
 report loads already); rules by description alone (a hazard's rules would
 be found by their descriptions' prefixes); the decks' whole directory
 (its logs and Magic's script differ from run to run).
 
-**A report is in a file that only its readers load.** verification.proto
-holds the reports of DRC and the symmetry, matching and electromigration
-checks, which their programs and tests and the sweep load; LVS's,
-which the spec checks read after layout, is lvs_report.proto's, which
-spec_report.proto imports, and verification.proto imports publicly, so
-that `verification_pb2.LvsReport` stays; the sign-off report is
-ic/ledare/layout/signoff/report.proto's. So no layout generator and no
-spec check's runner loads verification.proto or the sign-off report, and
-an edit of a check's report reruns its checks' actions and tests, and the
-symmetry and electromigration pools' planning, whose planners are the
-checks' programs, but no layout and no spec check: when every report was
-in verification.proto, which spec_report.proto imported for LvsReport,
-the fields that !277 added reran every layout and every spec check's
+**A report is in a file that only its readers load.** Each check's report
+is in a file of its own, which its check's program and the readers of
+reports load: drc_report.proto, lvs_report.proto (which spec_report.proto
+imports, for the spec checks after layout), symmetry_report.proto,
+matching_report.proto and electromigration_report.proto; the sign-off
+report is ic/ledare/layout/signoff/report.proto's. verification.proto
+imports them all publicly, so that code that reads every check's report,
+the tests' program (reading.py) and the sweep, finds each as before,
+`verification_pb2.SymmetryReport`. Each check's program loads its own
+report alone and holds no other check's code: DRC's action runs
+drc_check.py, LVS's lvs.py, through lvs_check.py, the symmetry check's
+check.py, the matching check's matching.py, the electromigration check's
+its package's main.py, and each imports its own report's module. So an
+edit of a check's report or its code reruns its own check's actions, its
+pool's planning and the tests and sweep that read reports, no other
+check's action, no layout and no spec check: with a field added to the
+symmetry report, the current mirror's report actions reran its symmetry
+pools' planning and reports alone, its DRC, LVS, matching and
+electromigration actions cache hits (!280). When every report was in
+verification.proto, which every check's program loaded, !280's two fields
+of the symmetry report reran every layout's DRC, LVS, matching and
+electromigration actions too; and when spec_report.proto imported it for
+LvsReport, !277's fields reran every layout and every spec check's
 planning and reports, 1170 s of planning on three blocks, though none of
-their outputs changed. *Rejected:* each check's report in a file of its
-own (an edit of one check's report would rerun no other check, but every
-reader of reports would import five modules, and the checks' programs
-load their own report whatever file holds it); every report in
-verification.proto (each later edit of the sign-off report, which steps
-2e to 8 make, would rerun every layout and spec check).
+their outputs changed. *Rejected:* every report in verification.proto,
+as it was (each step of proposals/signoff.md that changes one check's
+report would rerun every check of every layout); DRC and LVS in check.py
+beside the symmetry check, as they were (an edit of the symmetry check's
+code or report reran every layout's DRC and LVS, and the DRC and LVS
+tests of every picture's and block's layout that run them in their own
+process); a reader importing each report's module (five imports where
+one serves, and a reader of every report reruns with any of them
+anyway).
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
 opt-out a key of `unchecked`; no check adds an attribute of its own
@@ -232,14 +250,16 @@ not a variant's block's:
   LedareBlockInfo, which carry both attributes whole, so a check that
   reads its children's widens no struct. ic/ledare/listing.py parses
   them for the checks that the test names, and refuses a line of
-  another: the electromigration test reads `electromigration`, and the
-  children test the parent's opt-out of it. listing.py is in tests'
-  programs alone, the electromigration package's report.py's and the
-  children test's ("No action's program contains a test's judging
+  another: the electromigration test reads `electromigration`, the
+  symmetry test `symmetry` and `drops`, the matching test `matching`,
+  and the children test the parent's opt-out of `electromigration`.
+  listing.py is in tests' programs alone, reading.py's,
+  matching_reading.py's, the electromigration package's report.py's and
+  the children test's ("No action's program contains a test's judging
   code"), so an edit of how a test reads a listing reruns no action.
-- `known_mismatches`, `known_asymmetries` and `known_postlayout_failures`
-  keep their forms until proposals/signoff.md's steps 2d-2 and 2d-3 move
-  their checks into these two attributes.
+- `known_postlayout_failures` keeps its form, by PDK, tagging the
+  post-layout tests manual, until proposals/signoff.md's step 2d-3 moves
+  its check, `postlayout`, into these two attributes.
 
 *Rejected:* an attribute per check, as `known_overcurrents` and
 `no_electromigration_check` were (five forms across the checks, two of
@@ -402,7 +422,7 @@ the DRC and LVS tests' arguments, one a line, from DRC's provider
 (`LedareDrcInfo`: its report and KLayout's `drc.lyrdb`) and LVS's
 (`LedareLvsInfo`), with the files that they name in their runfiles; the
 tests, py_tests of ic/ledare/layout/reading.py, get `@<its path in the
-runfiles>`. The tools that the actions run (check.py's `drc-report`,
+runfiles>`. The tools that the actions run (drc_check.py's `drc-report`,
 lvs.py, extract.py, Magic, KLayout, netgen) are the rules' own attributes,
 alike on every process, and carry the files of the PDKs that they read, so
 no PDK's files come with the block or reach what depends on it. What is
@@ -465,14 +485,14 @@ declared generator and sources' modules of each of those but the block's
 own, as the children test's do (see "A cell placed that another block's
 code made ..."). `name_<pdk>_symmetry_arguments`,
 `name_<pdk>_matching_arguments` and `name_<pdk>_electromigration_arguments`
-write the tests' arguments, one a line: the report, and the entries of
-`known_mismatches` that each test reads (see "Shortfalls are listed by
-PDK, group and rule"), or the electromigration test's, from the block's
-provider, with the files that they name in their runfiles; the tests get
-`@<its path in the runfiles>`, as the DRC and LVS tests do. What is chosen
-when BUILD files load stays there: the targets' names, the programs'
-dependencies (the PDK that each imports), and `known_asymmetries`, which
-tags the symmetry test manual and reaches no test. So every check of a
+write the tests' arguments, one a line: the report, and what the target
+lists for the checks that each test reads, `known_violations`' entries
+and `unchecked`'s opt-outs (see "A check's accepted shortfalls are
+entries of `known_violations`, ..."), from the block's provider, with the
+files that they name in their runfiles; the tests get `@<its path in the
+runfiles>`, as the DRC and LVS tests do. What is chosen when BUILD files
+load stays there: the targets' names and the programs' dependencies (the
+PDK that each imports). So every check of a
 block's layout can be made in any package from the block's target alone
 (proposals/done/block_instances.md, step 5d).
 *Rejected:* the pool as a `simulation_pool` whose arguments, files and
@@ -506,7 +526,7 @@ another cell, or is of another GDS: the report and the netlist each record
 the SHA-256 of the GDS they were made from (the netlist in a comment on its
 first line), which catches a stale passing report from before a layout
 change, when the cell name, made from the schematic, stays the same.
-`check.extract_verified` runs LVS and then extraction, on one CPU, and
+`lvs_check.extract_verified` runs LVS and then extraction, on one CPU, and
 makes the block, for sweeps and scratch code. A post-layout `SpecReport`
 holds the LVS report, and datasheets mark one without a passing report
 **UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
@@ -1000,9 +1020,11 @@ less to vdd, while the other 68 parasitics compared, the tail's and the
 inputs' resistances among them, matched. With `x`'s column and tracks
 placed as `out`'s mirror images (see "Two nets without an image that the
 picture mirrors only to each other are twins"), it passes, within 0.004
-of the tolerance. `known_asymmetries` in `ledare_block` records why a
-layout is known to fail the test, and tags it manual, as
-`known_postlayout_failures` does the spec test.
+of the tolerance. A target accepts a parasitic that differs from its
+mirror image's by listing it under `symmetry` in its `known_violations`,
+named as the report names it, `capacitance between M1.d and vss`, which
+keeps the test running for its other parasitics (see "The symmetry test
+reads `symmetry` and `drops`, ...").
 *Rejected:* comparing each net's total resistance (the pair test did; it
 says nothing about where the resistance is); comparing the geometry (only
 parasitics say what the circuit sees, and the routing of nets that cross
@@ -1082,8 +1104,11 @@ are reported as not compared, as is a group whose members are in
 parallel, which the extracted netlist can't tell apart. The drops aren't
 computed without an operating point, or with the members off at it,
 below 1 nA a finger, where no current sets them: the test then fails
-unless `known_mismatches` lists them (see "A spec's typical DC state
-is where the symmetry test takes the drops" in specs.md). The report
+unless the target's `unchecked` names the drops, where its spec declares
+no DC state, or its `known_violations` lists the group under `drops`,
+where its members are off (see "The symmetry test reads `symmetry` and
+`drops`, ..." below, and "A spec's typical DC state is where the
+symmetry test takes the drops" in specs.md). The report
 lists every group, with each rule's number of comparisons, the worst of
 them and those over their limits, and sweeps count, in their `sym` column, the rules that groups
 fall short of (`1 short`) and those that a block leaves unchecked
@@ -1157,56 +1182,78 @@ before computing each sigma from all of them in sample order.
 *Rejected:* a second group selector (it can drift from the comparison);
 combining partial deviations or omitting samples (changes the limits).
 
-**The symmetry test reads the parasitic rules of `known_mismatches`, and
-the matching test the others.** `known_mismatches` lists the parasitic
-rules as it lists the geometric ones (see "Shortfalls are listed by PDK,
-group and rule" below), and with them what the block leaves unchecked
-(the drops, without an operating point): `{"sky130A": {"M1/M2":
-{"same coupling": "why"}}}`; a group is named by its members in any order
-(`M6/M5` is `M5/M6`, M9 before M10). The rules that write the tests'
-arguments give its entries for the parasitic rules, "same drops" and
-"same coupling" (named as the matching test names its rules, in lower
-case: "same metal"), to the symmetry test, and every other entry to the
-matching test, each as `--known=<group>|<rule>|<why>`, from the block's
-LedareBlockInfo, whose `known_mismatches` has them all; so a misspelt
-rule reaches the matching test, which names it as no rule of either
-test's. The symmetry test passes if the groups fall short of, or leave
-unchecked, exactly those: it fails, naming them, on a rule that falls
-short or isn't checked and isn't listed, and on a listed one that the
-group meets, that its intents don't ask for, or of a group that isn't
-compared (of resistors), that the block doesn't have, or of a placed
-block's group (`X1:M1/M2`), which its own block's test compares. Its
-output gives each listed rule's reason. A shortfall of matching is often
-a trade-off that lasts, so the test keeps running, and the block's other
-groups and rules stay checked. The blocks of `ic/blocks` list theirs
-since they declared their groups (see "Blocks declare their groups at the
-levels their targets ask for" in blocks.md): the mirror bank's bank and
-the folded cascode's mirror the same coupling, and the clocked
-comparators their groups' drops, unchecked.
-`ic/ledare/known_failure_test`'s `mismatched` block, a
-precise pair whose halves, side by side, couple their drains
-unalike to the source that they share, lists the same coupling with its
-four geometric shortfalls, and the same drops, which it leaves
-unchecked, as its spec declares no DC state; so `bazel test //...`
-checks that each test gets its own entries from one dict. A temporary
-group on the current mirror, listed as falling short of the same drops
-with a reason holding `'` and `$`, failed its GF180MCU test as it
-should, naming the rule that it meets, with the reason intact;
-`check_test` runs the test so, with a spec that declares a DC state and
-one that refuses.
+**The symmetry test reads `symmetry` and `drops`, the drops a check of
+their own, which a target whose spec declares no DC state names in
+`unchecked`.** In the form of every check's listing ("A check's accepted
+shortfalls are entries of `known_violations`, ..."), a target lists under
+`symmetry` a parasitic that differs from its mirror image's, as the report
+names it, `capacitance between M1.d and vss` or `resistance on vss between
+M1.s and the pin`, and a group's parasitic rules but the drops, `M1/M2:
+same coupling`; and under `drops` a group whose drops fall short, or
+aren't measured as its members are off at the typical DC state, `M1/M2`;
+a group by its members in any order (`M6/M5` is `M5/M6`, M9 before M10).
+The drops are a check of their own, as they alone read a DC state, which
+a spec may refuse: where a group asks for them and the spec declares no
+DC state, or the block has no spec, the target names `drops` in
+`unchecked`, once, for every group and PDK. The test requires it there,
+and refuses it where the spec declares a DC state, or no group asks for
+the drops, so that it can't go stale, and reports `same drops: unchecked:
+<why>`; no group's drops are listed then. Its limit: the opt-out is the
+target's, the same on every PDK, while whether a group asks for the drops
+is decided by each PDK's schematic, so a block whose groups asked for them
+on one PDK only could never pass, the test requiring the opt-out on one
+PDK and refusing it on the other. No block's groups differ so; one that
+did would need the refusal where no group asks given up, or an opt-out by
+PDK, which `unchecked` isn't, by the user's decision (proposals/signoff.md,
+"Exceptions and opt-outs"). It holds the opt-out to what the report
+records of the spec, its typical state (`typical_state`) or why it
+declares none (`no_operating_point`), which `check.symmetry_report` writes
+from the spec's class, as it derives from it why the drops go unchecked,
+so the test needs none of the block's code. The test fails, naming each
+item as `known_violations` takes it, so that an author copies it: on a
+parasitic that differs and isn't listed; on a listed one within its limit,
+or named by its mirror image, by which the report doesn't name their
+comparison, or that names nothing compared; on a group's rule that falls
+short, or isn't checked, unlisted; and on a listed one that the group
+meets, that its intents don't ask for, of a group that isn't compared (of
+resistors), that the block doesn't have, or of a placed block's group
+(`X1:M1/M2`), which its own block's test compares, or a geometric rule,
+the matching test's, whose failure says to list it there. Where it refuses
+the opt-out because the spec declares a DC state, it judges the drops
+measured there too. A listing tags no test manual, so the block's other
+parasitics, groups and rules stay checked. The BUILD file fails to load on
+an item in neither of its check's forms; on a placed block's group under
+`symmetry` or `drops`, which compare the block's own groups; and on the
+same drops under `symmetry` or `matching`, or the same coupling under
+`matching`, naming the check that takes it (listing.bzl's
+`_symmetry_item`, `_matching_item` and `_drops_item`).
+`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair whose
+halves, side by side, couple their drains unalike to the source that they
+share, lists the same coupling under `symmetry` and its four geometric
+shortfalls under `matching`, and names the drops in `unchecked`, as its
+spec declares no DC state: its symmetry test passes by them, and
+`reports_test` checks that it fails without the opt-out, with the group's
+drops listed in its place, or with a misspelt parasitic. `check_test` runs
+the action and the test on a spec that declares a DC state, which refuses
+the opt-out, and on one that refuses DC states, which requires it.
 *Rejected:* `known_asymmetries`' form, by PDK only, with the test tagged
-manual (a block that accepts a shortfall would leave its other groups
-unchecked for as long as it keeps it); by group only (a listed group's
-other rules would go unchecked); every entry passed to both tests, each
-ignoring the other's rules (neither could then tell a misspelt rule from
-the other test's); a dict of its own for the parasitic rules (a block
-would list one group's shortfalls in two places, under two forms, though
-both tests read the same group's intents); the proposal's names, "the
-same drops" and "the same coupling" (one dict would name rules in two
-forms, and the matching test's departures from the proposal had already
-named these two `same drops` and `same coupling`); rejecting a listed
-rule that isn't checked (a clocked comparator could then neither declare
-a DC state nor pass).
+manual (a block that accepts a shortfall would leave its other parasitics
+unchecked for as long as it keeps it); the drops listed by group and PDK,
+as `known_mismatches` listed `same drops` (one fact of the spec repeated
+for each group and PDK, which the test couldn't tell from members that are
+off; decided by the user, proposals/signoff.md, "Exceptions and
+opt-outs"); a test of the drops' own, `name_<pdk>_drops` (the symmetry
+check's report holds them, with the networks that compute them, and one
+test reads several checks); the opt-out judged by the rules' `not_checked`
+reasons (the test would parse the action's words to tell a refusal from
+members that are off); the opt-out required wherever the spec declares no
+DC state (the inverter, the buffer and the RC filter, whose groups ask for
+no drops, would name a check that reads nothing); the opt-out accepted
+where no group asks for the drops (it would go stale when a block's groups
+are lowered to minimal); a group's rules under one key for both tests, as
+`known_mismatches` had them (a key names a check, as a line of the
+sign-off table does, and each test can then tell a misspelt rule from the
+other's).
 
 ## The matching test
 
@@ -1294,7 +1341,7 @@ of proposals/done/matching.md: unit devices, gate direction and distance
 (the minimal preset's); current direction, interdigitation, dummies, the
 same diffusion lengths and the same metal (moderate's too); common
 centroid, dispersion, compactness, the same well edges and no unrelated
-metal (precise's too). Its `MatchingReport` (`verification.proto`) has
+metal (precise's too). Its `MatchingReport` (`matching_report.proto`) has
 each rule's value, limit and verdict, what was measured in words, and,
 as a label only, the highest preset that each group meets (`custom` for
 another set that it meets); the test prints the rules that fall short.
@@ -1358,7 +1405,7 @@ the rule there, by itself, by as much: no quantity that the verdict
 depends on is larger in the parent beyond rounding (the value; each
 layer's spread for the same metal, each member's share for no unrelated
 metal, the other devices' fingers in the array for compactness). That test
-reports it then, and the parent's `known_mismatches` can't list it. A
+reports it then, and the parent's `known_violations` can't list it. A
 shortfall that the parent's shapes add to, or of a cell that no test of
 its own draws, counts against the parent, which lists it if it is on
 purpose. So a level of a hierarchy reports what its own shapes and sizes
@@ -1418,7 +1465,7 @@ parent's, as above. The matching test fails, naming the instance by its
 path and whose code made its module, for a cell placed, in the cell or in
 a cell of the parent's own code, that another block's code made and that
 the own test of none of the blocks that the parent depends on draws
-(`untested` in the MatchingReport), whatever `known_mismatches` lists;
+(`untested` in the MatchingReport), whatever `known_violations` lists;
 inside a cell that a block's own test checks, that test looks. It accepts
 the cell that any of those blocks' tests draws, and the children test
 holds the module to a child's parameters (schematics.md, "A parent names
@@ -1464,42 +1511,48 @@ by its content); sweeps given the blocks' code to refuse such variants (a
 sweep reports its variants, and a winner that needs another size of a
 child becomes a variant of it).
 
-**Shortfalls are listed by PDK, group and rule, and the matching test is
-strict both ways.** `known_mismatches = {"sky130A": {"M1/M2":
-{"dummies": "why"}}}` in `ledare_block` lists the rules that a layout
-falls short of on purpose, with why; a group is named by its members in
-any order. The test passes if the rules that fall short are exactly
-those listed, and fails, naming each, if another one does, if a listed
-one doesn't, or if an entry names no group, a group that isn't checked,
-a rule that isn't measured for its group, or no reason (an empty reason
-would list nothing, and `ledare_block` fails on one first). Unlike
-`known_asymmetries`, the test isn't tagged manual, so a listed group's
-other rules stay checked: the low-offset OTA can list its quads'
-dummies, and drawn as a plain pair it still fails, on common centroid. The entries reach the test, never the check's action, as lines of its file of
-arguments, `--known=<group>|<rule>|<why>`, which a rule writes from the
-block's LedareBlockInfo, whose `known_mismatches` has them: a line needs
-no quoting, and a reason with a character at which Python's
-`str.splitlines()`, with which argparse reads the file, breaks a line
-(`\n`, `\r`, U+2028 and others), fails the build. A test of another layout that a block's package keeps,
-such as the StrongARM's four tracks', gets the entries in its `args` from
-`known_mismatches_args`, quoted for Bazel's splitting of `args`, with `$`
-doubled for its make variables. `ic/ledare/known_failure_test`'s
+**Shortfalls are listed by PDK, `matching` and item, a group and a rule,
+`M1/M2: dummies`, and the matching test is strict both ways.** In the form
+of every check's listing ("A check's accepted shortfalls are entries of
+`known_violations`, ..."): `known_violations = {"sky130A": {"matching":
+{"M1/M2: dummies": {"why": "..."}}}}` in `ledare_block` and
+`ledare_variant` lists the rules that a layout falls short of on purpose,
+with why, each item a group, by its members in any order, after a placed
+block's path (`X1:M1/M2: same metal`), and a rule, as the test's failures
+name them. The test passes if the rules that fall short are exactly those
+listed, and fails, naming each by its item, if another one does, if a
+listed one doesn't, or if an entry names no group, a group that isn't
+checked, a rule that isn't measured for its group, the symmetry test's
+rule (the same coupling, `symmetry`'s, or the same drops, `drops`'), or
+no rule, or has no reason. The test isn't tagged manual, so a listed
+group's other rules stay checked: the low-offset OTA can list its quads'
+dummies, and drawn as a plain pair it still fails, on common centroid.
+The entries reach the test, never the check's action, as lines of its
+file of arguments, `--known=matching|<group>: <rule>||<why>`, which
+listing.bzl writes from the target's LedareBlockInfo, as for every check.
+A test of another layout that a block's package keeps
+(`layout_matching_test`, the StrongARM's four tracks' and the double
+tail's authored construction's) takes `known_violations` too, in the same
+form, by its PDK, `matching` alone, which its BUILD file fails to load
+on another check; and a test that runs the symmetry check in its own
+process, as the same two layouts' check tests do, gets the target's lines
+in its `args` from `listing_args`, quoted for Bazel's splitting of `args`,
+with `$` doubled for its make variables. `ic/ledare/known_failure_test`'s
 `mismatched` block, a precise pair drawn side by side, lists its four
 shortfalls, one with `$`, `|` and `'` in its reason, and passes; its
 matching test's file has the reasons as written
-(`mismatched_matching_arguments_test`), and `known_mismatches_test` checks
-that `known_mismatches_args` parse to them.
+(`mismatched_matching_arguments_test`), and `listing_args_test` checks
+that `listing_args` parse to them.
 *Rejected:* `known_asymmetries`' form, or a list by group only
-(proposals/done/matching.md's "Rejected"); a file of shortfalls beside the
-BUILD file (the BUILD file is where a block records what it is known to
-fail, and a file would need a format and a target of its own); the
-entries in the test's `args`, quoted, as they were, beside the file that
-an aspect's blocks come in (a test would get its arguments two ways, and a
-variant's would come from its BUILD file rather than from its target, as
-its other arguments do); the entries as JSON
-in one argument (it would still need quoting, and an entry is three
-strings that `|` joins, a trivial encoding, where `ledare_block`'s
-`parameters` are nested dicts, which need one such as JSON).
+(proposals/done/matching.md's "Rejected"); `known_mismatches`' form, a
+dict from a group to its rules, by PDK (a form of the check's own; the
+user decided one form for every check, proposals/signoff.md, decision
+1); a file of shortfalls beside the BUILD file (the BUILD file is where a
+block records what it is known to fail, and a file would need a format and
+a target of its own); the entries in the test's `args`, quoted, beside the
+file that an aspect's blocks come in (a test would get its arguments two
+ways, and a variant's would come from its BUILD file rather than from its
+target, as its other arguments do).
 
 ## The electromigration test
 
@@ -1543,7 +1596,7 @@ resistors and capacitors ..."), at a DC state or over an activity, and a
 state at a condition whose currents into a net's metal repeat an earlier
 one's, as at every passive corner of such a block, is solved once, and
 the earlier one named. Its
-ElectromigrationReport (verification.proto) has, for each net that
+ElectromigrationReport (electromigration_report.proto) has, for each net that
 carries current, 1 pA or more (less is leakage), its largest current;
 for each layer of its metal, its worst cross-section against the limit,
 with its length (the wire's width), place and the drawn shapes that it
@@ -1929,7 +1982,8 @@ above 1 and `why` isn't blank, or the BUILD file fails to load.
 `unchecked = {"electromigration": "why"}` says that the check has nothing
 to read: the test requires it where nothing declares a DC state or an
 activity, a spec that refuses both or a block without a spec (as the
-symmetry test's drops are listed for one), and refuses it where the spec
+symmetry test requires `drops` there where a group asks for them), and
+refuses it where the spec
 declares either, so that it can't go stale; with it the test reports
 "unchecked: <why>". A block without a spec lists it too, as the rule is
 that an opt-out names the check, with a reason, wherever the check has

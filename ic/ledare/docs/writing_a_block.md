@@ -477,10 +477,11 @@ class InverterSpec(
   that carry it, as the current DAC declares full scale both ways); the
   children test checks
   the blocks that every state's testbench places. A block that has no DC operating point,
-  such as a clocked comparator, refuses, and lists the drops of each
-  group that asks for them in `known_mismatches` with why (see
-  [BUILD](#build)); otherwise its symmetry test fails, as it does when the
-  typical state leaves a group's members off
+  such as a clocked comparator, refuses, and its target, where a group
+  asks for the drops, names them in `unchecked` with why,
+  `unchecked = {"drops": "why"}` (see [BUILD](#build)); otherwise its
+  symmetry test fails, as it does when the typical state leaves a group's
+  members off, unless `known_violations` lists the group under `drops`
   ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities)).
 * Every spec also says whether its block switches, which the
   electromigration test reads: `@activity` on each method, of any name,
@@ -968,16 +969,24 @@ nothing can judge until it has a spec, and its own package's targets use
 The symmetry test checks the electrical requirements in `intents`.
 For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from
 its mirror image's, and the nets that the mirrored pairs give no mirror
-image. `known_asymmetries` records why a layout is known to fail it, and
-tags it manual. The test also compares the members of each matched group
+image. The test also compares the members of each matched group
 of MOSFETs by their explicit electrical requirements: `WiringDropMatch`
 checks drops at the typical DC state that the spec declares (see
 [Spec](#spec));
 `EqualCouplingPerUnit` checks drain coupling to the nets they share.
-The moderate and precise helpers emit those requirements by default. It passes if the groups fall short of, or
-leave unchecked, exactly the parasitic rules that `known_mismatches`
-lists (below), by PDK, group and rule, each with why:
-`known_mismatches = {"sky130A": {"M0/M1/M2": {"same coupling": "why"}}}`.
+The moderate and precise helpers emit those requirements by default. It
+reads two checks of `known_violations` (below): `symmetry`, a parasitic
+that differs from its mirror image's, as the report names it,
+`capacitance between M1.d and vss`, and a group's coupling,
+`M0/M1/M2: same coupling`; and `drops`, a group whose drops fall short, or
+whose members are off at the typical state, `M1/M2`. It passes if exactly
+those fall short, each with why:
+`known_violations = {"sky130A": {"symmetry": {"M0/M1/M2: same coupling":
+{"why": "..."}}}}`. The drops are a check of their own, as they alone read
+a DC state: a block whose spec declares none, and whose groups ask for
+them, names them in `unchecked` once, `unchecked = {"drops": "why"}`,
+which the test requires there and refuses where the spec declares a DC
+state or no group asks for the drops, and it reports them unchecked.
 Without symmetric or mirrored pairs, or matched groups, it passes
 trivially.
 
@@ -1044,7 +1053,10 @@ it, so copy it from the failure; an entry is `why`, and `at_most`, the
 worst ratio to the PDK's figure that the block accepts, above 1, where
 the check holds one. The checks that take them, with their items' forms,
 are `CHECKS` in `ic/ledare/listing.bzl`: so far `electromigration`, whose
-item is a net and a layer, and which holds a figure. The BUILD file fails
+item is a net and a layer, and which holds a figure; `matching`, a group
+and a geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a
+group's coupling; and `drops`, a group, `M1/M2`; which hold none, and of
+which `electromigration` and `drops` can be unchecked. The BUILD file fails
 to load, saying why, on a check that isn't there, a process or a check
 that lists nothing, an item not in its form, an entry without why,
 `at_most` where the check holds no figure or its absence where it does,
@@ -1052,10 +1064,9 @@ a line break in an item or a reason, a check of a layout in a block
 without one, and a check both listed and unchecked. Each check's test is
 strict both ways: it fails on a shortfall that isn't listed, and on an
 entry that no longer falls short, exceeds its `at_most` or names nothing
-that it measures, and keeps checking the rest. The matching and symmetry
-tests read `known_mismatches` and `known_asymmetries` (above), and the
-post-layout spec `known_postlayout_failures` (below), until
-[signoff.md](proposals/signoff.md)'s step 2d moves them here.
+that it measures, and keeps checking the rest. The post-layout spec reads
+`known_postlayout_failures` (below), until
+[signoff.md](proposals/signoff.md)'s step 2d-3 moves it here.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
@@ -1186,31 +1197,34 @@ of it").
 
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow)
-lists the rules that it falls short of in `known_mismatches`, by PDK, group
-and rule, with why:
+lists the rules that it falls short of in `known_violations`, by PDK,
+under `matching`, each item a group and a rule, with why; and a clocked
+comparator, whose spec declares no DC state, names the drops of its
+groups in `unchecked`:
 
 ```python
-    known_mismatches = {"sky130A": {"M1/M2": {
-        "interdigitation": "a plain pair: the quad decides too slowly (README.md)",
-        "common centroid": "a plain pair, as for interdigitation",
-        "dummies": "the pair's row ends on the tail: its dummies' gates would be routed (README.md)",
-        "no unrelated metal": "the clock's and vdd's columns run over the pair's gates",
+    known_violations = {"sky130A": {"matching": {
+        "M1/M2: interdigitation": {"why": "a plain pair: the quad decides too slowly (README.md)"},
+        "M1/M2: common centroid": {"why": "a plain pair, as for interdigitation"},
+        "M1/M2: dummies": {"why": "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"},
+        "M1/M2: no unrelated metal": {"why": "the clock's and vdd's columns run over the pair's gates"},
     }}},
+    unchecked = {"drops": "a clocked comparator: its spec refuses DC states"},
 ```
 
 A group is named by its members joined by `/`, in any order, and a group
-of a block placed in this one by its instance's path, `X1:M1/M2`; the rules
-are those of `RULES` in `ic/ledare/layout/matching.py`, which the matching
-test reads, and the parasitic rules, `same drops` and `same coupling`
-(`RULES` in `ic/ledare/layout/mirror.py`), which the symmetry test reads,
-of the block's own groups; every rule needs a reason. Each test then
-passes if the rules that it reads that fall short (or, for the symmetry
-test, that the block leaves unchecked, such as the drops without an
-operating point) are exactly those listed, and names any other one that
-does, and any listed one that doesn't. Unlike `known_asymmetries`, they
-aren't tagged manual: the group's other rules, and the other groups,
-stay checked, so that a change that draws the pair otherwise is still
-caught. A reason says why this group falls short of this rule, as the
+of a block placed in this one by its instance's path, `X1:M1/M2: same
+metal`; the matching test reads the rules of `RULES` in
+`ic/ledare/layout/matching.py`, under `matching`, and the symmetry test
+the coupling, `M1/M2: same coupling`, under `symmetry`, and the drops, by
+group, `M1/M2`, under `drops`, of the block's own groups (`RULES` in
+`ic/ledare/layout/mirror.py`); every entry needs a reason. Each test then
+passes if the items that it reads that fall short are exactly those
+listed, and names any other one that does, and any listed one that
+doesn't, by its item as `known_violations` takes it, so copy it from the
+failure. They aren't tagged manual: the group's other rules, and the
+other groups, stay checked, so that a change that draws the pair
+otherwise is still caught. A reason says why this group falls short of this rule, as the
 StrongARM's and the double tail's `BUILD.bazel` do: a missing dummy at a
 row's end, which the block can put there with `row(..., dummies=1)` (see
 "Dummies" in [layout.md](layout.md#dummies)), or one at the axis, where
@@ -1225,7 +1239,7 @@ reports it, and this block lists only what its own shapes add (see
 layout places must be one that a block's own matching test checks, of the
 blocks that this one depends on, and the children test holds its module
 to a child's parameters; the matching test fails, naming the instance,
-for one that no test draws, which `known_mismatches` can't list. Only a
+for one that no test draws, which `known_violations` can't list. Only a
 module of this block's own code, such as an array's unit cell, may be
 placed as a cell that no test of its own checks, and its shortfalls are
 listed here.
@@ -1247,7 +1261,7 @@ ledare_variant(
         "gf180mcuD": {"ratio": 1},
         "sky130A": {"ratio": 1},
     },
-    known_mismatches = {...},  # its own reasons (below)
+    known_violations = {...},  # its own reasons (below)
     layout_golden = "golden/current_mirror_ratio1_layout_golden.textproto",
 )
 ```
@@ -1322,8 +1336,8 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_postlayout_failures`, `known_asymmetries`, `known_mismatches`,
-  `known_violations` and `unchecked`, with Ledare's defaults: none are
+  `known_postlayout_failures`, `known_violations` and `unchecked`, with
+  Ledare's defaults: none are
   its block's, as each reason is a claim about sizes, or a use, that may
   not hold at the variant's. A known post-layout
   failure makes its `name` fail to build, as a block's. Its simulations'

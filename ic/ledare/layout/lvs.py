@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from ic.ledare.layout import check, eda
+from ic.ledare.layout import eda, lvs_check
 from ic.ledare.pdk import pdk as pdk_lib
 
 
@@ -33,7 +33,7 @@ def main(argv: Sequence[str]) -> int:
         try:
             # Not resolved: the wrappers find the tools in their runfiles,
             # next to them.
-            report = check.lvs_report(
+            report = lvs_check.lvs_report(
                 Path(args.magic).absolute(),
                 Path(args.netgen).absolute(),
                 pdk,

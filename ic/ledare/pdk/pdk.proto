@@ -611,7 +611,7 @@ message DeckRules {
   }
   Deck deck = 1;
   // As the deck names them in its report (`DrcRule.name` in
-  // ic/ledare/layout/verification.proto), e.g. "ANT.1", each one that the
+  // ic/ledare/layout/drc_report.proto), e.g. "ANT.1", each one that the
   // deck checks; none for a deck of the hazard alone (MAGIC_ANTENNA), which
   // describes its rules without names.
   repeated string rules = 2;

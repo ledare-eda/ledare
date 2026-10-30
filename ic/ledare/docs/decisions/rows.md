@@ -314,14 +314,15 @@ Dummies at a row's ends don't reach every diffusion end that the rule
 finds: at an axis where the halves' nets differ (the StrongARM's NMOS
 latch, a quad of a finger a place), and beside a neighbour of another
 width (the double tail's pair beside its tail). A block lists those in
-`known_mismatches`. And dummies cost area: with a dummy at each end of
+its `known_violations`, under `matching` (`M3/M4: dummies`). And dummies
+cost area: with a dummy at each end of
 every row (a scratch probe on the blocks' parameters, under the rows
 engine), the current mirror's row, which ends on `vss`, met the dummies
 rule and brought its diffusion lengths from 68 to 30 % apart on SKY130
 (−5.8 % to −1.5 % of the ratio, by proposals/done/matching.md's measure),
 but its cell was 31 % larger, past its area limit of a quarter more, and
 other blocks' cells were 3.3 to 51 % larger. Each is a trade-off for a
-sweep after layout, which the blocks' `known_mismatches` say.
+sweep after layout, which the blocks' `known_violations` say.
 *Rejected:* a dummy whose head is off its gate's centre, on the side away
 from the end finger, or above the diffusion, so that the region it shares
 is always the row's pitch (off-centre, it gains 20 nm beside an end group

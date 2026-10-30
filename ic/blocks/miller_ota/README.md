@@ -1517,7 +1517,7 @@ costs little"), as the pictures state it (`clear`).
 The layout is 47.93 × 32.22 µm (1544 µm²) on sky130A and 60.48 ×
 48.44 µm (2930 µm²) on gf180mcuD, and passes DRC, LVS, the symmetry test
 and the matching test on both, but for the shortfalls that
-`known_mismatches` lists (see [Matching](#matching)). Its rows on sky130A
+`known_violations` lists (see [Matching](#matching)). Its rows on sky130A
 (the rows engine's `layout.describe()`, the channels' tracks left out but
 those of the top channel, above the top tap row, where the inputs cross the
 axis):
@@ -1688,7 +1688,7 @@ mirror's sets the offset without mismatch (Design): on gf180mcuD it is
 0.5 µm long where the mirror is 1 µm, so they aren't of one unit.
 
 What the layout meets (`:miller_ota_<pdk>_matching`; the rules that each
-group falls short of are those that `known_mismatches` in `BUILD.bazel`
+group falls short of are those that `known_violations` in `BUILD.bazel`
 lists):
 
 | Group | Level | Meets | Falls short of |
@@ -1747,7 +1747,7 @@ channel below the pair, `x`'s between `y`'s and `tail`'s, so `x` couples 0.242 f
 with the frames aligned at their tops, 0.316 and 0.279 at the least
 widths; the rows engine's
 twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of
-0.013 fF, a shortfall that `known_mismatches` lists too. The mirror
+0.013 fF, a shortfall that `known_violations` lists too. The mirror
 has nothing to compare: M3's drain is on the gates' net, `x`, which the
 rule leaves out, so M4's has none to be compared with.
 
@@ -2071,7 +2071,7 @@ which this layout doesn't yet: a trade-off.*
 
 The pair's and the mirror's rows end in one finger of each member, where
 the wanted layout has dummies, and both groups fall short of the dummies
-that moderate and precise ask for, on both PDKs (`known_mismatches`).
+that moderate and precise ask for, on both PDKs (`known_violations`).
 The extracted transistors carry no stress or well-proximity parameters,
 so the spec can't see what they would buy. With a dummy at each end of
 every row (a scratch probe on the parameter files), both groups meet the

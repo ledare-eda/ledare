@@ -13,7 +13,7 @@ package ledare;
 // the descriptor's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), and
 // each hazard that the descriptor answers as unchecked, with its reason;
 // see ic/ledare/docs/proposals/signoff.md, "The generic checks". A hazard
-// that a deck answers is DRC's (DrcReport, ic/ledare/layout/verification.proto).
+// that a deck answers is DRC's (DrcReport, ic/ledare/layout/drc_report.proto).
 message SignoffReport {
   string cell = 1;
   string pdk = 2;

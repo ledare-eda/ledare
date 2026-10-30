@@ -25,6 +25,26 @@ def _well_formed_impl(ctx):
         }}},
     ))
     asserts.equals(env, [], _problems(unchecked = {"electromigration": _WHY}))
+
+    # The matched groups' checks: a group by its members in any order, a
+    # placed block's after its instance's path, and a parasitic as the
+    # symmetry test's report names it.
+    asserts.equals(env, [], _problems(
+        known_violations = {"sky130A": {
+            "drops": {"M10/M9": {"why": _WHY}},
+            "matching": {
+                "M2/M1: same diffusion lengths": {"why": _WHY},
+                "X1/X3:M1/M2: no unrelated metal": {"why": _WHY},
+            },
+            "symmetry": {
+                "M1/M2: same coupling": {"why": _WHY},
+                "capacitance between M1.d and vss": {"why": _WHY},
+                "resistance on vss between M1.s and the pin (2 paths)": {"why": _WHY},
+            },
+        }},
+        unchecked = {"electromigration": _WHY},
+    ))
+    asserts.equals(env, [], _problems(unchecked = {"drops": _WHY}))
     return unittest.end(env)
 
 _well_formed_test = unittest.make(_well_formed_impl)
@@ -32,9 +52,13 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"matching": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: matching is no check", "those are electromigration")
-    _one(env, _problems(unchecked = {"drops": _WHY}), "unchecked: t's drops is no check")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are drops, electromigration, matching, symmetry")
+    _one(env, _problems(unchecked = {"drc": _WHY}), "unchecked: t's drc is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
+
+    # The checks that always have something to read in a block.
+    _one(env, _problems(unchecked = {"matching": _WHY}), "unchecked: t's matching can't be unchecked")
+    _one(env, _problems(unchecked = {"symmetry": _WHY}), "unchecked: t's symmetry can't be unchecked")
     return unittest.end(env)
 
 _checks_test = unittest.make(_checks_impl)
@@ -50,7 +74,7 @@ def _item_problems(item):
 def _entries_impl(ctx):
     """An entry has why, and at_most above 1 where its check holds a figure."""
     env = unittest.begin(ctx)
-    _one(env, _entry_problems({"at_most": 1.3}), "electromigration's \"vdd: m3\" has no why")
+    _one(env, _entry_problems({"at_most": 1.3}), "the electromigration item \"vdd: m3\" has no why")
     _one(env, _entry_problems({"at_most": 1.3, "why": " "}), "has a why that is blank")
     _one(env, _entry_problems({"at_most": 1.3, "why": 3}), "has a why that isn't a string")
     _one(env, _entry_problems({"why": _WHY}), "has no at_most", "which electromigration holds")
@@ -64,7 +88,7 @@ def _entries_impl(ctx):
 _entries_test = unittest.make(_entries_impl)
 
 # Two checks of a fixture's own, in the form that a check adds to
-# `CHECKS`: one that holds no figure, as the matching test's rules will,
+# `CHECKS`: one that holds no figure, as the matching test's rules do,
 # and one that reads no layout, as a check of the circuit may.
 _RULES = {
     "circuit": struct(
@@ -105,6 +129,33 @@ def _items_impl(ctx):
     return unittest.end(env)
 
 _items_test = unittest.make(_items_impl)
+
+def _listed(check, item):
+    """The problems of `item` of `check`, which holds no figure."""
+    return _problems(known_violations = {"gf180mcuD": {check: {item: {"why": _WHY}}}})
+
+def _groups_impl(ctx):
+    """The matched groups' checks' items, each in its check's own form.
+
+    A rule is listed under the check that measures it.
+    """
+    env = unittest.begin(ctx)
+    for item in ("M1/M2", "M1/M2 dummies", "M1/M2:dummies", "M1: dummies", "M1/M2: ", "M1 /M2: dummies", "M1//M2: dummies", "X1:: dummies"):
+        _one(env, _listed("matching", item), "the matching item %r isn't a matched group and a rule" % item, "\"M1/M2: dummies\"")
+    _one(env, _listed("matching", "M1/M2: same coupling"), "lists the same coupling, which the symmetry check compares: list it under symmetry")
+    _one(env, _listed("matching", "M1/M2: same drops"), "lists the same drops, a check of their own: list the group, M1/M2, under drops")
+    _one(env, _listed("symmetry", "M1/M2: same drops"), "list the group, M1/M2, under drops")
+    for item in ("M1/M2", "coupling between M1.d and vss", "M1/M2 same coupling"):
+        _one(env, _listed("symmetry", item), "the symmetry item %r isn't a parasitic as the report names it" % item, "nor a matched group and a rule, \"M1/M2: same coupling\"")
+    for item in ("M1/M2: same drops", "M1", "M1 / M2", "M1/M2/"):
+        _one(env, _listed("drops", item), "the drops item %r isn't a matched group, as the check names them: \"M1/M2\"" % item)
+    for check, item in [("drops", "X1:M1/M2"), ("symmetry", "X1/X3:M1/M2: same coupling")]:
+        _one(env, _listed(check, item), "the %s item %r is a placed block's group, which the symmetry test compares in its own block" % (check, item))
+    _one(env, _problems(known_violations = {"gf180mcuD": {"drops": {"M1/M2": {"at_most": 1.5, "why": _WHY}}}}), "has at_most, but drops holds no PDK's figure, only rules")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"drops": {"M1/M2": {"why": _WHY}}}}, unchecked = {"drops": _WHY}), "unchecked says that drops has nothing to read")
+    return unittest.end(env)
+
+_groups_test = unittest.make(_groups_impl)
 
 def _where_impl(ctx):
     """Where a block lists: its processes, its layout, and not a check twice."""
@@ -173,6 +224,21 @@ def _lines_impl(ctx):
         "--unchecked=circuit|why, with | in it",
     ], unchecked_arguments(unchecked, ["electromigration", "drops", "circuit"]))
     asserts.equals(env, [], unchecked_arguments(unchecked, ["drops"]))
+
+    # The symmetry test's: its own check's entries and the drops', and the
+    # drops' opt-out, not the matching test's entries.
+    groups = {"gf180mcuD": {
+        "drops": {"M2/M1": {"why": "off at the typical state"}},
+        "matching": {"M1/M2: dummies": {"why": _WHY}},
+        "symmetry": {"capacitance between M1.d and vss": {"why": "a test, with | in it"}},
+    }}
+    asserts.equals(env, [
+        "--known=symmetry|capacitance between M1.d and vss||a test, with | in it",
+        "--known=drops|M2/M1||off at the typical state",
+    ], known_arguments(groups, "gf180mcuD", ["symmetry", "drops"]))
+    asserts.equals(env, [
+        "--unchecked=drops|clocked",
+    ], unchecked_arguments({"drops": "clocked", "electromigration": "another"}, ["symmetry", "drops"]))
     return unittest.end(env)
 
 _lines_test = unittest.make(_lines_impl)
@@ -189,6 +255,7 @@ def listing_bzl_test_suite(name):
         "checks": _checks_test,
         "entries": _entries_test,
         "figures": _figures_test,
+        "groups": _groups_test,
         "items": _items_test,
         "lines": _lines_test,
         "reasons": _reasons_test,

@@ -37,14 +37,14 @@ _COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures 
 # centroid, and the pair's drains unlike to its sources (see README.md,
 # "Matching").
 _MISMATCHES = {
-    "M1/M2": {
-        "common centroid": _CENTROID,
-        "dummies": _DUMMIES,
-        "same coupling": _COUPLING,
+    "matching": {
+        "M1/M2: common centroid": {"why": _CENTROID},
+        "M1/M2: dummies": {"why": _DUMMIES},
+        "M3/M4: common centroid": {"why": _CENTROID},
+        "M3/M4: dummies": {"why": _DUMMIES},
     },
-    "M3/M4": {
-        "common centroid": _CENTROID,
-        "dummies": _DUMMIES,
+    "symmetry": {
+        "M1/M2: same coupling": {"why": _COUPLING},
     },
 }
 
@@ -58,7 +58,7 @@ ledare_block(
     ],
     generator = "miller_ota:miller_ota",
     # See README.md, "Matching".
-    known_mismatches = {
+    known_violations = {
         "gf180mcuD": _MISMATCHES,
         "sky130A": _MISMATCHES,
     },

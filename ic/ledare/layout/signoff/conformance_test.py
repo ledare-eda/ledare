@@ -47,7 +47,7 @@ from typing import Any
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import check, eda, gds, verification_pb2
+from ic.ledare.layout import drc_check, eda, gds, verification_pb2
 from ic.ledare.layout.signoff import catalogue, fixtures, report, report_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -255,7 +255,7 @@ class ConformanceTest(unittest.TestCase):
         path = self.directory / f"{hazard}.gds"
         gds.write(cell, Tech(self.pdk), path)
         workdir = self.directory / hazard
-        drc = check.drc_report(
+        drc = drc_check.drc_report(
             self.pdk, path, workdir, _runfile(MAGIC), _runfile(STRMRUN)
         )
         return drc, report.report(cell.name, self.pdk), workdir

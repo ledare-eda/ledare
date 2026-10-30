@@ -26,7 +26,7 @@ from ic.blocks.voltage_divider.voltage_divider import voltage_divider
 from ic.blocks.voltage_divider.voltage_divider_authored_layout import (
     voltage_divider_authored_layout,
 )
-from ic.ledare.layout import check, dummies, gds
+from ic.ledare.layout import drc_check, dummies, gds, lvs_check
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -67,11 +67,11 @@ class DividerAuthoredCheckTest(unittest.TestCase):
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )
-                drc = check.drc_report(
+                drc = drc_check.drc_report(
                     pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
                 )
                 self.assertEqual(drc.violations, 0, drc)
-                lvs = check.lvs_report(
+                lvs = lvs_check.lvs_report(
                     runfile(MAGIC),
                     runfile(NETGEN),
                     pdk,

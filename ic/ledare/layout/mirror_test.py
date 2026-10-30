@@ -8,7 +8,8 @@ import numpy as np
 
 from ic.ledare import units
 from ic.ledare.circuit import canonical, circuit_pb2, validate
-from ic.ledare.layout import check, mirror, reading
+from ic.ledare.layout import check, mirror, reading, verification_pb2
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import (
@@ -29,6 +30,9 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
+from ic.ledare.spec import spec as spec_lib
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import Spec
 
 Level = Literal["minimal", "moderate", "precise"]
 
@@ -551,7 +555,7 @@ class SymmetryReportTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         pair = _pair(pdk)
         spice = _netlist(pair, (50, 50.5)).replace("C1 o2 vss 1f", "C1 o2 vss 1.012f")
-        report = check.symmetry_report(pdk, spice, pair.package, without=mirror.NO_SPEC)
+        report = check.symmetry_report(pdk, spice, pair.package, spec_class=None)
         self.assertEqual(list(report.mismatches), [])
         self.assertEqual(len(report.comparisons), report.compared)
         (capacitance,) = (c for c in report.comparisons if c.unit == "fF")
@@ -572,7 +576,7 @@ class SymmetryReportTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         ota = _ota(pdk)
         report = check.symmetry_report(
-            pdk, _ota_netlist(ota, tail_ohms=20), ota.package, without=mirror.NO_SPEC
+            pdk, _ota_netlist(ota, tail_ohms=20), ota.package, spec_class=None
         )
         self.assertEqual(list(report.unmirrored), ["out", "x"])
         self.assertEqual((report.compared, len(report.mismatches)), (3, 1))
@@ -1326,9 +1330,33 @@ class PotentialsTest(unittest.TestCase):
                 )
 
 
+class _BiasedSpec(
+    Spec[NoParameters, NoRequirements], no_activity="a fixture of a mirror at DC"
+):
+    """A spec that declares a typical DC state, at which `_operating` gives
+    the currents: the report records it, by which the test holds the
+    target's opt-out of the drops."""
+
+    @spec_lib.operating_point(typical=True)
+    def biased(self, condition: Condition) -> Block:
+        raise NotImplementedError("the tests give the currents (_operating)")
+
+
+class _ClockedSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="it is clocked",
+    no_activity="a fixture of a mirror that nothing drives",
+):
+    """A spec that refuses DC states, so the drops have nothing to read."""
+
+
+# What the report records of `_BiasedSpec`.
+_TYPICAL = "the DC state biased"
+
+
 class GroupReportTest(unittest.TestCase):
     """The groups in the symmetry test's report and summary, and the
-    shortfalls that a block lists as known."""
+    shortfalls that a target lists as known."""
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
@@ -1343,10 +1371,14 @@ class GroupReportTest(unittest.TestCase):
             self.spice,
             self.block.package,
             self.operating,
-            without=mirror.NO_SPEC,
+            spec_class=_BiasedSpec,
         )
-        reading.mark_known(
-            report, {("M2/M1", "same drops"): "the output is far from the pin"}
+
+        self.assertEqual(
+            reading.drops_problems(
+                report, {"M2/M1": "the output is far from the pin"}, ""
+            ),
+            [],
         )
         self.assertFalse(report.symmetric)
         (group,) = report.groups
@@ -1384,7 +1416,7 @@ class GroupReportTest(unittest.TestCase):
         operating = _operating({f"M{k}": 1e-5 for k in range(4)})
         spice = _bank_netlist(bank, [10] * 4, [0, 1.0, 1.0, 2.0])
         report = check.symmetry_report(
-            self.pdk, spice, bank.package, operating, without=mirror.NO_SPEC
+            self.pdk, spice, bank.package, operating, spec_class=None
         )
         lines = reading.symmetry_summary(report).splitlines()
         self.assertIn(
@@ -1418,7 +1450,7 @@ class GroupReportTest(unittest.TestCase):
             _mirror_netlist(current_mirror, [10], [10, 10]),
             current_mirror.package,
             _operating({"M1": 10e-6, "M2": 20e-6}),
-            without=mirror.NO_SPEC,
+            spec_class=None,
         )
         self.assertEqual(
             reading.symmetry_summary(report).splitlines()[-1],
@@ -1426,34 +1458,55 @@ class GroupReportTest(unittest.TestCase):
             "share has two that it compares",
         )
 
-    def test_known_mismatches(self) -> None:
+    def test_listed(self) -> None:
         """The comparison passes if the groups fall short of exactly the
-        rules listed, by group in any order of its members."""
+        rules listed, by group in any order of its members, each under its
+        check: the drops under `drops`, by group, and the other parasitic
+        rules under `symmetry`, by group and rule."""
         report = check.symmetry_report(
             self.pdk,
             self.spice,
             self.block.package,
             self.operating,
-            without=mirror.NO_SPEC,
+            spec_class=_BiasedSpec,
         )
-        problems = reading.known_mismatch_problems
-        self.assertEqual(problems(report, {("M2/M1", "same drops"): ""}), [])
+
+        def problems(
+            report: verification_pb2.SymmetryReport,
+            drops: dict[str, str] | None = None,
+            rules: dict[tuple[str, str], str] | None = None,
+            no_drops: str = "",
+        ) -> list[str]:
+            return reading.symmetry_problems(
+                report,
+                reading.SymmetryListing(
+                    rules=rules or {}, drops=drops or {}, no_drops=no_drops
+                ),
+            )
+
+        self.assertEqual(problems(report, {"M1/M2": ""}), [])
+        # The item as known_violations takes it, the group, which an author
+        # copies.
         self.assertEqual(
-            problems(report, {}),
-            ["M1/M2 falls short of same drops, which known_mismatches doesn't list"],
-        )
-        listed = {
-            ("M1/M2", "same drops"): "",
-            ("M1/M2", "same coupling"): "",
-            ("M1/M3", "same drops"): "",
-        }
-        self.assertEqual(
-            problems(report, listed),
+            problems(report),
             [
-                "known_mismatches lists same coupling for M1/M2, which isn't "
-                "checked: its intents do not require it",
-                "known_mismatches lists M1/M3, which is no matched group of "
-                f"{self.block.name}",
+                "M1/M2 falls short of the same drops, which known_violations "
+                "doesn't list for drops on gf180mcuD"
+            ],
+        )
+        self.assertEqual(
+            problems(
+                report,
+                {"M1/M2": "", "M1/M3": ""},
+                {("M1/M2", "same coupling"): "", ("M1/M2", "same drops"): ""},
+            ),
+            [
+                "known_violations lists M1/M2: same coupling for symmetry, which "
+                "isn't checked: M1/M2's intents don't ask for it",
+                "known_violations lists M1/M2: same drops for symmetry, but the "
+                "drops are a check of their own: list M1/M2 under drops",
+                "known_violations lists M1/M3 for drops, but it is no matched group "
+                f"of {self.block.name}",
             ],
         )
         alike = check.symmetry_report(
@@ -1461,80 +1514,157 @@ class GroupReportTest(unittest.TestCase):
             _mirror_netlist(self.block, [10], [10, 10]),
             self.block.package,
             self.operating,
-            without=mirror.NO_SPEC,
+            spec_class=_BiasedSpec,
         )
+
         self.assertEqual(
-            problems(alike, {("M1/M2", "same drops"): ""}),
+            problems(alike, {"M1/M2": ""}),
             [
-                "known_mismatches lists same drops for M1/M2, which it meets: "
-                "remove it from the list"
+                "known_violations lists M1/M2 for drops, whose drops are within "
+                "their limit: remove it from the list"
             ],
         )
-        # Without an operating point, the drops aren't checked: the block
-        # is to list them, with why, as it would a shortfall.
-        unchecked = check.symmetry_report(
-            self.pdk, self.spice, self.block.package, without=mirror.NO_SPEC
-        )
-        self.assertEqual(
-            problems(unchecked, {}),
-            [
-                "M1/M2 isn't checked for same drops, which known_mismatches "
-                f"doesn't list: {mirror.NO_SPEC}"
-            ],
-        )
-        self.assertEqual(problems(unchecked, {("M1/M2", "same drops"): ""}), [])
-        listed_unchecked = check.symmetry_report(
-            self.pdk, self.spice, self.block.package, without=mirror.NO_SPEC
-        )
-        reading.mark_known(listed_unchecked, {("M1/M2", "same drops"): "it is clocked"})
-        self.assertEqual(
-            reading.symmetry_summary(listed_unchecked).splitlines()[1:],
-            [
-                f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
-                "  M1/M2 (moderate):",
-                f"    same drops: not checked, {mirror.NO_SPEC}; known: it is clocked",
-            ],
-        )
-        # And so are members that are off at the operating point.
+        # Members that are off at the operating point aren't checked: the
+        # target lists the group, with why, as it would a shortfall.
         off = check.symmetry_report(
             self.pdk,
             self.spice,
             self.block.package,
             _operating({"M1": 1e-12, "M2": 2e-12}),
-            without=mirror.NO_SPEC,
+            spec_class=_BiasedSpec,
         )
-        (problem,) = problems(off, {})
-        self.assertIn("M1/M2 isn't checked for same drops", problem)
+
+        (problem,) = problems(off)
+        self.assertIn(
+            "M1/M2 isn't checked for the same drops, which known_violations "
+            "doesn't list for drops on gf180mcuD",
+            problem,
+        )
         self.assertIn("they are off", problem)
+        self.assertEqual(problems(off, {"M2/M1": "off at the typical state"}), [])
         self.assertEqual(
-            problems(
-                report,
-                {("M1/M2", "same drops"): "", ("X1:M4/M3", "same drops"): ""},
-            ),
+            problems(report, {"M1/M2": "", "X1:M4/M3": ""}),
             [
-                "known_mismatches lists same drops for X1:M3/M4, a group of a "
-                "placed block, whose own block's symmetry test compares it"
+                "known_violations lists X1:M3/M4 for drops, a group of a placed "
+                "block, whose own block's symmetry test compares its drops"
+            ],
+        )
+        # The opt-out is refused where the spec declares a DC state, and
+        # what the drops measured there is judged too.
+        self.assertEqual(
+            problems(report, no_drops="it is clocked"),
+            [
+                "unchecked names drops ('it is clocked'), but the block's spec "
+                f"declares {_TYPICAL}, at which the check takes the drops: remove "
+                "it from the target's BUILD.bazel",
+                "M1/M2 falls short of the same drops, which known_violations "
+                "doesn't list for drops on gf180mcuD",
+            ],
+        )
+        # A geometric rule is the matching test's.
+        self.assertEqual(
+            problems(report, {"M1/M2": ""}, {("M2/M1", "dummies"): ""}),
+            [
+                "known_violations lists M1/M2: dummies for symmetry, but dummies is "
+                "a geometric rule, which the matching test measures: list it under "
+                "matching"
             ],
         )
 
-    def test_the_arguments(self) -> None:
-        """`--known` arguments, `<group>|<rule>|<why>`: of the parasitic
-        rules only, the others being the matching test's, by group in any
-        order of its members, M9 before M10."""
+    def test_the_opt_out(self) -> None:
+        """Without a DC state, a group's drops have nothing to read: the
+        target names the drops in its `unchecked`, by the spec's refusal or
+        the want of a spec that the report records, and the test reports
+        them unchecked, with why; no group's drops are listed then. Where no
+        group asks for the drops, the opt-out names nothing."""
+
+        def report(
+            spec_class: type[Spec] | None, block: Block | None = None
+        ) -> verification_pb2.SymmetryReport:
+            return check.symmetry_report(
+                self.pdk,
+                self.spice,
+                (block or self.block).package,
+                spec_class=spec_class,
+            )
+
+        clocked = report(_ClockedSpec)
         self.assertEqual(
-            reading.known_mismatches(
-                [
-                    "M10/M9|same coupling|the reference is centre units | all",
-                    "X1:M2/M1|same drops|it's $ wired",
-                    "M1/M2|dummies|a picture can't say them",
-                ]
+            reading.drops_problems(clocked, {}, ""),
+            [
+                "the block's spec declares no DC state (no_operating_point='it is "
+                "clocked'), so the drops of M1/M2 have nothing to read: its target "
+                'says so, with why, in its BUILD.bazel: unchecked = {"drops": '
+                '"why"}'
+            ],
+        )
+        self.assertEqual(reading.drops_problems(clocked, {}, "a clocked mirror"), [])
+        self.assertEqual(clocked.drops_unchecked, "a clocked mirror")
+        self.assertEqual(
+            reading.symmetry_summary(clocked).splitlines()[1:],
+            [
+                f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
+                "  M1/M2 (moderate):",
+                "    same drops: unchecked: a clocked mirror",
+            ],
+        )
+        self.assertEqual(
+            reading.drops_problems(report(_ClockedSpec), {"M1/M2": "x"}, "y"),
+            [
+                "known_violations lists M1/M2 for drops, but unchecked says that "
+                "the drops have nothing to read"
+            ],
+        )
+        (problem,) = reading.drops_problems(report(None), {}, "")
+        self.assertTrue(
+            problem.startswith(
+                "the block has no spec, which would declare its DC states, so the "
+                "drops of M1/M2 have nothing to read"
             ),
-            {
-                ("M9/M10", "same coupling"): "the reference is centre units | all",
-                ("X1:M1/M2", "same drops"): "it's $ wired",
-            },
+            problem,
+        )
+        self.assertEqual(reading.drops_problems(report(None), {}, "no spec yet"), [])
+        # A group that asks for no drops leaves the opt-out nothing to name.
+        minimal = _mirror(self.pdk, level="minimal")
+        self.assertEqual(
+            reading.drops_problems(report(_ClockedSpec, minimal), {}, "clocked"),
+            [
+                "unchecked names drops ('clocked'), but no matched group of "
+                f"{minimal.name} asks for the same drops: remove it from the "
+                "target's BUILD.bazel"
+            ],
+        )
+        self.assertEqual(
+            reading.drops_problems(report(_ClockedSpec, minimal), {}, ""), []
+        )
+
+    def test_the_arguments(self) -> None:
+        """`--known` lines of the symmetry test's checks, each item a group
+        in any order of its members, M9 before M10, and `--unchecked` lines
+        of the drops; a group listed twice in two orders is refused."""
+        self.assertEqual(
+            reading.symmetry_listing(
+                [
+                    "symmetry|M10/M9: same coupling||the reference is centre units | all",
+                    "symmetry|capacitance between M1.d and vss||it's $ wired",
+                    "drops|X1:M2/M1||a placed block's",
+                ],
+                ["drops|clocked"],
+            ),
+            reading.SymmetryListing(
+                parasitics={"capacitance between M1.d and vss": "it's $ wired"},
+                rules={
+                    ("M9/M10", "same coupling"): "the reference is centre units | all"
+                },
+                drops={"X1:M1/M2": "a placed block's"},
+                no_drops="clocked",
+            ),
         )
         self.assertEqual(mirror.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
+        with self.assertRaisesRegex(ValueError, "drops lists M1/M2 twice"):
+            reading.symmetry_listing(["drops|M1/M2||a", "drops|M2/M1||b"], [])
+        with self.assertRaisesRegex(ValueError, "names 'matching'"):
+            reading.symmetry_listing(["matching|M1/M2: dummies||why"], [])
 
 
 if __name__ == "__main__":

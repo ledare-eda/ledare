@@ -85,11 +85,12 @@ it crosses, and the worst cut of each cut layer, against the limit at the
 use's temperature, each with the state or activity, the condition, the set
 of resistances, the exit and the figure at which it is worst, and every wire
 (a straight run of cross-sections, `worst._wires`) and cut over its limit,
-which fails the test unless the block's `known_overcurrents` lists its net
-and layer with the worst ratio it accepts. The target of a block whose spec
-declares no DC state and no activity (or which has no spec) lists
-`no_electromigration_check = "why"` in its BUILD.bazel, and no other may:
-the check reports it as unchecked. A PDK whose descriptor gives no limits
+which fails the test unless the target's `known_violations` lists its net
+and layer for the check, `vdd: m3`, with the worst ratio it accepts. The
+target of a block whose spec declares no DC state and no activity (or which
+has no spec) names the check in its `unchecked`,
+`unchecked = {"electromigration": "why"}`, in its BUILD.bazel, and no other
+may: the check reports it as unchecked. A PDK whose descriptor gives no limits
 fails the check, naming the PDK, rather than leaving its blocks unchecked.
 
 Its parts are this package's modules, each importing only those before it:

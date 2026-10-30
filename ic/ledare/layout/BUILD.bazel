@@ -461,12 +461,15 @@ py_test(
         ":check",
         ":mirror",
         ":reading",
+        ":verification_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/spec",
         "@pypi//numpy",
     ],
 )
@@ -558,10 +561,12 @@ py_library(
     srcs = ["reading.py"],
     deps = [
         ":cell_py_pb2",
+        ":matching",
         ":matching_reading",
         ":mirror",
         ":verification_py_pb2",
         "//ic/ledare:arguments",
+        "//ic/ledare:listing",
         "//ic/ledare/layout/electromigration:report",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",
@@ -576,36 +581,63 @@ py_library(
     deps = [
         ":matching",
         ":verification_py_pb2",
+        "//ic/ledare:listing",
     ],
 )
 
-# The checks of a block's layout: DRC's, LVS's and the symmetry check's
-# reports, which their actions write, and what a sweep measures with.
+# The symmetry check of a block's layout: its report, which its action
+# writes, its pool's planner, and what a sweep measures with.
 py_library(
     name = "check",
     srcs = ["check.py"],
     deps = [
         ":calibration",
-        ":cell_py_pb2",
-        ":dummies",
         ":eda",
-        ":extracted",
         ":mirror",
         ":operating_point",
-        ":verification_py_pb2",
+        ":symmetry_report_py_pb2",
         "//ic/ledare:arguments",
-        "//ic/ledare:parallel",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# DRC of a block's layout, DRC's report action's program (`:drc`), and what
+# a sweep and tests run DRC with: without the other checks' code or
+# reports, so that a change to them reruns no DRC.
+py_library(
+    name = "drc_check",
+    srcs = ["drc_check.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":drc_report_py_pb2",
+        ":eda",
+        "//ic/ledare:arguments",
+        "//ic/ledare/pdk",
+    ],
+)
+
+# LVS of a block's layout and the extraction of one that passes it, what
+# LVS's report action (`:lvs`), a sweep and tests run: without the other
+# checks' code or reports, so that a change to them reruns no LVS.
+py_library(
+    name = "lvs_check",
+    srcs = ["lvs_check.py"],
+    deps = [
+        ":dummies",
+        ":eda",
+        ":extracted",
+        ":lvs_report_py_pb2",
+        "//ic/ledare:parallel",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
     ],
 )
 
@@ -651,14 +683,14 @@ parallel_py_test(
 )
 
 # DRC of a block's layout with its PDK's decks, `<block>_<pdk>_drc_report`
-# (`check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
+# (`drc_check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
 # whose reports the block's DRC and LVS tests read (layout.bzl). Each
 # carries every PDK's files of the decks that it runs.
 py_binary(
     name = "drc",
-    main_module = "ic.ledare.layout.check",
+    main_module = "ic.ledare.layout.drc_check",
     deps = [
-        ":check",
+        ":drc_check",
         "//ic/ledare/pdk:gf180mcuD_verification",
         "//ic/ledare/pdk:sky130A_verification",
     ],
@@ -668,32 +700,79 @@ py_binary(
     name = "lvs",
     srcs = ["lvs.py"],
     deps = [
-        ":check",
         ":eda",
+        ":lvs_check",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_verification",
         "//ic/ledare/pdk:sky130A_verification",
     ],
 )
 
-# The checks' reports, which their actions write and their tests read,
-# and LVS's in a file of its own, which every spec check and layout
-# generator loads, so that a change to another check's report reruns none
-# of them (decisions/verification.md, "A report is in a file that only its
-# readers load").
+# The checks' reports, each in a file of its own, which its check's action
+# and its readers load, so that a change to one reruns only its check's
+# actions and what reads it (decisions/verification.md, "A report is in a
+# file that only its readers load"); and all of them, publicly imported,
+# for code that reads every check's report, as the tests' program and the
+# sweep do.
 proto_library(
     name = "verification_proto",
     srcs = ["verification.proto"],
     deps = [
-        ":cell_proto",
+        ":drc_report_proto",
+        ":electromigration_report_proto",
         ":lvs_report_proto",
-        "//ic/ledare/pdk:pdk_proto",
+        ":matching_report_proto",
+        ":symmetry_report_proto",
     ],
 )
 
 py_proto_library(
     name = "verification_py_pb2",
     deps = [":verification_proto"],
+)
+
+proto_library(
+    name = "drc_report_proto",
+    srcs = ["drc_report.proto"],
+    deps = [
+        ":cell_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
+)
+
+py_proto_library(
+    name = "drc_report_py_pb2",
+    deps = [":drc_report_proto"],
+)
+
+proto_library(
+    name = "symmetry_report_proto",
+    srcs = ["symmetry_report.proto"],
+)
+
+py_proto_library(
+    name = "symmetry_report_py_pb2",
+    deps = [":symmetry_report_proto"],
+)
+
+proto_library(
+    name = "matching_report_proto",
+    srcs = ["matching_report.proto"],
+)
+
+py_proto_library(
+    name = "matching_report_py_pb2",
+    deps = [":matching_report_proto"],
+)
+
+proto_library(
+    name = "electromigration_report_proto",
+    srcs = ["electromigration_report.proto"],
+)
+
+py_proto_library(
+    name = "electromigration_report_py_pb2",
+    deps = [":electromigration_report_proto"],
 )
 
 proto_library(
@@ -747,7 +826,7 @@ py_library(
         ":cells",
         ":fingers",
         ":layout",
-        ":verification_py_pb2",
+        ":matching_report_py_pb2",
         "//ic/ledare:arguments",
         "//ic/ledare:child",
         "//ic/ledare:parameters",
@@ -794,11 +873,12 @@ py_library(
     precompile = "disabled",
     deps = [
         ":cells",
-        ":check",
+        ":drc_check",
         ":dummies",
         ":gds",
         ":inverter_case",
         ":layout",
+        ":lvs_check",
         ":verification_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
@@ -954,6 +1034,8 @@ py_test(
             "//ic/ledare/layout/signoff:fixtures",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            ":drc_check",
+            ":lvs_check",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
@@ -997,7 +1079,6 @@ py_test(
         tags = ["cpu:4"],
         deps = [
             ":cells",
-            ":check",
             ":dummies",
             ":gds",
             ":inverter_case",
@@ -1011,6 +1092,8 @@ py_test(
             "//ic/ledare/layout/rows:testing",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            ":drc_check",
+            ":lvs_check",
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
             "@rules_python//python/runfiles",
@@ -1075,7 +1158,6 @@ py_test(
         main = "passives_check_test.py",
         deps = [
             ":cells",
-            ":check",
             ":eda",
             ":gds",
             ":layout",
@@ -1084,6 +1166,8 @@ py_test(
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            ":drc_check",
+            ":lvs_check",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/sim:netlister",

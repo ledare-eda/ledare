@@ -663,7 +663,7 @@ in two: moderately with what sets the sinks' and the tail's currents
 cascodes' bias (MB1 with MB6, MB3 with MB4).
 
 What the layout meets (`:folded_cascode_gf180mcuD_matching`; the rules
-each group falls short of are those that `known_mismatches` in
+each group falls short of are those that `known_violations` in
 `BUILD.bazel` lists):
 
 | Group | Level | Meets | Falls short of |
@@ -746,7 +746,7 @@ mV in the rows engine's layout). MB1's and MB2's drops depend on how far
 the lower sink row's ground track is from the substrate's tap: with the
 folding nodes crossing between them, four tracks further apart, they were
 267 µV apart, past the limit. The mirror M9, M10 falls short of the same
-coupling, which `known_mismatches` lists: `x`, the mirror's diode, is M7's
+coupling, which `known_violations` lists: `x`, the mirror's diode, is M7's
 drain, on M9's side, and has no mirror image (M8's drain is `out`), so in
 the channel between the mirror and the cascodes `x`'s track and column
 stand among `p1`'s, M9's drain's, on the left, and `out`'s among `p2`'s on

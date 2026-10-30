@@ -175,7 +175,7 @@ rule.** A deck's answer is a claim that nothing else checks: that the rules
 it names catch the hazard. `ic/ledare/layout/signoff/conformance_test.py`, a
 target for each PDK of pdks.bzl (`conformance_<pdk>`) with the tools that
 the layout tests get, runs each fixture of `fixtures.FIXTURES` through DRC's
-code (`check.drc_report`) and the sign-off report, and checks it as the
+code (`drc_check.drc_report`) and the sign-off report, and checks it as the
 descriptor answers its hazard:
 - by a deck: that each rule that the answer names is one of the deck's,
   among every category of a KLayout deck's `drc.lyrdb`, violated or not;

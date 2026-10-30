@@ -87,7 +87,8 @@ that its variants, which may place a child at other sizes, are reported,
 all their shortfalls the parent's.
 
 A block lists the rules that its groups fall short of on purpose
-(`known_mismatches` in its BUILD file). Its check is a build action,
+(`matching` in its target's `known_violations`, in its BUILD file, each
+item a group and a rule, "M1/M2: dummies"). Its check is a build action,
 `:<block>_<pdk>_matching_report` (`report`, the command), which measures
 the layout and writes its MatchingReport, binary, whether or not it
 passes, without what the block lists; and a test, `:<block>_<pdk>_matching`
@@ -141,7 +142,7 @@ from ic.ledare import arguments, parameters
 from ic.ledare import child as child_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
-from ic.ledare.layout import cell_pb2, verification_pb2
+from ic.ledare.layout import cell_pb2, matching_report_pb2
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell, Nets, Shape, from_library
 from ic.ledare.layout.fingers import Finger
@@ -511,13 +512,13 @@ _Parts = dict[str, float]
 
 def _rule(
     rule: str, value: float, limit: float, unit: str, passed: bool, detail: str
-) -> verification_pb2.MatchingRule:
-    return verification_pb2.MatchingRule(
+) -> matching_report_pb2.MatchingRule:
+    return matching_report_pb2.MatchingRule(
         rule=rule, value=value, limit=limit, unit=unit, passed=passed, detail=detail
     )
 
 
-def _unit_devices(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _unit_devices(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     sizes: dict[tuple[int, int], dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for m in members:
         for f in m.fingers:
@@ -541,7 +542,7 @@ def _unit_devices(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
     return _rule("unit devices", value / 1000, 0, "um", False, detail)
 
 
-def _gate_direction(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _gate_direction(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for m in members:
         for f in m.fingers:
@@ -558,7 +559,7 @@ def _gate_direction(members: Sequence[_Member]) -> verification_pb2.MatchingRule
     return _rule("gate direction", fewer, 0, "", False, f"gates {'; '.join(described)}")
 
 
-def _distance(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _distance(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     gaps = {
         (a.name, b.name): min(
             fa.channel.distance(fb.channel) for fa in a.fingers for fb in b.fingers
@@ -586,7 +587,7 @@ def _distance(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
     )
 
 
-def _current_direction(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _current_direction(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     along_x = all(f.direction == "x" for m in members for f in m.fingers)
     side = "below" if along_x else "on the left"
     fractions: dict[str, float] = {}
@@ -617,7 +618,7 @@ def _apart(members: Sequence[_Member]) -> tuple[float, float]:
     )
 
 
-def _interdigitation(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _interdigitation(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     every = [f for m in members for f in m.fingers]
     xs = [_centre(f)[0] for f in every]
     ys = [_centre(f)[1] for f in every]
@@ -672,7 +673,7 @@ def _beside(f: Finger, others: Sequence[Finger]) -> tuple[bool, bool]:
 
 def _dummies(
     members: Sequence[_Member], measured: _Measured
-) -> verification_pb2.MatchingRule:
+) -> matching_report_pb2.MatchingRule:
     # A gate in a member's run of diffusion is in the runs' bounding box.
     box = Rect.bounding(f.diffusion for m in members for f in m.fingers)
     near = [f for f in measured.fingers if f.channel.overlaps(box)]
@@ -695,7 +696,7 @@ def _lod(f: Finger) -> float:
     return 1000 / (f.sa + half) + 1000 / (f.sb + half)
 
 
-def _diffusion_lengths(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _diffusion_lengths(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     means = {m.name: sum(_lod(f) for f in m.fingers) / len(m.fingers) for m in members}
     values = list(means.values())
     spread = (max(values) - min(values)) / (sum(values) / len(values))
@@ -744,7 +745,7 @@ def _metal_over(
 
 def _same_metal(
     members: Sequence[_Member], metal: Mapping[str, Sequence[Shape]]
-) -> tuple[verification_pb2.MatchingRule, _Parts]:
+) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
     """The rule, and how far apart the members' fractions are on each
     layer."""
     # The layer whose fractions differ most, or of those that differ alike,
@@ -771,7 +772,7 @@ def _same_metal(
     return rule, spreads
 
 
-def _common_centroid(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _common_centroid(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     apart = _apart(members)
     k = 0 if apart[0] >= apart[1] else 1
     detail = f"centroids {_um(apart[k])} apart along {'xy'[k]}"
@@ -785,7 +786,7 @@ def _common_centroid(members: Sequence[_Member]) -> verification_pb2.MatchingRul
     )
 
 
-def _dispersion(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _dispersion(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     every = [f for m in members for f in m.fingers]
     gx, gy = _centroid(every)
     total = sum(f.channel.area for f in every)
@@ -828,7 +829,7 @@ def _compactness(
     members: Sequence[_Member],
     measured: _Measured,
     related: frozenset[str],
-) -> tuple[verification_pb2.MatchingRule, _Parts]:
+) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
     """The rule, and its widest gap and how many other devices have
     fingers in the group's array."""
     box = Rect.bounding(f.channel for m in members for f in m.fingers)
@@ -896,7 +897,7 @@ def _well_sum(f: Finger) -> float:
     return total / 25
 
 
-def _well_edges(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
+def _well_edges(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
     sums = {
         m.name: sum(_well_sum(f) for f in m.fingers) / len(m.fingers) for m in members
     }
@@ -914,7 +915,7 @@ def _well_edges(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
 
 def _unrelated_metal(
     members: Sequence[_Member], metal: Mapping[str, Sequence[Shape]]
-) -> tuple[verification_pb2.MatchingRule, _Parts]:
+) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
     """The rule, and the percentage of each member's gate area under other
     nets' metal."""
     fractions: dict[str, float] = {}
@@ -963,7 +964,7 @@ def _measure(
     group: Group,
     rules: Sequence[str],
     related: frozenset[str],
-) -> tuple[dict[str, verification_pb2.MatchingRule], dict[str, _Parts]]:
+) -> tuple[dict[str, matching_report_pb2.MatchingRule], dict[str, _Parts]]:
     """`rules` of `group` of the cell placed at `path` in `measured`, and
     the quantities that each one's verdict depends on."""
     mosfets = _mosfets(group.module)
@@ -988,7 +989,7 @@ def _measure(
         if {"same metal", "no unrelated metal"} & set(rules)
         else {}
     )
-    out: dict[str, verification_pb2.MatchingRule] = {}
+    out: dict[str, matching_report_pb2.MatchingRule] = {}
     parts: dict[str, _Parts] = {}
     for rule in rules:
         if rule == "unit devices":
@@ -1038,7 +1039,7 @@ def _related(group: Group, every: Sequence[Group]) -> frozenset[str]:
     )
 
 
-def _meets(rules: Sequence[verification_pb2.MatchingRule], level: str) -> str:
+def _meets(rules: Sequence[matching_report_pb2.MatchingRule], level: str) -> str:
     """The highest level up to `level` whose rules all pass, or "none"."""
     passed = {r.rule: r.passed for r in rules}
     meets = "none"
@@ -1058,7 +1059,7 @@ def report(
     pdk: str,
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
-) -> verification_pb2.MatchingReport:
+) -> matching_report_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
     circuit's modules, which the cells are named after: what the check's
@@ -1070,7 +1071,7 @@ def report(
     name, with whose code each is (`foreign_modules`): a cell of one that
     isn't one of `tested` is listed as `untested`, which fails the test. A
     sweep gives neither `tested` nor `foreign`."""
-    out = verification_pb2.MatchingReport(cell=cell.name, pdk=pdk)
+    out = matching_report_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
     checked = [g for g in every if not _unchecked(g)]
     children = {instance.name: instance.cell for instance in cell.instances}
@@ -1210,7 +1211,7 @@ def layout_of(
     return from_library(library), schematic
 
 
-def measure(args: argparse.Namespace) -> verification_pb2.MatchingReport:
+def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
     """The report that the check's action writes: the layout measured,
     without what the block lists, from the files at the arguments' paths."""
     generator = _generator(args.layout)

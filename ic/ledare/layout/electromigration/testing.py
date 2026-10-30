@@ -16,7 +16,7 @@ import numpy as np
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import names, verification_pb2
+from ic.ledare.layout import electromigration_report_pb2, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.network import Exit, Network
@@ -261,8 +261,8 @@ def cut_currents(network: Network, flow: np.ndarray, layer: str) -> list[float]:
 
 
 def layer_of(
-    report: verification_pb2.ElectromigrationReport, net: str, layer: str
-) -> verification_pb2.LayerCurrent:
+    report: electromigration_report_pb2.ElectromigrationReport, net: str, layer: str
+) -> electromigration_report_pb2.LayerCurrent:
     """What `report` gives of `net`'s `layer`."""
     found = next(n for n in report.nets if n.net == net)
     return next(m for m in found.layers if m.layer == layer)
@@ -328,7 +328,7 @@ def check_inverter(
         Mapping[At, Measured],
     ] = _alike,
     without: str = "",
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The check of the inverter's layout, its currents at each condition
     those that `simulate` gives; without the pins of the net `without`, if
     any."""

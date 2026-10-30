@@ -9,13 +9,14 @@ The symmetry check is the one that the default layout's
 :strongarm_<pdk>_symmetry_report and :strongarm_<pdk>_symmetry run
 (`check symmetry-report` in ic/ledare/layout/check.py and `reading symmetry`
 in ic/ledare/layout/reading.py), on this layout's extraction: the action's
-measurement, then the test's judgement by the block's known shortfalls
-that its BUILD file gives as `--known`. That action also reads the
-simulations of its calibration (`--simulation-manifest` and
-`--simulation-results`), which measure the operating point that a spec
-names for its groups' drops; the StrongARM's spec names none, so without
-them the check is the same, and if it named one, the check would measure
-it itself (`operating_point.measure`).
+measurement, then the test's judgement by what the block's target lists
+for the check, which its BUILD file gives as `--known` and `--unchecked`:
+the opt-out of the drops. That action also reads the simulations of its
+calibration (`--simulation-manifest` and `--simulation-results`), which
+measure the operating point that a spec names for its groups' drops; the
+StrongARM's spec names none, so without them the check is the same, and
+if it named one, the check would measure it itself
+(`operating_point.measure`).
 """
 
 from __future__ import annotations
@@ -35,14 +36,23 @@ from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     strongarm_four_tracks_layout,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout import check, dummies, extracted, gds, reading, verification_pb2
+from ic.ledare.layout import (
+    check,
+    drc_check,
+    dummies,
+    extracted,
+    gds,
+    lvs_check,
+    reading,
+    verification_pb2,
+)
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 LAYOUT: LayoutGenerator[StrongArmParameters] = strongarm_four_tracks_layout
-KNOWN: list[str] = []
+LISTED: list[str] = []
 
 
 def runfile(name: str) -> Path:
@@ -77,11 +87,11 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
         gds.write(cell, Tech(pdk), drawing)
         cls.circuit = cls.directory / "circuit.binpb"
         cls.circuit.write_bytes(block.package.SerializeToString(deterministic=True))
-        cls.drc = check.drc_report(
+        cls.drc = drc_check.drc_report(
             pdk, drawing, cls.directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
         )
         try:
-            post = check.extract_verified(
+            post = lvs_check.extract_verified(
                 runfile(MAGIC),
                 runfile(NETGEN),
                 pdk,
@@ -104,11 +114,11 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
     def test_mirror_images_have_the_same_parasitics(self) -> None:
         # The schematic's ParasiticSymmetry, but for the outputs' capacitances
         # to the supplies, which it excludes, and the matched groups'
-        # parasitic rules, but for those that KNOWN lists.
+        # parasitic rules, judged by what LISTED lists: the drops' opt-out.
         self.assertIsNotNone(self.netlist, "no extraction: the layout fails LVS")
         assert self.netlist is not None
         # The action measures, without what the block lists; the test reads
-        # its report and judges it by KNOWN.
+        # its report and judges it by LISTED.
         report = self.directory / "symmetry_report.binarypb"
         status = check.main(
             [
@@ -124,13 +134,15 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
             ]
         )
         self.assertEqual(status, 0)
-        status = reading.main(["symmetry", f"--report={report}", *KNOWN])
+        status = reading.main(["symmetry", f"--report={report}", *LISTED])
         self.assertEqual(status, 0, "see symmetry_report.textproto")
 
 
 if __name__ == "__main__":
     PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    KNOWN = [arg for arg in sys.argv[5:] if arg.startswith("--known=")]
+    LISTED = [
+        arg for arg in sys.argv[5:] if arg.startswith(("--known=", "--unchecked="))
+    ]
     for arg in sys.argv[5:]:
         if arg.startswith("--layout="):
             module, _, function = arg.removeprefix("--layout=").partition(":")

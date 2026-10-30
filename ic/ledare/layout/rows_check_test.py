@@ -42,11 +42,12 @@ from python.runfiles import runfiles
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
-    check,
     connectivity,
+    drc_check,
     dummies,
     gds,
     inverter_case,
+    lvs_check,
     mos,
     techniques,
     verification_pb2,
@@ -953,13 +954,13 @@ def _check(
     gds.write(cell, Tech(pdk), path)
     shutil.copy(path, outputs)
     magic = _runfile(MAGIC)
-    drc = check.drc_report(pdk, path, workdir / "drc", magic, _runfile(STRMRUN))
+    drc = drc_check.drc_report(pdk, path, workdir / "drc", magic, _runfile(STRMRUN))
     result = _Result(cell=cell, drc=drc, routed=case.routed, problems=case.problems)
     if case.routed:
         spice = workdir / "schematic.spice"
         drawn = dummies.by_module(cell)
         spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
-        result.lvs = check.lvs_report(
+        result.lvs = lvs_check.lvs_report(
             magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs"
         )
     lvs = result.lvs

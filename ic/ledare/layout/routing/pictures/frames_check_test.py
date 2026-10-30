@@ -18,7 +18,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import check, dummies, gds
+from ic.ledare.layout import drc_check, dummies, gds, lvs_check
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.routing.pictures.frame_cases import (
@@ -82,7 +82,7 @@ class FramesCheckTest(unittest.TestCase):
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"
                 gds.write(cell, Tech(pdk), drawing)
-                drc = check.drc_report(
+                drc = drc_check.drc_report(
                     pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
                 )
                 self.assertEqual(drc.violations, 0, drc)
@@ -92,7 +92,7 @@ class FramesCheckTest(unittest.TestCase):
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )
-                lvs = check.lvs_report(
+                lvs = lvs_check.lvs_report(
                     runfile(MAGIC),
                     runfile(NETGEN),
                     pdk,

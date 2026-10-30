@@ -24,17 +24,22 @@ from unittest import mock
 from ic.ledare.layout import reading
 
 # As in BUILD.bazel: the block's shortfalls, which its tests read, and its
-# target's opt-out.
+# target's opt-outs.
 _MATCHING = [
-    "M2/M1|common centroid|a test of known mismatches: the pair's halves side by side",
-    "M2/M1|current direction|the pair shares its source, between its halves",
-    "M2/M1|dummies|nothing beside the row's ends",
-    "M2/M1|interdigitation|the same as common centroid, with $ and | and ' in its reason",
+    "matching|M2/M1: common centroid||a test of known mismatches: the pair's "
+    "halves side by side",
+    "matching|M2/M1: current direction||the pair shares its source, between its halves",
+    "matching|M2/M1: dummies||nothing beside the row's ends",
+    "matching|M2/M1: interdigitation||the same as common centroid, with $ and | "
+    "and ' in its reason",
 ]
 _SYMMETRY = [
-    "M2/M1|same coupling|side by side, the halves' drains couple unalike to the source they share",
-    "M2/M1|same drops|unchecked: a test block, whose spec refuses DC states",
+    "symmetry|M2/M1: same coupling||side by side, the halves' drains couple "
+    "unalike to the source they share",
 ]
+_NO_DROPS = (
+    "a test block, whose spec refuses DC states, with $ and | and ' in its reason too"
+)
 _NO_ELECTROMIGRATION = (
     "a test block, whose spec refuses DC states, with $ and | and ' in its reason"
 )
@@ -74,34 +79,87 @@ class ReportsTest(unittest.TestCase):
 
         code, printed = test(*_MATCHING)
         self.assertEqual(code, 0, printed)
-        code, printed = test(*_MATCHING, "M1/M2|distance|why")
+        code, printed = test(*_MATCHING, "matching|M1/M2: distance||why")
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "M1/M2 meets distance, which known_mismatches lists as a shortfall",
+            "known_violations lists M1/M2: distance for matching, which M1/M2 meets",
             printed,
         )
         code, printed = test(*_MATCHING[1:])
         self.assertEqual(code, 1, printed)
+        # The item as known_violations takes it, which an author copies.
         self.assertIn(
-            "M1/M2 falls short of common centroid, which known_mismatches doesn't list",
+            "M1/M2: common centroid falls short, which known_violations doesn't "
+            "list for matching on gf180mcuD",
+            printed,
+        )
+        code, printed = test(*_MATCHING, "matching|M1/M3: dummies||misspelt")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "known_violations lists M1/M3: dummies for matching, but M1/M3 is no "
+            "matched group",
             printed,
         )
 
     def test_symmetry(self) -> None:
-        def test(*known: str) -> tuple[int, str]:
+        """The parasitic rules but the drops, and the drops, which the
+        target opts out of, as its spec refuses DC states and its group
+        asks for them."""
+
+        def test(*known: str, unchecked: str | None = _NO_DROPS) -> tuple[int, str]:
             return _run(
                 reading.main,
                 "symmetry",
                 f"--report={ARGS.symmetry}",
+                *([f"--unchecked=drops|{unchecked}"] if unchecked else []),
                 *(f"--known={entry}" for entry in known),
             )
 
         code, printed = test(*_SYMMETRY)
         self.assertEqual(code, 0, printed)
-        code, printed = test(_SYMMETRY[1])
+        self.assertIn(f"same drops: unchecked: {_NO_DROPS}", printed)
+        code, printed = test()
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "M1/M2 falls short of same coupling, which known_mismatches doesn't list",
+            "M1/M2: same coupling falls short, which known_violations doesn't list "
+            "for symmetry on gf180mcuD",
+            printed,
+        )
+        # A group in two orders is one item, which no target lists twice.
+        with self.assertRaisesRegex(
+            ValueError, "symmetry lists M1/M2: same coupling twice"
+        ):
+            test(*_SYMMETRY, "symmetry|M1/M2: same coupling||again")
+
+        # Without the opt-out, the drops of the group, which asks for them,
+        # have nothing to read: the test asks for it, by the spec's refusal
+        # that the report records.
+        code, printed = test(*_SYMMETRY, unchecked=None)
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "the block's spec declares no DC state (no_operating_point=", printed
+        )
+        self.assertIn(
+            "so the drops of M1/M2 have nothing to read: its target says so, with "
+            'why, in its BUILD.bazel: unchecked = {"drops": "why"}',
+            printed,
+        )
+        # Nor can the group's drops be listed in its place.
+        code, printed = test(*_SYMMETRY, "drops|M2/M1||clocked", unchecked=None)
+        self.assertEqual(code, 1, printed)
+        self.assertIn("so the drops of M1/M2 have nothing to read", printed)
+        code, printed = test(*_SYMMETRY, "drops|M2/M1||clocked")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "known_violations lists M1/M2 for drops, but unchecked says that the "
+            "drops have nothing to read",
+            printed,
+        )
+        code, printed = test(*_SYMMETRY, "symmetry|capacitance between M9.d and s||x")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "known_violations lists capacitance between M9.d and s for symmetry, "
+            "which names no parasitic",
             printed,
         )
 

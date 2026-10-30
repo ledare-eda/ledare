@@ -594,7 +594,8 @@ Its report (a `MatchingReport`) has every rule's value, limit and
 verdict, and the highest level that each group meets. A
 layout that falls short on purpose, such as a pair drawn side by side
 because a quad is too slow, lists the rules in its block's BUILD file, by
-PDK and group, with why (`known_mismatches`; see
+PDK, each a group and a rule, `M1/M2: common centroid`, with why
+(`known_violations` under `matching`; see
 [writing_a_block.md](writing_a_block.md#build)); the test passes if the
 rules that fall short are exactly those, so a group's other rules stay
 checked. The groups' electrical properties are the symmetry test's
@@ -603,8 +604,11 @@ extracted netlist, the members' drops in the wiring at the operating
 point that the spec names (`moderate_match` and `precise_match` ask for
 them by default), and their drains' coupling to the nets that they
 share, where the pairs don't compare it (`precise_match`'s default);
-`known_mismatches` lists those as it lists the others, and
-the symmetry test reads them. Where the rules and their tolerances come
+`known_violations` lists a coupling that falls short under `symmetry`,
+`M1/M2: same coupling`, and a group whose drops do under `drops`,
+`M1/M2`, and the symmetry test reads them. A block whose spec declares no
+DC state names `drops` in its target's `unchecked`, as the drops have
+nothing to read. Where the rules and their tolerances come
 from is in [proposals/done/matching.md](proposals/done/matching.md).
 
 The electromigration check, `:<block>_<pdk>_electromigration_report`

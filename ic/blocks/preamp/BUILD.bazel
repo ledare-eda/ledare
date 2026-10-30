@@ -36,15 +36,11 @@ ledare_block(
     ],
     generator = "preamp:preamp",
     # See README.md, "Matching".
-    known_mismatches = {"gf180mcuD": {
-        "M1/M2": {
-            "dummies": _DUMMIES,
-        },
-        "M3/M4": {
-            "dummies": _DUMMIES,
-            "interdigitation": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead",
-        },
-    }},
+    known_violations = {"gf180mcuD": {"matching": {
+        "M1/M2: dummies": {"why": _DUMMIES},
+        "M3/M4: dummies": {"why": _DUMMIES},
+        "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
+    }}},
     layout = "preamp_layout:preamp_layout",
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its

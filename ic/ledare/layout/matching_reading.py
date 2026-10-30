@@ -1,6 +1,8 @@
 """The matching test's verdict on its check's report: the rules that the
-block lists (`known_mismatches` in its BUILD file), marked in the report
-(`mark_known`), the report for people (`summary`), and what fails it
+target lists for the check, `matching` in its `known_violations` (its
+BUILD file; ic/ledare/listing.py), each item a group and a rule as the
+test's failures name them, "M1/M2: dummies" (`known_rules`), marked in the
+report (`mark_known`), the report for people (`summary`), and what fails it
 (`problems`). Apart from the check's action's program
 (ic/ledare/layout/matching.py), so that an edit of how the test judges
 reruns no action (decisions/verification.md, "No action's program
@@ -15,52 +17,85 @@ import textwrap
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 
+from ic.ledare import listing
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.matching import RULES, in_words, normal_name, three_digits
 
+# The key that names the check in `known_violations` (ic/ledare/listing.bzl,
+# `CHECKS`).
+CHECK = "matching"
 
-def known_mismatches(entries: Sequence[str]) -> dict[str, dict[str, str]]:
-    """`--known` arguments, "<group>|<rule>|<why>", by group and rule."""
+# The rules of matched groups that the symmetry test checks, by the check
+# that lists them (mirror.RULES).
+_PARASITIC = {"same coupling": "symmetry", "same drops": "drops"}
+
+
+def item(group: str, rule: str) -> str:
+    """How `known_violations` names a group's rule for the check, as its
+    failures name it, so that an author copies it: "M1/M2: dummies",
+    "X1:M1/M2: no unrelated metal"."""
+    return f"{group}: {rule}"
+
+
+def known_rules(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
+    """`--known` arguments, the target's entries of `known_violations` for
+    the check, "matching|<group>: <rule>||<why>" (ic/ledare/listing.py), by
+    group, its members in order ("X1:M2/M1" is "X1:M1/M2"), then rule.
+    Raises ValueError for a group's rule listed twice, in two orders of its
+    members."""
     known: dict[str, dict[str, str]] = defaultdict(dict)
-    for entry in entries:
-        group, rule, why = entry.split("|", 2)
-        known[group][rule] = why
+    for listed, entry in listing.known(arguments, (CHECK,))[CHECK].items():
+        group, separator, rule = listed.rpartition(": ")
+        if not separator:
+            raise ValueError(
+                f"{CHECK} lists {listed}, which isn't a matched group and a rule"
+            )
+        group = normal_name(group)
+        if rule in known[group]:
+            raise ValueError(f"{CHECK} lists {item(group, rule)} twice")
+        known[group][rule] = entry.why
     return dict(known)
 
 
 def mark_known(
     out: verification_pb2.MatchingReport, known: Mapping[str, Mapping[str, str]]
 ) -> None:
-    """Marks the rules that `known` lists in `out`, and lists the entries
-    that name nothing measured: the test does, as the report action
-    measures without what the block lists."""
+    """Marks the rules that `known` lists in `out`, by group (its members
+    in any order) and rule, and lists the entries that name nothing
+    measured, each by its item, in `out.unknown`: the test does, as the
+    report action measures without what the block lists."""
     entries = {entry.name: entry for entry in out.groups}
     for name, rules in sorted(known.items()):
-        entry = entries.get(normal_name(name))
-        if entry is None:
-            out.unknown.append(f"{name}: no such group")
-            continue
-        if entry.unchecked:
-            out.unknown.append(f"{name}: not checked, as {entry.unchecked}")
-            continue
-        measured = {r.rule: r for r in entry.rules}
+        group = normal_name(name)
+        entry = entries.get(group)
         for rule, why in sorted(rules.items()):
-            if rule not in RULES:
-                # The symmetry test's rules don't reach this test (see
-                # ledare.bzl), so a rule of neither test's is misspelt.
+            listed = f"{item(group, rule)} for {CHECK}"
+            if entry is None:
                 out.unknown.append(
-                    f"{name}: no rule {rule!r} (see matching.RULES, and "
-                    "mirror.RULES for the symmetry test's)"
+                    f"{listed}, but {group} is no matched group of {out.cell}"
                 )
-            elif rule not in measured:
+            elif entry.unchecked:
                 out.unknown.append(
-                    f"{name}: {rule} is not required by this group's intents"
+                    f"{listed}, but {group} isn't checked: {entry.unchecked}"
                 )
+            elif rule in _PARASITIC:
+                out.unknown.append(
+                    f"{listed}, which the symmetry test checks: list it under "
+                    f"{_PARASITIC[rule]}"
+                    + (f" as {group}" if _PARASITIC[rule] == "drops" else "")
+                )
+            elif rule not in RULES:
+                out.unknown.append(
+                    f"{listed}, but {rule!r} is no rule of the check's (see "
+                    "matching.RULES)"
+                )
+            elif rule not in {r.rule for r in entry.rules}:
+                out.unknown.append(f"{listed}, which {group}'s intents don't ask for")
             elif not why.strip():
                 # A rule is listed by its reason, which says why to people.
-                out.unknown.append(f"{name}: no reason for {rule}")
+                out.unknown.append(f"{listed}, with no reason")
             else:
-                measured[rule].known = why
+                next(r for r in entry.rules if r.rule == rule).known = why
 
 
 def shortfalls(
@@ -157,8 +192,10 @@ def _limit(rule: verification_pb2.MatchingRule) -> str:
 def problems(report: verification_pb2.MatchingReport) -> list[str]:
     """Why the matching test fails: a cell placed that another block's code
     made and that no test of its own checks, a rule that falls short that
-    `known_mismatches` doesn't list, a listed one that doesn't fall short,
-    an entry that names nothing measured; none if it passes."""
+    the target's `known_violations` doesn't list, a listed one that doesn't
+    fall short, or that a placed block's cell falls short of as much by
+    itself, an entry that names nothing measured, each by its item, "M1/M2:
+    dummies"; none if it passes."""
     found = [
         f"{entry}, is placed as a cell that no test of its own checks, which only "
         "a module of this block's own code may be: place it as a child's target "
@@ -170,21 +207,23 @@ def problems(report: verification_pb2.MatchingReport) -> list[str]:
         return [report.error, *found]
     for g in report.groups:
         for r in g.rules:
+            listed = item(g.name, r.rule)
             if not r.passed and not r.inner and not r.known:
                 found.append(
-                    f"{g.name} falls short of {r.rule}, which known_mismatches "
-                    "doesn't list"
+                    f"{listed} falls short, which known_violations doesn't list for "
+                    f"{CHECK} on {report.pdk}"
                 )
             elif r.known and r.passed:
                 found.append(
-                    f"{g.name} meets {r.rule}, which known_mismatches lists as a "
-                    "shortfall"
+                    f"known_violations lists {listed} for {CHECK}, which {g.name} "
+                    "meets: remove it from the list"
                 )
             elif r.known and r.inner:
                 found.append(
-                    f"{g.name} falls short of {r.rule} as much in {_holder(g)}'s "
-                    "cell by itself, which its block's own test checks: list it "
-                    "there, not in this block's known_mismatches"
+                    f"known_violations lists {listed} for {CHECK}, which falls short "
+                    f"as much in {_holder(g)}'s cell by itself, which its block's "
+                    "own test checks: list it there, not in this block's "
+                    "known_violations"
                 )
-    found += [f"known_mismatches: {entry}" for entry in report.unknown]
+    found += [f"known_violations lists {entry}" for entry in report.unknown]
     return found

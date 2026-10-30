@@ -17,7 +17,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import check, dummies, eda, gds, mirror
+from ic.ledare.layout import check, drc_check, dummies, eda, gds, lvs_check
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.routing.pictures.crossing_cases import CASES, Case
@@ -79,14 +79,14 @@ class CrossingsCheckTest(unittest.TestCase):
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"
                 gds.write(cell, Tech(pdk), drawing)
-                drc = check.drc_report(
+                drc = drc_check.drc_report(
                     pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
                 )
                 self.assertEqual(drc.violations, 0, drc)
                 drawn = dummies.by_module(cell)
                 spice = directory / "schematic.spice"
                 spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
-                lvs = check.lvs_report(
+                lvs = lvs_check.lvs_report(
                     runfile(MAGIC),
                     runfile(NETGEN),
                     pdk,
@@ -105,7 +105,7 @@ class CrossingsCheckTest(unittest.TestCase):
                 ).read_text()
                 self.assertEqual(eda.naming_error(extracted) or "", "")
                 report = check.symmetry_report(
-                    pdk, extracted, block.package, without=mirror.NO_SPEC
+                    pdk, extracted, block.package, spec_class=None
                 )
                 self.assertEqual(list(report.mismatches), [], report)
                 self.assertGreater(report.compared, 0)

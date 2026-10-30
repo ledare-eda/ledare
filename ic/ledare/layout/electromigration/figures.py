@@ -14,7 +14,7 @@ import numpy.typing as npt
 from ic.ledare.layout.tech import Tech
 
 # The figures of a wire's current that the check holds to the PDK's limits
-# (`WireCurrent.figure` in verification.proto), in the order in which it
+# (`WireCurrent.figure` in electromigration_report.proto), in the order in which it
 # names the first of those as near their limits: a DC state's current, or
 # an activity's time average, to the unidirectional limit; over an
 # activity's period, the average over the direction with the higher peak

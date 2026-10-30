@@ -37,15 +37,12 @@ ledare_block(
     ],
     generator = "current_mirror:current_mirror",
     # See README.md, "Matching".
-    known_mismatches = {
-        "gf180mcuD": {"M1/M2": {
-            "dummies": _DUMMIES,
-            "same diffusion lengths": _DIFFUSION,
-        }},
-        "sky130A": {"M1/M2": {
-            "dummies": _DUMMIES,
-            "same diffusion lengths": _DIFFUSION,
-        }},
+    known_violations = {
+        pdk: {"matching": {
+            "M1/M2: dummies": {"why": _DUMMIES},
+            "M1/M2: same diffusion lengths": {"why": _DIFFUSION},
+        }}
+        for pdk in _PARAMETERS_FILES
     },
     layout = "current_mirror_layout:current_mirror_layout",
     layout_golden = "golden/current_mirror_layout_golden.textproto",
@@ -81,10 +78,10 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
     ledare_variant(
         name = "current_mirror_" + variant,
         block = ":current_mirror",
-        known_mismatches = {
-            pdk: {"M1/M2": {
-                "dummies": "keeps the base mirror's M2 M1 M2 construction without end dummies",
-                "same diffusion lengths": "M2's outer fingers end the diffusion while M1's are inside it",
+        known_violations = {
+            pdk: {"matching": {
+                "M1/M2: dummies": {"why": "keeps the base mirror's M2 M1 M2 construction without end dummies"},
+                "M1/M2: same diffusion lengths": {"why": "M2's outer fingers end the diffusion while M1's are inside it"},
             }}
             for pdk in _PARAMETERS_FILES
         },

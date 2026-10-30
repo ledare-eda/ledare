@@ -405,7 +405,8 @@ and switches whose mismatch is a fair part of an offset; minimal for
 tail and bias mirrors that set only a current, cascodes and reset
 switches. Each README's "Matching" says why each group has its level and
 what its layout meets. The layouts are as they were: what they fall
-short of is in `known_mismatches`, rule by rule, with a reason of its own
+short of is in their targets' `known_violations`, under `matching` and
+`symmetry`, rule by rule (`M3/M4: dummies`), with a reason of its own
 (which nets' columns, which end of which run of diffusion, which picture
 would meet the rule and what it cost), and every matching test passes.
 The parasitic rules of step 5, which came before this step, hold the
@@ -416,7 +417,7 @@ measures, the preamplifier with its inputs equal, the mirror bank at its
 reference current, the folded cascode with its output where it idles),
 at which every group's drops are within their limits, the folded
 cascode's MB1 and MB2 nearest (199 of 262 µV); the clocked comparators,
-which have none, list their groups' drops as unchecked; and two groups
+which have none, name the drops in their targets' `unchecked`; and two groups
 fall short of the same coupling: the mirror bank's bank, whose outputs'
 drain wiring doesn't follow their fingers, and the folded cascode's
 mirror M9, M10, with `x` beside one's drain and `out` beside the
@@ -435,7 +436,8 @@ and say nothing of what a layout lacks, and steps 6 and 7 would have
 nothing to show), such as the fast OTA's pair and load minimal because
 its plain pairs keep `x` and `out` short for its bandwidth (its spec
 limits the offset that their mismatch makes, 23.8 of 30 mV on SKY130,
-and the reason why its layout falls short belongs in `known_mismatches`);
+and the reason why its layout falls short belongs in its target's
+`known_violations`);
 changing the pictures in the same change (what is drawn, the post-layout
 results and the READMEs' measurements would change with it, and a
 picture is a trade-off that a sweep compares, as the StrongARM's and the
@@ -756,7 +758,8 @@ touching those nets, restoring the two equalities being removed); a contract
 conditional on `outputs_crossing` (a technique must meet the circuit's
 requirements, not choose them); fitted capacitance budgets or a global
 tolerance relaxation (the measured cancellation has a circuit-specific
-effect); `known_asymmetries` (would disable the entire ordinary symmetry
+effect); an attribute that tagged the symmetry test manual by PDK, as
+`known_asymmetries` did (would disable the entire ordinary symmetry
 test); enumerating every non-exempt net in an inclusion list (obscures the
 contract and can omit new couplings); adopting two tracks on both PDKs for
 uniformity (the measured trade-offs differ).

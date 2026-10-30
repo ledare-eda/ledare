@@ -17,7 +17,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import check, eda, gds, names
+from ic.ledare.layout import drc_check, eda, gds, lvs_check, names
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -161,11 +161,11 @@ class PassivesCheckTest(unittest.TestCase):
         gds.write(cell, Tech(self.pdk), path)
         spice = directory / f"{name}.spice"
         spice.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
-        drc = check.drc_report(
+        drc = drc_check.drc_report(
             self.pdk, path, directory / "drc", self.magic, self.strmrun
         )
         self.assertEqual(drc.violations, 0, f"{name}: {drc}")
-        lvs = check.lvs_report(
+        lvs = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, path, spice, directory / "lvs"
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, f"{name}: {lvs}")

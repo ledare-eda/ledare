@@ -21,7 +21,6 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.processes, info.processes)
     asserts.equals(env, ctx.attr.parameters_files, _short_paths(info.parameters_files))
     asserts.equals(env, ctx.attr.requirements_files, _short_paths(info.requirements_files))
-    asserts.equals(env, json.decode(ctx.attr.known_mismatches), info.known_mismatches)
     asserts.equals(env, json.decode(ctx.attr.known_violations), info.known_violations)
     asserts.equals(env, ctx.attr.unchecked, info.unchecked)
     asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
@@ -68,9 +67,6 @@ block_info_test = analysistest.make(
         # Dict from a field to its child's label, for a parent.
         "children": attr.string_dict(),
         "generator": attr.string(mandatory = True),
-        # A dict from process to group to rule to why, as json.encode
-        # gives it.
-        "known_mismatches": attr.string(default = "{}"),
         # A dict from process to check to item to its entry, as
         # json.encode gives it.
         "known_violations": attr.string(default = "{}"),
