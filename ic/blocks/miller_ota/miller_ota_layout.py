@@ -33,7 +33,8 @@ gf180mcuD 0.9 um, for GF180MCU's electromigration limits.
 
 On sky130A, the core is one stack, the second stage split across its axis
 in rows of its own, M7 above the tail and M6 below the mirror, as the rows
-engine drew it, and the compensation a frame beside it, CC over RZ, the
+engine drew it, with a well tap between the tail and the pair
+(`well_tail`), and the compensation a frame beside it, CC over RZ, the
 core's ground rail and RZ's tap's rail level (`align=("ground", "rz")`).
 The gf180mcuD core's column order doesn't fit sky130A's rows, so the
 tail's columns stand outside the inner inputs' (composition.md, section
@@ -43,6 +44,18 @@ core's axis between them too, below out, across to a lane (L), which
 stands left of CC on CC's lines as well as RZ's, so that its run stands
 apart from CC's terminals whatever RZ's length, and down it to RZ; and
 vss along the line of the ground rail and RZ's tap's.
+
+The tap rows keep every point of every row's diffusion within the PDK's
+latch-up distance of a tap. sky130A holds its blocks to 6 um, SkyWater's
+distance where the chip doesn't mark them low tap density
+(ic/ledare/docs/proposals/signoff.md, decision 4), which the tail's row,
+the middle of sky130A's three PMOS rows between the top tap row and the
+well tap below the pair, meets only with `well_tail` below it, which
+stands between the tail's gates' access, on ibias, and the pair's, on the
+inputs, which cross it on their columns. gf180mcuD's tap rows meet its
+20 um, so its picture, one of its own, draws none there
+(decisions/blocks.md, "Where one picture draws a block on both PDKs, its
+tap rows go on both, ...").
 
 The core's columns, the inputs' and the tail's, the supplies' straps and
 out's, mirror about its axis (`SYMMETRY`, `frame="core"`), the inputs
@@ -151,6 +164,7 @@ source       ║ [       ║           ║     ║ vdd.sd↑         ║        
              ║         ║           ║     ║         ║       ║           ║           ║       ║         ║     ║           ║         ║           [                                       ]
 tail         ║         ║         [ ║     ║         ║       ║           ║ ibias.sd+g║       ║         ║     ║ ]         ║         ║           [                                       ]
              ║         ║           ║     ║         ║       ║  ibias.g↓ •           ║       ║         ║     ║           ║         ║           [                                       ]
+well_tail    ║ [───────║───────────•─────║─────────║───────║───────────────────────║───────║── vdd ──║─────•───────────║───────] ║           [                                       ]
              ║         ║           ║     • inn.g↑  ║       • inp.g↑         inn.g↑ •       ║  inp.g↑ •     ║           ║         ║           [                                       ]
 input        ║         ║   [       ║               ║                                       ║               ║       ]   ║         ║           [                                       ]
              ║         ║           ║       y.sd↓ ━━║━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━║━━ y.sd↓       ║           ║         ║           [                                       ]
@@ -308,6 +322,7 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
         tap("vdd", name="top"),
         row("M7 | M7", name="source", sd="up"),
         row("M5 M8 | M8 M5", name="tail", sd="up"),
+        tap("vdd", name="well_tail"),
         row("M1 M2 | M1 M2", name="input", sd="down"),
         tap("vdd", name="well"),
         tap("vss", name="substrate"),

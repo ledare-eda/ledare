@@ -156,21 +156,30 @@ history.
   rows' bottoms (the block aligns them at the rails since, `align=("ground",
   "rz")`). *Proposal:* no order between two runs that the column between
   them joins, at the column's cells.
-- **On sky130A, a parent's `connect` across the Miller OTA finds no room
-  for its top-edge pins** (!229, !234). The inputs' and `ibias`'s pins
-  reach the top edge, at y = 30.47 µm, the inputs' from their gates
-  (`↕`), but the compensation's `m4` stands just below it, CC's `n`
-  plate to y = 29.965 µm and `out`'s `m4` column to 30.165 µm, which
-  leaves 0.305 µm, less than an `m4` wire and its spacing (0.3 µm each).
-  So `Layout.connect` in a parent whose port is the net, whose trunk
-  crosses the cell, refuses all three ("no room for a wire of inp across
-  the blocks", in !234's review); a trunk that ends at the pin, from a
-  block placed to the left, joins them, and on gf180mcuD a trunk across
-  the cell joins all three, at y = 29.245 µm. Such a parent draws its
-  own route on sky130A. *Proposal:* `connect` runs a trunk past the edge
-  that every pin it joins reaches, outside the cells, or a block keeps
-  an `m4` lane free below an edge where its schematic says that a parent
-  joins its ports.
+- **A parent's `connect` across a block needs a free `m4` lane below the
+  edge that its pins reach, which the block's own metal can take**
+  (!229, !234, !293). The Miller OTA's inputs' and `ibias`'s pins reach
+  its top edge, the inputs' from their gates (`↕`), but on sky130A its
+  compensation's `m4` stands just below it, CC's `n` plate to
+  y = 29.965 µm and `out`'s `m4` column to 30.165 µm, which left
+  0.305 µm below the edge at 30.47 µm, less than an `m4` wire and its
+  spacing (0.3 µm each). So `Layout.connect` in a parent whose port is
+  the net, whose trunk crosses the cell, refused all three ("no room for
+  a wire of inp across the blocks", in !234's review); a trunk that ends
+  at the pin, from a block placed to the left, joined them, and on
+  gf180mcuD a trunk across the cell joins all three. Such a parent drew
+  its own route on sky130A, until !293's well tap between the tail and
+  the pair stood the cell 0.57 µm taller: the edge at 31.04 µm, 0.875 µm
+  above `out`'s column, and a scratch parent's trunk joins all three at
+  y = 30.63 µm. Nothing noticed that: no test places the Miller OTA in a
+  parent, as no block uses it, so only a probe found it, and a block's
+  change that took the room away would go as unseen. *Proposal:*
+  `connect` runs a trunk past the edge that every pin it joins reaches,
+  outside the cells, or a block keeps an `m4` lane free below an edge
+  where its schematic says that a parent joins its ports; and a
+  framework test that places each block whose schematic names an edge
+  for its ports in a parent and joins them with `connect`, pinning which
+  join, so that a change to the room at a block's edge shows in review.
 - **Nothing routes rows that no picture was written for** (!230). The
   rows engine routed any rows; a picture routes the rows it was drawn
   for. So the tests over a matrix of devices now check placement alone:
@@ -1678,6 +1687,20 @@ history.
   figure prints what to list. *Proposal:* a `bazel run` target per block
   that writes a check's entries into the block's constant from the built
   reports, as the qualification table's does into its file.
+
+- **Each block of step 5b copies the same test of its taps at 6 µm**
+  (!293). Until 5c sets sky130A's descriptor at 6 µm, nothing draws a
+  block at a figure that its descriptor doesn't give, so each block's
+  layout test copies the descriptor, sets every step of its tap-distance
+  rules to 6000 nm, draws the cell at both figures, compares their
+  fingerprints and measures the cell with `tap_distance.findings`: the
+  Miller OTA's test is the low-offset OTA's (!287) but for the block's
+  names and a clause of its comment, about 30 lines, and 5b-3 to 5b-5
+  will copy it three times more. Once 5c sets the figure, the sign-off
+  test holds every block to it, so the five copies check what it checks,
+  each drawing its sky130A layout twice more. *Proposal:* a function
+  beside `tap_distance.findings` that gives the PDK with the hazard's
+  figure set, for tests and probes, and 5c deleting the five tests.
 
 ## Deferred
 

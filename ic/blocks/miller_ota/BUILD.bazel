@@ -116,16 +116,16 @@ picture_explain(
 
 # The pictures' kept form, their pins and the edges that they reach, the
 # gaps between the frames that the parameters state, the bottom rails level,
-# what the pictures refuse (stage_gap on sky130A) and other sizes that they
-# draw. The tests of Ledare on the pictures are
-# //ic/framework_tests:miller_ota_picture_test.
+# what the pictures refuse (stage_gap on sky130A), other sizes that they
+# draw, and the tap distance on sky130A at 6 um. The tests of Ledare on the
+# pictures are //ic/framework_tests:miller_ota_picture_test.
 py_test(
     name = "miller_ota_layout_test",
-    # It draws the layout 15 times, 9 of them on gf180mcuD, in 36 s at a
-    # load average under 10 on 32 cores; 14 times in 51 s while the
-    # frames aligned at their tops, when gf180mcuD's gaps grew to the wide
-    # wires' room in 17 lowerings rather than 5. As small, it timed out at
-    # 60 s at a load average of 65 to 80.
+    # It draws the layout 17 times, 9 of them on gf180mcuD, and two of
+    # sky130A's for the tap distance, at 6 um and at the descriptor's
+    # figure: 38 s, run beside the package's other tests from a load
+    # average of 1 on 32 cores. As small, it timed out at 60 s at a load
+    # average of 65 to 80.
     size = "medium",
     srcs = ["miller_ota_layout_test.py"],
     deps = [
@@ -134,9 +134,12 @@ py_test(
         ":miller_ota_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
     ],

@@ -20,8 +20,8 @@ any is listed (!285), 7b, the switching blocks' excursions listed
 (!288), 4b, Magic's antenna check of each piece of a node (!289), 5b-1,
 the low-offset OTA's tap rows (!287), 6c, resistor current density,
 SKY130's high-voltage wells and the sign-off answers in files of their
-own (!290), and 7c, the excursions listed per node, as the user decided
-(!292).
+own (!290), 7c, the excursions listed per node, as the user decided
+(!292), and 5b-2, the Miller OTA's tap row (!293).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1686,6 +1686,16 @@ order in which they're built, below the list.
    it from 5c, and measures it as the sign-off test will: the same cell as
    at 15 µm, every diffusion within 6 µm, which 5a-2's reach lets the
    lowering draw and 5a's didn't.
+
+   5b-2 is **built** (!293): the Miller OTA's sky130A core has a well tap
+   between the tail and the pair (decisions/blocks.md, "The Miller OTA's
+   sky130A core has a well tap between the tail and the pair, ..."), and
+   its gf180mcuD picture, one of its own, none (decision 13). Its tail,
+   the middle of the sky130A core's three PMOS rows, is 4.85 µm from its
+   taps, where it was 8.18 µm, and its worst sky130A diffusion the
+   driver's, 5.21 µm, 0.87 of 6 µm, as before; its sky130A cell is 1.9 %
+   larger. Its layout test draws the sky130A cell at 6 µm and measures
+   it, as 5b-1's does.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -1938,7 +1948,8 @@ it reads, and what else is in flight:
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5a-2 (!291, built) | 5 | The reach of a row that two tap rows hold together, by the more of L − t − F and 2(L − t) − S, S the greatest sum of a point's distances to each (`widest_sum`), t the module's tolerance; the premise that it is derived from, and a test that probes it. No layout moves | 5a |
 | 5b-1 (!287, built) | 5 | Tap rows in the low-offset OTA, one between each quad's rows on both PDKs, with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2 |
-| 5b-2 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a-2; the Miller OTA's, !272 merged |
+| 5b-2 (!293, built) | 5 | Tap rows in the Miller OTA, a well tap between the tail and the pair on sky130A, whose picture is its own (decision 13), with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2, !272 merged |
+| 5b-3 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a-2 |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |
@@ -2135,3 +2146,8 @@ answered the question that step 5a's review raised; and 7 again on
     trade-off that a finished block accepts, as the proposal listed it
     with the checks of Ledare's own ([Exceptions and
     opt-outs](#exceptions-and-opt-outs)).
+13. **Where one picture draws a block on both PDKs, its tap rows go on
+    both; where each PDK has a picture of its own, a tap row goes only
+    on the PDK that needs it**, decided on 5b-1 (!287) and 5b-2 (!293)
+    ([decisions/blocks.md](../decisions/blocks.md), "Where one picture
+    draws a block on both PDKs, its tap rows go on both, ...").

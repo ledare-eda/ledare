@@ -159,7 +159,7 @@ GAPS = {
         (5860, 1630),
         (625, 260, 1945, 460, 1285, 180, 915, 670, 915, 460, 915, 345, 1200),
     ),
-    "sky130A": ((5000,), (340, 975, 370, 1760, 870, 1135, 370, 500, 1200)),
+    "sky130A": ((5000,), (340, 975, 310, 310, 1760, 870, 1135, 370, 500, 1200)),
 }
 
 TECHNIQUES_STATED = {
@@ -176,10 +176,10 @@ TECHNIQUES_STATED = {
         "where two such wires meet at a via",
     ],
     "sky130A": [
-        'clear("input"): holds: input\'s brackets, L20C29–115, hold the metal of '
+        'clear("input"): holds: input\'s brackets, L21C29–115, hold the metal of '
         "inn, inp, tail, vdd, x and y only, the rows' devices' terminals and bulks "
         "and their taps' nets",
-        'clear("load"): holds: load\'s brackets, L32C39–105, hold the metal of vss, '
+        'clear("load"): holds: load\'s brackets, L33C39–105, hold the metal of vss, '
         "x and y only, the rows' devices' terminals and bulks and their taps' nets",
     ],
 }
@@ -223,12 +223,12 @@ ROUTING_GF180MCUD
     tolerated: move_column 118>113: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
     tolerated: swap_columns 114>118: load.y.sd.collect.spine below via.B.tail+2
 ROUTING_SKY130A
-  ROUTING_SKY130A: 127 same, 114 symmetry
+  ROUTING_SKY130A: 128 same, 114 symmetry
     moves and swaps: 9 same, 23 symmetry
     symmetry: insert_columns 15-42 55-72 85-92 103-130, delete_columns 20-23 37 39 55-59 61 71 85-91 103-105 107 121-124, insert_lines 4 5 8 9, move_column 24>(21-23) 36>(38) 60>(55-59 62 63) 72>(71 74) 84>(86-91) 108>(107) 120>(122-124)
-    tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-tail+2
+    tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-well_tail+1
     tolerated: insert_lines 11: wire.O.L1-top+2 left of wire.D.top-cc+1
-    tolerated: insert_lines 39: wire.S.substrate-ground left of wire.O.driver+1-ground+2
+    tolerated: insert_lines 40: wire.S.substrate-ground left of wire.O.driver+1-ground+2
 """
 
 
