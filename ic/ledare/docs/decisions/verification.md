@@ -2700,11 +2700,12 @@ the check would be rated on two figures of two kinds, a resistor over the
 model's range reading as one over the guideline; and the listing would
 need a second `at_most` in an entry, or a second item form, `R1:
 preferred`, which `CHECKS` and the test would tell from `R1`. As a hazard
-of its own, gf180mcuD's absent guideline is its unchecked answer, the
-table rates the guideline on a line of its own, and a resistor is listed
-as `R1`. Its answer is a `ResistorCurrents` of its own, marked
-`guideline`, of a kind of its own (pdks_and_tools.md, "A PDK's resistor
-current figures are each resistor class's, ..."). Its action,
+of its own, gf180mcuD's absent guideline is its unchecked answer, which
+the sign-off table doesn't list, the table rates the guideline on a line
+of its own on sky130A, and a resistor is listed as `R1`. Its answer is a
+`ResistorCurrents` of its own, marked `guideline`, of a kind of its own
+(pdks_and_tools.md, "A PDK's resistor current figures are each resistor
+class's, ..."). Its action,
 `:<block>_<pdk>_preferred_resistor_currents_report`, runs
 resistor_currents_main.py given its hazard
 (preferred_resistor_currents_main.py), so it measures as the figure's
@@ -2924,18 +2925,18 @@ checks', the matching, symmetry and electromigration checks', the voltage,
 resistor current and high-voltage wells' checks', and the spec's before
 and after layout. The program loads each process's whole catalogue
 (`pdk.signoff`), for the source of the figures that a check holds where
-its report doesn't carry it (the electromigration limits'), and the reason
-of each hazard that nothing checks. It judges each report with its test's
+its report doesn't carry it (the electromigration limits'), and which
+hazards nothing checks, with why. It judges each report with its test's
 own verdict, the functions that the test calls: reading.py's, DRC's by key
 (`drc_problems`), as DRC and each hazard that a deck answers have a line
 each; matching_reading.py's; the electromigration package's report.py's;
 the pool checks' readers'; and the spec's reading.py's. So a line says
 what the test decides, and a check that fails says what fails it, in its
 test's words; a hazard that the PDK answers as unchecked shows its test's
-failure too, a listing of it among them, rather than the PDK's reason
-alone; and the block's own opt-out reads as the block's ("Unchecked, as
-its BUILD.bazel lists: ..."), apart from what the PDK leaves unchecked,
-which reads as the PDK's reason, Unsupported (below).
+failure too, a listing of it among them, rather than no line; and the
+block's own opt-out reads as the block's ("Unchecked, as its BUILD.bazel
+lists: ..."), apart from what the PDK leaves unchecked, which isn't listed
+(below).
 So what
 the block lists reaches tests alone, as "A check's action measures, and
 its test judges by what the block lists" has it, and an edit of a
@@ -2960,10 +2961,12 @@ and its binary, which doesn't read it, writes the first. *Rejected:*
   directory of one file, or a package's files crowded by its variants'
   tables, as the current mirror's six).
 
-**A line of the sign-off table is rated, OK, Not OK, Unchecked or
-Unsupported, and says in a few words what came of its check and what
-checked the block, its worst ratio to two significant figures naming
-every item at it, and nothing that a run or a small change moves.** Its
+**A line of the sign-off table is rated OK, Not OK, Unchecked or
+Unsupported, what Ledare can't check yet in the block, and says in a few
+words what came of its check and what checked the block, its worst ratio
+to two significant figures naming every item at it, and nothing that a
+run or a small change moves; a line that the PDK can't support in the
+block isn't listed or counted, nor has what is the chip's a line.** Its
 columns are "Check | Result | What checked it", the check rated after
 its name, "DRC: OK", as the user decided on 2026-10-30
 (proposals/done/signoff.md, decision 9): OK where the check identified no
@@ -2971,57 +2974,86 @@ issue; Not OK where it identified one, also one that the block's
 BUILD.bazel accepts, whose result says what it accepts and why, or that
 leaves the block unfinished; Unchecked where the block leaves the line
 unchecked, as it could change: what its BUILD.bazel's `unchecked` lists,
-a block without a spec or without a layout; and Unsupported where the
-PDK or Ledare doesn't support checking the line in what the block has: a
-hazard that the PDK answers unchecked or doesn't answer, what Ledare has
-no rules for yet (a matched group of capacitors, resistors or instances,
-which neither the matching test nor the symmetry check holds, nor the
-drops, and, of the symmetry check and the drops, a group whose members
-are in parallel, on the same nets, which the extracted netlist can't
-tell apart), a line checked in part where no source gives a figure for
-anything that it measured, the report's own reason that a check had
-nothing to read, which a passing test leaves only to the PDK's, and what
-is the chip's. Neither is Not OK. A device that the block chose, as the
-voltage divider's poly resistor, for which GF180MCU gives no voltage, or
-the cdac's capacitors, isn't an opt-out: the block has it for what it
-does, and the PDK or Ledare doesn't support checking it, so its line is
-Unsupported. The user asked to part what isn't about the block from
-Unchecked the same day, as one Unchecked said both that a block opted
-out of a check (the double tail's drops) and that the PDK or Ledare
-doesn't check it (stress migration on gf180mcuD): "It would be useful to
-be able to see OK/Unchecked/Not OK for things that are about the block,
-and then finally count things that aren't about the block; that count is
-much less important to me when I try to judge the block." The word
-"Unsupported", the chip's line counted under it and the lines of a
-device that a block chose were proposed with !305, and the user approved
-it with them (2026-10-30). So each process's heading counts the block's
-three ratings first, in that order, then the Unsupported lines after a
-semicolon, as the user asked, each only where a line is of it, as the
-user asked on !305 ("I would prefer if the ones with a count of zero
-would not be listed"): "gf180mcuD: 11 OK, 1 Unchecked, 2 Not OK; 8
-Unsupported", "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported", and
-"gf180mcuD: 8 Unsupported", without a semicolon, where none is the
-block's; and an Unsupported line's result is its reason alone, "GF180MCU
-publishes no rules for stress migration", as its rating says the rest,
-where the block's own keeps "Unchecked, as its BUILD.bazel lists: ...".
-A line checked in part, as the voltages with a quantity that no figure
-holds, is rated on what was checked, and Unsupported where that is
-nothing. A line unchecked through the block and through the PDK or
-Ledare too is rated by whether the block could change it: Unchecked, as
-the resistor currents of a spec that refuses DC states, which a DC state
-would hold, though no figure holds its activities' currents;
-Unsupported, as a hazard that the PDK answers unchecked, which the
-block's `unchecked` names too. A failing test's line, and a listing of a
-hazard that the PDK answers unchecked, are Not OK whatever else the line
-is. A check with nothing at risk in the block, no matched group, no
+a block without a spec or without a layout; and Unsupported where Ledare
+can't check the line yet in what the block has, what it has no rules
+for yet: a matched group of capacitors, resistors or instances, which
+neither the matching test nor the symmetry check holds, nor the drops;
+of the symmetry check and the drops, a group whose members are in
+parallel, on the same nets, which the extracted netlist can't tell
+apart; and a hazard that the PDK's descriptor, which is Ledare's,
+doesn't answer, which `DescriptorTest` refuses. A line that the PDK
+doesn't support checking in what the block has, a hazard that the PDK
+answers unchecked, a line checked in part where no source gives a figure
+for anything that it measured, and the report's own reason that a check
+had nothing to read, which a passing test leaves only to the PDK's, is
+Unlisted, which the table neither lists nor counts. Neither is Not OK.
+A hazard answered unchecked until the step of proposals/done/signoff.md
+that builds its check, as the PDKs' sign-off files allow, would be
+Ledare's gap, but its line would be Unlisted with the PDK's, as an answer
+doesn't
+say whose reason it is: the first hazard so answered needs a mark of
+whose reason it is (framework_feedback.md, "A report's `unchecked`
+doesn't say whose reason it is"). The sign-off files' convention doesn't
+say so, as an edit of either file, a comment too, reruns every layout's
+sign-off, matching, resistor current and high-voltage wells' report
+actions on its PDK. What is the chip's (proposals/done/signoff.md, "What
+is the chip's") has no line: the table's introduction names it, "pads,
+ESD, I/O latch-up, the seal ring, fill and density, and die corners, which
+no block's check settles". A device that the block chose, as the voltage
+divider's poly resistor, for which GF180MCU gives no voltage, or the
+cdac's capacitors,
+isn't an opt-out: the block has it for what it does, and the PDK or
+Ledare doesn't support checking it, so its line is Unlisted or
+Unsupported. The user decided on 2026-10-31 (!309), as more sign-off
+checks, some of them PDK-specific, were added, not to list what the PDK
+doesn't support: "When I read the signoff checks document for a GF180MCU
+block, there is very little value in seeing that a check was not done
+because it can't be done because the PDK doesn't support it"; and then
+to list Ledare's gaps: "maybe it would be useful to list Ledare
+functionality gaps in the signoff docs too. That could be something that
+a block author wants to know about. Showing them as unsupported could be
+helpful". Ledare's gaps are kept in layout_coverage.md and
+framework_feedback.md too, where the user tracks them ("Gaps in Ledare I
+think are better kept in the docs I use to keep track of functionality
+gaps, such as layout_coverage.md or framework_feedback.md"), and the
+table's introduction names layout_coverage.md and says that the PDK's
+and the chip's checks aren't listed, so that a reader doesn't take its
+lines for every check that sign-off asks. Each process's heading counts
+the block's three ratings first, in the user's order, OK, Unchecked,
+Not OK, then the Unsupported
+lines after a semicolon, each only where a line is of it, as the user
+asked on !305 ("I would prefer if the ones with a count of zero would
+not be listed"): "gf180mcuD: 11 OK, 1 Unchecked, 2 Not OK", "sky130A: 12
+OK; 3 Unsupported". No line of the chip's, as it is neither the block's
+gap nor Ledare's, and the count after a semicolon, as !305 had it, were
+proposed with !309, for the user to confirm. `lines`
+(ic/ledare/layout/signoff/table.py) rates every line and drops the
+Unlisted ones as it returns them, in one place, so that the rule is one
+line of code and each check's rating stays what its tests pin. A line
+checked in part, as the voltages with a quantity that no figure holds,
+is rated on what was checked, and Unlisted where that is nothing. A line
+unchecked through the block and through the PDK or Ledare too is rated
+by whether the block could change it: Unchecked, as the resistor
+currents of a spec that refuses DC states, which a DC state would hold,
+though no figure holds its activities' currents; Unlisted, as a hazard
+that the PDK answers unchecked, which the block's `unchecked` names too.
+A line that the PDK and Ledare both leave unchecked is rated by which of
+them would have to change for it to be checked: Unsupported where
+Ledare would, whether or not the PDK would too; Unlisted where the PDK
+alone would. A failing test's line, and a listing of a hazard that the
+PDK answers unchecked, are Not OK whatever else the line is, so listed.
+A check with nothing at risk in the block, no matched group, no
 resistor, no well, identifies no issue: OK. A placed block's shortfall
 that its own block's test checks and lists is an issue of the parent's
-cell too: Not OK. Each
-process has a line for DRC, LVS, matching, symmetry and the drops, for
-each hazard of its catalogue in the catalogue's order, for the spec and
-for what is the chip's (proposals/done/signoff.md, "What is the chip's"), a
-check's named by its key, the drops' of their own as they are a check of
-their own ("The symmetry test reads `symmetry` and `drops`, ..."). What
+cell too: Not OK. Each process has a line for DRC, LVS, matching,
+symmetry and the drops, for each hazard of its catalogue in the
+catalogue's order, and for the spec, but those rated Unlisted, as a
+hazard that the PDK answers unchecked is, unless the block lists it or
+its test fails, where it is Not OK; a check's named by its key, the
+drops' of their own as they are a check of their own ("The symmetry test
+reads `symmetry` and `drops`, ..."). So no process is left
+without a line: DRC's, or, of a block without a layout, the line that
+says so, and the spec's are never Unlisted. What
 checked it: the decks with their options, a hazard's deck on its own line,
 the figures' source and their kind where it isn't a rule's (model validity,
 a guideline), and the DC states, the activities and the conditions read.
@@ -3050,9 +3082,9 @@ multiple of each device class's least L and W, ..."); a figure that is a
 least, the tap contacts', as the worst value's ratio to it, below 1 where
 it falls short and at 1 too
 ("Worst 1.1 of at least 3 %"), and a bound that the block accepts of it in
-the same terms ("at least 0.89 of the figure"); each hazard that nothing
-checks, with the PDK's reason; and, for a block without a layout, one
-line that its layout's checks don't apply. A passing line gives no place,
+the same terms ("at least 0.89 of the figure"); and, for a block without
+a layout, one line that its layout's checks don't apply. A passing
+line gives no place,
 no worst item's value, state or condition, no count of what was compared,
 and not the cell's name, whose content hash every change of the circuit
 moves; a failing line gives its test's words, which do. So a change that
@@ -3077,6 +3109,26 @@ nodes. *Rejected:*
   or its unfinished state, as a pass), and an unchecked or unsupported
   line rated Not OK (the user: "unchecked should not result in a 'Not OK'
   rating");
+- the PDK's lines listed, Unsupported, each process's heading counting
+  them after a semicolon, "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported",
+  as !305 had it (the user saw "very little value" in them, and they grow
+  with each check that one PDK answers and the other answers unchecked,
+  a line in every table of that process);
+- the PDK's lines listed, but not counted (the user asked "not list or
+  count the unsupported checks at all");
+- the PDK's lines in a section of their own at the end of each process
+  (the same lines, moved: they are alike in every table of the process,
+  and the PDK's sign-off file, `<pdk>_signoff.textproto`, gives each
+  hazard that it answers unchecked once, with why);
+- Ledare's gaps unlisted too, as !309 first had it (the user: "maybe it
+  would be useful to list Ledare functionality gaps in the signoff docs
+  too. That could be something that a block author wants to know
+  about"), or kept in layout_coverage.md and framework_feedback.md alone,
+  as the user said first;
+- a line of the chip's, listed Unsupported, or rated and dropped, as !309
+  first had it (it is neither the block's gap nor Ledare's, and alike in
+  every table, and the introduction names it, where a dropped line said
+  it nowhere);
 - one Unchecked for what the block leaves unchecked and what no block
   can check, as the table first had it (a reader judging the block
   couldn't tell an opt-out that the block could undo from what every
@@ -3088,8 +3140,6 @@ nodes. *Rejected:*
 - "Unimplemented" for what isn't the block's (it would say that Ledare
   will build what the PDK doesn't publish, where "Ledare never chooses a
   figure that a PDK doesn't publish", decisions.md);
-- the chip's line out of the counts (it is a line of the table that
-  isn't about the block, as the user put it, so it counts there);
 - every rating with its count, a 0 too, so that every heading reads
   alike, as the heading first had it, which the user changed;
 - what checked it before the result, as the proposal first had it (the

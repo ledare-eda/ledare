@@ -8,7 +8,10 @@ step of [Steps](#steps), 1, the probe (!273), 2a (!275), 2b (!276), 2c
 (!284), 6b-2 (!302), 6c (!290), 6d (!299), 7a (!285), 7b (!288), 7c
 (!292), 8a (!286), 8b-1 (!301), 8b-2 (!303), 8b-3 (!306), 8b-4 (!304),
 8c (!308) and 9 (!307), and beside them the sign-off table's fourth
-rating, Unsupported, as the user asked (!305, decision 9); with 8c, the
+rating, Unsupported, as the user asked (!305, decision 9), which since
+!309 rates what Ledare can't check yet alone, as what the PDK can't
+support isn't listed or counted, as the user decided on 2026-10-31
+(decision 9); with 8c, the
 StrongARM's ceiling on its clock's coupling on gf180mcuD re-derived, as the
 user asked (2026-10-31, [Steps](#steps), step 8). The four
 questions that step 1's probe raised are answered in decisions 3, 4, 7
@@ -123,8 +126,10 @@ publish enough to check goes on a list of its own. What it proposes:
   and what came of it ("Magic's full DRC deck and KLayout's: no
   violations"), not every rule. Detail follows only where there is more
   to say than that it passed: the worst ratio to a figure, what the
-  block lists and why, what a check left out. A hazard that nothing
-  checked has its line too, with the reason.
+  block lists and why, what a check left out. A hazard that the block
+  leaves unchecked has its line too, with the reason, as has what Ledare
+  can't check yet in the block; one that the PDK can't support in the
+  block has none (decision 9).
 - **Columns in a sweep**, so that a search of sizes meets the figures
   as it goes. In a sweep with a layout, the voltages simulate nothing
   more than `em` does: they come from the same simulations, which a sweep runs once
@@ -607,12 +612,14 @@ So the second rule, for decisions.md:
 
 Its reader doesn't know what Ledare checks: a reviewer, a designer who
 uses the block, an agent comparing blocks. The table tells them, for
-each PDK, every check that ran on the block, what came of it and what ran
-it, so that what a pass covers, and what it doesn't, needs no
-knowledge of Ledare's features. Each line is rated OK, Not OK,
-Unchecked or Unsupported, each PDK's heading counts the block's three
-ratings and then, apart, what isn't about the block, and a line's result
-comes before what checked it (decision 9). It is abbreviated: a line per
+each PDK, every check that sign-off asks of the block but those that the
+PDK can't support in it, what came of it and what ran it, so that what a
+pass covers, and what it doesn't, needs no knowledge of Ledare's
+features. Each line is rated OK, Not OK, Unchecked or Unsupported, what
+Ledare can't check yet in the block; what the PDK can't support in the
+block isn't listed; each PDK's heading counts the block's three ratings
+and then, apart, the Unsupported lines; and a line's result comes before
+what checked it (decision 9). It is abbreviated: a line per
 check, not per rule, and a check that passed says so in a few words.
 Detail follows only where there is more to say:
 - the worst value against a figure, as a ratio, and where;
@@ -624,14 +631,17 @@ Detail follows only where there is more to say:
 - the kind of figure where it isn't a rule: model validity, a
   guideline.
 
-A hazard that nothing checked has its line too, with the descriptor's
-reason, as do those that the PDKs don't publish enough to check. A last
-line names what is the chip's ([What is the chip's](#what-is-the-chips)),
-and a block without a layout says that its layout's checks don't apply.
+A hazard that the block leaves unchecked has its line too, with the
+block's reason, as has a check that Ledare can't make yet in the block,
+Unsupported, with Ledare's; one that the PDK answers unchecked, or doesn't
+publish enough to check, has none, as the user decided on 2026-10-31
+(decision 9); nor has what is the chip's ([What is the
+chip's](#what-is-the-chips)), which the table's introduction names. A
+block without a layout says that its layout's checks don't apply.
 
 For the resistor-load preamplifier on sky130A, abridged, with the lines
 of checks that aren't built yet in their form, without figures, under its
-heading, `## sky130A: 9 OK; 2 Unsupported`, of the lines shown:
+heading, `## sky130A: 9 OK`, of the lines shown:
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -643,9 +653,7 @@ heading, `## sky130A: 9 OK; 2 Unsupported`, of the lines shown:
 | Electromigration: OK | Worst 0.88 of its limit, the straps' `via2`. `li`, `contact` and `capm` unchecked: the LEF doesn't limit them. No activity: "biased at DC: ...", as the spec says | SKY130's limits, from the standard cells' tech LEF at 90 °C, at the spec's 3 DC states, every MOSFET and passive corner and the use's supplies |
 | Tap distance: OK | Worst …, and where | SkyWater's 6 µm, outside areaid.ld |
 | Voltages: OK | Worst …, and where | SKY130's model validity ranges, not limits for a device's life |
-| Well bias: Unsupported | SkyWater's latch-up rules are under NDA | |
 | Spec: OK | All pass | Its requirements, before and after layout, at their conditions |
-| The chip's: Unsupported | Pads, ESD, the seal ring, fill and density: no block's check settles them | |
 
 The antenna's line gives no worst figure: its deck, as every deck, reports
 what breaks its rules alone (decisions/verification.md, "SKY130's antenna
@@ -2598,40 +2606,60 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
    what was checked**: a line per check that ran, in words, rather than
    every rule ("Magic's full DRC deck: no violations"), with detail only
    where there is more to say than that it passed, and a line for each
-   hazard that nothing checked, with the reason. *Rejected:* listing
+   hazard that nothing checked, with the reason (but what the PDK can't
+   support in the block, as the user changed it on 2026-10-31, below).
+   *Rejected:* listing
    every rule that each deck checks, which that reader can't weigh
    either ([The sign-off table](#the-sign-off-table)). Decided by the
    user on reviewing 2e (!295), 2026-10-30:
-   - **Each line is rated in its first column**, "DRC: OK", "DRC: Not OK",
-     "Drops: Unchecked" or "Aging: Unsupported": OK where the check
-     identified no issue; Not OK where it identified one, also one that
-     the block's BUILD.bazel accepts (the result still says what it
-     accepts and why) and one that leaves the block unfinished; Unchecked
-     where the block leaves the line unchecked, as it could change (its
-     BUILD.bazel's `unchecked`, a block without a spec or a layout);
-     Unsupported where the PDK or Ledare doesn't support checking it in
-     what the block has (a hazard that the PDK answers unchecked or
-     doesn't answer, what Ledare has no rules for yet, what no source
-     gives a figure for, what is the chip's), its result its reason
-     alone. Neither is Not OK. A line checked in part, as the voltages
-     with |V_GB| unchecked, is rated on what was checked. Each PDK's
-     heading counts the block's three ratings in that order, then the
-     Unsupported lines after a semicolon, each only where a line is of
-     it, "gf180mcuD: 11 OK, 1 Unchecked, 2 Not OK; 8 Unsupported",
-     "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported". Changed on 2026-10-30,
-     after 2e's tables: one Unchecked had said both that a block opted
-     out of a check and that the PDK or Ledare doesn't check it, and the
-     user asked to part them and count what isn't about the block after
-     the rest: "it would be useful to be able to see OK/Unchecked/Not OK
-     for things that are about the block, and then finally count things
-     that aren't about the block". The word "Unsupported", the chip's line
-     counted under it and the lines of a device that the block chose (the
-     voltage divider's gf180mcuD poly resistor, the cdac's capacitor
-     groups) were proposed with !305, and the user approved it with them.
-     On !305 the user also asked that a count of 0 not be listed: "I
-     would prefer if the ones with a count of zero would not be listed",
-     where every heading had listed all three (decisions/verification.md,
-     "A line of the sign-off table is rated, ...").
+   - **Each line is rated in its first column**, "DRC: OK", "DRC: Not
+     OK", "Drops: Unchecked" or "Matching: Unsupported": OK where the
+     check identified no issue; Not OK where it identified one, also one
+     that the block's BUILD.bazel
+     accepts (the result still says what it accepts and why) and one that
+     leaves the block unfinished; Unchecked where the block leaves the
+     line unchecked, as it could change (its BUILD.bazel's `unchecked`, a
+     block without a spec or a layout); Unsupported where Ledare can't
+     check it yet in what the block has (what it has no rules for yet: a
+     matched group of capacitors, resistors or instances, a group whose
+     members are in parallel, a hazard that its descriptor of the PDK
+     doesn't answer). A line that the PDK doesn't support checking in
+     what the block has (a hazard that the PDK answers unchecked, what no
+     source gives a figure for) isn't listed, and what is the chip's has
+     no line. Neither is Not OK. A line checked
+     in part, as the voltages with |V_GB| unchecked, is rated on what was
+     checked. Each PDK's heading counts the block's three ratings in the
+     user's order, OK, Unchecked, Not OK, then the Unsupported lines after
+     a semicolon, each only where
+     a line is of it, "gf180mcuD: 11 OK, 1 Unchecked, 2 Not OK", "sky130A:
+     12 OK; 3 Unsupported". Changed on 2026-10-30, after
+     2e's tables: one Unchecked had said both that a block opted out of a
+     check and that the PDK or Ledare doesn't check it, and the user asked
+     to part them and count what isn't about the block after the rest:
+     "it would be useful to be able to see OK/Unchecked/Not OK for things
+     that are about the block, and then finally count things that aren't
+     about the block". The word "Unsupported", the chip's line counted
+     under it and the lines of a device that the block chose (the voltage
+     divider's gf180mcuD poly resistor, the cdac's capacitor groups) were
+     proposed with !305, and the user approved it with them. On !305 the
+     user also asked that a count of 0 not be listed: "I would prefer if
+     the ones with a count of zero would not be listed", where every
+     heading had listed all three. Changed by the user on 2026-10-31
+     (!309): what the PDK doesn't support, which !305 listed as
+     Unsupported and counted after a semicolon, "gf180mcuD: 13 OK, 1 Not
+     OK; 8 Unsupported", is neither listed nor counted, as more sign-off
+     checks, some of them PDK-specific, were added: "When I read the
+     signoff checks document for a GF180MCU block, there is very little
+     value in seeing that a check was not done because it can't be done
+     because the PDK doesn't support it"; and Ledare's gaps stay listed,
+     Unsupported, and are kept in layout_coverage.md and
+     framework_feedback.md too: "maybe it would be useful to list Ledare
+     functionality gaps in the signoff docs too. That could be something
+     that a block author wants to know about. Showing them as unsupported
+     could be helpful". No line of the chip's, and the Unsupported lines
+     counted after a semicolon, were proposed with !309, for the user to
+     confirm (decisions/verification.md, "A line of the sign-off
+     table is rated OK, Not OK, Unchecked or Unsupported, ...").
    - **The result comes before what checked it**, "Check | Result | What
      checked it", as it matters more.
    - **A package with more than one table puts each in `signoff/`**, by

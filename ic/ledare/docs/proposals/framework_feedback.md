@@ -992,9 +992,10 @@ history.
   read probes `//ic/ledare/...` with it before it is planned; or each of
   the descriptor's figures that a fixture may break has a comment naming
   the fixtures that sit near it.
-- **A report's `unchecked` doesn't say whose reason it is** (!305). The
-  pool checks' reports put a block without a spec, a spec that declares no
-  DC state and no activity, and a PDK that answers the hazard unchecked in
+- **A report's `unchecked` doesn't say whose reason it is** (!305, !309).
+  The pool checks' reports put a block without a spec, a spec that
+  declares no DC state and no activity, and a PDK that answers the hazard
+  unchecked in
   one string (`pool_measuring.unchecked`), and the electromigration report
   the block's opt-out with the first two. Rating a line Unchecked where
   the block could change it and Unsupported where nothing could meant
@@ -1004,9 +1005,16 @@ history.
   the report's own reason, which its docstring said was the PDK's or a
   block's without a spec, reaches a table's line in no case, and takes
   only the PDK's reason, from a line function called by itself. The table
-  rates it Unchecked, as nothing shows it. *Proposal:* the reports say
-  whose reason it is, the block's or the PDK's, in a field of its own, so
-  that the table rates by it rather than by the path that brought it.
+  rates it Unlisted, as its reason is the PDK's today. Since !309 the
+  table doesn't list what it rates the PDK's, so a block's reason that
+  took that path would hide the block's line, where it had shown it under
+  the wrong rating. A PDK's sign-off file has the same gap: a hazard
+  answered unchecked until the step of signoff.md that builds its check
+  is Ledare's gap, but its answer reads as the PDK's, so the table would
+  hide it; none is so answered today.
+  *Proposal:* the reports say whose reason it is, the block's or the
+  PDK's, in a field of its own, so that the table rates by it rather than
+  by the path that brought it.
 
 ## Usability and ergonomics
 

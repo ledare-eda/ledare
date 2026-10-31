@@ -1152,11 +1152,12 @@ def ledare_block(
     * `name_purity`: a test that the block's code has no side effects.
     * `name_signoff_table_check`: a test that `name_signoff.md` in the
       package (or `signoff_table`) is the block's sign-off table: on each
-      PDK, a line per check that a foundry's sign-off asks for, rated OK,
-      Not OK, Unchecked or Unsupported, what came of it and what checked
-      the block, from every check's report, the PDK's answers to what
-      sign-off checks and what the block lists (see
-      ic/ledare/layout/signoff/table.py). `name_signoff_table`: `bazel
+      PDK, a line per check that a foundry's sign-off asks for, but those
+      that the PDK can't support in the block, rated OK, Not OK, Unchecked
+      or Unsupported, what came of it and what checked the block, from every
+      check's report, the PDK's answers to what sign-off checks and what
+      the block lists (see ic/ledare/layout/signoff/table.py).
+      `name_signoff_table`: `bazel
       run` it with `-- --update` to write the table, which it builds the
       reports for first. It doesn't read the table, so it writes a block's
       first one too. A rule writes their arguments
