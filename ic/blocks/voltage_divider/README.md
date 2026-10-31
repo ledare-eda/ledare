@@ -48,15 +48,18 @@ written as code: the chains follow from the parameters.
   over its resistance from what drives `vin`, the supply in the bench. No
   use gives it a budget, so over corners and temperatures it may draw at
   most a quarter more than it drew when the limit was set: 99.6 µA on
-  SKY130 (at -40 °C, where its 18.1 kΩ is lowest) and 224 µA on GF180MCU
-  (at 125 °C, 14.7 kΩ, with 5 µm units), before layout and within 0.4 µA
-  after; with 6 µm units, GF180MCU's draw 187 µA. Its area may be at most a
-  quarter more than the cell's when the limit was set, with M3 port
-  columns beside the row, 5.32 × 10.29 µm on SKY130 and 6.84 × 7.84 µm on
-  GF180MCU; the cell is now 3.30 × 10.135 µm and 5.53 × 8.84 µm, with M3
-  pins beside the row. As the divider of a
+  SKY130 (at -40 °C, where its 18.1 kΩ is lowest, with 5 µm units) and
+  224 µA on GF180MCU (at 125 °C, 14.7 kΩ, with 5 µm units), before layout
+  and within 0.4 µA after; with 6 µm units, GF180MCU's draw 187 µA, and
+  with 19 µm units SKY130's 28.5 µA. Its area may be at most a quarter
+  more than the cell's when the limit was set on GF180MCU, with M3 port
+  columns beside the row, 6.84 × 7.84 µm, and 80 µm² on SKY130, for units
+  long enough to hold SKY130's preferred current
+  ([Resistor current](#resistor-current)); the cell is now 5.53 × 8.84 µm
+  and 3.30 × 24.135 µm, with M3 pins beside the row. As the divider of a
   reference, such as the one that `ota_low_offset` buffers, it would draw
-  several times the buffer's 30 µA: such a divider needs longer units.
+  several times the buffer's 30 µA on GF180MCU, and about as much on
+  SKY130: such a divider needs longer units.
 * `requirements/`: what a use requires on each PDK, which the spec reads:
   the limits on the ratio's error, the current and the area
   (`VoltageDividerRequirements`), with where each comes from. The total
@@ -65,8 +68,8 @@ written as code: the chains follow from the parameters.
 
 `bazel test //...` runs the whole suite at the parameter files' sizes and at
 `voltage_divider_units2_2`, a variant (`ledare_variant` in `BUILD.bazel`) with
-an even chain of 2 + 2 units, which turns the first unit over: the two
-qualified sizes. The
+an even chain of 2 + 2 units, which turns the first unit over, 14 µm long
+on sky130A where the parameter files' are 19 µm: the two qualified sizes. The
 [qualification record](qualification/README.md) gives the layout's results
 over the full spec at those sizes and at sweep points of the unit length on
 both PDKs, which its sweep reruns on demand, the authored construction's at
@@ -160,25 +163,29 @@ for a port with an edge that they don't reach.
 
 Measured with the repository's pinned PDKs, extractor and simulator, the
 worst over corners and temperatures, with GF180MCU's 6 µm units and
-SKY130's 5 µm:
+SKY130's 19 µm (14 µm at 2 + 2), GF180MCU's on 2026-10-29 and SKY130's on
+2026-10-30, SKY130's authored construction's by its sweep given its
+layout (`qualification/sky130A_authored.textproto`; the record's
+"Reproduce"):
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 |---|---:|---:|---:|---:|
-| Cell, picture (µm) | 5.53 × 8.84 | 3.30 × 10.135 | 6.93 × 8.84 | 3.86 × 10.135 |
-| Cell, authored construction (µm) | 4.92 × 8.84 | 2.64 × 10.135 | 6.32 × 8.84 | 3.20 × 10.135 |
-| Area, picture / authored (µm²) | 48.89 / 43.49 | 33.45 / 26.76 | 61.26 / 55.87 | 39.12 / 32.43 |
-| Ratio error after layout, picture | +0.0124 % | +0.0464 % | +0.0007 % | +0.0009 % |
-| Ratio error after layout, authored construction | +0.0034 % | +0.0011 % | +0.0021 % | +0.0009 % |
-| Total resistance over the schematic's, picture / authored | +0.099 / +0.007 % | +0.318 / +0.228 % | +0.092 / +0.008 % | +0.292 / +0.227 % |
-| Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.4 | 99.2 / 99.3 | 140.4 / 140.6 | 74.2 / 74.3 |
-| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.84; 0.46 × 0.81 | 0.30 × 10.135; 0.30 × 2.405 | 0.46 × 8.84; 0.46 × 1.63 | 0.30 × 10.135; 0.30 × 1.03 |
+| Cell, picture (µm) | 5.53 × 8.84 | 3.30 × 24.135 | 6.93 × 8.84 | 3.86 × 19.135 |
+| Cell, authored construction (µm) | 4.92 × 8.84 | 2.64 × 24.135 | 6.32 × 8.84 | 3.20 × 19.135 |
+| Area, picture / authored (µm²) | 48.89 / 43.49 | 79.65 / 63.72 | 61.26 / 55.87 | 73.86 / 61.23 |
+| Ratio error after layout, picture | +0.0124 % | +0.0122 % | +0.0007 % | +0.0003 % |
+| Ratio error after layout, authored construction | +0.0034 % | +0.0003 % | +0.0021 % | +0.0003 % |
+| Total resistance over the schematic's, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % | +0.092 / +0.008 % | +0.112 / +0.087 % |
+| Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.4 | 28.5 / 28.5 | 140.4 / 140.6 | 28.6 / 28.6 |
+| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.84; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.84; 0.46 × 1.63 | 0.30 × 19.135; 0.30 × 1.03 |
 | Shapes, picture / authored | 123 / 49 | 122 / 89 | 152 / 62 | 151 / 116 |
 
 The limit on the ratio's error is 0.1 %. At 2 + 1 the vias between the
 chain and the `vin` and `vss` pins move the ratio: `vss`'s in the lower
 leg raise it, `vin`'s in the upper lower it by half as much, as the upper
-leg is twice the lower. On SKY130, two cuts each, from `m1` to `m3`, they
-move it by +0.046 %; on GF180MCU, each end head's two stacks of `via1` and
+leg is twice the lower. On SKY130, two cuts each, from `m1` to `m3`, in
+series with 19 µm units, they move it by +0.012 % (+0.046 % with 5 µm
+units); on GF180MCU, each end head's two stacks of `via1` and
 `via2` in parallel, in series with 6 µm units, by +0.012 % (+0.057 % with
 one stack, about 11 Ω, and 5 µm units). At 2 + 2, where the legs are
 alike, they balance. With `m2` pins, one cut each, it moved by +0.033 %
@@ -188,7 +195,7 @@ ratio, where the pins are the units' own `m1`, has none of those vias; the
 joint's 0.55 Ω on GF180MCU, which its `out` port met at one end, was in its
 lower leg. Where the picture is worse: it draws the targets' two chains
 only; the cell is 0.61 µm (GF180MCU) and 0.66 µm (SKY130) wider, for the
-straps beside the row; the ratio is 3.6 times (GF180MCU) and 42 times
+straps beside the row; the ratio is 3.6 times (GF180MCU) and 39 times
 (SKY130) further from its target at 2 + 1, and on SKY130 2 µm units, a
 sweep point, fail it (qualification/README.md); and it joins the last unit
 to the rail through vias and `m2`, where the authored construction draws
@@ -200,10 +207,11 @@ large as a via's pad.
 
 ### Electromigration
 
-Across the supply, the divider draws the most at 1.1 of the supply and
-at the low resistances of the passive corners (`ll` and `lh`, GF180MCU's
-`res_ff`), 1.24 times as much as with typical resistors on gf180mcuD,
-the same at every MOSFET corner. With 5 µm units it carried 306 µA there
+Across the supply, the divider draws the most at its use's highest supply,
+1.1 of nominal on gf180mcuD and 1.083 on sky130A, and at the low
+resistances of the passive corners (`ll` and `lh`, GF180MCU's `res_ff`),
+1.24 times as much as with typical resistors on gf180mcuD, the same at
+every MOSFET corner. With 5 µm units it carried 306 µA there
 at 125 °C (230 µA at 2 + 2), and each chain's picture, then one for both
 PDKs (sky130A's still is), drew it at least widths: the `m1` from each
 unit's head, 0.23 µm, at 1.99 of GF180MCU's limit at 125 °C (its design
@@ -229,13 +237,40 @@ limit: at worst each head's contacts, 0.92 (0.69 at 2 + 2), the landings'
 which no target checks, keeps its least `m1` wires: 1.66 of the limit at
 2 + 1 with 6 µm units (1.25 at 2 + 2).
 
-On sky130A it carries less, 123 µA at its use's 90 °C and 1.1 of the
-supply, at its low resistances too (`ll`), 1.18 times the 104 µA of
-typical resistors (92 µA at 2 + 2), against SKY130's higher limits (its
-standard cells' tech LEF), and passes with `m1` joints at the least
+On sky130A, whose units are long enough to hold SKY130's preferred
+current ([Resistor current](#resistor-current)), it carries much less,
+34.2 µA at its use's 90 °C and 1.083 of the supply, at its low
+resistances too (`ll`) (34.4 µA at 2 + 2), against SKY130's higher limits
+(its standard cells' tech LEF), and passes with `m1` joints at the least
 widths: at most the one `via1` where `vin`'s and `vss`'s straps land,
-0.42 of its limit (0.32 at 2 + 2), and the `m1` from each head, 0.14 µm,
-0.31 (0.23). Its heads, 0.35 µm wide, have no room for two landings.
+0.12 of its limit (0.12 at 2 + 2), and the `m1` from each head, 0.14 µm,
+0.09 (0.09). With 5 µm units it carried 123 µA at 1.1 of the supply,
+1.98 V, which its use no longer states, the `via1` at 0.42. Its heads,
+0.35 µm wide, have no room for two landings.
+
+## Resistor current
+
+The resistor current test (`:voltage_divider_<pdk>_resistor_currents`)
+holds each unit's current per µm of its width, at the use's supplies and
+every MOSFET corner with every passive corner, to the PDK's figure:
+GF180MCU's HRES.11, 1 mA per µm, a limit for a resistor's life, and
+SKY130's 500 µA, where `res_high_po`'s models are valid. Beside it, SKY130
+prefers at most 100 µA per µm, a guideline, which a test of its own holds
+(`:voltage_divider_sky130A_preferred_resistor_currents`); GF180MCU states
+no such figure. With 5 µm units the chain carried 345 µA per µm at its
+use's highest supply and low resistances, 3.5 of it (258 at 2 + 2, 2.6),
+so its sky130A units are 19 µm, and the even chain's 14 µm, as the user
+decided ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+decision 16; `decisions/blocks.md`, "The divider's units are 19 µm on
+sky130A, ..."): they carry 97.7 µA per µm, 34.2 µA in the strip's
+0.35 µm, at 1.083 of the supply, 90 °C and `ll` (98.3 µA per µm at
+2 + 2), 0.98 of the guideline and 0.20 of the figure. Their cells, 79.65
+and 73.86 µm², are beyond the 68.4 µm² that the use first allowed, so
+its sky130A requirements allow 80 µm², which bounds the units at 19 µm:
+20 µm units take 82.9 µm² (qualification/README.md). The odd chain at
+14 µm would carry about 130 µA per µm, and the even one at 19 µm take
+about 93 µm², so each chain states its own length, the variant's in
+`BUILD.bazel`.
 
 ## Matching
 

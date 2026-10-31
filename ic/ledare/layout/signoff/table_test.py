@@ -232,6 +232,16 @@ def _reports() -> table.Reports:
             conditions=_CONDITIONS,
             states=["midway"],
         ),
+        preferred_resistor_currents=resistor_currents_report_pb2.ResistorCurrentsReport(
+            cell="toy",
+            pdk="sky130A",
+            declared=_DECLARED,
+            kind=pdk_pb2.VoltageFigures.PREFERRED_USE,
+            source="SkyWater's res_high_po, its preferred use",
+            guideline=True,
+            conditions=_CONDITIONS,
+            states=["midway"],
+        ),
         high_voltage_wells=high_voltage_wells_report_pb2.HighVoltageWellsReport(
             cell="toy",
             pdk="sky130A",
@@ -300,6 +310,7 @@ class LinesTest(unittest.TestCase):
                 "Well bias",
                 "Voltages",
                 "Resistor currents",
+                "Preferred resistor currents",
                 "High-voltage wells",
                 "Electromigration",
                 "Tap contacts",
@@ -373,6 +384,7 @@ class LinesTest(unittest.TestCase):
             'no source limits it. No activity: "biased at DC", as the spec says',
         )
         self.assertEqual(found["Resistor currents"].result, "No resistors")
+        self.assertEqual(found["Preferred resistor currents"].result, "No resistors")
         self.assertEqual(found["High-voltage wells"].result, "No `nwell`")
         self.assertEqual(
             found["Spec"].result, "Its expectation met, before and after layout"
@@ -637,6 +649,58 @@ class LinesTest(unittest.TestCase):
         # What the block accepts is an issue that its check identified.
         for check in ("DRC", "Matching", "Voltages"):
             self.assertEqual(found[check].status, table.NOT_OK, check)
+
+    def test_a_resistor_over_the_current_that_the_pdk_prefers(self) -> None:
+        """The guideline beside the resistor current check's figure, on a
+        line of its own, marked a guideline: a load within the figure and
+        over the guideline, which the block accepts, Not OK; unlisted, its
+        test's failure."""
+        reports = _reports()
+        assert (
+            reports.resistor_currents is not None
+            and reports.preferred_resistor_currents is not None
+        )
+        load = resistor_currents_report_pb2.ResistorCurrentFinding(
+            item="R1",
+            device_class="poly_high",
+            width_um=1.05,
+            ma=0.405,
+            ma_per_um=0.3858,
+            state="midway",
+            condition="tt",
+        )
+        within = reports.resistor_currents.resistors.add()
+        within.CopyFrom(load)
+        within.limit_ma_per_um, within.ratio = 0.5, 0.7716
+        over = reports.preferred_resistor_currents.resistors.add()
+        over.CopyFrom(load)
+        over.limit_ma_per_um, over.ratio, over.over = 0.1, 3.858, True
+        found = _results(
+            reports,
+            known=("preferred_resistor_currents|R1|3.9|steered, its whole tail",),
+        )
+        self.assertEqual(
+            (found["Resistor currents"].result, found["Resistor currents"].status),
+            ("Worst 0.77 of 0.5 mA per µm, `R1`", table.OK),
+        )
+        line = found["Preferred resistor currents"]
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertTrue(
+            line.by.startswith(
+                "SkyWater's res_high_po, its preferred use, a guideline (a "
+                "preference that the source states without a reason, within the "
+                "range where its models are valid): "
+            ),
+            line.by,
+        )
+        self.assertEqual(
+            line.result,
+            "Worst 3.9 of 0.1 mA per µm, `R1`. Accepts `R1` (at most 3.9): "
+            "steered, its whole tail",
+        )
+        failing = _results(reports)["Preferred resistor currents"]
+        self.assertEqual(failing.status, table.NOT_OK)
+        self.assertIn("R1 is over its figure", failing.result)
 
     def test_a_check_that_fails_says_what_fails_it(self) -> None:
         reports = _reports()
@@ -1150,6 +1214,7 @@ class MainTest(unittest.TestCase):
             "electromigration",
             "voltages",
             "resistor_currents",
+            "preferred_resistor_currents",
             "high_voltage_wells",
         ):
             path = self.root / f"{check}.binarypb"

@@ -1320,6 +1320,14 @@ def ledare_block(
       ResistorCurrentsReport of `name_<pdk>_resistor_currents_report`, which
       its own program writes (`name_<pdk>_resistor_currents_tool`), as the
       voltage test reads its own.
+    * `name_<pdk>_preferred_resistor_currents`: the same test of the
+      current per um that the PDK prefers, a guideline
+      (`Signoff.preferred_resistor_currents`, SKY130's "preferred use" of
+      res_high_po), for the shortfalls that `known_violations` lists for
+      `preferred_resistor_currents`, or, where its target's `unchecked`
+      names it, that it is unchecked. It reads the ResistorCurrentsReport of
+      `name_<pdk>_preferred_resistor_currents_report`, which its own
+      program writes (`name_<pdk>_preferred_resistor_currents_tool`).
     * `name_<pdk>_high_voltage_wells`: a test that every well on a net above
       the PDK's voltage is covered by its marker (`Signoff.high_voltage_wells`,
       from the PDK's sign-off file), each net's voltage at the DC states and
@@ -2572,6 +2580,18 @@ _POOL_CHECKS = {
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
     ),
+    # The current that the PDK prefers in a resistor, a guideline beside
+    # `resistor_currents`' figure, which the same code holds.
+    "preferred_resistor_currents": struct(
+        program = "//ic/ledare/layout/signoff:preferred_resistor_currents_main",
+        plans = False,
+        signoff = True,
+        cells = False,
+        children = False,
+        memory = 512,
+        mnemonic = "LedarePreferredResistorCurrentsReport",
+        progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
+    ),
     "resistor_currents": struct(
         program = "//ic/ledare/layout/signoff:resistor_currents_main",
         plans = False,
@@ -2944,7 +2964,8 @@ def _layout_checks(name, block, pdk):
     # the symmetry check's does its own; and, reading the pool beside it,
     # the voltages across each device's terminals against the PDK's figures
     # (ic/ledare/layout/signoff/voltages.py), each resistor's current per um
-    # of its width (resistor_currents.py) and every well on a net above a
+    # of its width (resistor_currents.py), against the PDK's figure and the
+    # current that it prefers, and every well on a net above a
     # voltage under its marker (high_voltage_wells.py). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
@@ -3625,6 +3646,7 @@ _TABLE_CHECKS = [
     "electromigration",
     "voltages",
     "resistor_currents",
+    "preferred_resistor_currents",
     "high_voltage_wells",
 ]
 

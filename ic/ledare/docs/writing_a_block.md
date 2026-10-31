@@ -1099,7 +1099,7 @@ with a why of its own
 ..." and "A finding keeps every node that may put it where it is worst,
 ...").
 
-Two more tests read the same simulations, each a report of its own. The
+Three more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
 each strip's width times their number, at the DC states to the PDK's
 figure (`resistor_currents` in its sign-off file,
@@ -1108,13 +1108,18 @@ figure (`resistor_currents` in its sign-off file,
 each resistor's peak over the activities unchecked, as neither source
 says whether its figure is an average, an RMS or a peak. A resistor over
 its figure is listed by name, `R1` or `X1:R1`, with `at_most`. The
+preferred resistor current test holds the same currents to the current
+that the PDK prefers, a guideline (`preferred_resistor_currents`):
+SKY130's 100 µA per µm; GF180MCU states none. A resistor over it is
+listed alike, for `preferred_resistor_currents`, a trade-off. The
 high-voltage wells' test holds every well on a net above the PDK's
 voltage, at the DC states and over the activities' periods at the supply
 that the PDK's rule states (SKY130's nominal), to the PDK's marker over
 it (SKY130's hvi over an n-well above 1.8 V; GF180MCU answers
 it unchecked); a net that falls short is listed by name, `vdd`, without
-`at_most`. A target that opts out of the voltage test opts out of both,
-`"resistor_currents"` and `"high_voltage_wells"` in `unchecked`.
+`at_most`. A target that opts out of the voltage test opts out of the
+three, `"resistor_currents"`, `"preferred_resistor_currents"` and
+`"high_voltage_wells"` in `unchecked`.
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
@@ -1174,9 +1179,10 @@ where two fit, `vdd: mcon`, which the sign-off test reads too; and
 and `voltages`, the node that puts a shortfall over its figure and its
 cause, `fn: overshoot`, `X1:mid: forward bias`, or, where no node does, a
 device and a quantity, `M3: V_GS`, or a class and its supply, `core:
-supply`, and `resistor_currents`, a resistor, `R1`, which
-hold a figure; of which `electromigration`, `voltages`,
-`resistor_currents`, `high_voltage_wells` and `drops` can be unchecked.
+supply`, and `resistor_currents` and `preferred_resistor_currents`, a
+resistor, `R1`, which hold a figure; of which `electromigration`,
+`voltages`, `resistor_currents`, `preferred_resistor_currents`,
+`high_voltage_wells` and `drops` can be unchecked.
 The BUILD file fails to load, saying why, on a check that isn't there, a
 process or a check that lists nothing, an item not in its form, an entry
 without why, `at_most` where the check holds no figure or its absence

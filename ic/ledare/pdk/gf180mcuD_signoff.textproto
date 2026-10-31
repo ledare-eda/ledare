@@ -87,6 +87,16 @@ resistor_currents {
     }
   }
 }
+# The manual's resistor sections (10.3) state no current that they prefer
+# below a limit, as SkyWater's res_high_po does.
+preferred_resistor_currents {
+  unchecked {
+    reason:
+      "GF180MCU's design manual states no preferred current for its "
+      "resistors, only HRES.11's limit of 1 mA per um, which the resistor "
+      "current line holds"
+  }
+}
 high_voltage_wells {
   unchecked {
     reason:

@@ -455,8 +455,23 @@ of it. Against two strips, the extracted bandwidth falls from 792.1 to
 rises from 13.67 to 13.70 dB, the random offset's 95 % bound falls from
 13.87 to 12.90 mV, as the loads' area grows, the recovery falls from
 14.73 to 14.10 mV, and the cell is 1.98 µm taller, 653.34 µm² rather than
-625.98. SKY130's preferred 100 µA per µm, a guideline, would take twelve
-strips a load: proposals/signoff.md's step 8 lists it.
+625.98.
+
+Beside that figure, SKY130 prefers at most 100 µA per µm, a guideline,
+which a test of its own holds
+(`:resistor_preamp_sky130A_preferred_resistor_currents`): the loads carry
+3.86 of it, steered. Twelve strips of 23.18 µm a load would keep their
+2.19 kΩ at 96 µA per µm, but the picture draws three, and their
+capacitance would take the schematic's bandwidth from 980 to 786 MHz,
+where layout has taken the three strips' 980 to 779: about 625 MHz after
+layout, an estimate, as no layout of them could be drawn to extract,
+below the 732.1 MHz that the use requires. So `BUILD.bazel` lists the two
+loads for `preferred_resistor_currents`, at most 3.9 of it, with that
+reason, as the user decided
+([proposals/signoff.md](../../ledare/docs/proposals/signoff.md), decision
+17; [decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The
+resistor-load preamplifier lists its loads for SKY130's preferred 100 µA
+per µm ...").
 
 ## Reproducing comparisons
 

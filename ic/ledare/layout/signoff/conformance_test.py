@@ -37,9 +37,13 @@ action, and its hazard's fixture here. The voltage check, which reads no
 layout, holds its own fixture's devices and DC states, each beyond a
 figure that the descriptor gives, which it must find every one of
 (`test_the_voltage_check_finds_its_fixture`), and so does the resistor
-current check, which reads no layout either; the high-voltage wells'
-check, which reads the drawn marker, its drawn well without it, on a net
-above the rule's voltage (`test_the_high_voltage_wells_check_finds_its_fixture`).
+current check, which reads no layout either, and its guideline's, the
+current that the PDK prefers, whose fixture exceeds that figure and not
+the one that the resistor current check holds
+(`test_the_preferred_resistor_current_check_finds_its_fixture`); the
+high-voltage wells' check, which reads the drawn marker, its drawn well
+without it, on a net above the rule's voltage
+(`test_the_high_voltage_wells_check_finds_its_fixture`).
 
 Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
 rlocation>.
@@ -495,11 +499,14 @@ class ConformanceTest(unittest.TestCase):
         answer = self.answers.resistor_currents
         signoff = report.report("resistor_currents", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
-            fixture = fixtures.resistor_fixture(self.pdk, answer.limits)
+            fixture = fixtures.resistor_fixture(
+                self.pdk, answer.limits, "resistor_currents"
+            )
             found = resistor_currents.state_findings(
                 answer.limits,
                 operating_point.flat_devices(fixture.block),
                 fixture.states,
+                "resistor_currents",
             )
             self.assertTrue(found)
             within = [f.item for f in found if not f.unchecked and not f.over]
@@ -524,6 +531,55 @@ class ConformanceTest(unittest.TestCase):
                 "resistor_currents", answer, verification_pb2.DrcReport(), signoff
             ),
             [],
+        )
+
+    def test_the_preferred_resistor_current_check_finds_its_fixture(self) -> None:
+        """The guideline beside it, the current that the PDK prefers, as the
+        PDK answers it: by its figures, every one of them exceeded in the
+        fixture's DC states, which the figure that the resistor current
+        check holds, a higher one, holds within it; or as unchecked."""
+        answer = self.answers.preferred_resistor_currents
+        hazard = "preferred_resistor_currents"
+        signoff = report.report(hazard, self.pdk.name, self.answers)
+        if answer.WhichOneof("answer") == "limits":
+            self.assertTrue(answer.guideline)
+            fixture = fixtures.resistor_fixture(self.pdk, answer.limits, hazard)
+            devices = operating_point.flat_devices(fixture.block)
+            found = resistor_currents.state_findings(
+                answer.limits, devices, fixture.states, hazard
+            )
+            self.assertTrue(found)
+            within = [f.item for f in found if not f.unchecked and not f.over]
+            self.assertEqual(within, [], "figures that the check holds no current to")
+            # Over what the PDK prefers, and within its figure: a case that
+            # the guideline alone finds.
+            limits = self.answers.resistor_currents.limits
+            over = [
+                f.item
+                for f in resistor_currents.state_findings(
+                    limits, devices, fixture.states, "resistor_currents"
+                )
+                if f.over
+            ]
+            self.assertEqual(over, [], "the fixture exceeds the higher figure too")
+            signoff.findings.extend(
+                report_pb2.SignoffFinding(
+                    hazard=hazard,
+                    item=f.item,
+                    value=f.ma_per_um,
+                    limit=f.limit_ma_per_um,
+                    ratio=f.ratio,
+                    unit="mA/um",
+                    state=f.state,
+                    condition=f.condition,
+                    source=answer.source,
+                    guideline=True,
+                )
+                for f in found
+                if not f.unchecked
+            )
+        self.assertEqual(
+            problems(hazard, answer, verification_pb2.DrcReport(), signoff), []
         )
 
     def test_the_high_voltage_wells_check_finds_its_fixture(self) -> None:

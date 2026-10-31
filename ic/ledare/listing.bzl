@@ -400,6 +400,22 @@ CHECKS = {
         spec = True,
         unfinished = True,
     ),
+    # Each resistor's current per um of its width against the current that
+    # the PDK prefers, a guideline beside `resistor_currents`' figure
+    # (SKY130's "preferred use" of res_high_po), which the same code holds
+    # in an action and a test of their own: a hazard of the catalogue, an
+    # item a resistor, which a target opts out of as of
+    # `resistor_currents`. A guideline, so a listed shortfall is a
+    # trade-off.
+    "preferred_resistor_currents": struct(
+        figure = True,
+        item = _device_item,
+        layout = True,
+        opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # A connection by one cut where two fit, a hazard of the catalogue that
     # Ledare's check answers by the PDK's rule, which states no figure
     # (ic/ledare/layout/signoff/redundant_cuts.py, SKY130's x.18, GF180MCU's

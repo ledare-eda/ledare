@@ -51,8 +51,10 @@ which the table's first line names. The file of arguments, which
     --report=<check>|<rlocation>   each report on the process: drc, lvs,
                                    signoff, matching, symmetry,
                                    electromigration, voltages,
-                                   resistor_currents, high_voltage_wells,
-                                   spec (a line a shard) and postlayout
+                                   resistor_currents,
+                                   preferred_resistor_currents,
+                                   high_voltage_wells, spec (a line a
+                                   shard) and postlayout
     --known=<check>|<item>|<at_most>|<why> ...
                                    its `known_violations` on the process
 """
@@ -253,6 +255,9 @@ class Reports:
     electromigration: verification_pb2.ElectromigrationReport | None = None
     voltages: voltages_report_pb2.VoltagesReport | None = None
     resistor_currents: resistor_currents_report_pb2.ResistorCurrentsReport | None = None
+    preferred_resistor_currents: (
+        resistor_currents_report_pb2.ResistorCurrentsReport | None
+    ) = None
     high_voltage_wells: high_voltage_wells_report_pb2.HighVoltageWellsReport | None = (
         None
     )
@@ -1023,21 +1028,24 @@ def resistor_currents_line(
     report: resistor_currents_report_pb2.ResistorCurrentsReport,
     block: str,
     listed: Listed,
+    check: str = resistor_currents_reading.CHECK,
 ) -> Line:
-    """The resistor current check: each resistor's current per µm of its
-    width at the DC states, against the PDK's figure, of its kind."""
-    check = resistor_currents_reading.CHECK
+    """The resistor current check, or its guideline's beside it, the
+    current that the PDK prefers (`check`, its key): each resistor's
+    current per µm of its width at the DC states, against the PDK's figure,
+    of its kind, and a guideline where the PDK states it so."""
     name = _title(check)
     problems = resistor_currents_reading.judge(
         report,
         block,
         listed.why_unchecked(check),
         pool_reading.known(listed.known_of(check), check),
+        check,
     )
     by = ""
     if report.source and not report.unchecked and not report.error:
         kind = resistor_currents_reading.KINDS.get(report.kind, "figures")
-        by = f"{report.source} ({kind})"
+        by = f"{_qualified(report.source, report.guideline)} ({kind})"
         if report.states and report.conditions:
             by += (
                 f": each resistor's current per µm of its width at "
@@ -1282,6 +1290,12 @@ def lines(
         "resistor_currents": lambda: resistor_currents_line(
             need(reports.resistor_currents, "resistor_currents"), block, listed
         ),
+        "preferred_resistor_currents": lambda: resistor_currents_line(
+            need(reports.preferred_resistor_currents, "preferred_resistor_currents"),
+            block,
+            listed,
+            resistor_currents_reading.PREFERRED,
+        ),
         "high_voltage_wells": lambda: high_voltage_wells_line(
             need(reports.high_voltage_wells, "high_voltage_wells"), block, listed
         ),
@@ -1400,6 +1414,10 @@ def read(process: Process) -> Reports:
         resistor_currents=_binary(
             resistor_currents_report_pb2.ResistorCurrentsReport,
             paths.get("resistor_currents"),
+        ),
+        preferred_resistor_currents=_binary(
+            resistor_currents_report_pb2.ResistorCurrentsReport,
+            paths.get("preferred_resistor_currents"),
         ),
         high_voltage_wells=_binary(
             high_voltage_wells_report_pb2.HighVoltageWellsReport,

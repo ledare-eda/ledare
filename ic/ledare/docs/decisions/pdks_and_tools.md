@@ -441,15 +441,32 @@ width", among the device details' "Operating ranges where SPICE models are
 valid", so where its models are valid. Neither says whether its figure is
 an average, an RMS or a peak, so it holds the DC states, and the check
 reports a transient's unchecked (verification.md, "A block's resistors
-are held to the PDK's current figure per µm of their width ..."). SKY130's
-"preferred use ≤ 100 µA/µm" is a guideline, which step 8b-3 of
-proposals/signoff.md answers. They are in the PDKs' sign-off files.
-`DescriptorTest` requires a figure or a reason of every resistor class,
-and of no other. *Rejected:* a figure
-per strip, by its cell's width (a resistor's strips share its current, and
-a block sizes a resistor by their number); one kind for all figures of a
-PDK (a PDK's sources differ by hazard: SKY130's voltage and current
-figures are both its models', but GF180MCU's are its manual's limits).
+are held to the PDK's current figure per µm of their width ..."). The
+current that a PDK prefers, below that figure, is a hazard of its own,
+`preferred_resistor_currents`, answered by the same message, as step 8b-3
+of proposals/signoff.md (!306) proposed for the user's answer
+(verification.md, "The current that a PDK prefers in a resistor is a
+hazard of its own, ...", which weighs it against a second figure of
+`resistor_currents`): sky130A's is the same sentence's "(preferred use ≤
+100 µA/µm)", `guideline` set by its word, of a kind of its own,
+`PREFERRED_USE`, a preference that the source states without a reason,
+within the range where its models are valid, as SkyWater says no more of
+it: its models hold to 500 µA, so the 100 µA is no edge of their
+validity, and nothing says that it bounds a resistor's life. gf180mcuD
+answers it unchecked, as its manual states HRES.11's limit alone. They
+are in the PDKs' sign-off files. `DescriptorTest` requires a figure or a
+reason of every resistor class, and of no other, in each answer, and a
+preferred figure below the class's figure where both are given.
+*Rejected:* a figure per strip, by its cell's width (a resistor's strips
+share its current, and a block sizes a resistor by their number); one
+kind for all figures of a PDK (a PDK's sources differ by hazard: SKY130's
+voltage and current figures are both its models', but GF180MCU's are its
+manual's limits); the preferred figure of the kind of the figure beside
+it, `MODEL_VALIDITY`, as !306 first had it (the table would say that the
+models end at 100 µA and that it isn't about a resistor's life, neither
+of which SkyWater says); the preferred figure beside the other in
+`ResistorCurrentFigure` (the catalogue marks a guideline by its answer,
+`guideline`, so each figure would need a mark of its own).
 
 **A PDK's tap contacts figure is a least fraction of the channels' area,
 which each region's taps' contacts must exceed: GF180MCU's LU.7, 3 %, a

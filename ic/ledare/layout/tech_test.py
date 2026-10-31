@@ -941,29 +941,51 @@ class DescriptorTest(unittest.TestCase):
     def test_resistor_current_figures(self) -> None:
         """Every PDK gives the resistor current check a figure or a reason
         for each resistor class, once, and for no other, and their kind; or
-        answers the hazard unchecked."""
+        answers the hazard unchecked. So too the current that it prefers,
+        the guideline beside it, of the same message, marked a guideline
+        where it gives figures, each below the class's figure that the
+        check holds."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
-            answer = pdk_lib.signoff(pdk).resistor_currents
-            with self.subTest(pdk=name):
-                self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
-                if answer.WhichOneof("answer") != "limits":
-                    continue
-                limits = answer.limits
-                self.assertNotEqual(
-                    limits.kind, pdk_pb2.VoltageFigures.KIND_UNSPECIFIED
-                )
-                self.assertEqual(
-                    sorted(r.device_class for r in limits.resistors),
-                    sorted(c.name for c in pdk.descriptor.resistor_classes),
-                )
-                for figure in limits.resistors:
-                    which = figure.WhichOneof("figure")
-                    if which == "unchecked":
-                        self.assertTrue(figure.unchecked.reason)
-                    else:
-                        self.assertEqual(which, "at_most_ma_per_um")
-                        self.assertGreater(figure.at_most_ma_per_um, 0)
+            answers = pdk_lib.signoff(pdk)
+            for hazard in ("resistor_currents", "preferred_resistor_currents"):
+                with self.subTest(pdk=name, hazard=hazard):
+                    self._resistor_current_figures(pdk, getattr(answers, hazard))
+            preferred = answers.preferred_resistor_currents
+            if preferred.WhichOneof("answer") != "limits":
+                continue
+            with self.subTest(pdk=name, hazard="preferred_resistor_currents"):
+                self.assertTrue(preferred.guideline)
+                most = {
+                    figure.device_class: figure.at_most_ma_per_um
+                    for figure in answers.resistor_currents.limits.resistors
+                    if figure.WhichOneof("figure") == "at_most_ma_per_um"
+                }
+                for figure in preferred.limits.resistors:
+                    if figure.device_class in most:
+                        self.assertLess(
+                            figure.at_most_ma_per_um, most[figure.device_class]
+                        )
+
+    def _resistor_current_figures(
+        self, pdk: pdk_lib.Pdk, answer: pdk_pb2.ResistorCurrents
+    ) -> None:
+        self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
+        if answer.WhichOneof("answer") != "limits":
+            return
+        limits = answer.limits
+        self.assertNotEqual(limits.kind, pdk_pb2.VoltageFigures.KIND_UNSPECIFIED)
+        self.assertEqual(
+            sorted(r.device_class for r in limits.resistors),
+            sorted(c.name for c in pdk.descriptor.resistor_classes),
+        )
+        for figure in limits.resistors:
+            which = figure.WhichOneof("figure")
+            if which == "unchecked":
+                self.assertTrue(figure.unchecked.reason)
+            else:
+                self.assertEqual(which, "at_most_ma_per_um")
+                self.assertGreater(figure.at_most_ma_per_um, 0)
 
     def test_high_voltage_wells_rule(self) -> None:
         """A PDK that states the rule names a well layer that its layout

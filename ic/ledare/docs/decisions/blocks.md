@@ -1967,6 +1967,28 @@ a load with their 1.16 of the current figure listed in `known_violations`
 (a load over the figure wherever the tail is steered through it, for the
 1.98 µm of height that a third strip costs).
 
+**The resistor-load preamplifier lists its loads for SKY130's preferred
+100 µA per µm of `res_high_po`, a guideline, at 3.9 of it (decided by the
+user, proposals/signoff.md, decision 17).** Steered, a load carries the
+whole tail, 386 µA per µm of its three strips, 0.77 of the 500 µA that
+the models hold and 3.86 of the 100 µA that SKY130 prefers, which the
+guideline's check holds (verification.md, "The current that a PDK prefers
+in a resistor is a hazard of its own, ..."). Twelve strips of 23.18 µm a
+load would keep the loads' 2.19 kΩ at 96 µA per µm, but the picture
+draws three, and the probe measured the schematic's bandwidth with them at
+786 MHz, where it is 980 with three; their capacitance, which would cause
+it, would take the bandwidth after layout, as layout took the three
+strips' 980 to 779 MHz, to about 625 MHz, an estimate, as no layout of
+them could be drawn to extract, against the 732 MHz that the use
+requires. `known_violations` lists R1 and R2 for
+`preferred_resistor_currents` on sky130A, with that reason, a trade-off
+that a finished block accepts. *Rejected:* twelve strips a load (decided
+by the user: the bandwidth, by estimate, and a picture of them); and, by
+this step's author's reasoning, which decision 17 doesn't state, a
+smaller tail (steered, a load carries all of it, whatever its resistance,
+so the guideline would hold the tail to 105 µA, a quarter of the current
+at which the gain and the bandwidth were sized).
+
 **The resistor-load preamplifier's picture keeps every input's and
 output's column beside its quad, an input's between the outputs'.** Its
 layout is a routing picture of the rows that the rows engine drew for the
@@ -2161,8 +2183,8 @@ and `vin`'s head on SKY130, but not GF180MCU's head, nor `out`'s joint on
 either. The straps widen the cell by 0.61 µm on GF180MCU, where they are
 0.46 µm wide, and 0.66 µm on SKY130, and the vias between the chain and
 the `vin` and `vss` pins move the ratio after layout, at 2 + 1 by
-+0.012 % and +0.046 % (the block's README, "Layout"); at 2 + 2 the two
-legs' vias balance.
++0.012 % on both PDKs (+0.046 % on SKY130 with 5 µm units; the block's
+README, "Layout"); at 2 + 2 the two legs' vias balance.
 *Rejected:* `m1` pins at the units' heads, as the pictures first drew them
 (`connect` joins none); keeping them and documenting that a parent can't
 join them (the default layout of a block that no parent could place);
@@ -2189,9 +2211,10 @@ and `vss`'s heads' landings rise to the straps' `m3`, and a second overlay
 joins them on `m3` too (`ENDS2_*_GF180MCUD`): joined on one layer only,
 the lowering keeps the stacks' pads apart, and a head's 0.81 µm of `m1`
 doesn't hold them. Every wire and cut is then within its limit, the
-landings' cuts at 0.72. sky130A keeps its `m1` pictures: its heads, 0.35 µm
-wide, hold one landing, and its current is within SKY130's limits, 0.42 of
-them at worst. *Rejected:* longer units with one landing on each head
+landings' cuts at 0.72. sky130A keeps its `m1` pictures: its heads,
+0.35 µm wide, hold one landing, and its current is within SKY130's
+limits, 0.12 of them at worst with its 19 µm units (0.42 with 5 µm
+units). *Rejected:* longer units with one landing on each head
 (one `via1` at its limit takes 9 µm units, about 69 µm² at 2 + 1, over the
 67 µm² that the requirements allow); a width per net and column, so that
 the strap's `via2` is a 2 × 2 array and one overlay does (0.8 µm straps,
@@ -2208,10 +2231,35 @@ as much more current as it holds contacts, and only a longer chain lowers
 a contact's share: with 6 µm units each contact carries 0.92 of its limit
 at 125 °C, with 5 µm units it carried 1.09. The chain then draws 187 µA
 rather than 224, and its cells, 1 µm taller, stay within the requirements'
-area. sky130A keeps 5 µm units, within its limits. *Rejected:* wider
-strips (as much more current as contacts); 5.8 µm (0.95 of the limit, for
-about 1.1 µm² less area); listing the contacts as a gap in Ledare (the
-block states the length).
+area. sky130A's are longer, for another reason (next entry). *Rejected:*
+wider strips (as much more current as contacts); 5.8 µm (0.95 of the
+limit, for about 1.1 µm² less area); listing the contacts as a gap in
+Ledare (the block states the length).
+
+**The divider's units are 19 µm on sky130A, and the even chain's
+(`voltage_divider_units2_2`) 14 µm, for SKY130's preferred 100 µA per µm
+of `res_high_po`; its use's area there is 80 µm² (decided by the user,
+proposals/signoff.md, decision 16).** With 5 µm units the chains carried
+345 and 258 µA per µm at the use's highest supply and low resistances,
+3.5 and 2.6 of what SKY130 prefers, a guideline that the guideline's check
+holds (verification.md, "The current that a PDK prefers in a resistor is
+a hazard of its own, ..."). At 19 and 14 µm they carry 97.7 and 98.3 µA
+per µm, 0.98 of it, at 1.083 of the supply, 90 °C and `ll`, and draw
+28.5 and 28.6 µA where they drew 99.6 and 74.2 µA, every expectation met,
+the ratio after layout +0.0122 % and +0.0003 % from its target. Their
+cells, 79.65 and 73.86 µm², are beyond the 68.4 µm² that the use
+allowed, so its `max_area` on sky130A is 80 µm², the user's figure, the
+probe's 79.6 µm² rounded up, which bounds the parameter files' chain at
+19 µm: 20 µm units take 82.9 µm². It is 0.35 µm² (0.4 %) above the
+2 + 1 chain's cell, so any change that grows that cell fails `test_area`,
+and the limit goes back to the user.
+Each chain states its own length, as it carries its own current: the
+variant states 14 µm on sky130A beside its units. *Rejected:* listing
+them (decided by the user); wider strips (the class's width is the PDK's
+least, and a wider strip at the same current per µm is as much longer,
+so the area grows as the width's square); one length for both chains
+(the even chain at 19 µm takes about 93 µm², and the odd one at 14 µm
+carries about 130 µA per µm).
 
 **The divider's parameters state its chain's width from `m2` up
 (`wire_width`), 0.46 µm on GF180MCU, where its wires are no nearer their

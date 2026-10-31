@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported
+## gf180mcuD: 13 OK, 1 Not OK; 9 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -18,6 +18,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: OK | Worst 1.0 of 3.63 V, `core: supply`. `forward V_SB`, `forward V_DB`, `reverse V_SB` and `reverse V_DB` unchecked: GF180MCU's design manual gives no figure for a junction's bias. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC states carry, balanced and steered either way", as the spec says | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC states inputs_equal, steered_outn and steered_outp, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Resistor currents: OK | No resistors | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life) |
+| Preferred resistor currents: Unsupported | GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds |  |
 | High-voltage wells: Unsupported | GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: OK | Worst 0.95 of its limit, `vss: via1` and `vss: via2`. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC states carry, balanced and steered either way", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC states inputs_equal, steered_outn and steered_outp, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 1.4 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |

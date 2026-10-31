@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 8 OK, 3 Unchecked; 11 Unsupported
+## gf180mcuD: 8 OK, 3 Unchecked; 12 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -18,6 +18,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
+| Preferred resistor currents: Unsupported | GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds |  |
 | High-voltage wells: Unsupported | GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
 | Tap contacts: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
@@ -31,7 +32,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: OK | All 8 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 | The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 7 OK, 4 Unchecked; 11 Unsupported
+## sky130A: 7 OK, 5 Unchecked; 11 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -45,6 +46,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Well bias: Unsupported | SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
+| Preferred resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
 | High-voltage wells: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no wells and no DC state of its own |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
 | Tap contacts: Unsupported | SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |

@@ -1,14 +1,16 @@
 """Tests resistor_currents.py: a resistor's width and current, the figures
-that hold them on both PDKs, each resistor's worst at the DC states and its
-peak over the activities, and the report of a target, with currents made up
-for it; and the action's program (resistor_currents_main.py), on a
-resistor of the conformance suite's fixture, simulated in process."""
+that hold them on both PDKs, the guideline's beside them, each resistor's
+worst at the DC states and its peak over the activities, and the report of
+a target, with currents made up for it; and the action's programs
+(resistor_currents_main.py and the guideline's,
+preferred_resistor_currents_main.py), on the loaded inverter, simulated in
+process."""
 
 from __future__ import annotations
 
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
 from ic.ledare.layout.electromigration.testing import inverter_spec
 from ic.ledare.layout.signoff import (
     items,
+    preferred_resistor_currents_main,
     resistor_currents,
     resistor_currents_main,
     resistor_currents_report_pb2,
@@ -37,6 +40,10 @@ SKY130 = pdk_lib.load("sky130A")
 
 def _answer(pdk: pdk_lib.Pdk) -> pdk_pb2.ResistorCurrents:
     return pdk_lib.signoff(pdk).resistor_currents
+
+
+def _preferred(pdk: pdk_lib.Pdk) -> pdk_pb2.ResistorCurrents:
+    return pdk_lib.signoff(pdk).preferred_resistor_currents
 
 
 def _resistor(width_nm: int = 350, multiplier: int = 2) -> circuit_pb2.Device:
@@ -80,12 +87,44 @@ class PartsTest(unittest.TestCase):
             with self.subTest(pdk=pdk.name):
                 limits = _answer(pdk).limits
                 self.assertEqual(limits.kind, kind)
-                found = resistor_currents.figure(limits, "poly_high")
+                found = resistor_currents.figure(
+                    limits, "poly_high", "resistor_currents"
+                )
                 self.assertEqual(found.at_most_ma_per_um, ma)
                 with self.assertRaisesRegex(
-                    resistor_currents.ResistorCurrentsError, "no resistor current"
+                    resistor_currents.ResistorCurrentsError,
+                    r"no figure of resistor class poly_low, nor why "
+                    r"\(signoff\.resistor_currents\)",
                 ):
-                    resistor_currents.figure(limits, "poly_low")
+                    resistor_currents.figure(limits, "poly_low", "resistor_currents")
+
+    def test_each_pdks_preferred_figures(self) -> None:
+        """The current that the PDK prefers, a guideline: res_high_po's
+        "preferred use" of 100 uA per um on sky130A, of a kind of its own, a
+        preference stated without a reason (not where the models end, as
+        they hold to the 500 uA beside it), below the figure beside it; none
+        on gf180mcuD, whose manual states none."""
+        preferred = _preferred(SKY130)
+        self.assertTrue(preferred.guideline)
+        self.assertEqual(preferred.limits.kind, pdk_pb2.VoltageFigures.PREFERRED_USE)
+        found = resistor_currents.figure(
+            preferred.limits, "poly_high", "preferred_resistor_currents"
+        )
+        with self.assertRaisesRegex(
+            resistor_currents.ResistorCurrentsError,
+            r"\(signoff\.preferred_resistor_currents\)",
+        ):
+            resistor_currents.figure(
+                preferred.limits, "poly_low", "preferred_resistor_currents"
+            )
+        self.assertEqual(found.at_most_ma_per_um, 0.1)
+        self.assertLess(
+            found.at_most_ma_per_um,
+            resistor_currents.figure(
+                _answer(SKY130).limits, "poly_high", "resistor_currents"
+            ).at_most_ma_per_um,
+        )
+        self.assertIn("HRES.11", _preferred(GF180).unchecked.reason)
 
     def test_a_current_meets_its_figure_within_the_tolerance(self) -> None:
         """Within the operating point's reltol of itself, as holding_test.py
@@ -131,7 +170,7 @@ class FindingsTest(unittest.TestCase):
             },
         }
         found = resistor_currents.state_findings(
-            _answer(SKY130).limits, _devices(), states
+            _answer(SKY130).limits, _devices(), states, "resistor_currents"
         )
         self.assertEqual([f.item for f in found], ["R1", "X1:R1"])
         self.assertEqual(
@@ -154,6 +193,7 @@ class FindingsTest(unittest.TestCase):
                 _answer(SKY130).limits,
                 _devices(),
                 {At("low", "tt"): {"R1": {"a": 0.0, "b": 0.0}}},
+                "resistor_currents",
             )
 
     def test_each_resistors_peak_over_the_activities_unchecked(self) -> None:
@@ -200,7 +240,13 @@ class MeasureTargetTest(unittest.TestCase):
 
         unanswered = pdk_pb2.ResistorCurrents(unchecked=pdk_pb2.Unchecked(reason="r"))
         report = resistor_currents.measure_target(
-            "t", GF180, unanswered, loaded_spec(GF180), "//t", nothing
+            "t",
+            GF180,
+            "resistor_currents",
+            unanswered,
+            loaded_spec(GF180),
+            "//t",
+            nothing,
         )
         self.assertEqual(report.unchecked, "gf180mcuD answers it unchecked: r")
 
@@ -211,7 +257,13 @@ class MeasureTargetTest(unittest.TestCase):
             raise AssertionError("read")
 
         report = resistor_currents.measure_target(
-            "t", GF180, _answer(GF180), inverter_spec(), "//t", nothing
+            "t",
+            GF180,
+            "resistor_currents",
+            _answer(GF180),
+            inverter_spec(),
+            "//t",
+            nothing,
         )
         self.assertEqual((report.unchecked, report.error), ("", ""))
         self.assertEqual(list(report.resistors), [])
@@ -221,24 +273,109 @@ class MeasureTargetTest(unittest.TestCase):
         """The loaded inverter's load, 0.3 mA in its 1 um on gf180mcuD, 0.3 of
         HRES.11's 1 mA per um, at the pool's conditions."""
         report = resistor_currents.measure_target(
-            "t", GF180, _answer(GF180), loaded_spec(GF180), "//t", _made_up
+            "t",
+            GF180,
+            "resistor_currents",
+            _answer(GF180),
+            loaded_spec(GF180),
+            "//t",
+            _made_up,
         )
         self.assertEqual(report.error, "")
         self.assertEqual(report.source, "GF180MCU design manual, 10.3: HRES.11")
+        self.assertFalse(report.guideline)
         self.assertIn("vdd 2.97, 3.3 and 3.63 V", report.conditions)
         (load,) = report.resistors
         self.assertEqual((load.item, load.over), ("R1", False))
         self.assertAlmostEqual(load.ratio, 0.3)
         self.assertEqual(list(report.transients), [])
 
+    def test_a_guideline_is_held_alike_and_marked(self) -> None:
+        """The same load against a guideline's figure, made up on gf180mcuD,
+        whose own answer is unchecked: 0.3 mA in its 1 um, 3 of 0.1 mA per
+        um, over it, and the report marked a guideline."""
+        guideline = pdk_pb2.ResistorCurrents(
+            source="a guideline",
+            guideline=True,
+            limits=pdk_pb2.ResistorCurrentFigures(
+                kind=pdk_pb2.VoltageFigures.RELIABILITY,
+                resistors=[
+                    pdk_pb2.ResistorCurrentFigure(
+                        device_class="poly_high", at_most_ma_per_um=0.1
+                    )
+                ],
+            ),
+        )
+        report = resistor_currents.measure_target(
+            "t",
+            GF180,
+            "preferred_resistor_currents",
+            guideline,
+            loaded_spec(GF180),
+            "//t",
+            _made_up,
+        )
+        self.assertEqual(report.error, "")
+        self.assertTrue(report.guideline)
+        (load,) = report.resistors
+        self.assertEqual((load.item, load.over), ("R1", True))
+        self.assertAlmostEqual(load.ratio, 3.0)
+
+    def test_an_answer_by_a_deck_names_its_hazard(self) -> None:
+        decked = pdk_pb2.ResistorCurrents(deck=pdk_pb2.DeckRules())
+        report = resistor_currents.measure_target(
+            "t",
+            GF180,
+            "preferred_resistor_currents",
+            decked,
+            loaded_spec(GF180),
+            "//t",
+            _made_up,
+        )
+        self.assertIn("answers preferred_resistor_currents by deck", report.error)
+
     def test_a_use_without_a_lifetime_is_an_error(self) -> None:
         spec = loaded_spec(GF180)
         spec.requirements.ClearField("lifetime")
         report = resistor_currents.measure_target(
-            "t", GF180, _answer(GF180), spec, "//t", _made_up
+            "t", GF180, "resistor_currents", _answer(GF180), spec, "//t", _made_up
         )
         self.assertIn("lifetime", report.error)
         self.assertEqual(list(report.resistors), [])
+
+
+def _run(
+    main: Callable[[Sequence[str]], int],
+) -> resistor_currents_report_pb2.ResistorCurrentsReport:
+    """The report that the action's program `main` writes of the loaded
+    inverter on gf180mcuD, given no pool, at its nominal supply."""
+    spec = loaded_spec(GF180, scales=(1.0,))
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        circuit = root / "circuit.binpb"
+        circuit.write_bytes(spec.dut.package.SerializeToString())
+        parameters = root / "parameters.textproto"
+        parameters.write_text(text_format.MessageToString(spec.parameters))
+        requirements = root / "requirements.textproto"
+        requirements.write_text(text_format.MessageToString(spec.requirements))
+        out = root / "report.binarypb"
+        code = main(
+            [
+                "report",
+                f"--circuit={circuit}",
+                "--pdk=gf180mcuD",
+                "--block=//t",
+                "--generator=ic.ledare.layout.signoff.testing:loaded",
+                f"--spec=ic.ledare.layout.signoff.testing:{LoadedSpec.__name__}",
+                f"--parameters-file={parameters}",
+                f"--requirements-file={requirements}",
+                f"--report={out}",
+            ]
+        )
+        assert code == 0, code
+        return resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
+            out.read_bytes()
+        )
 
 
 class MainTest(unittest.TestCase):
@@ -246,38 +383,22 @@ class MainTest(unittest.TestCase):
         """The action's program, given no pool, simulates the DC state in
         process and writes the report, its load's current from its
         simulations."""
-        spec = loaded_spec(GF180, scales=(1.0,))
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            circuit = root / "circuit.binpb"
-            circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.textproto"
-            parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.textproto"
-            requirements.write_text(text_format.MessageToString(spec.requirements))
-            out = root / "report.binarypb"
-            code = resistor_currents_main.main(
-                [
-                    "report",
-                    f"--circuit={circuit}",
-                    "--pdk=gf180mcuD",
-                    "--block=//t",
-                    "--generator=ic.ledare.layout.signoff.testing:loaded",
-                    f"--spec=ic.ledare.layout.signoff.testing:{LoadedSpec.__name__}",
-                    f"--parameters-file={parameters}",
-                    f"--requirements-file={requirements}",
-                    f"--report={out}",
-                ]
-            )
-            self.assertEqual(code, 0)
-            report = resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
-                out.read_bytes()
-            )
+        report = _run(resistor_currents_main.main)
         self.assertEqual(report.error, "")
         (load,) = report.resistors
         self.assertEqual(load.item, "R1")
         self.assertGreater(load.ma, 0)
         self.assertLess(load.ratio, 1)
+
+    def test_the_guidelines_action_reads_its_own_answer(self) -> None:
+        """The guideline's program reads its hazard's answer, which gf180mcuD
+        answers unchecked, so it simulates nothing."""
+        report = _run(preferred_resistor_currents_main.main)
+        self.assertEqual(
+            report.unchecked,
+            f"gf180mcuD answers it unchecked: {_preferred(GF180).unchecked.reason}",
+        )
+        self.assertEqual(list(report.resistors), [])
 
 
 if __name__ == "__main__":
