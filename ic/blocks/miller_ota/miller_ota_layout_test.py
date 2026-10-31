@@ -79,9 +79,13 @@ class MillerOtaLayoutTest(unittest.TestCase):
 
     def test_the_frames_stand_as_far_apart_as_stated(self) -> None:
         # On gf180mcuD the second stage at least stage_gap from the core,
-        # between their rows' envelopes, and its well 5 um from the core's;
-        # stated wider, further apart. compensation_gap sets the least
-        # between the compensation and the rows beside it on either PDK.
+        # between their rows' envelopes, and its well 0.76 um nearer the
+        # core's, 5.1 um from it at the file's stage_gap: the wells reach
+        # 0.38 um past the envelopes on each side, since the m1 around the
+        # matched contacts (step 8c) widens the rows' ends (0.43 um, the
+        # wells 5 um apart, before); stated wider, further apart.
+        # compensation_gap sets the least between the compensation and the
+        # rows beside it on either PDK.
         pdk = pdks.load("gf180mcuD")
         for extra, least in (
             ("", 5860),
@@ -97,7 +101,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
                     (s.rect for s in native.shapes if s.layer == "nwell"),
                     key=lambda r: r.x0,
                 )
-                self.assertEqual(wells[1].x0 - wells[0].x1, least - 860)
+                self.assertEqual(wells[1].x0 - wells[0].x1, least - 760)
         for pdk_name, before in (("gf180mcuD", "second"), ("sky130A", "core")):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)

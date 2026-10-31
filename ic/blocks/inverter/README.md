@@ -87,7 +87,7 @@ joining up to a second stage 4.95 times as wide as the first
 ([buffer](../buffer)), rather than 4.9.
 
 Each point of each row's diffusion is within the PDK's latch-up distance
-of a tap, which sky130A holds blocks to at 6 µm (proposals/signoff.md,
+of a tap, which sky130A holds blocks to at 6 µm (proposals/done/signoff.md,
 decision 4): at its own widths the PMOS is 2.38 µm from its tap at its furthest on
 sky130A and 2.99 µm on gf180mcuD. A PMOS too wide for its one tap row to
 hold within it needs a tap on each side: at 6 µm the rows hold one up to
@@ -222,7 +222,7 @@ to seven times as much, at 0.55 and 0.45 of its limits
 Its activity's driver is a gate because an ideal source holds the input
 at the rails, where a gate's output is kicked past them through the
 overlap of its own transistors' gates, and the gate that it drives kicks
-it back; the voltage test reads that transient too (proposals/signoff.md,
+it back; the voltage test reads that transient too (proposals/done/signoff.md,
 step 7). Four copies, each a fanout of one, give the sharpest edge that an
 inverter like it gives, the fewest after which one more moves its gates'
 worst by less than the 3.8 mV and 2.1 mV to which the transient converges

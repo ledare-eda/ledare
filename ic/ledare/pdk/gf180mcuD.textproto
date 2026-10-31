@@ -646,7 +646,7 @@ layout {
 }
 
 # What sign-off checks that a block's own layout or circuit can break, a
-# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/
+# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/done/
 # signoff.md, "A catalogue of hazards"), as far as programs that draw or
 # simulate read it (`IN_DESCRIPTOR` in pdk.py): the tap distance, by which
 # the rows draw; the voltages, which cap the supplies that a test states;
@@ -699,6 +699,30 @@ signoff {
         device_class: "thick_oxide"
         steps { distance_nm: 15000 }
       }
+    }
+  }
+  # CO.6iii (7.12), "Minimum Metal1 overlap of contact on all sides for
+  # minimum contact resistance variation (guideline)", 0.12 um, which the
+  # deck doesn't code (drm_16, "Rules not coded"). Ledare holds it on the
+  # contacts of matched devices alone, transistors and resistors, and the
+  # rows and the resistors draw it there (decided by the user, 2026-10-30;
+  # ic/ledare/layout/signoff/matched_cuts.py), so the answer is the
+  # descriptor's, as they read it. The third items of Vn.3 and Vn.4 (7.14)
+  # ask the same of Metaln and of Metal[n+1] over Vian, "for minimum Vian
+  # resistance variation (guideline)", but no via is a matched device's cut
+  # here: the straps that the rows and the resistors draw over its contacts
+  # are Metal1 alone, and the routing's vias beyond them aren't held. So the
+  # answer gives the contact's figure alone: the user left a matched strap's
+  # first via out of the device's cuts on 2026-10-31, and holding Vn.3iii and
+  # Vn.4iii there is a follow-up, to measure first
+  # (proposals/done/signoff.md, step 8c).
+  matched_cuts {
+    source:
+      "GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched "
+      "device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii)"
+    guideline: true
+    limits {
+      enclosures { cut: "contact" layer: "m1" enclosure_nm: 120 }
     }
   }
   # The design manual's 14.1 gives the MOSFETs' figures, for their life: the

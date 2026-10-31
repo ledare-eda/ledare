@@ -128,7 +128,7 @@ The area ceiling follows the repository's rule for blocks with no
 floorplan: the selected cell's area, rounded up to whole square
 micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 4265 µm² on SKY130, from the rows-engine layout's baselines of 4058 and
-3412 µm² when the limits were set; the picture's cell takes 3164 and
+3412 µm² when the limits were set; the picture's cell takes 3183 and
 3054 µm².
 
 The receiver's range and resistance and these limits are the block's
@@ -153,14 +153,14 @@ compares them with the rows engine's, which it replaced.
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | --- | ---: | ---: | ---: |
-| DNL (LSB) | 1.804×10⁻⁷ → 0.0002666 | 0.00001765 → 0.0006058 | 0.05 |
-| INL (LSB) | 9.405×10⁻⁸ → 0.0001609 | 0.000008899 → 0.0003197 | 0.05 |
-| Gain error | 1.205 % → 1.214 % | 0.943 % → 0.984 % | 3 % |
+| DNL (LSB) | 1.804×10⁻⁷ → 0.0002663 | 0.00001765 → 0.0006058 | 0.05 |
+| INL (LSB) | 9.405×10⁻⁸ → 0.0001615 | 0.000008899 → 0.0003197 | 0.05 |
+| Gain error | 1.205 % → 1.215 % | 0.943 % → 0.984 % | 3 % |
 | Offset (nominal LSB) | 0.04821 → 0.04857 | 0.03772 → 0.03922 | 0.15 |
 | Per-code mismatch, 3 sigma (LSB) | 0.03806 → 0.03761 | 0.04686 → 0.04682 | 0.25 |
 | Reference, outputs and supply current (µA) | 45.482 → 45.486 | 45.377 → 45.392 | 49.5 |
-| Error at 500 ns (nominal LSB) | 1.561×10⁻⁷ → 7.814×10⁻⁷ | 8.605×10⁻⁷ → 8.666×10⁻⁷ | 0.05 |
-| Driver energy per update (pJ) | 0.4065 → 0.8728 | 0.1911 → 0.3428 | 16.5 GF; 9 SKY |
+| Error at 500 ns (nominal LSB) | 1.561×10⁻⁷ → 8.696×10⁻⁷ | 8.605×10⁻⁷ → 8.666×10⁻⁷ | 0.05 |
+| Driver energy per update (pJ) | 0.4065 → 0.8843 | 0.1911 → 0.3428 | 16.5 GF; 9 SKY |
 
 Every update also meets the last-excursion settling check by 500 ns,
 through the end of the 600 ns observation. The broad runs establish
@@ -257,7 +257,10 @@ spec after layout. Post-layout, worst over each test's conditions
 but the mismatch, as the acceptance table measures them, though on
 SKY130 up to 1.1 of the supply, 1.98 V, above the 1.95 V up to which
 SKY130's models are valid, where the spec now caps it; wiring
-capacitances are the extraction's, without the devices' own:
+capacitances are the extraction's, without the devices' own. The
+picture's GF180MCU figures are of its layout before step 8c's metal
+around the matched contacts, in a cell 3164 rather than 3183 µm²; the
+acceptance table gives today's:
 
 | | GF180MCU: rows engine → picture | SKY130: rows engine → picture |
 | --- | --- | --- |
@@ -387,8 +390,8 @@ limits. The closest comparison is M1 against M2 on `vss`, 15.1 µV
 apart against a 72.2 µV limit on GF180MCU and 32.5 µV apart against
 65.4 µV on SKY130; in the rows engine's layout it was M2 against M3,
 11.8 µV against 51 µV, and M3 against M4, 22.1 µV against 59.7 µV.
-Drain coupling per finger is unlike: the worst is M1's 1.355 versus
-M3's 0.546 fF to `vss` on GF180MCU, and 1.552 versus 0.764 fF on
+Drain coupling per finger is unlike: the worst is M1's 1.369 versus
+M3's 0.559 fF to `vss` on GF180MCU, and 1.552 versus 0.764 fF on
 SKY130, where the rows engine's layout had 0.533 versus 0.312 fF to
 `vss` and 0.633 versus 0.362 fF to `ibias`. The routes have comparable
 lengths but the members have different finger counts and destinations:
@@ -505,7 +508,7 @@ picture replaced it, as in Layout's table; the grouped ones are its sweeps'.
 
 | PDK and placement | Threshold contribution (LSB) | Current-factor contribution (LSB) |
 | --- | ---: | ---: |
-| GF180MCU, common centroid, picture | 6.93×10⁻⁸ | 1.98×10⁻⁸ |
+| GF180MCU, common centroid, picture | 6.94×10⁻⁸ | 1.97×10⁻⁸ |
 | GF180MCU, common centroid, rows engine | 2.02×10⁻⁷ | 6.27×10⁻⁸ |
 | GF180MCU, grouped, rows engine | 0.002226 | 0.0003453 |
 | SKY130, common centroid, picture | 9.26×10⁻⁷ | 1.02×10⁻⁷ |
@@ -547,7 +550,8 @@ more area. On GF180MCU they left them 24.5 µV apart, against a 72.2 µV
 limit, nearer it than the rows engine's layout came (11.8 of 51 µV), and
 the worst DNL and INL over PVT at 0.0004298 and 0.0002745 LSB, past that
 layout's 0.0003637 and 0.0002238; at 0.5 µm, 15.1 µV, 0.0002666 and
-0.0001609 LSB, for 0.5 % more area (3148.9 against 3163.9 µm²). The width
+0.0001609 LSB, for 0.5 % more area (3148.9 against 3163.9 µm², before
+step 8c's metal around the matched contacts). The width
 costs the lowering on GF180MCU: it draws the layout in 27 lowerings,
 completing 37 orders, rather than 3 and 7, in 2.9 s rather than 1.3 s.
 

@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:cuts.bzl", "second_via1")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -139,7 +140,12 @@ ledare_block(
     ],
     generator = "current_dac:current_dac",
     known_violations = {
-        "gf180mcuD": _SOURCE_MISMATCHES,
+        "gf180mcuD": _SOURCE_MISMATCHES | {
+            "redundant_cuts": second_via1([
+                "b",
+                "c",
+            ]),
+        },
         "sky130A": _SOURCE_MISMATCHES,
     },
     layout = "current_dac_layout:current_dac_layout",

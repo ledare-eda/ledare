@@ -205,11 +205,12 @@ class ReportTest(unittest.TestCase):
         extra.name = "MX"
         found = main.measure(cell.library(GF180.name), package, GF180)
         self.assertEqual(
-            [e.hazard for e in found.errors], ["tap_distance", "tap_contacts"]
+            [e.hazard for e in found.errors],
+            ["tap_distance", "tap_contacts", "matched_cuts"],
         )
-        self.assertEqual(found.errors[0].reason, found.errors[1].reason)
-        self.assertNotIn("tap_contacts", found.checked)
-        self.assertNotIn("tap_distance", found.checked)
+        self.assertEqual(len({e.reason for e in found.errors}), 1)
+        for hazard in ("tap_distance", "tap_contacts", "matched_cuts"):
+            self.assertNotIn(hazard, found.checked)
 
 
 class SignoffTestTest(unittest.TestCase):

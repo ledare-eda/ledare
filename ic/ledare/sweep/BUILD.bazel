@@ -94,6 +94,7 @@ py_test(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/layout/electromigration:testing",
         "//ic/ledare/layout/electromigration:testing_py_pb2",
+        "//ic/ledare/layout/signoff:fixtures",
         "//ic/ledare/layout/signoff:high_voltage_wells_main",
         "//ic/ledare/layout/signoff:high_voltage_wells_report_py_pb2",
         "//ic/ledare/layout/signoff:preferred_resistor_currents_main",

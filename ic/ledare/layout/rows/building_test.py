@@ -541,3 +541,67 @@ class TapRowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _enclosure(cut: Rect, shapes: list[Shape], layer: str, net: str) -> int:
+    """How far the row's `layer` of `net` reaches past `cut` on its
+    narrowest side, each side measured where one shape covers it whole, as
+    the rows draw a pad over each run of contacts."""
+    reaches = [
+        min(cut.x0 - r.x0, r.x1 - cut.x1, cut.y0 - r.y0, r.y1 - cut.y1)
+        for r in (s.rect for s in shapes if s.layer == layer and s.net == net)
+        if r.contains(cut)
+    ]
+    return max(reaches, default=0)
+
+
+class MatchedTest(unittest.TestCase):
+    def test_a_matched_group_s_contacts_are_enclosed_by_the_figure(self) -> None:
+        """On gf180mcuD, whose CO.6iii asks for 0.12 um of Metal1 around a
+        contact, a matched group's sources', drains' and gates' contacts have
+        it, also a region that it shares with an unmatched group; that
+        group's own region and head keep the least that DRC allows, and the
+        groups that don't share diffusion stand far enough apart for the
+        matched straps."""
+        tech = testing.tech("gf180mcuD")
+        figure = tech.matched_enclosure("m1", "contact")
+        self.assertEqual(figure, 120)
+        matched = mos.Group("M1", testing.mosfet("a", "b", g="g1"), 2, matched=True)
+        plain = mos.Group("M2", testing.mosfet("b", "c", g="g2"), 1)
+        for group in (matched, plain):
+            group.mosfet.length_nm = tech.pdk.device_class("core").min_length_nm
+        drawn = mos.mos_row(tech, [matched, plain])
+        for shape in drawn.shapes:
+            if shape.layer != "contact":
+                continue
+            reach = _enclosure(shape.rect, drawn.shapes, "m1", shape.net)
+            with self.subTest(net=shape.net, at=str(shape.rect)):
+                if shape.net in ("a", "b", "g1"):
+                    self.assertGreaterEqual(reach, figure)
+                else:
+                    self.assertLess(reach, figure)
+        apart = mos.mos_row(
+            tech,
+            [
+                matched,
+                mos.Group("M3", testing.mosfet("x", "y", g="g3"), 1, matched=True),
+            ],
+        )
+        m1 = sorted(
+            (s.rect for s in apart.shapes if s.layer == "m1" and s.net in ("b", "x")),
+            key=lambda r: r.x0,
+        )
+        gaps = [b.x0 - a.x1 for a, b in itertools.pairwise(m1) if b.x0 > a.x1]
+        self.assertGreaterEqual(min(gaps), tech.space("m1"))
+
+    def test_a_pdk_that_holds_no_figure_draws_them_as_any_other_s(self) -> None:
+        """sky130A answers the hazard unchecked: a matched group draws the
+        same shapes as an unmatched one."""
+        tech = testing.tech("sky130A")
+        self.assertFalse(tech.holds_matched_cuts())
+        mosfet = testing.mosfet("a", "b", g="g")
+        mosfet.length_nm = tech.pdk.device_class("core").min_length_nm
+        self.assertEqual(
+            mos.mos_row(tech, [mos.Group("M1", mosfet, 2, matched=True)]).shapes,
+            mos.mos_row(tech, [mos.Group("M1", mosfet, 2)]).shapes,
+        )

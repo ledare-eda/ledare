@@ -106,32 +106,33 @@ condition and the figure at which each is worst, so a sweep of a supply's
 width shows what each width buys.
 
 `signoff` and `volts` count what the block's sign-off tests would find
-([proposals/signoff.md](proposals/signoff.md)), in two columns, as there
-are two kinds of test. `signoff` is the checks of the variant's cell and
+([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns, as
+there are two kinds of test. `signoff` is the checks of the variant's cell and
 circuit, as `:<block>_<pdk>_signoff` holds them: the tap distance, the
-well bias, the tap contacts, the contact coverage and the redundant cuts.
-`volts` is the checks that read the electromigration check's simulations
-beside it, as `:<block>_<pdk>_voltages`, `_resistor_currents`,
-`_preferred_resistor_currents` and `_high_voltage_wells` hold them, at
-every condition that `em` simulates: each device's terminals against the
-PDK's voltage figures, and each well on a net above the PDK's voltage
-under its marker, at every DC state and over every activity's period, and
-each resistor's current per µm of its width at the DC states, against the
-PDK's figure and against the current that it prefers, a guideline (its
-peak over an activity's period is reported, unchecked, and not counted).
-Each is `ok`, or how many shortfalls its checks find, as the block's
-`known_violations` keys them, with those that it lists (a sweep doesn't
-read them), as `em` counts its own: a hazard's item, `tap_distance: M3`; a
-node and the cause that put the voltages of devices on it over their
-figures, `y: overshoot`, as a block lists them, or an item that no node
-puts there, `core: supply`; a resistor; a net. It is `-` if nothing was
-measured: no check ran, as the PDK answers each unchecked (which the
-sign-off table rates Unsupported), or, for `volts`, a spec that declares
-no DC state and no activity, which the sign-off table rates Unchecked; and
-`error` if a check couldn't measure, which `report.textproto` explains (a
-use that states no lifetime, say). The inverter on gf180mcuD, at its
-parameters and at 1.5 times its widths, with `tests: "test_delay"` and
-`tests: "test_area"` (about 11 s at `--jobs=1`):
+well bias, the tap contacts, the contact coverage, the redundant cuts and
+the matched cuts. `volts` is the checks that read the electromigration
+check's simulations beside it, as `:<block>_<pdk>_voltages`,
+`_resistor_currents`, `_preferred_resistor_currents` and
+`_high_voltage_wells` hold them, at every condition that `em` simulates:
+each device's terminals against the PDK's voltage figures, and each well
+on a net above the PDK's voltage under its marker, at every DC state and
+over every activity's period, and each resistor's current per µm of its
+width at the DC states, against the PDK's figure and against the current
+that it prefers, a guideline (its peak over an activity's period is
+reported, unchecked, and not counted). Each is `ok`, or how many
+shortfalls its checks find, as the block's `known_violations` keys them,
+with those that it lists (a sweep doesn't read them), as `em` counts its
+own: a hazard's item, `tap_distance: M3`; a node and the cause that put
+the voltages of devices on it over their figures, `y: overshoot`, as a
+block lists them, or an item that no node puts there, `core: supply`; a
+resistor; a net. It is `-` if nothing was measured: no check ran, as the
+PDK answers each unchecked (which the sign-off table rates Unsupported),
+or, for `volts`, a spec that declares no DC state and no activity, which
+the sign-off table rates Unchecked; and `error` if a check couldn't
+measure, which `report.textproto` explains (a use that states no lifetime,
+say). The inverter on gf180mcuD, at its parameters and at 1.5 times its
+widths, with `tests: "test_delay"` and `tests: "test_area"` (about 11 s at
+`--jobs=1`):
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget

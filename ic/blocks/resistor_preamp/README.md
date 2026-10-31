@@ -468,8 +468,8 @@ layout, an estimate, as no layout of them could be drawn to extract,
 below the 732.1 MHz that the use requires. So `BUILD.bazel` lists the two
 loads for `preferred_resistor_currents`, at most 3.9 of it, with that
 reason, as the user decided
-([proposals/signoff.md](../../ledare/docs/proposals/signoff.md), decision
-17; [decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The
+([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
+decision 17; [decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The
 resistor-load preamplifier lists its loads for SKY130's preferred 100 µA
 per µm ...").
 

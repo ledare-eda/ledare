@@ -59,19 +59,19 @@ PDK = "gf180mcuD"
 # The gaps that the block's, auto, come to, top to bottom: the least that
 # the picture draws in, the first and the last what the rules ask.
 BLOCK_GAPS: tuple[Gap, ...] = (
-    560,
+    410,
     5985,
-    650,
+    390,
     540,
     2680,
-    490,
+    320,
     1165,
-    280,
+    250,
     5810,
     1665,
-    2795,
-    910,
-    560,
+    2765,
+    650,
+    410,
     1105,
 )
 

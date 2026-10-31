@@ -30,7 +30,7 @@ ELECTRICAL = {
 MINIMAL = tuple(GEOMETRY)[:3]
 # Moderate's are the eight after minimal's, no MIM above, G.MIM's, and the
 # non-minimum size, MP.9's, which were added after precise's
-# (proposals/signoff.md, steps 8b-1 and 8b-4).
+# (proposals/done/signoff.md, steps 8b-1 and 8b-4).
 MODERATE = (*tuple(GEOMETRY)[:8], G.NO_MIM_ABOVE, G.NON_MINIMUM_SIZE)
 PRECISE = tuple(GEOMETRY)
 
@@ -46,6 +46,21 @@ def classified_nets(
     return frozenset(
         {getattr(c, kind).net for c in module.netlist.intents if c.HasField(kind)}
         | {p.name for p in module.ports if p.role == role}
+    )
+
+
+def matched_members(module: circuit_pb2.Module) -> frozenset[str]:
+    """The members of `module`'s matched groups, devices or instances, by
+    name: of every group, whatever its level or intents. The rows and the
+    resistors draw the cuts of the matched transistors and resistors among
+    them, and the sign-off check holds them, by the PDK's figure for a
+    matched device's cuts (`Signoff.matched_cuts` in
+    ic/ledare/pdk/pdk.proto)."""
+    return frozenset(
+        member
+        for intent in module.netlist.intents
+        if intent.WhichOneof("kind") == "match"
+        for member in intent.match.members
     )
 
 

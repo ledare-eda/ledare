@@ -63,46 +63,53 @@ geometric matching:
 
 | Variant | GF180 area (um²) | SKY130 area (um²) | Qualification on both PDKs |
 |---|---:|---:|---|
-| Base | 38.57 | 28.43 | Qualified with existing dummy/diffusion exceptions |
-| W=3.6 um | 37.13 | 26.79 | Qualified with those exceptions |
-| W=4.4 um | 40.56 | 30.06 | Qualified with those exceptions |
-| L=0.9 um | 36.24 | 26.34 | Qualified with those exceptions |
-| L=1.1 um | 40.90 | 30.51 | Qualified with those exceptions |
-| Ratio=1 | 26.77 | 19.53 | Qualified with those exceptions |
+| Base | 40.21 | 28.43 | Qualified with existing dummy/diffusion exceptions |
+| W=3.6 um | 39.21 | 26.79 | Qualified with those exceptions |
+| W=4.4 um | 41.20 | 30.06 | Qualified with those exceptions |
+| L=0.9 um | 37.78 | 26.34 | Qualified with those exceptions |
+| L=1.1 um | 42.63 | 30.51 | Qualified with those exceptions |
+| Ratio=1 | 27.91 | 19.53 | Qualified with those exceptions |
 | Fingers=1 | 35.40 | 26.61 | Extra current-direction matching shortfall |
 | Fingers=3, W=3.6 um | 46.63 | 33.54 | Extra current-direction matching shortfall |
 | Fingers=4 | 54.89 | 39.25 | Passes, with those exceptions |
 
-Area limits are 65.5 um² (GF180) and 45.75 um² (SKY130). The two matching
-exceptions concern missing end dummies and unequal diffusion lengths.
-The sweeps, last run on 2026-10-25 with the gap `auto`, complete all nine
-points on both PDKs, and every point passes every expectation; the
-geometric matching shortfalls above remain visible in the reports. With
-the 2 um channel reserved before, the cells were 1.33 (GF180) and
-1.53 um (SKY130) taller, and three and four fingers failed the area
-limits (66.77 and 80.24 um², 52.73 and 63.52 um²). No exception is added
-for the odd-finger probes.
-Ratios 3 and 4 are beyond the block's qualified current budget.
+The GF180 areas of the base and of the five declared variants are their
+own targets', after step 8c's metal around the matched contacts
+(proposals/done/signoff.md), which made those cells 1.6 to 5.6 % larger; the
+three finger counts' GF180 areas are the sweep's, before it, until the
+sweep runs again. Area limits are 65.5 um² (GF180) and 45.75 um² (SKY130).
+The two matching exceptions concern missing end dummies and unequal
+diffusion lengths. The sweeps, last run on 2026-10-25 with the gap `auto`,
+complete all nine points on both PDKs, and every point passes every
+expectation; the geometric matching shortfalls above remain visible in the
+reports. With the 2 um channel reserved before, the cells were 1.33
+(GF180) and 1.53 um (SKY130) taller, and three and four fingers failed the
+area limits (66.77 and 80.24 um², 52.73 and 63.52 um²). No exception is
+added for the odd-finger probes. Ratios 3 and 4 are beyond the block's
+qualified current budget.
 
 ## Nominal layout
 
 Measured on 2026-10-25 using the repository's pinned PDKs, extractor and
 simulator, with the gap `auto` (with the 2 um channel reserved before, on
-2026-10-21, in parentheses).
+2026-10-21, in parentheses), but GF180's figures outside the parentheses,
+which are the block's own targets' of 2026-10-31, after step 8c's metal
+around the matched contacts: its spread is the spec's estimate, of the
+samples that each finger's identity deals (ic/ledare/sim/mismatch.py).
 
 | Metric | GF180 | SKY130 |
 |---|---:|---:|
-| Width × height (um) | 9.94 × 3.88 (9.94 × 5.21) | 8.18 × 3.475 (8.18 × 5.005) |
-| Area (um²) | 38.567 (51.787) | 28.426 (40.941) |
+| Width × height (um) | 9.94 × 4.045 (9.94 × 5.21) | 8.18 × 3.475 (8.18 × 5.005) |
+| Area (um²) | 40.207 (51.787) | 28.426 (40.941) |
 | Geometric matching shortfalls | 2 | 2 |
-| Wiring C(iin, vss), fF | 3.626 (3.513) | 3.381 (3.204) |
-| Wiring C(iout, vss), fF | 0.797 (1.003) | 1.099 (1.338) |
-| Wiring C(iin, iout), fF | 0.342 (0.306) | 0.630 (0.570) |
-| Source mean-potential difference, uV | 9.54 (11.20) | 50.49 (45.94) |
-| Allowed difference, uV | 317.02 | 292.57 |
+| Wiring C(iin, vss), fF | 3.875 (3.513) | 3.381 (3.204) |
+| Wiring C(iout, vss), fF | 0.820 (1.003) | 1.099 (1.338) |
+| Wiring C(iin, iout), fF | 0.416 (0.306) | 0.630 (0.570) |
+| Source mean-potential difference, uV | 9.25 (11.20) | 50.49 (45.94) |
+| Allowed difference, uV | 309.65 | 292.57 |
 | Worst post-layout current ratio (target 2) | 2.08069 (2.08073) | 2.05945 (2.05953) |
 | Worst post-layout output current, uA | 40.89 (40.89) | 40.55 (40.55) |
-| Post-layout ratio spread, 3 sigma (%) | 9.72 (8.51) | 11.32 (10.05) |
+| Post-layout ratio spread, 3 sigma (%) | 9.09 (8.51) | 11.32 (10.05) |
 
 The capacitances sum extracted SPICE `C` elements between the indicated logical
 nets, grouping resistive subnodes such as `iin.t2` back into `iin`. They exclude

@@ -1,13 +1,15 @@
 """A PDK's layout rules, as layout primitives ask for them.
 
 `Tech` wraps the `layout` section of a PDK's descriptor (`LayoutRules` in
-ic/ledare/pdk/pdk.proto), and the figures of two of the hazards that its
+ic/ledare/pdk/pdk.proto), and the figures of three of the hazards that its
 `signoff` answers: the latch-up distance from a transistor's diffusion to
 its tap, by the diffusion's space to an n-well, which the rows keep to and
-the sign-off check holds a layout to, and the limits on the current in wires
-and cuts and the resistances that the electromigration check reads
-(ic/ledare/layout/electromigration), which no layout generator does. A
-rule the descriptor doesn't have is an error naming it, not a zero.
+the sign-off check holds a layout to; the metal around a matched device's
+cuts, which the rows and the resistors draw and the sign-off check holds a
+layout to; and the limits on the current in wires and cuts and the resistances
+that the electromigration check reads (ic/ledare/layout/electromigration),
+which no layout generator does. A rule the descriptor doesn't have is an
+error naming it, not a zero.
 """
 
 from __future__ import annotations
@@ -272,6 +274,45 @@ class Tech:
                 [s.distance_nm for s in rule.steps if s.well_space_nm <= space][-1]
             )
         return min(distances)
+
+    def holds_matched_cuts(self) -> bool:
+        """Whether the descriptor gives figures for the metal around a
+        matched device's cuts (`Signoff.matched_cuts`), by which the rows and
+        the resistors draw them, rather than answering the hazard as
+        unchecked. Raises TechError as `matched_enclosure` does."""
+        self.matched_enclosure("", "")
+        return self.pdk.descriptor.signoff.matched_cuts.HasField("limits")
+
+    def matched_enclosure(self, layer: str, cut: str) -> int:
+        """How far `layer` must enclose `cut` on every side over a matched
+        device's cuts, in nm, by the descriptor's answer to the matched cuts
+        (`Signoff.matched_cuts`), by which the rows and the resistors draw
+        them: its
+        figure for the pair, or 0 where it gives none, or answers the hazard
+        as unchecked, so that the rows draw the layer's own enclosure
+        (`enclosure`). Raises TechError where it leaves the hazard
+        unanswered, or answers it by a deck, which gives the rows no
+        figure."""
+        hazard = self.pdk.descriptor.signoff.matched_cuts
+        answer = hazard.WhichOneof("answer")
+        if answer is None or answer == "deck":
+            how = "doesn't answer" if answer is None else "answers by a deck"
+            raise TechError(
+                f"{self.name}'s descriptor {how} the matched cuts "
+                "(signoff.matched_cuts), by whose figures the rows draw the metal "
+                "around a matched device's cuts: give them, or answer it as "
+                "unchecked"
+            )
+        if answer == "unchecked":
+            return 0
+        return max(
+            (
+                e.enclosure_nm
+                for e in hazard.limits.enclosures
+                if e.cut == cut and e.layer == layer
+            ),
+            default=0,
+        )
 
     @property
     def _electromigration(self) -> pdk_pb2.ElectromigrationRules:

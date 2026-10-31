@@ -97,7 +97,7 @@ max_ibias_coupling { farads: 24.1e-15 }
 # that it works, and the supply's tolerance in `pvt`
 # (ic/ledare/spec/conditions.py), 0.9 of the nominal, up to 1.083 of it,
 # 1.95 / 1.8, beyond which SKY130's models of its 1.8 V devices aren't
-# valid (ic/ledare/docs/proposals/signoff.md, decision 3;
+# valid (ic/ledare/docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 lifetime {
   temperature { celsius: 90 }

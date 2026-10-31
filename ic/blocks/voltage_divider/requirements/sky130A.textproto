@@ -22,7 +22,7 @@ max_current { amperes: 124.5e-6 }
 
 # No use gives the divider room: 80 um^2, the user's figure, for units long
 # enough that each carries at most SKY130's preferred 100 uA per um of
-# res_high_po, a guideline (ic/ledare/docs/proposals/signoff.md, decision
+# res_high_po, a guideline (ic/ledare/docs/proposals/done/signoff.md, decision
 # 16): the 79.6 um^2 that step 8b's probe measured of 19 um units, rounded
 # up. It is 0.35 um^2 (0.4 %) above today's cell, 79.6455 um^2 (3.30 x
 # 24.135 um), so any change that grows the cell fails test_area, and its
@@ -41,7 +41,7 @@ max_area { square_meters: 80e-12 }
 # that it works, and the supply's tolerance in `pvt`
 # (ic/ledare/spec/conditions.py), 0.9 of the nominal, up to 1.083 of it,
 # 1.95 / 1.8, beyond which SKY130's models of its 1.8 V devices aren't
-# valid (ic/ledare/docs/proposals/signoff.md, decision 3;
+# valid (ic/ledare/docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 lifetime {
   temperature { celsius: 90 }

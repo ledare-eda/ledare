@@ -20,8 +20,9 @@ blocks.md, "The voltage divider's layout is its picture, ..."). It shows:
 * `export` of a wire as a port's pin, and of a native terminal, whose placed
   window is then the pin, without a wire of its own (`vin`). Every pin stays
   on m1, at the units' heads, which a parent's `connect` joins only where
-  the pad of its via fits a pin's height: `vss`'s wire down to the rail on
-  both PDKs, and `vin`'s head on sky130A, but not gf180mcuD's head, nor
+  the pad of its via fits a pin's height: `vss`'s wire down to the rail and
+  `vin`'s head on both PDKs (on gf180mcuD since the m1 that encloses a
+  matched resistor's contacts made the head taller than the pad), but not
   `out`'s joint, an m1 wire of the least width (the pictures' pins are m3,
   which it joins);
 * `finish`, which returns the construction as a `Routing` (kept in

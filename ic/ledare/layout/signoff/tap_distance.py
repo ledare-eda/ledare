@@ -1,6 +1,6 @@
 """The tap distance's check of a finished cell: each transistor's diffusion
 held to what the PDK's rules allow it at its space to an n-well, as taps.py
-measures it, in the sign-off report's findings (ic/ledare/docs/proposals/
+measures it, in the sign-off report's findings (ic/ledare/docs/proposals/done/
 signoff.md, "Latch-up: the tap distance by its context").
 
 It reads the cell flat, the cells that it places with it, as `Cell.flat`

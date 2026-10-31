@@ -68,7 +68,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, drc, drops, electromigration, high_voltage_wells, matching, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -92,6 +92,13 @@ def _checks_impl(ctx):
     # The redundant cuts' item is a net and a cut layer, without at_most.
     _one(env, _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd": {"why": _WHY}}}}), "isn't a net and a layer")
     asserts.equals(env, [], _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd: mcon": {"why": _WHY}}}}))
+
+    # The matched cuts' item is a device and a cut layer, with at_most.
+    _one(env, _problems(known_violations = {"sky130A": {"matched_cuts": {"M1": {"at_most": 2.0, "why": _WHY}}}}), "isn't a device and a cut's layer")
+    _one(env, _problems(known_violations = {"sky130A": {"matched_cuts": {"X1/M3: contact": {"at_most": 2.0, "why": _WHY}}}}), "isn't a device as the check names it")
+    _one(env, _problems(known_violations = {"sky130A": {"matched_cuts": {"M1: contact": {"why": _WHY}}}}), "at_most")
+    for item in ("M1: contact", "X1:M3: via1", "X1/X3:R2: contact"):
+        asserts.equals(env, [], _problems(known_violations = {"sky130A": {"matched_cuts": {item: {"at_most": 6.0, "why": _WHY}}}}))
     return unittest.end(env)
 
 _checks_test = unittest.make(_checks_impl)

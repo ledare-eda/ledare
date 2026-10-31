@@ -248,12 +248,12 @@ two of each pair's tracks, and the steps between them. The symmetry test
 (`:preamp_gf180mcuD_symmetry`) passes, and none of the 249 capacitances
 and resistances it compares differs from its mirror image's by more than
 0.44 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The largest
-differences are the outputs' resistances, 31.13 against 31.85 ohms
+differences are the outputs' resistances, 31.07 against 31.79 ohms
 between M1's drain and `outn`'s pin and their images: the path from one
 side to the pin passes through the crossing, where one net joins its
 columns on the lower two of the pair's tracks and the other on the upper
-two. Every capacitance is within 0.41 of the tolerance, the largest
-difference the outputs' to `vdd`, 1.333 against 1.324 fF, next to the
+two. Every capacitance is within 0.39 of the tolerance, the largest
+difference the outputs' to `vdd`, 1.451 against 1.441 fF, next to the
 rail.
 
 Both orders of the crossings pass the test, and the picture takes the one
@@ -261,16 +261,23 @@ that it rates better. The pair next to the rail couples to it unalike by
 about 9 aF either way: with the inputs there instead, as the rows engine
 stacked the two, their capacitances to `vdd` differ by 0.74 of the
 tolerance (0.274 against 0.265 fF), and with the outputs there, by 0.41
-(the figures above). The ratios differ because the tolerance's 1 % weighs
-the outputs' capacitance, five times the inputs'. The bandwidth after
-layout differs by 0.9 MHz (409.1 against 408.2 MHz), 0.2 %, against a
-margin of 40 %.
+(0.39 since step 8c's metal around the matched contacts, above). The
+ratios differ because the tolerance's 1 % weighs the outputs'
+capacitance, five times the inputs'. The bandwidth after layout differed
+by 0.9 MHz (409.1 against 408.2 MHz), 0.2 %, against a margin of 40 %,
+before step 8c.
 
-The cell is 22.50 × 24.19 µm and passes DRC and LVS. The gaps between
-the rows are `auto`: the lowering derives each, the least that the picture
-draws in, 160, 1055, 1205, 790 and 1055 nm from the top (the first what
+The cell is 22.50 × 24.695 µm and passes DRC and LVS. The gaps between
+the rows are `auto`, but the loads' and the quad's, at least 590 nm, so
+that the quad's upper row is held to DF.14's 20 µm from the ground's tap
+rather than LU.4's 15 µm ([decisions/blocks.md](../../ledare/docs/decisions/blocks.md),
+"The preamplifier's loads and quad are placed at least 590 nm apart on
+GF180MCU, ..."): the lowering derives each, the least that the picture
+draws in, 160, 1105, 1100, 810 and 1055 nm from the top (the first what
 the rules ask between the supply's tap and the loads), where the gaps that
-were found by trial were up to 5 nm wider and the cell 15 nm taller
+were found by trial, before step 8c's metal around the matched contacts,
+were up to 5 nm wider than those that `auto` derived then and the cell
+15 nm taller
 ([routing.md](../../ledare/docs/routing.md#native-transistor-rows)).
 
 The picture is drawn for the parameter file's number of the pair's
@@ -294,13 +301,13 @@ Before and after layout, the worst case over each test's conditions:
 | | gf180mcuD | post-layout | Limit |
 |---|---|---|---|
 | Gain | 10.57 dB | 10.58 dB | 10 dB |
-| Bandwidth | 462 MHz | 409 MHz | 293 MHz |
+| Bandwidth | 462 MHz | 405 MHz | 293 MHz |
 | Outputs' common mode, of the supply | 0.534 to 0.718 | 0.534 to 0.717 | 0.5 to 0.8 |
 | Supply current | 164.5 to 168.8 µA | 164.5 to 168.9 µA | 168 µA ± 10 % |
 | Supply current, highest | 168.8 µA | 168.9 µA | 184.8 µA |
 | Width | 22.50 µm | | 57.58 µm |
-| Area | 544 µm² | | 798 µm² |
-| Outputs half a period after a large input | 16.0 mV | 13.0 mV | at least 5 mV |
+| Area | 556 µm² | | 798 µm² |
+| Outputs half a period after a large input | 16.0 mV | 12.6 mV | at least 5 mV |
 | Offset without mismatch | 0 | 0.16 µV | ±1 mV |
 | 3-sigma offset (50 samples; its 95 % bound) | 10.85 mV (13.04) | 10.79 mV (12.96) | 15 mV |
 | Mean offset (its 95 % bound) | 0.53 mV (1.39) | 0.53 mV (1.38) | 3 mV |
@@ -308,9 +315,9 @@ Before and after layout, the worst case over each test's conditions:
 | Offset per current-factor gradient | 1.18 µV per %/mm | 1.18 µV per %/mm | 1.5 mV per %/mm |
 
 At tt, 27 °C and the nominal supply, the gain is 11.46 dB (11.48 dB after
-layout), the bandwidth 600 MHz (529 MHz after layout) and the outputs'
+layout), the bandwidth 600 MHz (523 MHz after layout) and the outputs'
 common mode 2.08 V (0.63 of the supply). The bandwidth falls after layout
-by 12 %, from the wiring's capacitance on the outputs.
+by 13 %, from the wiring's capacitance on the outputs.
 
 The offsets from mismatch before and after layout are of the same
 samples: each device's random values depend on the sample and the
@@ -377,7 +384,7 @@ levels, at the typical DC state that the spec declares (`inputs_equal`
 in `preamp_spec.py`: the inputs equal, at half the supply, as
 `test_operating_point` simulates the preamplifier). Their drops are
 alike to well within a microvolt, the pair's sources on the tail (limit
-239 µV) and the loads' on `vdd` (938 µV). The pair's members are each
+235 µV) and the loads' on `vdd` (947 µV). The pair's members are each
 other's mirror images, as are their drains' nets, so the same coupling
 is left to the symmetry test's pairs, which find every parasitic alike.
 
@@ -407,7 +414,7 @@ worst before / after layout; along y every part is under 0.0001 µm and
   current factor their distance times the pair's I_D/g_m.
 * Against the limits, 150 µm and 1.5 mV per %/mm, the quad takes 0.27 %
   and 0.08 %, the plain pair 2.7 % and 0.26 %. At 10 mV/mm the plain
-  pair's offset is 41 µV and the quad's 4 µV, against 11.1 mV of random
+  pair's offset is 41 µV and the quad's 4 µV, against 10.8 mV of random
   offset at 3 sigma after layout. For the plain pair to fail, a spec
   would have to assume 370 mV/mm.
 * So the spec doesn't need the quad at the gradients that it assumes, and
@@ -445,13 +452,23 @@ its limit, at ff and 1.1 of the supply:
 | `vss`'s `via1` and `via2` where its strap lands, one cut each | 0.94 | 0.95 |
 | `vss`'s `m3` strap | 0.90 | 0.91 |
 | `vdd`'s `via1` and `via2` where its strap lands | 0.80 | 0.82 |
-| Each output's `m1` | 0.42 | 0.84 |
+| Each output's `m1` | 0.47 | 0.95 |
 | Each output's `via1` | 0.40 | 0.82 |
 | Each output's `m2` | 0.39 | 0.78 |
 | Each output's `via2` | 0.30 | 0.61 |
 | Each output's `m3` column | 0.19 | 0.39 |
 
-So nothing is over its limit, and `known_violations` lists nothing.
+So nothing is over its limit, and `known_violations` lists nothing. Each
+output's `m1` is the stub between its load's drain strap and the `via1`
+that takes the output to its `m2` track, which stands in the load's gate
+head's pad: since step 8c's metal around the matched contacts, that pad is
+0.46 µm tall and the strap ends 0.12 µm past its last contact, so the
+0.23 µm between them is crossed by the lowering's stub of the least width,
+0.23 µm, alone, which carries the load's whole current, 0.639 mA per µm
+of the limit's 0.67 with the inputs held apart. Before, the via's pad,
+0.26 µm wide, reached the strap beside the stub, and the worst carried
+0.42 and 0.84 of the limit. The user accepted the stub at 0.95 of its
+limit on 2026-10-31.
 
 ## Sign-off
 

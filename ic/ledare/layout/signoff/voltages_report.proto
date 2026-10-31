@@ -12,10 +12,10 @@ import "ic/ledare/pdk/pdk.proto";
 
 // What the check measured, at the use's supplies: the use's highest supply
 // against each class of the block's devices (`supplies`, part 1 of
-// signoff.md's "Safe operating voltages"), and each device's terminals at
-// each DC state that the block's spec declares (`terminals`, part 2) and over
-// the period of each activity that it declares (`transients`, part 3), as the
-// electromigration check's pool simulates them.
+// proposals/done/signoff.md's "Safe operating voltages"), and each device's
+// terminals at each DC state that the block's spec declares (`terminals`, part
+// 2) and over the period of each activity that it declares (`transients`, part
+// 3), as the electromigration check's pool simulates them.
 message VoltagesReport {
   reserved 14;
   reserved "activities_unchecked";

@@ -46,7 +46,7 @@ _RATE = {
 # covers, and the supply's tolerance in `pvt`, 0.9 to 1.1 of the nominal,
 # on sky130A up to 1.083 of it, 1.95 / 1.8, beyond which SKY130's models of
 # its 1.8 V devices aren't valid, which the voltage check holds them to
-# (ic/ledare/docs/proposals/signoff.md, decision 3;
+# (ic/ledare/docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 _LIFETIME = {
     "gf180mcuD": {
@@ -137,7 +137,7 @@ _BUFFER_EXCURSIONS = {
 # stays the inverter's. On sky130A it sets the well tap between the rows
 # too, which the inverter exposes as well: its PMOS, 6.3 um wide, is
 # 6.575 um from its one tap row at its furthest, beyond sky130A's 6 um
-# (ic/ledare/docs/proposals/signoff.md, decision 4), and 3.715 um with a
+# (ic/ledare/docs/proposals/done/signoff.md, decision 4), and 3.715 um with a
 # tap on each side. gf180mcuD's 15 um holds it at 7.98 um without
 # (decisions/blocks.md, "The inverter draws a well tap between its rows
 # where its parameters ask, ...").

@@ -235,12 +235,12 @@ The figures of this section are of today's layout, its well tap between
 the tail and the pair among it (see [The well tap between the tail and
 the pair](#the-well-tap-between-the-tail-and-the-pair)), on sky130A at
 up to 1.1 of the supply as the spec caps it, 1.95 V, measured on
-2026-10-30 ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
-step 6b-2). Where the text compares them with the rows engine's layout,
-which the block no longer has, or with the original sizing, those
-figures are dated, and on sky130A at up to 1.98 V, above the 1.95 V up to
-which SKY130's models are valid. The spec's current figures are in
-[qualification.md](qualification.md).
+2026-10-30
+([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md), step
+6b-2). Where the text compares them with the rows engine's layout, which the
+block no longer has, or with the original sizing, those figures are dated, and
+on sky130A at up to 1.98 V, above the 1.95 V up to which SKY130's models are
+valid. The spec's current figures are in [qualification.md](qualification.md).
 
 The ordinary block spec uses nominal passive models. The independent
 passive characterization additionally uses `ll`, `lh`, `hl` and `hh`
@@ -263,8 +263,8 @@ checks the phase margin at the output's ends too (`test_output_swing`),
 from the simulations of their gains: at least 74.41° (low) and 73.46°
 (high) before layout and, in the picture's layout, 73.76° and 72.89°
 after it, at sf and 125 °C; on GF180MCU, its input pair 0.56 µm long,
-68.79° and 68.40° before and 67.23° and 66.86° after, where its
-midpoint's is 68.71° and 67.15° (68.25°, 67.88°, 66.67° and 66.32°,
+68.79° and 68.40° before and 67.15° and 66.78° after, where its
+midpoint's is 68.71° and 67.07° (68.25°, 67.88°, 66.67° and 66.32°,
 and 68.17° and 66.59°, at 0.5 µm, at sf, 125 °C and 2.97 V). The stronger
 passive-corner checks below use the same gain, speed, current and area
 limits.
@@ -604,7 +604,7 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **64.85 × 31.96 µm (2073 µm²) on gf180mcuD**, its
+section 3 and step 7): **64.95 × 32.02 µm (2080 µm²) on gf180mcuD**, its
 supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
 electromigration limits (see [Electromigration](#electromigration)), its
 frames aligned at their bottom rails (see [The bottom rails on one
@@ -691,15 +691,18 @@ What they draw, and why:
   stands on the core's axis below the input pair, its own image, held
   there over the mirror's middle contact: the members' gates alike either
   side. On gf180mcuD no column crosses the mirror's row.
-* **The second stage's well stands 5 µm from the pair's.** `stage_gap`,
-  5.86 µm, is the least gap between the core's and the second stage's
-  rows' envelopes, which the wells reach 0.43 µm past on each side; the
-  rows engine's 5 µm stood between its frames' boxes, wells included. At
-  5 µm between the envelopes, the wells 4.14 µm apart, the pair's
-  well-edge sums were 0.23 and 0.244, 0.0143 apart against a tolerance of
-  0.0149; at 5.86 µm they are 0.223 and 0.235 (Matching; 0.222 and 0.233
-  with the frames aligned at their tops, 0.228 and 0.240 at the least
-  widths). The routing alone needs less.
+* **The second stage's well stands at least 5 µm from the pair's.**
+  `stage_gap`, 5.86 µm, is the least gap between the core's and the
+  second stage's rows' envelopes, which the wells reach 0.38 µm past on
+  each side, so that they stand 5.1 µm apart (0.43 µm and 5 µm before
+  step 8c's metal around the matched contacts widened the rows' ends);
+  the rows engine's 5 µm stood between its frames' boxes, wells
+  included. At 5 µm between the envelopes, the wells 4.14 µm apart, the
+  pair's well-edge sums were 0.23 and 0.244, 0.0143 apart against a
+  tolerance of 0.0149; at 5.86 µm they are 0.210 and 0.222 (Matching;
+  0.223 and 0.235 before step 8c, 0.222 and 0.233 with the frames
+  aligned at their tops, 0.228 and 0.240 at the least widths). The
+  routing alone needs less.
 * **sky130A's compensation stands at least 5 µm from the core**
   (`compensation_gap`), which keeps CC's bottom plate, on `out`, from the
   inputs' wiring on the core's right (the [spacing
@@ -979,8 +982,9 @@ and 39 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
 15.1 % more, against 3500 µm²; 2021 µm² since the frames align at their
 bottom rails, 1977 µm² since `out`'s lane is `m4`, 2046 µm² since the
-second stage's third well tap, and 2073 µm² since the input pair is
-0.56 µm long. The supplies'
+second stage's third well tap, 2073 µm² since the input pair is
+0.56 µm long, and 2080 µm² since step 8c's metal around the matched
+contacts. The supplies'
 widths and the rails make it 2.33 µm taller and 0.45 µm wider
 (2097 µm²), four rails 0.52 µm taller in each frame; `out`'s three
 tracks in the second stage's channels, 0.62 µm wider each, 1.56 µm
@@ -1207,7 +1211,7 @@ well: the square of the narrower leaves each landing one cut of `via2`,
 
 sky130A holds its blocks to 6 µm from a tap, SkyWater's distance where
 the chip doesn't mark them low tap density
-([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
 decision 4), which its descriptor gives. The sky130A core's tail row, M5
 with M8, the middle of its three
 PMOS rows between its top tap row and the well tap below the pair, was
@@ -1282,7 +1286,7 @@ inputs, 0.68 of the symmetry test's tolerance, its nearest.
 
 GF180MCU's LU.7 asks that a region's tap contacts be more than 3 % of the
 area of the channels in it, a guideline that the sign-off check holds in
-each n-well and in the substrate since proposals/signoff.md's step 8b
+each n-well and in the substrate since proposals/done/signoff.md's step 8b
 (`tap_contacts`). M7's well, its 144 µm² of channel, had the taps above
 and below its two rows, 80 contacts of 3.87 µm²: 2.69 %, 0.90 of the
 figure, the only region of any block that fell short. A third well tap,
@@ -1316,14 +1320,14 @@ the user decided on 2026-10-30:
 
 GF180MCU's MP.9 asks that a matched pair's L and W be 2 or 3 times the
 least, which the matching test holds at twice the least for groups from
-moderate up since proposals/signoff.md's step 8b-4 (`non-minimum size`).
+moderate up since proposals/done/signoff.md's step 8b-4 (`non-minimum size`).
 The input pair, precise, 0.5 µm long, was 1.79 times GF180MCU's
 0.28 µm; the mirror, 1 µm, meets it, and the bias mirror, minimal,
 isn't held to it. The pair is 0.56 µm long, its width kept, as the user
 decided on 2026-10-30, every expectation passing after layout
 (qualification.md):
 
-| After layout, gf180mcuD | 0.5 µm | 0.56 µm |
+| After layout, gf180mcuD, before step 8c's metal around the matched contacts | 0.5 µm | 0.56 µm |
 |---|---:|---:|
 | Unity-gain frequency | 94.28 MHz | 89.52 MHz |
 | Phase margin | 66.59° | 67.15° |
@@ -1908,8 +1912,9 @@ edges, but not a common centroid, which two places per member in one
 mirrored row can't give (ABBA BAAB, four places per member, as the
 folded cascode's mirror, would; the block doesn't try it, as every
 measurement after layout here is of these rows). The pair's well-edge
-sums are 0.223 and 0.235 on gf180mcuD, 0.0119 apart against a tolerance
-of 0.0147 (0.222 and 0.233 with the frames aligned at their tops, 0.228
+sums are 0.210 and 0.222 on gf180mcuD, 0.0119 apart against a tolerance
+of 0.0144 (0.223 and 0.235 before step 8c's metal around the matched
+contacts, against 0.0147; 0.222 and 0.233 with the frames aligned at their tops, 0.228
 and 0.240 at the least widths; 0.13 and 0.14 in the rows
 engine's layout, whose core's well
 reached further past the pair), 0.218 each on sky130A (0.219 without its
@@ -1932,8 +1937,9 @@ compares the coupling of each member's drain to the nets that the
 members share, per finger: the pair's drains, `x` and `y`, have no
 mirror image, and the pictures collect them on a track each in the
 channel below the pair, `x`'s between `y`'s and `tail`'s, so `x` couples 0.242 fF per finger to `tail` and `y`
-0.215 fF on sky130A (0.300 and 0.261 fF on gf180mcuD, its pair 0.56 µm
-long, and at 0.5 µm 0.314 and 0.275 fF, 0.315 and 0.275
+0.215 fF on sky130A (0.344 and 0.307 fF on gf180mcuD, its pair 0.56 µm
+long, and 0.300 and 0.261 fF before step 8c's metal around the matched
+contacts, and at 0.5 µm 0.314 and 0.275 fF, 0.315 and 0.275
 with the frames aligned at their tops, 0.316 and 0.279 at the least
 widths; the rows engine's
 twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of

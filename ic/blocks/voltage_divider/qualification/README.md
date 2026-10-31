@@ -20,7 +20,7 @@ unit, 6 um long on GF180 and 19 um on SKY130), which the pictures
 first unit over, 14 um long on SKY130, and which `UNITS2_2_*` draw (see
 below). SKY130's units are long enough that each carries at most the
 100 uA per um of its width that SKY130 prefers, a guideline
-(proposals/signoff.md, decision 16; README.md, "Resistor current").
+(proposals/done/signoff.md, decision 16; README.md, "Resistor current").
 These two are the qualified variants.
 `voltage_divider_layout_test` checks at both sizes that every unit is drawn
 once, that every pin is on M3 where the pictures export it, that a parent's
@@ -108,12 +108,16 @@ ratio error relative to the target, over corners and temperatures (the
 limit is 0.1 %), the area, the worst current from `vin` after layout,
 and the worst wire or cut of the layout against its electromigration
 limit, at the use's temperature and supplies with every MOSFET and
-passive corner (over 1 fails):
+passive corner (over 1 fails). The base's and 2 + 2's GF180 ratio errors
+are their own targets' of 2026-10-31, after step 8c's metal around the
+matched contacts (proposals/done/signoff.md), which moved them by 0.0001 %;
+the other points' GF180 figures are the sweep's, before it, until the
+sweep runs again:
 
 | Variant | Ratio error GF180 / SKY130 | Area GF180 / SKY130 (um²) | Current GF180 / SKY130 (uA) | Electromigration GF180 / SKY130 |
 |---|---:|---:|---:|---:|
-| Base (2 + 1) | +0.0124 / +0.0122 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
-| 2 + 2 | +0.0007 / +0.0003 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
+| Base (2 + 1) | +0.0123 / +0.0122 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
+| 2 + 2 | +0.0006 / +0.0003 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
 | 2 um units | +0.0379 / **+0.1001** % | 26.8 / 23.5 | **540** / **210** | **2.62** / 0.94 |
 | 20 um units | +0.0030 / +0.0115 % | **126** / **82.9** | 57.0 / 27.1 | 0.28 / 0.11 |
 
@@ -159,13 +163,16 @@ exceeded GF180's area limit.
 At the parameter files' sizes, from the same sweep, with the authored
 construction's beside them, of 2026-10-29 on GF180 (6 um units) and
 2026-10-30 on SKY130 (19 um units; the authored construction's by
-`sky130A_authored.textproto`, "Reproduce" above):
+`sky130A_authored.textproto`, "Reproduce" above), but the picture's GF180
+ratio error, its target's of 2026-10-31, after step 8c's metal around the
+matched contacts; the authored construction's GF180 figures are before
+it:
 
 | Metric | GF180 | SKY130 |
 |---|---:|---:|
 | Width × height (um), picture / authored | 5.53 / 4.92 × 8.84 | 3.30 / 2.64 × 24.135 |
 | Area (um²), picture / authored | 48.9 / 43.5 | 79.6 / 63.7 |
-| Worst post-layout ratio error, picture / authored | +0.0124 / +0.0034 % | +0.0122 / +0.0003 % |
+| Worst post-layout ratio error, picture / authored | +0.0123 / +0.0034 % | +0.0122 / +0.0003 % |
 | Post-layout total resistance vs schematic, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % |
 | Worst current from `vin`, before / after layout (uA) | 187.4 / 187.2 | 28.5 / 28.5 |
 

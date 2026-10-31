@@ -1,4 +1,4 @@
-"""The voltage check (ic/ledare/docs/proposals/signoff.md, "Safe operating
+"""The voltage check (ic/ledare/docs/proposals/done/signoff.md, "Safe operating
 voltages"): the voltages across each device's terminals, at its use's
 supplies, against the figures of the PDK's answer to the hazard
 (`Signoff.voltages`, `VoltageFigures` in ic/ledare/pdk/pdk.proto), which are
@@ -29,7 +29,7 @@ valid (SKY130's), as their `kind` says. In two parts, the cheaper first:
    terminal's voltage beside its current: where a node leaves its supplies,
    a gate's driver's overshoot, a comparator's kickback, a node coupled
    through a capacitor. Each quantity's worst over every time, held to the
-   figure that holds it at DC (signoff.md, decision 7).
+   figure that holds it at DC (proposals/done/signoff.md, decision 7).
 
 A value meets its figure within the tolerance of the analysis that gave it
 (`holding.tolerance`, in volts): each quantity is the difference of
@@ -40,8 +40,8 @@ across a gate on GF180MCU, meets it however the solution falls within them.
 The schematic's voltages, not the layout's: at DC the wiring, whose
 resistances are passive too, moves a node only by its drop, within part 1's
 bound; in a transient the schematic has its devices' capacitances and its
-capacitors, not the wiring's (signoff.md, "The schematic's voltages, not the
-layout's").
+capacitors, not the wiring's (proposals/done/signoff.md, "The schematic's
+voltages, not the layout's").
 
 The report (`VoltagesReport`, voltages_report.proto) says what ran: the
 figures' kind and source, the conditions, the use's highest supply, the DC

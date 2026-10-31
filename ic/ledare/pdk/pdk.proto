@@ -515,7 +515,7 @@ message CapacitorLayout {
 }
 
 // What sign-off checks that a block's own layout or circuit can break, a
-// field for each hazard (ic/ledare/docs/proposals/signoff.md, "A
+// field for each hazard (ic/ledare/docs/proposals/done/signoff.md, "A
 // catalogue of hazards"). A descriptor answers every hazard in one of
 // three ways, in this order of preference:
 //
@@ -547,29 +547,33 @@ message Signoff {
   WellBias well_bias = 3;
   Voltages voltages = 4;
   ResistorCurrents resistor_currents = 5;
-  // Beside it, a guideline with a figure (signoff.md, "Guidelines with a
-  // figure"): the current per um of a resistor's width that the PDK
-  // prefers, SKY130's "preferred use" of res_high_po, below the figure
+  // Beside it, a guideline with a figure (proposals/done/signoff.md,
+  // "Guidelines with a figure"): the current per um of a resistor's width that
+  // the PDK prefers, SKY130's "preferred use" of res_high_po, below the figure
   // that `resistor_currents` holds, which the resistor current check's
   // code holds in a check of its own.
   ResistorCurrents preferred_resistor_currents = 18;
   HighVoltageWells high_voltage_wells = 6;
   Electromigration electromigration = 7;
 
-  // Guidelines with a figure (signoff.md, "Guidelines with a figure"):
-  // the area of a tap's contacts against the channels that it guards
+  // Guidelines with a figure (proposals/done/signoff.md, "Guidelines with a
+  // figure"): the area of a tap's contacts against the channels that it guards
   // (GF180MCU's LU.7);
   TapContacts tap_contacts = 8;
   // diffusion and li that no contact covers within a distance (SKY130's
   // licon.12 and li.2);
   ContactCoverage contact_coverage = 9;
   // a connection by one cut where two fit (SKY130's x.18, GF180MCU's notes
-  // on single cuts).
+  // on single cuts);
   RedundantCuts redundant_cuts = 10;
+  // a matched device's contacts and vias without the metal around them that
+  // the PDK asks for "for minimum contact resistance variation" (GF180MCU's
+  // CO.6iii, Vn.3iii and Vn.4iii).
+  MatchedCuts matched_cuts = 19;
 
-  // What the PDKs don't publish enough to check (signoff.md, "What the
-  // PDKs don't publish enough to check") and no other check covers, each
-  // answered unchecked with what is missing: hot carriers, BTI and TDDB,
+  // What the PDKs don't publish enough to check (proposals/done/signoff.md,
+  // "What the PDKs don't publish enough to check") and no other check covers,
+  // each answered unchecked with what is missing: hot carriers, BTI and TDDB,
   // with the duty cycle of a gate's excursions above its DC maximum that
   // TDDB lifetime would allow;
   Hazard aging = 11;
@@ -867,12 +871,51 @@ message RedundantCutRules {
   repeated string cuts = 1;
 }
 
+// The metal around a matched device's cuts on every side (GF180MCU's
+// CO.6iii, Vn.3iii and Vn.4iii), which Ledare's check reads from the drawn
+// cell (ic/ledare/layout/signoff/matched_cuts.py) and the rows and the
+// resistors draw over those cuts (ic/ledare/layout/mos.py, passives.py): in
+// the descriptor, as a program that draws reads it.
+message MatchedCuts {
+  oneof answer {
+    MatchedCutRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU states CO.6iii, Vn.3iii and Vn.4iii as
+  // guidelines, which its deck doesn't code.
+  bool guideline = 4;
+  // Where `limits` come from, and which of the source's rules they hold
+  // ("GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), ..., but 7.12
+  // (CO.6iii)"); required with them.
+  string source = 5;
+}
+
+// How far each conductor must enclose each cut that it lands on or covers,
+// on every side, around a matched device's cuts.
+message MatchedCutRules {
+  repeated CutEnclosure enclosures = 1;
+}
+
+// The least enclosure of a cut of the descriptor's layout by a conductor
+// that it joins, on every side.
+message CutEnclosure {
+  // The cut, by its name: "contact", "via1".
+  string cut = 1;
+  // The conductor below it or above it, by its name: "m1".
+  string layer = 2;
+  // At least the descriptor's own enclosure of the cut by the layer, on its
+  // sides and its ends: GF180MCU's 120.
+  int64 enclosure_nm = 3;
+}
+
 // What the voltage check holds the voltages across each device's terminals
-// to, at the use's supplies, in its DC states and, from signoff.md's step 7,
-// over its activities (ic/ledare/layout/signoff/voltages.py). No layout
-// generator reads it, but every program that resolves a condition does, as
-// its figures cap the supplies that a test states (`supply_cap` in
-// ic/ledare/spec/conditions.py), so it is in the descriptor.
+// to, at the use's supplies, in its DC states and, from
+// proposals/done/signoff.md's step 7, over its activities
+// (ic/ledare/layout/signoff/voltages.py). No layout generator reads it, but
+// every program that resolves a condition does, as its figures cap the
+// supplies that a test states (`supply_cap` in ic/ledare/spec/conditions.py),
+// so it is in the descriptor.
 message Voltages {
   oneof answer {
     VoltageFigures limits = 1;
@@ -922,7 +965,7 @@ message MosfetVoltages {
 // A MOSFET's figures, each the most of a magnitude, whatever the sign: a
 // switch whose gate is below its source, or a MOSFET whose drain and source
 // swap, is within a source's range "from 0" by its magnitude, as its models
-// still hold there (signoff.md, "Safe operating voltages").
+// still hold there (proposals/done/signoff.md, "Safe operating voltages").
 message TerminalVoltages {
   // |V_GS|, |V_GD| and |V_GB|.
   VoltageFigure gate_source = 1;

@@ -3,7 +3,7 @@
 
 # sky130A's answers to what sign-off checks that a block's own layout or
 # circuit can break, a hazard a field (`Signoff` in pdk.proto;
-# ic/ledare/docs/proposals/signoff.md, "A catalogue of hazards"), but for
+# ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), but for
 # those that a program which draws or simulates reads, which its descriptor,
 # sky130A.textproto, holds (`IN_DESCRIPTOR` in pdk.py). Only the checks and
 # the tests that read these load this file (`//ic/ledare/pdk:sky130A_signoff`,
@@ -13,7 +13,7 @@
 # rules of it that report the hazard, by the figures that Ledare's check
 # reads, with their source and each with a comment naming its rule, or as
 # unchecked, with the reason. A hazard whose check isn't built yet is
-# unchecked, naming the step of signoff.md that builds it.
+# unchecked, naming the step of proposals/done/signoff.md that builds it.
 
 # SkyWater's antenna rules (rules/antenna.html), which Magic's
 # antennacheck checks (`verification.magic_antenna`), every violation of
@@ -55,10 +55,11 @@ resistor_currents {
 # The same sentence's "(preferred use <= 100 uA/um)", a guideline by its
 # word, a preference that SkyWater states without a reason, within the
 # 500 uA where its models are valid, so of a kind of its own: a resistor
-# over it fails as over a rule unless its block lists it (signoff.md,
-# decision 5). DC, as resistor_currents' figure. A hazard of its own, as
-# !306 proposed for the user's answer (decisions/verification.md, "The
-# current that a PDK prefers in a resistor is a hazard of its own, ...").
+# over it fails as over a rule unless its block lists it
+# (proposals/done/signoff.md, decision 5). DC, as resistor_currents' figure. A
+# hazard of its own, as !306 proposed and the user approved with it
+# (decisions/verification.md, "The current that a PDK prefers in a resistor is
+# a hazard of its own, ...").
 preferred_resistor_currents {
   source: "SkyWater's device details, res_high_po: its preferred use"
   guideline: true

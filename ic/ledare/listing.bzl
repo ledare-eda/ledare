@@ -253,6 +253,20 @@ def _device_item(item):
     """
     return _device_problem(item)
 
+def _device_and_cut(item):
+    """What is wrong with `item` as a matched device's cut layer, or None.
+
+    An item is a device, as `_device_problem` names it, and a cut's layer,
+    "M1: contact", "X1:M3: via1".
+    """
+    device, separator, cut = item.rpartition(": ")
+    if not separator or not device or device != device.strip() or not cut or " " in cut:
+        return "isn't a device and a cut's layer, as the check names them, \"M1: contact\""
+    problem = _device_problem(device)
+    if problem:
+        return "names %s, which %s" % (device, problem)
+    return None
+
 def _region_item(item):
     """What is wrong with `item` as a tap contacts' region, or None.
 
@@ -277,7 +291,7 @@ def _net(item):
     return None
 
 # The checks that a block's BUILD.bazel can list, by the key that names
-# each in `known_violations` and `unchecked` (proposals/signoff.md,
+# each in `known_violations` and `unchecked` (proposals/done/signoff.md,
 # "Exceptions and opt-outs"), each a struct of:
 #
 # - `figure`: whether the check holds a PDK's figure, so that an entry
@@ -302,7 +316,7 @@ def _net(item):
 #   the entries (`unfinished`), where a listed shortfall of another check
 #   is a trade-off that a finished block accepts.
 CHECKS = {
-    # A hazard that a deck answers on every PDK (proposals/signoff.md, "A
+    # A hazard that a deck answers on every PDK (proposals/done/signoff.md, "A
     # catalogue of hazards"): Magic's antenna check on sky130A, every
     # violation of which is the antenna's, and the `ANT` rules of
     # gf180mcuD's KLayout deck.
@@ -373,6 +387,22 @@ CHECKS = {
         item = _net,
         layout = True,
         opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # The metal around a matched device's cuts on every side against the
+    # PDK's figure, a hazard of the catalogue that Ledare's check answers
+    # (ic/ledare/layout/signoff/matched_cuts.py, GF180MCU's CO.6iii): an
+    # item is a device and a cut's layer, "M1: contact",
+    # with the worst ratio of the figure to the least enclosure. A cell
+    # without matched devices has none, which no opt-out needs to say. A
+    # guideline, so a listed shortfall is a trade-off.
+    "matched_cuts": struct(
+        figure = True,
+        item = _device_and_cut,
+        layout = True,
+        opt_out = False,
         deck = False,
         spec = False,
         unfinished = False,
@@ -666,8 +696,8 @@ def unfinished(known_violations, checks = CHECKS):
 
     A listed shortfall of a check whose `unfinished` is set, of `drc`, of a
     hazard that a deck answers, of `tap_distance`, or of `postlayout`, is
-    one that a foundry or the block's use rejects (proposals/signoff.md, "A
-    listing either accepts a trade-off or marks the block unfinished"): so
+    one that a foundry or the block's use rejects (proposals/done/signoff.md,
+    "A listing either accepts a trade-off or marks the block unfinished"): so
     that no parent and no chip uses the block, its `name` and its
     `name_<pdk>_gds` there fail to build, printing these.
 

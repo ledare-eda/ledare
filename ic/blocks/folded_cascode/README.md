@@ -538,8 +538,8 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
   `width(...)` in the picture), for the current that one strap and its
   vias may carry (finding 6).
 * **Gaps.** The gaps between the rows are `auto`: the lowering derives
-  each, the least that the picture draws in, 560, 5985, 650, 540, 2680,
-  490, 1165, 280, 5810, 1665, 2795, 910, 560 and 1105 nm from the top. It
+  each, the least that the picture draws in, 410, 5985, 390, 540, 2680,
+  320, 1165, 250, 5810, 1665, 2765, 650, 410 and 1105 nm from the top. It
   places the rows again twice to get there: `auto` costs 19 lowerings
   here, the longest a few seconds each, about 10 s in all on a quiet
   machine (178 s before gap 21 of the proposal cut the lowering's time,
@@ -557,7 +557,7 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
 
 ### Critique
 
-The layout is 40.74 × 79.93 µm on gf180mcuD (3256 µm², against the rows
+The layout is 40.74 × 80.135 µm on gf180mcuD (3265 µm², against the rows
 engine's 40.74 × 85.16 µm, 3469 µm²), and passes DRC, LVS and the
 symmetry test. The picture draws the parameter file's finger counts only,
 so the closest sizes on sky130A (see sky130A), whose input pair has 20
@@ -568,15 +568,15 @@ layout.
 differs from its mirror image's. It doesn't compare `x` with `out`, which
 have no mirror images (the mirror's gates are `x` on both sides), nor
 what they couple to: as twins, their columns are mirror images, and `x`
-couples 0.28 fF to `inn` where `out` couples 0.18 fF to `inp` (3.05 and
+couples 0.32 fF to `inn` where `out` couples 0.19 fF to `inp` (3.05 and
 2.98 fF in the rows engine's layout, where their columns stood beside the
 inputs'). Without mismatch, the worst-case offset after layout is within
-0.4 µV of the schematic's, -0.274 mV.
+0.6 µV of the schematic's, -0.278 mV.
 
 **Matching.** As the rows engine's, but for the metal over the gates
 (see [Matching](#matching)). On gf180mcuD the 3-sigma offset over the
-spec's 50 samples is 6.39 mV before layout and 6.33 mV after, of the
-same samples, each device's values dealt by its identity
+spec's 50 samples is 6.31 mV before layout and 6.25 mV after (6.39 and
+6.33 mV before step 8b-4's longer pair), of the same samples, each device's values dealt by its identity
 (ic/ledare/sim/mismatch.py). When ngspice drew them in the netlist's
 order, which extraction lists the fingers in, each layout dealt the
 samples' values to other fingers: 7.31 mV before layout and 6.74 mV
@@ -590,7 +590,7 @@ no gradients; the spec's gradient test does).
 the mirror's, the inputs the stage's feedback factor, and `out` carries
 the load. Their wiring on gf180mcuD (the extracted netlist's capacitance
 from each net to everything but its own devices), in the rows engine's
-layout and the picture's, and what removing it did to the rows engine's
+layout and the picture's when it replaced it, and what removing it did to the rows engine's
 post-layout phase margin at tt and 27 °C:
 
 | Net | Rows engine | Picture | Phase margin without it (rows engine) |
@@ -606,13 +606,17 @@ The folding nodes lose a fifth of their wiring and the inputs a sixth, as
 their columns no longer run past the cascodes and the mirror to cross
 above the top row (finding 1); `tail` gains 4 fF, its well's capacitance
 to the substrate, as the inputs' crossing below the input pair makes the
-well taller. After layout the worst-case phase margin is 73.62° (73.47°
-in the rows engine's layout), and the unity-gain frequency 72.22 MHz
-(72.20).
+well taller. Today, with the pair 0.56 µm long and the metal around the
+matched contacts, the picture's wiring is 29.3 fF on `f1` and `f2`,
+27.3 fF on `x`, 15.9 fF on `p1` and `p2`, 16.5 fF on `out`, 22.9 fF on
+the inputs and 123.0 fF on `tail`, 74.2 fF of it to `vss`, and after
+layout the worst-case phase margin is 73.39° and the unity-gain
+frequency 67.69 MHz (73.62° and 72.22 MHz before step 8b-4's longer
+pair, against the rows engine's 73.47° and 72.20 MHz).
 
 **Aggressors.** There is no clock; the aggressor is `out`, which steps by
 1.65 V, and `vss`'s strap stands between its column and the reference
-input's: they couple 0.18 fF, against 2.98 fF in the rows engine's layout
+input's: they couple 0.19 fF, against 2.98 fF in the rows engine's layout
 (finding 4).
 
 **Current.** The supplies' straps and the tracks that collect sources are
@@ -671,8 +675,8 @@ each group falls short of are those that `known_violations` in
 | M1, M2 | precise | minimal | dummies, no unrelated metal (18.5 % of each one's gate area) |
 | M3, M4 | precise | minimal | dummies, no unrelated metal (11.7 %) |
 | M9, M10 | precise | minimal | dummies, no unrelated metal (22.3 and 21.9 %) |
-| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.25 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's) |
-| MB1, MB2 | moderate | minimal | interdigitation (centroids 12 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same metal (14 % of MB2's gate area, none of MB1's) |
+| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.29 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's) |
+| MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same metal (14 % of MB2's gate area, none of MB1's) |
 | MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same metal (32.1 % of MB3's gate area, 21.3 % of M0's) |
 | M5, M6; M7, M8 | minimal | minimal | |
 | MB1, MB6; MB3, MB4 | minimal | minimal | |
@@ -745,11 +749,11 @@ the typical DC state that the spec declares (`idle` in
 `test_operating_point` and `test_offset` simulate the stage). The same
 drops are within their limits, a tenth of two units' random offset scaled
 to the members' fingers, the mirrors that set the currents nearest them:
-MB1's and MB2's sources' mean potentials on `vss` are 126 µV apart (limit
-257 µV; 199 µV in the rows engine's layout), MB3's and M0's on `vdd` 106
-µV (limit 188 µV; 203 µV), and the sinks' and MB1's 68 µV (limit 189 µV;
-193 µV); the input pair's, the sinks' and the mirror's at most 0.077 µV.
-The wider supplies cut the drops themselves to a third (MB1's source 1.23
+MB1's and MB2's sources' mean potentials on `vss` are 128 µV apart (limit
+257 µV; 199 µV in the rows engine's layout), MB3's and M0's on `vdd` 105
+µV (limit 188 µV; 203 µV), and the sinks' and MB1's 69 µV (limit 189 µV;
+193 µV); the input pair's, the sinks' and the mirror's at most 0.074 µV.
+The wider supplies cut the drops themselves to a third (MB1's source 1.22
 mV above `vss`'s pin, 3.61 mV in the rows engine's layout). MB1's and
 MB2's drops depend on how far the lower sink row's ground track is from
 the substrate's tap: with the folding nodes crossing between them, four
@@ -758,8 +762,8 @@ M9, M10 falls short of the same coupling, which `known_violations` lists:
 `x`, the mirror's diode, is M7's drain, on M9's side, and has no mirror
 image (M8's drain is `out`), so in the channel between the mirror and the
 cascodes `x`'s track and column stand among `p1`'s, M9's drain's, on the
-left, and `out`'s among `p2`'s on the right: M9's drain couples 0.493 fF
-per finger to `x`, M10's 0.165 fF (limit 0.015 fF; 0.520 and 0.252 fF in
+left, and `out`'s among `p2`'s on the right: M9's drain couples 0.579 fF
+per finger to `x`, M10's 0.182 fF (limit 0.016 fF; 0.520 and 0.252 fF in
 the rows engine's layout). The input pair's and the sinks' coupling is
 left to the symmetry test's pairs, which find them alike.
 
@@ -801,8 +805,8 @@ rows engine laid them out:
   blocks' plain pictures but the low-offset OTA's. They stay: the input
   pair, the sinks and the mirror are precise (see Matching), which asks
   for common centroids, and they cost 11 µm of the cell's height.
-* The picture, on the same rows, gives 0.186 / 0.184 µm and 0.199 /
-  0.181 µV per %/mm, before / after layout: the rows' fingers set what
+* The picture, on the same rows, gives 0.198 / 0.196 µm and 0.212 /
+  0.193 µV per %/mm, before / after layout: the rows' fingers set what
   the common centroids cancel, and the wiring a few percent of it.
 * The test takes 1 s before layout, sixteen operating points, and 2 s on
   the extracted netlist.
@@ -1071,10 +1075,11 @@ now measures it, at 125 °C, every MOSFET corner with every passive corner
 and 0.9 to 1.1 of the supply, at the DC state that the spec declares
 (`idle`) and over its slewing (below),
 with the current split over the drawn metal: at worst, at ff and 1.1 of
-the supply, a `vss` strap joined at one end carries 0.622 mA per µm on
-average over the slewing, 0.93 of the limit (0.619, 0.92, at `idle`),
-and a `vdd` strap's landing on the bottom rail 0.165 mA a cut on its two
-`via1`s, 0.92; the tail's `m3` column, at its least width, 0.71, its
+the supply, a `vss` strap joined at one end carries 0.621 mA per µm on
+average over the slewing, 0.93 of the limit (0.619, 0.92, at `idle`
+before step 8c),
+and a `vdd` strap's landing on the bottom rail 0.164 mA a cut on its two
+`via1`s, 0.91; the tail's `m3` column, at its least width, 0.70, its
 265 µA 3.9 % more than at tt and the nominal supply.
 
 Its inputs are a differential pair (`M1`/`M2` mirrored), so the spec says
@@ -1099,11 +1104,12 @@ time; the test solves every time of the period, 54 s at a load of 7 to
 14 and 67 to 77 s at a suite's load near 40, so its size is medium
 (BUILD.bazel).
 
-The widths cut the supplies' drops to a third: MB1's source stands 1.23 mV
+The widths cut the supplies' drops to a third: MB1's source stands 1.22 mV
 above `vss`'s pin, 3.61 mV in the rows engine's layout, at the operating
 point. The spec hardly sees them, as before: the supply current is the
 same within 0.1 µA. They cost 2.11 µm of the cell's height (79.93 rather
-than 77.82 µm at the least widths), 19 lowerings to draw rather than 13,
+than 77.82 µm at the least widths, before step 8c's metal around the
+matched contacts), 19 lowerings to draw rather than 13,
 and the straps' metal over the quads' and the mirror's gates (see
 Matching).
 
@@ -1168,7 +1174,7 @@ yet.
 
 Before and after layout on gf180mcuD, the worst case over each test's
 conditions, with the input pair, the mirror and the tail's group
-0.56 µm long, twice GF180MCU's least, for its MP.9 (proposals/signoff.md,
+0.56 µm long, twice GF180MCU's least, for its MP.9 (proposals/done/signoff.md,
 step 8b-4; decided by the user, 2026-10-30), their widths kept, in the
 same cell:
 
@@ -1178,16 +1184,16 @@ same cell:
 | DC gain, output at 0.25 of the supply | 64.94 dB | 64.67 dB | 54.2 dB |
 | DC gain, output at 0.75 of the supply | 63.91 dB | 63.89 dB | 54.2 dB |
 | Unity-gain frequency (2 pF) | 68.2 MHz | 67.7 MHz | 39.7 MHz |
-| Phase margin | 75.2° | 73.5° | 60° |
-| Settling, rising step | 38.3 ns | 37.8 ns | 50 ns |
+| Phase margin | 75.2° | 73.4° | 60° |
+| Settling, rising step | 38.3 ns | 37.6 ns | 50 ns |
 | Settling, falling step | 41.0 ns | 41.4 ns | 50 ns |
 | Supply current (560 µA) | 543.3 to 556.7 µA | 542.5 to 556.1 µA | ±20 %, at most 616 µA |
-| Area | 3256 µm² | | 4336 µm² |
+| Area | 3265 µm² | | 4336 µm² |
 | Offset without mismatch, at worst | -0.28 mV | -0.28 mV | ±1.65 mV |
 | 3-sigma offset (50 samples; its 95 % bound) | 6.31 mV (7.59) | 6.25 mV (7.52) | 16.5 mV |
 | Mean offset (its 95 % bound) | 0.38 mV (0.88) | 0.38 mV (0.87) | 1.65 mV |
-| Offset per threshold gradient | 0.197 µm | 0.195 µm | 165 µm |
-| Offset per current-factor gradient | 0.210 µV per %/mm | 0.192 µV per %/mm | 1.65 mV per %/mm |
+| Offset per threshold gradient | 0.198 µm | 0.196 µm | 165 µm |
+| Offset per current-factor gradient | 0.212 µV per %/mm | 0.193 µV per %/mm | 1.65 mV per %/mm |
 
 At 0.5 µm long the unity-gain frequency was 72.8 MHz (72.2 MHz after
 layout), the phase margin 75.3° (73.6°) and the falling step settled in

@@ -49,11 +49,13 @@ def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
 
 # The pins of the construction's that a parent's connect joins, by PDK: its
 # via's pad on m1 must fit within a pin's height, which vss's wire down to
-# the rail gives on both PDKs and vin's unit's head on sky130A, 2.09 um
-# tall, but not gf180mcuD's head, 0.23 um, nor out's joint, an m1 wire of
-# the least width (the pictures' pins are m3, which it joins). connect
-# names a pin that it doesn't join, against its via's pad on m1, by PDK.
-_JOINED = {"gf180mcuD": {"vss"}, "sky130A": {"vin", "vss"}}
+# the rail gives on both PDKs and vin's unit's head on both, 2.09 um tall
+# on sky130A and 0.46 um on gf180mcuD, where the m1 that encloses a matched
+# resistor's contacts by 0.12 um (step 8c) made it taller than the pad
+# (0.23 um before), but not out's joint, an m1 wire of the least width (the
+# pictures' pins are m3, which it joins). connect names a pin that it
+# doesn't join, against its via's pad on m1, by PDK.
+_JOINED = {"gf180mcuD": {"vin", "vss"}, "sky130A": {"vin", "vss"}}
 _PADS = {"gf180mcuD": "0.38", "sky130A": "0.32"}
 
 

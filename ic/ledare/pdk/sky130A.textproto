@@ -294,10 +294,10 @@ verification {
   # as SkyWater credits a diode: the limit becomes the ratio, plus the
   # bonus, plus K times the diffusion's area in um^2. So 1 um^2 of n+
   # diffusion on a least nfet's 300 um m1 wire raised m1's limit from 400
-  # to 3000 (signoff.md, step 1's probe). Ledare's Magic checks each gate's
-  # node at each plane in the pieces that the plane and those made before it
-  # join, through every kind of contact, each from the first of its gates
-  # that it visits (tools/magic/antenna_from_each_gate.patch). The MiM
+  # to 3000 (proposals/done/signoff.md, step 1's probe). Ledare's Magic checks
+  # each gate's node at each plane in the pieces that the plane and those made
+  # before it join, through every kind of contact, each from the first of its
+  # gates that it visits (tools/magic/antenna_from_each_gate.patch). The MiM
   # plates count as made before metal4 and metal5, which mimcc and mim2cc
   # join them to, though the tech file's planeorder puts them after metal5.
   magic_antenna {
@@ -649,7 +649,7 @@ layout {
 }
 
 # What sign-off checks that a block's own layout or circuit can break, a
-# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/
+# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/done/
 # signoff.md, "A catalogue of hazards"), as far as programs that draw or
 # simulate read it (`IN_DESCRIPTOR` in pdk.py): the tap distance, by which
 # the rows draw; the voltages, which cap the supplies that a test states;
@@ -665,12 +665,12 @@ signoff {
   # to diff rule will not be checked in this region" and "can only be used
   # if there is low risk for latchup". So 6 um from a tap's contacts, around
   # wells, holds a block wherever a chip places it, and the area's lower
-  # density only where its chip marks it, which no use states (signoff.md's
-  # decision 4). Magic's drc(full) codes LU.2, LU.2.1 and LU.3 as 15 um from
-  # a tap everywhere, its reading of the marked area's "15um between taps",
-  # and no 6 um: it writes areaid.ld over the GDS that it outputs, 250 um
-  # inside the top cell's edges, rather than reading it. So the rows and the
-  # sign-off check hold 6 um, and Magic 15 um.
+  # density only where its chip marks it, which no use states
+  # (proposals/done/signoff.md's decision 4). Magic's drc(full) codes LU.2,
+  # LU.2.1 and LU.3 as 15 um from a tap everywhere, its reading of the marked
+  # area's "15um between taps", and no 6 um: it writes areaid.ld over the GDS
+  # that it outputs, 250 um inside the top cell's edges, rather than reading
+  # it. So the rows and the sign-off check hold 6 um, and Magic 15 um.
   tap_distance {
     source: "SkyWater's layer table, areaid.ld (81:14): 6 um outside it"
     limits {
@@ -688,14 +688,29 @@ signoff {
       }
     }
   }
+  # SkyWater's periphery rules give no enclosure of a contact or a via for
+  # its resistance's variation: their enclosures of licon, mcon and via to
+  # via4 by li1 and the metals (li.5, ct.4, m1.4 and m1.5, via.4a and
+  # via.5a, m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and via3.5, m4.3,
+  # via4.4, m5.3) are rules that the decks check, none of them recommended
+  # (RR) or stated beyond what DRC checks, and their only recommendation on
+  # cuts is x.18's redundant ones (`redundant_cuts`). In the descriptor, as
+  # the rows read it.
+  matched_cuts {
+    unchecked {
+      reason:
+        "SkyWater's periphery rules recommend no enclosure of a contact or a "
+        "via beyond the rules that DRC checks"
+    }
+  }
   # SkyWater's device details (google/skywater-pdk, docs/rules/
   # device-details/<device>/index.rst) give each device's "Operating
   # Voltages where SPICE models are valid", not limits for its life, which
   # SkyWater states none of for its 1.8 V and 5 V devices: beyond them a
   # simulation is outside what the models were fitted to, so the check
-  # holds blocks to them, labelled so (signoff.md's decision 3). Each is
-  # held by its magnitude: V_GS's range from 0 holds |V_GS|, and |V_GD| by
-  # the swap of drain and source, which magnitudes can't tell apart; V_DS's
+  # holds blocks to them, labelled so (proposals/done/signoff.md's decision 3).
+  # Each is held by its magnitude: V_GS's range from 0 holds |V_GS|, and |V_GD|
+  # by the swap of drain and source, which magnitudes can't tell apart; V_DS's
   # |V_DS|; and V_BS's the body's forward and reverse bias, at the source
   # and at the drain alike (decision 11). They give nothing for V_GB.
   # Breakdown is no hazard of its

@@ -144,12 +144,65 @@ which the stack drew over the contacts alone, so that a tap one contact
 long had one mcon in strips with room for two, which the redundant cuts'
 check finds (verification.md, "The redundant cuts hold each connection by
 one cut ..."). gf180mcuD's taps contact `m1` directly, with no cut between
-straps. The layouts that it moved are proposals/signoff.md's step 8b-2.
+straps. The layouts that it moved are proposals/done/signoff.md's step 8b-2.
 *Rejected:* more cuts only where the stack put one (it would leave a long
 strip with fewer cuts than fit, against the proposal's "as many as fit",
 which the user confirmed after !303's review); redrawing every strip's
 cuts (it would re-centre cuts in layouts that gain none); a second row of
 cuts (the strips are one cut tall).
+
+**A matched device's contacts are enclosed by the PDK's figure on every
+side: the rows draw a matched transistor's sources' and drains' straps and
+its heads' pads around their contacts by it, and the resistors a matched
+resistor's heads'; a row with a matched transistor keeps its heads and its
+groups that don't share diffusion as far apart as those need; no other
+device's cuts are drawn otherwise (decided by the user, 2026-10-30,
+proposals/done/signoff.md's decision 15 and its step 8c).** GF180MCU's CO.6iii
+asks for 0.12 um of metal around a contact "for minimum contact resistance
+variation", a guideline that the sign-off check holds on matched devices'
+cuts (verification.md, "The matched cuts hold each matched device's
+contacts ..."; its Vn.3iii and Vn.4iii ask the same of a via, which no
+matched device's cut is there), and the user had the rows draw it there,
+so that the blocks comply. The figure is the descriptor's
+(`Signoff.matched_cuts`, `Tech.matched_enclosure`; pdks_and_tools.md, "A
+PDK's matched cuts are each cut's conductors and the least metal around it,
+..."), as the tap distance is, so that the rows and the check hold to one
+rule; a matched device is a member of any of its module's matched groups
+(`intents.matched_members`), which `Layout` gives `place_rows`,
+`place_frames` and `resistors` (`mos.Group.matched`). In `mos_row`:
+- a matched group's straps over its contacts, up to "m1", enclose the cuts
+  below and above them by the figure on every side (`_strap_stack`), on
+  gf180mcuD m1 0.46 um wide over a contact column, 50 nm past the diffusion's
+  ends, and a head's pad 0.46 um tall, where they were 0.26 um; a region or a
+  head that a matched group shares with another is matched too;
+- the heads' contacts of a row with a matched group stand as far below the
+  diffusion as a matched head's pad and a matched region's strap need
+  (`_head_contact_top`), 0.165 um lower on gf180mcuD, so that each matched
+  row is that much taller; heads of neighbouring groups on different gates
+  keep their straps' spacing as well as poly's (`_head_spacing`); groups
+  that don't share diffusion stand as far apart as their end regions'
+  straps need (`_apart`), 50 nm more between two matched ones, and a
+  mirrored row's halves likewise at the axis;
+- a PDK that answers the hazard unchecked, as sky130A, draws a matched
+  group as any other (`Tech.holds_matched_cuts`), and one that doesn't
+  answer it, or answers it by a deck, is an error, as the rows draw by the
+  figure.
+
+The resistors (passives.py) enclose a matched resistor's head contacts
+likewise, which costs the voltage divider no area. What the rows' change
+cost each gf180mcuD layout, and the placements that two blocks state for
+it, are proposals/done/signoff.md's step 8c and blocks.md's entries of the
+preamplifier and the StrongARM. *Rejected:* every cut by the descriptor's
+own enclosures (decision 15: 8 of 25 layouts needed a picture edit, for
+every device's cuts, where only matched ones' resistance varying is
+mismatch); sources and drains alone, sparing the heads (cheaper, but CO.6iii
+holds every contact; verification.md's entry gives its figures); the gate
+terminal's strap as wide as a matched head's pad (tried for the
+StrongARM's notch: the notch was another pad's); each head at a height of
+its own (heads of one row stand on one line, which the row's routing and
+its neighbours' heads read); the head's contacts inset so that its pad
+stays over the poly (fewer contacts for nothing that the spacing check
+doesn't keep).
 
 **A row's taps hold it within its devices' tap distance by the module
 that the sign-off check holds a finished cell to: each point of its

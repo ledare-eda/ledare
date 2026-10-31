@@ -9,10 +9,10 @@
 # 96.2 MHz (at ss, 125 C and 0.9 of the supply), against 66.2 MHz, and the
 # 3-sigma offset 7.85 mV against 16.5 mV, at 0.5 um long. Eight fingers,
 # four in each of the pair's places in its row. 0.56 um long, twice the
-# least, as GF180MCU's MP.9 asks of a matched pair (signoff.md, step 8b-4):
-# at it, with W kept, the unity-gain frequency is at least 91.3 MHz before
-# layout and 89.5 MHz after, against 96.2 and 94.3 MHz at 0.5 um, and the
-# cell 2073 um^2 rather than 2046 um^2.
+# least, as GF180MCU's MP.9 asks of a matched pair (proposals/done/signoff.md,
+# step 8b-4): at it, with W kept, the unity-gain frequency is at least 91.3 MHz
+# before layout and 89.5 MHz after, against 96.2 and 94.3 MHz at 0.5 um, and
+# the cell 2073 um^2 rather than 2046 um^2.
 input { w { um: 48 } l { um: 0.56 } fingers: 8 }
 # 1 um long, as on sky130A; the gain has 23 dB to spare here.
 load { w { um: 16 } l { um: 1 } fingers: 4 }
@@ -46,11 +46,12 @@ rz_length { um: 1.5 }
 rz_width { um: 1 }
 bias_current { amperes: 20e-6 }
 # The second stage at least 5.86 um from the core, between their rows'
-# envelopes, which the n-wells reach 0.43 um past on each side: so that
-# its well stands at least 5 um from the input pair's, as the rows
-# engine's least gap of 5 um between its frames' boxes, wells included,
-# kept it, the pair's well-edge sums within the precise level's tolerance
-# (README.md, "Layout").
+# envelopes, which the n-wells reach 0.38 um past on each side (0.43 um
+# before the m1 around the matched contacts of step 8c widened the rows'
+# ends): so that its well stands at least 5 um from the input pair's,
+# 5.1 um, as the rows engine's least gap of 5 um between its frames'
+# boxes, wells included, kept it, the pair's well-edge sums within the
+# precise level's tolerance (README.md, "Layout").
 stage_gap { um: 5.86 }
 
 # vdd's and vss's wires from m2 up, and out's on m2 and m3, 0.9 um wide,

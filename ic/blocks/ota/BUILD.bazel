@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:cuts.bzl", "second_via1")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
@@ -52,8 +53,8 @@ _OTA_FAST_MISMATCHES = {"matching": {
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
 # the fast OTA's pair and load (0.4 um) fall short of on gf180mcuD,
 # listed for what lengthening them failed, as 8b-2's probe measured
-# (proposals/signoff.md, step 8b-4).
-_FAST_MP9 = "the unity-gain frequency: the pair and the load 0.4 um long against MP.9's 0.56 um, twice the least; at 0.56 um, with W kept or W/L kept, the unity-gain frequency fell short of its 194 MHz at one condition before layout (191 and 190 MHz, from 218 MHz) (proposals/signoff.md, step 8b-4)"
+# (proposals/done/signoff.md, step 8b-4).
+_FAST_MP9 = "the unity-gain frequency: the pair and the load 0.4 um long against MP.9's 0.56 um, twice the least; at 0.56 um, with W kept or W/L kept, the unity-gain frequency fell short of its 194 MHz at one condition before layout (191 and 190 MHz, from 218 MHz) (proposals/done/signoff.md, step 8b-4)"
 
 _OTA_FAST_GF180 = {"matching": _OTA_FAST_MISMATCHES["matching"] | {
     "M1/M2: non-minimum size": {"why": _FAST_MP9},
@@ -133,10 +134,16 @@ ledare_block(
     generator = "ota:ota",
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": {"matching": {
-            "M1/M2: dummies": {"why": _PAIR_DUMMIES},
-            "M3/M4: dummies": {"why": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
-        }},
+        "gf180mcuD": {
+            "matching": {
+                "M1/M2: dummies": {"why": _PAIR_DUMMIES},
+                "M3/M4: dummies": {"why": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
+            },
+            "redundant_cuts": second_via1([
+                "inn",
+                "inp",
+            ]),
+        },
         "sky130A": {"matching": {
             "M1/M2: dummies": {"why": _PAIR_DUMMIES},
             "M3/M4: dummies": {"why": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3848 rather than 3424 um^2, as the load's rows set its width, 43 % of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},

@@ -20,13 +20,13 @@ would find today](#what-it-would-find-today)). The use's requirement,
 then named `ledare.Electromigration`, as it is here, has since been
 renamed `ledare.Lifetime`, and the blocks' fields of it `lifetime`;
 `ledare.Electromigration` now names the PDK's electromigration hazard
-([signoff.md](../signoff.md), decision 2, !276). The opt-out and the
+([signoff.md](signoff.md), decision 2, !276). The opt-out and the
 listed shortfalls, `no_electromigration_check` and `known_overcurrents`
 as they are here, have since become the `electromigration` key of
 `unchecked` and of `known_violations`, in which a block lists for every
 check (`unchecked = {"electromigration": "why"}`; an entry `"vdd: m3":
 {"at_most": 2.8, "why": "..."}`), as decisions 2 and 6 say
-([signoff.md](../signoff.md), decision 1, !278).
+([signoff.md](signoff.md), decision 1, !278).
 
 ## Summary
 

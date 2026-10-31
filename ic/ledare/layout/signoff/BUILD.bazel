@@ -24,7 +24,7 @@ py_proto_library(
 # The catalogue's hazards as the descriptors answer them, in a library of
 # its own: the DRC test judges by it (`claims`), so no action's program may
 # contain it, and a check of this package that the rows call (step 5 of
-# proposals/signoff.md), a library of its own, mustn't bring it into a
+# proposals/done/signoff.md), a library of its own, mustn't bring it into a
 # layout's (decisions/verification.md, "No action's program contains a
 # test's judging code").
 py_library(
@@ -46,14 +46,15 @@ py_library(
 )
 
 # The checks of the hazards that sign-off checks, which the steps of
-# ic/ledare/docs/proposals/signoff.md add, a module each, and their report.
-# Their action's program loads it, so it holds no judging code: not the
+# ic/ledare/docs/proposals/done/signoff.md add, a module each, and their
+# report. Their action's program loads it, so it holds no judging code: not the
 # catalogue, which the DRC test judges by.
 py_library(
     name = "signoff",
     srcs = [
         "__init__.py",
         "contact_coverage.py",
+        "matched_cuts.py",
         "redundant_cuts.py",
         "report.py",
         "tap_contacts.py",
@@ -65,6 +66,7 @@ py_library(
         ":items",
         ":report_py_pb2",
         ":taps",
+        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",
@@ -617,6 +619,31 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
+    ],
+)
+
+# The matched cuts' check: the metal around a cut on every side, on shapes
+# made up for it, and the cuts of matched transistors and resistors drawn by
+# the rows and the resistors on both PDKs, with the least metal too, as the
+# conformance fixture draws them.
+py_test(
+    name = "matched_cuts_test",
+    size = "small",
+    srcs = ["matched_cuts_test.py"],
+    deps = [
+        ":fixtures",
+        ":main",
+        ":signoff",
+        ":tap_distance_testing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
     ],
 )
 

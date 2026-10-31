@@ -181,7 +181,7 @@ layout; the bank's ratio spec does not stand in for those checks.
 * **Area.** No use gives the bank room, so its area is at most a quarter
   more than it was when the limit was set, 1792 µm² on sky130A and
   2167 µm² on gf180mcuD: 2240 and 2709 µm². The layout takes 1500 and
-  1555 µm².
+  1588 µm².
 
 The outputs aren't cascoded. A long simple mirror meets the output
 range on both PDKs, and a cascode would need a gate-source voltage and a
@@ -246,7 +246,7 @@ parameter files' 5 µA reference current:
 | PDK, netlist | Bias kick (mV) | Current error at 20 ns (%) | Recovery within 1 % (ns) | Within 0.2 % (ns) |
 |---|---|---|---|---|
 | gf180mcuD, schematic | 2.77 | 1.264 | 32 | 116 |
-| gf180mcuD, extracted | 4.71 | 1.733 | 51 | 141 |
+| gf180mcuD, extracted | 5.11 | 1.865 | 56 | 147 |
 | gf180mcuD, ceiling | 9.00 | 3.600 | 100 | 210 |
 | sky130A, schematic | 3.23 | 2.320 | 76 | 183 |
 | sky130A, extracted | 4.34 | 3.067 | 98 | 209 |
@@ -266,8 +266,8 @@ persistent error that must never count as recovered.
 
 The schematic classifies all four outputs as `Aggressor` in `intents=`;
 `ibias` is sensitive by its bias-port role. `test_coupling` sums their
-extracted wiring capacitances to `ibias`: 5.47 fF on gf180mcuD and
-8.76 fF on sky130A. Its fixed limits, 13.8 and 24.1 fF, are about a
+extracted wiring capacitances to `ibias`: 7.39 fF on gf180mcuD and
+10.53 fF on sky130A. Its fixed limits, 13.8 and 24.1 fF, are about a
 quarter more than the rows engine's layout of the bank, without a
 shield, took when they were set (11.05 and 19.28 fF). Before layout the
 query records zero, excluding intrinsic MOS capacitance. This assumes
@@ -400,11 +400,11 @@ channel between them (see [Dummies and turning](#dummies-and-turning)).
 end, between four tap rows of `vss` (`Layout.place_rows`), the rows of
 each pair facing each other. Their gaps are `auto`, which the lowering
 widens to the room that the picture needs: between a row and its tap
-row, for the gates' tracks, 355 nm on gf180mcuD and 510 nm on sky130A
-(the middle pair's 280 and 270 nm), and between the rows of a pair, for
+row, for the gates' tracks, 250 nm on gf180mcuD and 510 nm on sky130A
+(the middle pair's 230 and 270 nm), and between the rows of a pair, for
 their drains' tracks and, in the middle, the crossing, 610 and 710 nm
 (the middle pair's 510 and 500 nm). It stated 840 and 2060 nm on
-gf180mcuD and 600 and 1520 nm on sky130A before, in a cell 7.51 and
+gf180mcuD and 600 and 1520 nm on sky130A before, in a cell 8.03 and
 3.66 µm taller. The picture states the array's symmetry top to bottom
 (`SYMMETRY`'s `mirror_y`, the rows and tap rows each other's images), so
 that the gaps derived keep every row as far from the array's middle as
@@ -442,7 +442,7 @@ shows what each of its elements expands to:
 `outa`'s and `outb`'s pins are their crossing tracks, on `m2` across the
 middle of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are
 lengths of their columns, on `m3` at its right edge. The cell is
-71.94 × 21.61 µm (1555 µm²) on gf180mcuD and 70.14 × 21.39 µm
+71.94 × 22.08 µm (1588 µm²) on gf180mcuD and 70.14 × 21.39 µm
 (1500 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
 with the schematic and the dummies that its cell reports. The members'
 centroids are within 10 nm of each other. The symmetry test compares 266
@@ -464,8 +464,8 @@ Before and after layout, the range over each test's conditions:
 | `outb` | 2.30 % (2.61) | 2.27 % (2.58) | 2.96 % (3.35) | 2.97 % (3.36) | 3.5 % |
 | `outc` | 1.91 % (2.16) | 1.88 % (2.13) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
 | `outd` | 1.83 % (2.07) | 1.80 % (2.04) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
-| Coupling of the outputs to `ibias` | | 6.69 fF | | 10.53 fF | at most 13.8 fF, 24.1 fF |
-| Area | 1555 µm² | | 1500 µm² | | at most 2709 µm², 2240 µm² |
+| Coupling of the outputs to `ibias` | | 7.39 fF | | 10.53 fF | at most 13.8 fF, 24.1 fF |
+| Area | 1588 µm² | | 1500 µm² | | at most 2709 µm², 2240 µm² |
 
 The bank has no supply pin, so its currents don't depend on the supply,
 and at a given corner and temperature the band ends above half the supply
@@ -501,11 +501,11 @@ highest output by up to 32 and 46 mV down, and the input by 0.3 and
 ratio over its weight, the measure of the 1.5 % tolerance.) `vss` carries
 the units' source current to its column at the cell's right edge, and
 the symmetry test finds the members' mean potentials on it and on
-`ibias` at most 29.9 µV (gf180mcuD) and 49.0 µV (sky130A) apart, the
+`ibias` at most 30.1 µV (gf180mcuD) and 49.0 µV (sky130A) apart, the
 gates' on `ibias` (see [Matching](#matching)). The currents are small,
 45 µA in all through `vss`. In a DAC, `ibias` is the sensitive net, the
 gate of every unit, and the outputs are aggressors; their wiring has
-3.66, 3.66, 12.49 and 13.60 fF (`outa` to `outd`) on gf180mcuD and 5.10,
+3.81, 3.81, 12.78 and 14.10 fF (`outa` to `outd`) on gf180mcuD and 5.10,
 5.09, 13.92 and 16.48 fF on sky130A, which a DAC's settling would see.
 
 ### Dummies and turning
@@ -562,7 +562,7 @@ sky130A; the shortfalls are listed in `known_violations`):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (118 / 117 % of the group's mean squared distance from its centroid), same metal (7.2 / 3.8 % apart) |
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (117 / 117 % of the group's mean squared distance from its centroid), same metal (7.2 / 3.8 % apart) |
 | M1, M2 | precise | precise | None |
 
 The array meets common centroid (every member's centroid within 10 nm of
@@ -609,16 +609,16 @@ reference current in and the outputs at half the supply, as
 `test_ratios` and `test_matching` simulate the bank). The same drops are
 within their limits, a tenth of two units' random offset scaled to the
 members' fingers: the largest difference is of the gates' mean
-potentials on `ibias`, the reference's and `outd`'s 29.9 µV apart on
+potentials on `ibias`, the reference's and `outd`'s 30.1 µV apart on
 gf180mcuD (limit 65.9 µV), and `outa`'s and `outd`'s 49.0 µV on sky130A
 (59.7 µV), 82 % of the limit, which takes the lower 95 % bound of the
 units' spread over 100 samples; the unit outputs' are alike. The bank
 falls short of the same coupling, which `known_violations` lists: each
 output's drains are collected and fed to its column on wiring whose
 length doesn't follow its number of fingers, so per finger `outa`'s and
-`outb`'s 4 couple 0.16 fF to `vss`, `outc`'s 8 0.77 fF and `outd`'s 16
-0.40 fF on gf180mcuD (0.37, 0.92 and 0.52 fF on sky130A), and to `ibias`
-0.35, 0.19 and 0.15 fF (0.51, 0.30 and 0.26 fF), where the limit is 0.01
+`outb`'s 4 couple 0.16 fF to `vss`, `outc`'s 8 0.78 fF and `outd`'s 16
+0.41 fF on gf180mcuD (0.37, 0.92 and 0.52 fF on sky130A), and to `ibias`
+0.38, 0.21 and 0.17 fF (0.51, 0.30 and 0.26 fF), where the limit is 0.01
 fF and 1 %. A ratioed group's drains can't be wired alike per finger
 short of wiring every unit alike. The reference, whose drain is on
 `ibias`, is left out, as a diode is, and the unit outputs' coupling is
@@ -639,8 +639,8 @@ layout:
 
 | | `outa` | `outb` | `outc` | `outd` |
 |---|---|---|---|---|
-| gf180mcuD, threshold | 0.011 / 0.001 | 0.011 / 0.001 | 0.011 / 0.006 | 0.011 / 0.010 |
-| gf180mcuD, current factor | 0.040 / 0.009 | 0.040 / 0.010 | 0.040 / 0.020 | 0.040 / 0.038 |
+| gf180mcuD, threshold | 0.011 / 0.001 | 0.011 / 0.001 | 0.011 / 0.006 | 0.011 / 0.011 |
+| gf180mcuD, current factor | 0.040 / 0.010 | 0.040 / 0.010 | 0.040 / 0.022 | 0.040 / 0.039 |
 | sky130A, threshold | 0.036 / 0.015 | 0.036 / 0.014 | 0.036 / 0.016 | 0.036 / 0.014 |
 | sky130A, current factor | 0.060 / 0.043 | 0.060 / 0.043 | 0.060 / 0.040 | 0.060 / 0.022 |
 

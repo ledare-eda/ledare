@@ -154,9 +154,12 @@ def plan(
     devices: Mapping[str, circuit_pb2.Mosfet],
     net_image: Mapping[str, str],
     device_image: Mapping[str, str],
+    matched: Collection[str] = (),
 ) -> list[Row]:
     """The planned rows of `rows` (from the top down), bottom up, with
-    their groups, turned as their declarations say."""
+    their groups, turned as their declarations say, those of the devices
+    in `matched`, the schematic's matched transistors, matched
+    (`mos.Group.matched`)."""
     counts: dict[str, int] = defaultdict(int)
     for row in rows:
         if isinstance(row, Transistors):
@@ -193,7 +196,9 @@ def plan(
                     "from 0, the dummy fingers at each of its ends",
                 )
             )
-        groups = [mos.Group(n, devices[n], fingers[n]) for n in row.left]
+        groups = [
+            mos.Group(n, devices[n], fingers[n], matched=n in matched) for n in row.left
+        ]
         symmetric = row.right is not None
         axis_net = None
         if symmetric:
@@ -222,7 +227,15 @@ def plan(
                             f"{g.fingers} and {fingers[image]} fingers per place",
                         )
                     )
-                images.append(mos.Group(image, devices[image], g.fingers, g.flipped))
+                images.append(
+                    mos.Group(
+                        image,
+                        devices[image],
+                        g.fingers,
+                        g.flipped,
+                        matched=image in matched,
+                    )
+                )
         up = row.sd != "down"
         planned.append(
             MosRow(row.source, groups, symmetric, images, up=up, dummies=row.dummies)

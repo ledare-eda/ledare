@@ -7,9 +7,10 @@
 It runs the checks of the hazards of the PDK's catalogue that read the
 drawn cell and the circuit alone, on those that the block's layout action
 wrote, the tap distance (tap_distance.py), the tap contacts
-(tap_contacts.py), the contact coverage (contact_coverage.py) and the
-redundant cuts (redundant_cuts.py), of the cell, and the well bias
-(well_bias.py), of the circuit, and writes their
+(tap_contacts.py), the contact coverage (contact_coverage.py), the
+redundant cuts (redundant_cuts.py) and the matched cuts (matched_cuts.py),
+of the cell, and the well bias (well_bias.py), of the circuit, and writes
+their
 SignoffReport, binary,
 whether or not the layout passes, with the hazards that the PDK answers as
 unchecked, in its descriptor or its sign-off file (`pdk.signoff`). Its test, `:<block>_<pdk>_signoff`, is
@@ -34,6 +35,7 @@ from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.fingers import Finger, FingerError
 from ic.ledare.layout.signoff import (
     contact_coverage,
+    matched_cuts,
     redundant_cuts,
     report,
     report_pb2,
@@ -115,6 +117,19 @@ def measure(
         redundant_cuts.findings(cell, package, Tech(pdk), signoff.redundant_cuts)
     )
     _checked(found, redundant_cuts.HAZARD, signoff.redundant_cuts)
+    if finger_error is not None and _runs(signoff.matched_cuts):
+        found.errors.add(hazard=matched_cuts.HAZARD, reason=str(finger_error))
+    else:
+        try:
+            found.findings.extend(
+                matched_cuts.findings(
+                    cell, package, Tech(pdk), signoff.matched_cuts, fingers=fingers
+                )
+            )
+        except matched_cuts.StripError as error:
+            found.errors.add(hazard=matched_cuts.HAZARD, reason=str(error))
+        else:
+            _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
     return found
 
 
@@ -123,6 +138,7 @@ _Answer = (
     | pdk_pb2.TapContacts
     | pdk_pb2.ContactCoverage
     | pdk_pb2.RedundantCuts
+    | pdk_pb2.MatchedCuts
     | pdk_pb2.WellBias
 )
 
