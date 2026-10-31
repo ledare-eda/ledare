@@ -53,7 +53,9 @@ def block_arguments(info, pdk):
 
     Returns:
       A list of arguments: the generator, the spec, the process and the
-      block's label.
+      block's label, and each kind of simulation that the block's checks
+      leave out (its `unsimulated`), by its key alone, so that an edit of
+      its reason, which the tables give, reruns no action.
     """
     check_process(info, pdk)
     return [
@@ -61,7 +63,7 @@ def block_arguments(info, pdk):
         "--spec=" + info.spec,
         "--pdk=" + pdk,
         "--block=" + info.block,
-    ]
+    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)]
 
 def spec_cells(label, info, pdk, layout):
     """The cells that a spec check of a block on `pdk` reads, or None.

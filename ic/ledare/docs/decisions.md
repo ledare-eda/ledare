@@ -10,7 +10,7 @@ where.
 |---|---|
 | [schematics.md](decisions/schematics.md) | Circuit format, schematics and their parser, hierarchy and variants, and schematic intents |
 | [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator and mismatch, declared simulation work, and CPU budgets of actions |
-| [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
+| [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, the simulations that a target leaves out, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current and high-voltage wells' checks, floating conductors, the sign-off report and table, the tap distance, the well bias, the tap contacts, the contact coverage, the redundant cuts and the matched cuts |

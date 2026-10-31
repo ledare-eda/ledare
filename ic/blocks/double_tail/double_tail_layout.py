@@ -4,9 +4,11 @@ The rows (`place_double_tail`): the latch stage at the top, its tail M11 at
 the ends of the PMOS latch's row, then the NMOS latch and the switches;
 below the ground's tap row, the input pair with its tail M0 between its
 halves, and the precharge switches. The authored construction that the
-pictures were drawn from routes the same rows (`double_tail_authored_layout`,
-in double_tail_authored_layout.py), kept as the authored routing API's
-example of routes that depend on the parameters.
+pictures were drawn from routes the same rows (`route_authored`, in
+double_tail_authored_layout.py), kept as the authored routing API's example
+of routes that depend on the parameters, which the layout draws where the
+parameters choose it (`routing: AUTHORED`), as the variant
+double_tail_authored does (`draw_authored`).
 
 The pictures: LATCH and INPUT are the two stages, stacked, so that their
 columns line up and the inter-stage trunks F and G continue from one into
@@ -25,8 +27,12 @@ and P the latch's gates' spines, T and U the m4 turns.
 from __future__ import annotations
 
 from ic.blocks.double_tail.double_tail import double_tail
+from ic.blocks.double_tail.double_tail_authored_layout import (
+    AuthoredDoubleTail,
+    route_authored,
+)
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.layout.layout import Layout, NativeRows, layout, row, tap
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Picture,
@@ -96,7 +102,7 @@ def routing() -> Picture:
 
 def place_double_tail(layout: Layout) -> NativeRows:
     """The two stages' rows, which the pictures route, and the authored
-    construction (double_tail_authored_layout.py), as near as the rules let
+    construction (`route_authored`), as near as the rules let
     them: their gaps are auto, which each lowering widens to the room that
     its routing needs, top to bottom the upper supply's, the latch's
     feedback, the lower output collectors', the integrating nodes' and the
@@ -120,8 +126,24 @@ def draw_double_tail(p: DoubleTailParameters, layout: Layout) -> Drawn:
     return draw(layout, expansion, native)
 
 
+def draw_authored(p: DoubleTailParameters, layout: Layout) -> AuthoredDoubleTail:
+    """Place the rows that the pictures route, and route and lower the
+    authored construction on them (`route_authored`)."""
+    return route_authored(layout, place_double_tail(layout))
+
+
 @layout(schematic=double_tail)
 def double_tail_layout(p: DoubleTailParameters, layout: Layout) -> None:
     """The two stages' rows in mirror image about a vertical axis, routed
-    from LATCH and INPUT stacked, with FEEDBACK's crossing over them."""
-    draw_double_tail(p, layout)
+    from LATCH and INPUT stacked, with FEEDBACK's crossing over them, or,
+    where the parameters choose it (`routing`), by the authored
+    construction."""
+    if p.routing == DoubleTailParameters.AUTHORED:
+        draw_authored(p, layout)
+    elif p.routing == DoubleTailParameters.PICTURES:
+        draw_double_tail(p, layout)
+    else:
+        raise LayoutError(
+            f"routing {p.routing} is no routing that the double tail's layout "
+            "draws: PICTURES or AUTHORED"
+        )

@@ -86,6 +86,18 @@ class QualificationTest(unittest.TestCase):
         )
         self.assertEqual(self._main(), (0, ""))
 
+    def test_it_says_what_the_spec_checks_leave_out(self) -> None:
+        """The table says why, from `--unsimulated`, which the reports don't
+        carry."""
+        self.reports.insert(0, "--unsimulated=monte_carlo|kept")
+        self.assertEqual(self._main("--update"), (0, ""))
+        self.assertIn(
+            "Its tests of Monte Carlo samples aren't simulated, as its "
+            "BUILD.bazel lists: kept.",
+            self.table.read_text(),
+        )
+        self.assertEqual(self._main(), (0, ""))
+
     def test_a_stale_table_fails_the_check(self) -> None:
         self._main("--update")
         written = self.table.read_text()

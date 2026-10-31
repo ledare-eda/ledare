@@ -10,8 +10,7 @@ import unittest
 
 from ic.blocks.double_tail import double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
-from ic.blocks.double_tail.double_tail_layout import place_double_tail
+from ic.blocks.double_tail.double_tail_layout import draw_authored, place_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.renaming import fingerprints

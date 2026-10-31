@@ -29,19 +29,19 @@ written as code: the chains follow from the parameters.
   [proposals/done/composition.md](../../ledare/docs/proposals/done/composition.md)),
   kept beside them as Ledare's small example of authored routing on
   resistor terminals, without rows: `Layout.resistors` places the units
-  and their tap, and straight M1 wires authored with the
-  routing-construction API ([routing.md](../../ledare/docs/routing.md))
-  join them, the last unit's ground end to the rail among them. It draws a
-  chain of any length, but no target or variant can select it, as a
-  variant runs its block's layout: scratch code draws it, with DRC and LVS
-  through `ic/ledare/layout/check.py`, and a sweep, through layout and the
-  whole spec, given
-  `--layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout`
-  after its file, one layout for all of the run's variants
-  ([sweeps.md](../../ledare/docs/sweeps.md), "Things to know"). Its pins
-  stay on M1 at the units' heads, of which a parent's `connect` joins
-  `vss`'s and `vin`'s on both PDKs, on GF180MCU since the metal around the
-  matched contacts of step 8c made the head 0.46 µm tall
+  and their tap, and wires authored with the routing-construction API
+  ([routing.md](../../ledare/docs/routing.md)) join them, on SKY130
+  straight M1 wires, the last unit's ground end to the rail among them,
+  and on GF180MCU M2 from two landings on each head, as the pictures run
+  the chain there (see [Electromigration](#electromigration)). It draws a
+  chain of any length; the layout draws it where the parameters choose it
+  (`routing: AUTHORED`), as the variants `voltage_divider_authored` and
+  `voltage_divider_units2_2_authored` do, whose whole suites check it at
+  both chains, and as a sweep's variants may. Its pins on SKY130 stay on
+  M1 at the units' heads, of which a parent's `connect` joins `vss`'s and
+  `vin`'s; on GF180MCU the output's and the ground's are its M2, which
+  `connect` joins, and the input's the first unit's head, 0.46 µm tall
+  since the metal around the matched contacts of step 8c
   (`decisions/blocks.md`, "Voltage divider").
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
@@ -83,9 +83,10 @@ A routing picture names the units by the schematic's names, `R0.a` to
 files' chain of 2 + 1 units from `UNITS2_1_*` and
 `voltage_divider_units2_2`'s 2 + 2 from `UNITS2_2_*`, and refuses another
 chain by name, before placement. The two are the chains of the targets,
-which the whole suite runs at; another chain needs a picture of its own to
-be a target's, as no variant can select the authored construction, which
-draws any, and only a whole sweep can, with `--layout`
+which the whole suite runs at; another chain needs a picture of its own,
+or the authored construction, which draws any chain and which a target's
+parameters choose (`routing: AUTHORED`), as the variants
+`voltage_divider_authored` and `voltage_divider_units2_2_authored` do
 (`decisions/blocks.md`, "The voltage divider's layout is its picture, ...").
 A general means of varying a picture's counts, a picture-editing tool that
 the user has deferred, is to lift the restriction
@@ -293,6 +294,9 @@ simulations have no gradients, so the spec can't show it.
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
 with what checked it and what came of it, is in its generated [sign-off
-table](signoff/voltage_divider.md), and the even chain's in
-[voltage_divider_units2_2](signoff/voltage_divider_units2_2.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+table](signoff/voltage_divider.md), the even chain's in
+[voltage_divider_units2_2](signoff/voltage_divider_units2_2.md), and the
+authored construction's in
+[voltage_divider_authored](signoff/voltage_divider_authored.md) and
+[voltage_divider_units2_2_authored](signoff/voltage_divider_units2_2_authored.md)
+([Sign-off tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

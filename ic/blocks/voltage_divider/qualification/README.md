@@ -3,10 +3,11 @@
 The layout, `voltage_divider_layout`, places the unit resistors in one row of
 resistors and routes them from a routing picture of their chain on each
 PDK, every port's pin on M3, which a parent's `connect` joins
-([README](../README.md#layout)). The authored construction,
-`voltage_divider_authored_layout`, was the layout until then and stays beside
-it as Ledare's example of authored routing on passive terminals; its results
-when it was the layout are below. Schematic parameters and spec limits are
+([README](../README.md#layout)). The authored construction, in
+`voltage_divider_authored_layout.py`, was the layout until then and stays
+beside it as Ledare's example of authored routing on passive terminals,
+which the layout draws where the parameters choose it (`routing:
+AUTHORED`); its results when it was the layout are below. Schematic parameters and spec limits are
 the block's.
 
 ## Reproduce
@@ -25,11 +26,11 @@ These two are the qualified variants.
 `voltage_divider_layout_test` checks at both sizes that every unit is drawn
 once, that every pin is on M3 where the pictures export it, that a parent's
 `connect` joins each, and that another chain is refused by name. The
-authored construction's own tests check it at both sizes:
-`voltage_divider_authored_layout_test` where it puts its pins, which of them
-a parent's `connect` joins, and that a leg without units is refused by name,
-`voltage_divider_authored_check_test_<pdk>` DRC and LVS, and two goldens what
-it draws.
+variants `voltage_divider_authored` and `voltage_divider_units2_2_authored`
+run the whole suite on the authored construction at both sizes, and
+`voltage_divider_authored_layout_test` checks where it puts its pins, which
+of them a parent's `connect` joins, and that a leg without units is
+refused by name.
 
 The other points below are sweep points, which no target declares and
 `bazel test //...` doesn't check. The pictures draw the targets' chains only,
@@ -64,6 +65,10 @@ timeout 1800s bazelisk run //ic/blocks/voltage_divider:voltage_divider_sweep -- 
   --out scratch/divider_qualification/sky130A_authored
 ```
 
+(The authored construction was then a layout generator of its own; since
+!316 its variants' parameters choose it, `routing: AUTHORED`, which a
+sweep's variants set.)
+
 ## Construction and interface
 
 The unit resistors, their order, their alternate turning and the substrate tap
@@ -89,8 +94,9 @@ column from a via on the run where the legs meet to the nearer edge: the top
 when the bottom leg has an odd number of units, and the bottom, across the
 rail, when it has an even number (2 + 1: the top; 2 + 2: the bottom). The
 schematic declares no edge for them, as the authored construction draws the
-same schematic with its pins on M1 at the units' heads, of which `connect`
-joins `vss`'s on both PDKs and `vin`'s on SKY130 only. No block places the
+same schematic with its pins in the row, on SKY130 on M1 and on GF180 on
+M2 but for `vin`'s M1 head, of which `connect` joins all but SKY130's
+`out`, an M1 wire of the least width. No block places the
 divider yet. A parent's wiring to `vin` and `vss` is in series with the
 chain, as the vias between the chain and the straps are inside the cell.
 See `decisions/blocks.md`, "The divider's pins are m3, which a parent's

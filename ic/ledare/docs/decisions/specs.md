@@ -1,11 +1,12 @@
 # Ledare design decisions: specs
 
-Whether a block has a spec, that it derives from `Spec` directly, where
-a spec's conditions and limits live (a use's requirements), what a spec
-bounds (area, power, delay, offsets under gradients across the die), how
-it and a test check a statistic of Monte Carlo samples, the hooks that
-checks read (its DC states and activities), and sweeps. How measurements
-run is in [netlists_and_simulation.md](netlists_and_simulation.md).
+Whether a block has a spec, which of its simulations a target leaves out,
+that it derives from `Spec` directly, where a spec's conditions and limits
+live (a use's requirements), what a spec bounds (area, power, delay,
+offsets under gradients across the die), how it and a test check a
+statistic of Monte Carlo samples, the hooks that checks read (its DC
+states and activities), and sweeps. How measurements run is in
+[netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -17,27 +18,93 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 **A block may lack a spec; then nothing may use it, as nothing can judge
 it.** A block's spec is optional (`ledare_block`'s `spec`), so that a
-block can be written, drawn and checked before it has one. A block
-without one has the checks that need no spec: its children, layout, DRC,
-LVS, extraction, symmetry, matching and golden tests, and its purity
-test; it has no spec checks, before or after layout, no requirements and
-no sweep. Nothing may use it: its `name` fails to build, saying that it
-has no spec, as for an unfinished block, and so does its
-`name_<pdk>_gds`; its `name_library` is visible only to its package and
-scratch code, and a variant or a parent that names that fails to build
-too. `dac_comparator` is one, without a spec yet of what the DAC and the
-comparator do together, which a comment in its BUILD file says. A block
-with a spec is finished unless what it lists marks it unfinished
-(verification.md, "A block that lists what a foundry or its use rejects
-is unfinished, ..."). The cost
-is that a demo block without a spec passes `bazel test //...`.
-*Rejected:* an empty spec class for such a block (a spec that claims
-nothing, and that a runner would have to accept for every block);
-`work_in_progress = "<why>"`, as it was (a status where the fact decides,
-and its case with a spec, which no block used, is what a listed
-shortfall of `postlayout` covers); `has_spec = False` (the same fact twice in one call); a required
-`spec` argument, written `spec = None` where there is none (the
-restriction already surfaces an accidental omission, at the first use).
+block can be written, drawn and checked before it has one. A block without
+one has the checks that need no spec: its children, layout, DRC, LVS,
+extraction, symmetry, matching and golden tests, and its purity test; it
+has no spec checks, before or after layout, no requirements and no sweep.
+Nothing may use it: its `name` fails to build, saying that it has no spec,
+as for an unfinished block, and so does its `name_<pdk>_gds`; its
+`name_library` is visible only to its package, scratch code and
+ic/framework_tests, and a variant or a parent that names that fails to
+build too. `dac_comparator` is one, without a spec yet of what the DAC and
+the comparator do together, which a comment in its BUILD file says. A
+block with a spec is finished unless what it lists marks it unfinished
+(verification.md, "A block that lists what a foundry or its use rejects is
+unfinished, ..."). The cost is that a demo block without a spec passes
+`bazel test //...`. *Rejected:* an empty spec class for such a block (a
+spec that claims nothing, and that a runner would have to accept for every
+block); `work_in_progress = "<why>"`, as it was (a status where the fact
+decides, and its case with a spec, which no block used, is what a listed
+shortfall of `postlayout` covers); `has_spec = False` (the same fact twice
+in one call); a required `spec` argument, written `spec = None` where
+there is none (the restriction already surfaces an accidental omission, at
+the first use).
+
+## Simulations that a target leaves out
+
+**A target may leave its spec's tests of Monte Carlo samples and under the
+gradients unsimulated, each kind with why, which its spec checks then
+neither plan nor run, and its tables rate Unchecked; it is then
+unfinished.** `unsimulated = {"monte_carlo": "why", "gradients": "why"}`,
+on `ledare_block` and `ledare_variant`, the target's own, the same on
+every process, names the kinds that the runner leaves out: every test
+whose benches declare a `MonteCarlo` population or the `Gradients` cases,
+before layout and after it. The BUILD file fails to load on a key that
+isn't one of the two (`UNSIMULATED` in ic/ledare/listing.bzl), a blank
+reason, a reason with a line break, and a target without a spec; the
+checks' planning fails, naming the kind, where the spec has no test of it,
+or where leaving it out leaves no test, so a kind can't outlive its tests
+(a reason can go stale, as one that a change of the target's sizes makes
+false). The kinds reach the actions, which they change: `LedareBlockInfo`
+carries the dict, and `block_arguments` (ic/ledare/spec/simulation.bzl)
+gives the planning and the reports `--unsimulated=<kind>`, the key alone,
+only where the target names one, so no other target's command line
+changes. The reasons reach the sign-off and qualification tables alone, as
+`unchecked`'s reach its tests, so an edit of one reruns no action. The
+sign-off table's Spec line is Unchecked, as the target leaves part of its
+spec unchecked and could change that ("A line of the sign-off table is
+rated OK, Not OK, Unchecked or Unsupported, ...", verification.md), but
+Not OK where the target lists a shortfall after layout too, and says which
+tests aren't simulated, why, and that this marks the target unfinished;
+the qualification table says so below its rows, as the tests left out
+have none. The reports don't name the tests left out: a field of
+`SpecReport` would change spec_report.proto, which every block's code
+imports, and so rerun every layout and every planner; the tables name the
+kinds. Such a target is unfinished, as a block without a spec is ("A
+block may lack a spec; then nothing may use it, as nothing can judge
+it"): nothing has judged the statistics that its use requires, and a
+parent sees nothing of that, in its own sign-off table, its children test
+or its BUILD file, so a parent would rely on statistics that nobody
+simulated, which a parent's own Monte Carlo covers only where its spec
+has such tests. So its `name` and its `name_<pdk>_gds` fail to build,
+saying so, and it is `name_library`, which its package, scratch code and
+ic/framework_tests can use (verification.md, "A block that lists what a
+foundry or its use rejects is unfinished, ..."). The StrongARM's four
+tracks and the double tail's authored construction leave both out
+(blocks.md, "A block is its schematic, bench and spec, ..."): their Monte
+Carlo and gradients' tests take about a third of the solver actions of
+each of their blocks' spec checks, as their BUILD files count. A sweep
+chooses its tests itself (`tests` in its file), as before. *Rejected:*
+- such a target usable by other blocks (its nominal requirements are
+  checked before and after layout, and a parent's own Monte Carlo and
+  gradients simulate the child's devices, but only where the parent's spec
+  has such tests, and its use's limits on its statistics would stand in
+  its requirements unchecked, with nothing in the parent's files to say
+  so; the user, 2026-10-31: "This could mark the block as incomplete as
+  some of the other attributes do");
+- keys of `unchecked` (`"monte_carlo": "why"`): `unchecked` says that a
+  check has nothing to read, a fact of the use that its test requires and
+  refuses, and reaches tests alone ("A check's accepted shortfalls are
+  entries of `known_violations`, and its opt-out a key of `unchecked`;
+  ...", verification.md), where this is a choice, which changes what the
+  actions run;
+- running the tests and ignoring their results (the simulations would cost
+  what the opt-out saves);
+- the reasons in the actions' arguments (an edit of one would rerun the
+  target's planning and reports for nothing that they compute);
+- a field of the report that names the tests left out (above);
+- naming the tests to leave out, rather than the kinds (a renamed test
+  would leave its opt-out stale, and the kinds are what costs).
 
 ## Expectations
 

@@ -14,9 +14,15 @@ left behind. `ledare_block` makes them for a block that names its table
 Usage:
 
     qualification --table=<rlocation> --source=<path in the workspace>
-                  --target=<label> <report's rlocation> ...
+                  --target=<label> [--unsimulated=<kind>|<why> ...]
+                  <report's rlocation> ...
     qualification --update --source=<path in the workspace>
-                  --target=<label> <report's rlocation> ...
+                  --target=<label> [--unsimulated=<kind>|<why> ...]
+                  <report's rlocation> ...
+
+`--unsimulated` names each kind of test that the block's spec checks leave
+out, with why, from its BUILD.bazel (`unsimulated`), which the reports
+don't say, as their actions get the kinds alone.
 
 The check, the test, reads `--table`, the committed table in the runfiles.
 The update, the binary, from `bazel run`, writes `--source`, the table's path
@@ -32,7 +38,7 @@ import argparse
 import difflib
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -41,10 +47,15 @@ from python.runfiles import runfiles
 from ic.ledare.spec import datasheet, reading, spec_report_pb2
 
 
-def table(found: Sequence[spec_report_pb2.SpecReport], target: str) -> str:
-    """The table that `found`, a block's reports, give, as `target` writes it."""
+def table(
+    found: Sequence[spec_report_pb2.SpecReport],
+    target: str,
+    unsimulated: Mapping[str, str] = {},
+) -> str:
+    """The table that `found`, a block's reports, give, as `target` writes
+    it, of a block whose spec checks leave out what `unsimulated` names."""
     return datasheet.generated(
-        datasheet.render(found), f"`bazel run {target} -- --update`"
+        datasheet.render(found, unsimulated), f"`bazel run {target} -- --update`"
     )
 
 
@@ -54,6 +65,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--source", required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--unsimulated", action="append", default=[])
     parser.add_argument("reports", nargs="+")
     args = parser.parse_args(argv)
     if args.update and args.table:
@@ -64,7 +76,11 @@ def main(argv: Sequence[str]) -> int:
             f"`bazel test {args.target}_check` checks it"
         )
     try:
-        expected = table(reading.read(args.reports), args.target)
+        expected = table(
+            reading.read(args.reports),
+            args.target,
+            reading.unsimulated(args.unsimulated),
+        )
         if args.update:
             root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
             if root is None:

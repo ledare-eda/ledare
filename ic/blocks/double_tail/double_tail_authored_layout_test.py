@@ -1,17 +1,21 @@
 """The double tail's authored construction (double_tail_authored_layout.py)
 places the rows that its pictures route, at the gaps that its own routing
-needs, and draws mirror images but for its crossing. Its DRC, LVS and
-parasitic-symmetry check are :double_tail_authored_check_test_<pdk>; that it
-draws the same whatever its objects are called is ic/framework_tests's."""
+needs, and draws mirror images but for its crossing, at the parameter files'
+sizes. The variant that chooses it, double_tail_authored, checks it at its
+own sizes with its whole suite (:double_tail_authored_<pdk>_drc, ...); that
+it draws the same whatever its objects are called is ic/framework_tests's."""
 
 import unittest
 
 from ic.blocks.double_tail import double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
-from ic.blocks.double_tail.double_tail_layout import draw_double_tail
+from ic.blocks.double_tail.double_tail_layout import (
+    double_tail_layout,
+    draw_authored,
+    draw_double_tail,
+)
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
 from ic.ledare.pdk import pdk as pdks
 
@@ -118,6 +122,14 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
                         sum(r.area for r in difference(b)),
                         layer,
                     )
+
+    def test_an_unknown_routing_is_refused(self) -> None:
+        # An open enum reads an unknown number, which the layout refuses.
+        pdk = pdks.load("sky130A")
+        p = params("sky130A")
+        setattr(p, "routing", 7)
+        with self.assertRaisesRegex(LayoutError, "routing 7 is no routing"):
+            double_tail_layout.draw(p, pdk)
 
 
 if __name__ == "__main__":

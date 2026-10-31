@@ -21,6 +21,24 @@ message StrongArmParameters {
   // "Standing on the DAC"). Unset, the lowering places them, beside the
   // tail's column.
   repeated ledare.EdgePin pins = 13;
+
+  // How the outputs cross the axis above the PMOS row, from each one's
+  // gates' column to its trunk (strongarm_layout.py). It changes the layout
+  // but not the circuit, whose hash names the cell, as the inverter's well
+  // tap does.
+  enum OutputCrossing {
+    // On three levels between two vdd tracks, outn's route outp's turned
+    // half a turn, each output with the other beside it on one side and
+    // vdd on the other (ROUTING): the block's layout.
+    THREE_LEVELS = 0;
+    // On four tracks, as the rows engine crossed them, each output also
+    // running on the other's tracks to an end at nothing (FOUR_TRACKS): a
+    // picture's other crossing, whose runs end at nothing, which the
+    // variant strongarm_four_tracks keeps checked (decisions/blocks.md,
+    // "The StrongARM's default layout is its picture, ...").
+    FOUR_TRACKS = 1;
+  }
+  OutputCrossing output_crossing = 14;
 }
 
 // What a use requires of the StrongARM: what the SAR ADC states about its

@@ -48,6 +48,8 @@ which the table's first line names. The file of arguments, which
     --unfinishing=<check> ...      each check whose listed shortfall marks a
                                    block unfinished (`CHECKS` in listing.bzl)
     --unchecked=<check>|<why> ...  what its `unchecked` names
+    --unsimulated=<kind>|<why> ... what its spec checks leave out, as its
+                                   `unsimulated` names it
     --process=<pdk>                each of its processes, in order, then:
     --report=<check>|<rlocation>   each report on the process: drc, lvs,
                                    signoff, matching, symmetry,
@@ -124,7 +126,9 @@ _INTRO = (
     "support in what the block has aren't listed, nor what is the chip's: "
     "pads, ESD, I/O latch-up, the seal ring, fill and density, and die "
     "corners, which no block's check settles. A check of part of what its "
-    "line names is rated on that part. A process's heading "
+    "line names is rated on that part, but Unchecked where the block's "
+    "BUILD.bazel leaves the rest out, as the spec's tests that it doesn't "
+    "simulate. A process's heading "
     "counts the block's three ratings, then, after a semicolon, the "
     "Unsupported lines, each where a line is of it. A ratio is the worst "
     "value's to the figure that holds it, to two significant figures, and "
@@ -147,14 +151,15 @@ class Process:
 @dataclass
 class Block:
     """What the table reads of a block or a variant (`--block`, `--layout`,
-    `--spec`, `--unfinishing`, `--unchecked`), and of each of its
-    processes."""
+    `--spec`, `--unfinishing`, `--unchecked`, `--unsimulated`), and of each
+    of its processes."""
 
     label: str = ""
     layout: bool = False
     spec: bool = False
     unfinishing: set[str] = field(default_factory=set)
     unchecked: list[str] = field(default_factory=list)
+    unsimulated: list[str] = field(default_factory=list)
     processes: list[Process] = field(default_factory=list)
 
 
@@ -188,6 +193,8 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
             block.unfinishing.add(value)
         elif name == "--unchecked":
             block.unchecked.append(value)
+        elif name == "--unsimulated":
+            block.unsimulated.append(value)
         elif name == "--process":
             process = Process(value)
             block.processes.append(process)
@@ -209,12 +216,14 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
 class Listed:
     """What a block lists on a process: its `--known` lines and its
     `--unchecked` lines, by which each check's test reads them, its entries,
-    by check and item, and the checks whose listed shortfall marks it
-    unfinished."""
+    by check and item, the checks whose listed shortfall marks it
+    unfinished, and its `--unsimulated` lines, what its spec checks leave
+    out."""
 
     known: Sequence[str] = ()
     unchecked: Sequence[str] = ()
     unfinishing: frozenset[str] = frozenset()
+    unsimulated: Sequence[str] = ()
 
     def known_of(self, *checks: str) -> list[str]:
         """The `--known` lines of `checks`, as a test that reads them gets
@@ -228,6 +237,10 @@ class Listed:
     def entries(self, check: str) -> dict[str, listing.Entry]:
         """The block's entries of `check`, by item."""
         return listing.known(self.known_of(check), (check,))[check]
+
+    def left_out(self) -> dict[str, str]:
+        """What the block's spec checks leave out, by kind, with why."""
+        return spec_reading.unsimulated(self.unsimulated)
 
     def why_unchecked(self, check: str) -> str:
         """Why the block's `unchecked` says that `check` has nothing to
@@ -1176,7 +1189,10 @@ def spec_line(
 ) -> Line:
     """The spec: its requirements before layout and after it, at their
     conditions, as the spec tests hold them, and the supplies that its
-    tests state above what the PDK's voltage figures allow."""
+    tests state above what the PDK's voltage figures allow. Of a block whose
+    spec checks leave tests out (`unsimulated`), which says why, and that
+    leaving them out marks it unfinished, Unchecked, as the block leaves
+    them unchecked, unless it is Not OK."""
     by = "Its requirements, " + (
         "before and after layout, at their conditions"
         if layout
@@ -1217,7 +1233,17 @@ def spec_line(
         lead = f"{every} met before layout, and after it all but those that it accepts"
     else:
         lead = f"{every} met, before and after layout"
-    parts = [lead, *_listing(_POSTLAYOUT, listed)]
+    left_out = listed.left_out()
+    parts = [
+        lead,
+        *_listing(_POSTLAYOUT, listed),
+        *spec_reading.describe_unsimulated(left_out),
+        *(
+            ["Leaving them out marks the block unfinished: no other block can use it"]
+            if left_out
+            else []
+        ),
+    ]
     cap = merged[0].supply_cap
     if cap.capped:
         tests = [_code(test.test.removeprefix("test_")) for test in cap.capped]
@@ -1227,8 +1253,10 @@ def spec_line(
             f"{stated:g} of the nominal supply, simulated at {cap.scale:.4g} of it, "
             f"{cap.highest:.4g} V, the highest that the PDK's voltage figures allow"
         )
-    # A listed shortfall after layout is an issue that the block accepts.
-    return Line("Spec", by, _join(parts), NOT_OK if entries else OK)
+    # A listed shortfall after layout is an issue that the block accepts;
+    # tests that its checks leave out, a part that it leaves unchecked.
+    status = NOT_OK if entries else UNCHECKED if left_out else OK
+    return Line("Spec", by, _join(parts), status)
 
 
 def _unanswered_line(
@@ -1480,7 +1508,12 @@ def render(block: Block, target: str) -> str:
             process.pdk,
             signoff_lib.load(pdk_lib.load(process.pdk)),
             read(process),
-            Listed(process.known, block.unchecked, frozenset(block.unfinishing)),
+            Listed(
+                process.known,
+                block.unchecked,
+                frozenset(block.unfinishing),
+                block.unsimulated,
+            ),
             block.layout,
             block.spec,
         )

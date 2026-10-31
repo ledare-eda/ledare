@@ -21,6 +21,21 @@ message DoubleTailParameters {
   ledare.MosfetSize latch_p = 6 [features.field_presence = LEGACY_REQUIRED];
   // The latch stage's PMOS tail M11, clocked by clkb.
   ledare.MosfetSize tail2 = 7 [features.field_presence = LEGACY_REQUIRED];
+
+  // How the layout states the routes on its rows (double_tail_layout.py).
+  // It changes the layout but not the circuit, whose hash names the cell.
+  enum Routing {
+    // From its pictures, LATCH and INPUT stacked with FEEDBACK's crossing
+    // over them: the block's layout.
+    PICTURES = 0;
+    // By the authored construction (double_tail_authored_layout.py), which
+    // chooses some routes in Python from the sizes: the authored routing
+    // API's example of routes that depend on the parameters, which the
+    // variant double_tail_authored keeps checked (decisions/blocks.md, "The
+    // double tail keeps its authored construction beside its picture, ...").
+    AUTHORED = 1;
+  }
+  Routing routing = 8;
 }
 
 // What a use requires of the double tail: what the SAR ADC states about its

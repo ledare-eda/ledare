@@ -117,6 +117,14 @@ no activity, or where the block has no spec, which the test requires
 there and refuses where its spec declares either; the symmetry test's of
 `drops` where a matched group asks for them and the spec declares no DC
 state. Empty for none; a variant's is its own.""",
+        "unsimulated": """Dict from a kind of simulation that the spec
+checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
+ic/ledare/listing.bzl), to why, as `ledare_block`'s and `ledare_variant`'s
+`unsimulated` states it, the same on every process: the checks' actions,
+before layout and after it, run none of the spec's tests that declare a
+bench of that kind, nor plan their simulations, getting the kinds alone
+(`block_arguments` in ic/ledare/spec/simulation.bzl), and the sign-off and
+qualification tables say why. Empty for none; a variant's is its own.""",
     },
 )
 

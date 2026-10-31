@@ -1,7 +1,7 @@
 """The double tail's authored construction: the rows that the block's
-pictures route (`place_double_tail`, in double_tail_layout.py), routed with
-the authored routing API (`ic.ledare.layout.routing`; routing.md) rather
-than from a picture.
+pictures route (`place_double_tail`, in double_tail_layout.py, which places
+them and gives them to `route_authored`), routed with the authored routing
+API (`ic.ledare.layout.routing`; routing.md) rather than from a picture.
 
 The rows, top to bottom, about one vertical axis at x = 0: `vdd_top`, a
 tap; `latch_p`, the PMOS latch M9 | M10 with its tail M11 at the row's ends;
@@ -42,14 +42,13 @@ authored construction beside its picture"):
 - reflections about corresponding extreme contacts, so that a collected
   drain may have several contacts.
 
-It isn't the block's layout, so the block's own targets don't check it:
-:double_tail_authored_check_test_<pdk> runs DRC, LVS and the
-parasitic-symmetry check; :double_tail_authored_matching_test_<pdk>
-measures its matched groups; :double_tail_authored_layout_golden pins what
-it draws; and :double_tail_authored_layout_test checks that it places the
-pictures' rows and draws mirror images but for its crossing. Ledare's
-tests in ic/framework_tests run DRC and LVS of the size variants that take
-the other side of each of those routes
+The block's layout draws it where the parameters choose it (`routing:
+AUTHORED`), as the variant double_tail_authored does at its own sizes,
+whose whole suite checks it, but for its spec's Monte Carlo and gradients;
+:double_tail_authored_layout_test checks that it places the pictures' rows
+and draws mirror images but for its crossing. Ledare's tests in
+ic/framework_tests run DRC and LVS of the size variants that take the
+other side of each of those routes
 (double_tail_authored_variants_check_test_<pdk>), and pin its size
 variants (double_tail_authored_size_variants_golden).
 """
@@ -59,10 +58,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_layout import place_double_tail
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.layout.layout import Layout, NativeRows, layout
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import (
     Bundle,
     Collector,
@@ -543,10 +539,9 @@ class AuthoredDoubleTail:
     drawn: DrawnGraph
 
 
-def draw_authored(p: DoubleTailParameters, layout: Layout) -> AuthoredDoubleTail:
-    """Place the pictures' rows, and route and lower the construction on
-    them."""
-    native = place_double_tail(layout)
+def route_authored(layout: Layout, native: NativeRows) -> AuthoredDoubleTail:
+    """Route and lower the construction on the pictures' rows, ``native``,
+    as `place_double_tail` placed them."""
     routing = _routing(layout, native)
     drawn = lower(
         layout, routing.graph(), native.pins, native.objects, native.object_layers
@@ -555,10 +550,3 @@ def draw_authored(p: DoubleTailParameters, layout: Layout) -> AuthoredDoubleTail
     # widens gaps that the rows state as at least a value.
     assert drawn.native is not None
     return AuthoredDoubleTail(drawn.native, routing, drawn)
-
-
-@layout(schematic=double_tail)
-def double_tail_authored_layout(p: DoubleTailParameters, layout: Layout) -> None:
-    """The rows that the pictures route, routed by the authored
-    construction."""
-    draw_authored(p, layout)

@@ -29,6 +29,7 @@ Usage (see ic/ledare/spec/report.bzl and simulation.bzl):
            --parameters-file=<path> [--requirements-file=<path>]
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
            [--cells=<path>] [--extracted=<path> --lvs=<path>]
+           [--unsimulated=monte_carlo] [--unsimulated=gradients]
            (--report=<path> [--shard-index=i --shard-count=n]
             --simulation-manifest=<path> --simulation-results=<path> ...
             --simulation-mismatch-results=<path> ...
@@ -41,6 +42,15 @@ arguments, one a line (ic/ledare/arguments.py).
 Without --requirements-file, the spec gets its requirements message with
 nothing set, which fails if the message has required fields; a spec that
 requires nothing declares NoRequirements, and reads it empty.
+
+With --unsimulated, which a target's `unsimulated` gives the planning and
+the reports alike, the check leaves out each test of the spec that declares
+a bench of that kind, `monte_carlo` a `MonteCarlo` population and
+`gradients` the `Gradients` cases (`UNSIMULATED`): it plans none of their
+simulations and runs none of them, so its reports have nothing of them,
+and the tables say why, from the target's BUILD.bazel. A kind of which the
+spec has no test, or that leaves none of its tests, fails the planning and
+the reports, so that a kind can't outlive its tests.
 
 With --cells, the cells that the block's layout action drew (a binary
 Library, cell.proto), the spec's tests can measure the block's layout
@@ -275,7 +285,9 @@ class SpecRun:
         record_supply_cap(
             spec, report, [name for name in self.tests() if not tests or name in tests]
         )
-        self.catalog = preparation_lib.Catalog(spec, tests if prepared is None else ())
+        # The tests' measurements, which a plan of the same tests prepared,
+        # also a check's that leaves some out (`simulated`).
+        self.catalog = preparation_lib.Catalog(spec, tests)
         self.prepared = prepared
         self.results = results or preparation_lib.Results()
         self._temporary: tempfile.TemporaryDirectory[str] | None = None
@@ -417,6 +429,53 @@ class SpecRun:
                     )
                 )
         return cases
+
+
+# The simulations that a target's spec checks may leave out, by its key in
+# `unsimulated` (`UNSIMULATED` in ic/ledare/listing.bzl, which has the same
+# keys, as :unsimulated_kinds_test checks), and the bench whose declaration
+# asks for them: a population of Monte Carlo samples, or the gradients'
+# cases.
+UNSIMULATED: dict[str, type[spec_lib.MonteCarlo] | type[spec_lib.Gradients]] = {
+    "gradients": spec_lib.Gradients,
+    "monte_carlo": spec_lib.MonteCarlo,
+}
+
+
+def simulated(spec_class: type[spec_lib.Spec], unsimulated: Sequence[str]) -> list[str]:
+    """The tests of `spec_class` that a check runs when its target leaves
+    out the simulations of `unsimulated`, keys of `UNSIMULATED`: every test
+    but those that declare a bench of one of those kinds, which the check
+    neither plans nor runs. Raises ValueError, naming the kind, where the
+    spec has no test of a kind that `unsimulated` names, so that a kind
+    can't outlive its tests, and where it leaves no test to run."""
+    names = SpecRun.test_names(spec_class)
+    kinds = {
+        name: {
+            kind
+            for kind, declaration in UNSIMULATED.items()
+            for bench in spec_lib.benches_of(getattr(spec_class, name))
+            if isinstance(bench, declaration)
+        }
+        for name in names
+    }
+    for kind in unsimulated:
+        if kind not in UNSIMULATED:
+            raise ValueError(
+                f"unsimulated: {kind} is no simulation that a spec check leaves "
+                f"out; those are {', '.join(sorted(UNSIMULATED))}"
+            )
+        if not any(kind in found for found in kinds.values()):
+            raise ValueError(
+                f"unsimulated names {kind}, but {spec_class.__name__} has no test "
+                f"that declares a {UNSIMULATED[kind].__name__} bench: remove it"
+            )
+    kept = [name for name in names if not kinds[name] & set(unsimulated)]
+    if not kept:
+        raise ValueError(
+            f"unsimulated leaves none of {spec_class.__name__}'s tests to run"
+        )
+    return kept
 
 
 P = TypeVar("P", bound=Message)
@@ -607,6 +666,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--simulation-batch-count", type=int, default=1)
     parser.add_argument("--simulation-stages", type=int, default=1)
     parser.add_argument("--simulation-final", action="store_true")
+    # Each kind of simulation that the target's checks leave out
+    # (`UNSIMULATED`), in planning and in its reports alike.
+    parser.add_argument("--unsimulated", action="append", default=[])
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     if bool(args.extracted) != bool(args.lvs):
@@ -631,6 +693,16 @@ def main(argv: Sequence[str]) -> int:
     spec_class = _import(args.spec)
     if not (isinstance(spec_class, type) and issubclass(spec_class, spec_lib.Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
+
+    # The tests that the check runs, all of them unless the target leaves
+    # some simulations out: a plan and the reports leave out the same.
+    tests: list[str] = []
+    if args.unsimulated:
+        try:
+            tests = simulated(spec_class, args.unsimulated)
+        except ValueError as error:
+            print(f"{args.block}: {error}", file=sys.stderr)
+            return 1
 
     def input_file(path: str) -> Path:
         return Path(path) if args.input_paths else _runfile(path)
@@ -710,7 +782,7 @@ def main(argv: Sequence[str]) -> int:
         )
 
     if planning:
-        catalog = preparation_lib.Catalog(instance)
+        catalog = preparation_lib.Catalog(instance, tests)
         previous = (
             preparation_pb2.Preparation.FromString(
                 input_file(args.simulation_previous).read_bytes()
@@ -745,7 +817,7 @@ def main(argv: Sequence[str]) -> int:
         if args.simulation_manifest
         else None
     )
-    run = SpecRun(instance, report, prepared, results(prepared))
+    run = SpecRun(instance, report, prepared, results(prepared), tests)
     if not run.tests():
         print(
             f"{args.spec} has no tests (methods decorated with @spec)", file=sys.stderr
@@ -760,7 +832,7 @@ def main(argv: Sequence[str]) -> int:
         # a gradient shifts each where it is, whether or not a test uses
         # one.
         cases.append(places_case(dut, report))
-    cases += run.cases()
+    cases += run.cases(tests)
     try:
         run_cases(shard(cases, args.shard_count, args.shard_index), report)
     finally:

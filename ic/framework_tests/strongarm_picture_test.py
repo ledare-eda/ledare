@@ -1,6 +1,6 @@
-"""Ledare's pictures, routing and lowering on the StrongARM's two layouts
-(ic/blocks/strongarm), the default (strongarm_layout.py) and the
-alternative (strongarm_four_tracks_layout.py): their symmetry checks'
+"""Ledare's pictures, routing and lowering on the StrongARM's layout's two
+pictures (ic/blocks/strongarm/strongarm_layout.py), the three levels' and
+the four tracks', which its parameters choose: their symmetry checks'
 reports and explanations, what an overlay refuses after an edit of the
 picture below alone, `about=` naming a dotted net, the default's stated
 spacing of the clock from the outputs and what refuses its pair kept
@@ -20,22 +20,19 @@ import unittest
 from collections.abc import Sequence
 from unittest import mock
 
-from ic.blocks.strongarm import strongarm_four_tracks_layout as four_tracks_module
-from ic.blocks.strongarm import strongarm_layout as default_module
+from ic.blocks.strongarm import strongarm_layout as layout_module
 from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_four_tracks_layout import (
+from ic.blocks.strongarm.strongarm_layout import (
     FOUR_TRACKS,
     FOUR_TRACKS_SYMMETRY,
-    draw_four_tracks,
-    four_tracks_routing,
-)
-from ic.blocks.strongarm.strongarm_layout import (
     ROUTING,
     SYMMETRY,
     TAIL,
     TECHNIQUES,
+    draw_four_tracks,
     draw_strongarm,
+    four_tracks_routing,
     place_strongarm,
     routing,
 )
@@ -396,7 +393,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
                     return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
 
-                with mock.patch.object(default_module, "place_strongarm", placed):
+                with mock.patch.object(layout_module, "place_strongarm", placed):
                     draw_strongarm(p, layout)
                 return layout
 
@@ -445,14 +442,14 @@ class StrongArmPictureTest(unittest.TestCase):
                         rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
                         return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
 
-                    with mock.patch.object(default_module, "place_strongarm", placed):
+                    with mock.patch.object(layout_module, "place_strongarm", placed):
                         draw_strongarm(p, layout)
                     return layout
 
                 notch = r"\$native_notch:pmos\.outp\.gate\.access"
                 everywhere: list[Gap] = [auto] * len(gaps_derived)
                 bounded = list(everywhere)
-                bounded[1] = default_module._GATES.get(pdk_name, auto)
+                bounded[1] = layout_module._GATES.get(pdk_name, auto)
                 if pdk_name == "gf180mcuD":
                     with self.assertRaisesRegex(LayoutError, notch):
                         drawn_at(everywhere)
@@ -516,8 +513,8 @@ class StrongArmPictureTest(unittest.TestCase):
                 for techniques in (TECHNIQUES, ()):
                     layout = Layout(strongarm(p, pdk), pdk)
                     with (
-                        mock.patch.object(default_module, "TECHNIQUES", techniques),
-                        mock.patch.object(default_module, "_LATCH_TO_TAP", {}),
+                        mock.patch.object(layout_module, "TECHNIQUES", techniques),
+                        mock.patch.object(layout_module, "_LATCH_TO_TAP", {}),
                     ):
                         draw_strongarm(p, layout)
                     assert layout.native_rows is not None
@@ -822,10 +819,10 @@ class FourTracksPictureTest(unittest.TestCase):
 
 
 class AcceptedEditsTest(unittest.TestCase):
-    """Each layout's pictures, with its declarations, a check per file, as
-    the check needs every picture of the module that it checks. The four
-    tracks' file draws the default's TAIL over its own picture, which its
-    check reads from the default's file (``imported``)."""
+    """The layout's pictures, each composition with its declarations, a
+    check of the module, as the check needs every picture of the module
+    that it checks: the four tracks' picture draws TAIL over it as the
+    three levels' does."""
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         for pdk_name in strongarm_parameters.PROCESSES:
@@ -845,25 +842,16 @@ class AcceptedEditsTest(unittest.TestCase):
                 techniques=TECHNIQUES,
             )
 
-        with self.subTest(module="strongarm_layout"):
-            assert_edits_keep_routing(
-                self,
-                default_module,
-                [(Composition(("ROUTING",), "TAIL"), routing())],
-                expanded,
-                symmetry=[SYMMETRY],
-                expected=EDITS,
-            )
-        with self.subTest(module="strongarm_four_tracks_layout"):
-            assert_edits_keep_routing(
-                self,
-                four_tracks_module,
-                [(Composition(("FOUR_TRACKS",), "TAIL"), four_tracks_routing())],
-                expanded,
-                symmetry=FOUR_TRACKS_SYMMETRY,
-                expected=FOUR_TRACKS_EDITS,
-                imported=[default_module],
-            )
+        three_levels = Composition(("ROUTING",), "TAIL")
+        four_tracks = Composition(("FOUR_TRACKS",), "TAIL")
+        assert_edits_keep_routing(
+            self,
+            layout_module,
+            [(three_levels, routing()), (four_tracks, four_tracks_routing())],
+            expanded,
+            symmetry={three_levels: [SYMMETRY], four_tracks: FOUR_TRACKS_SYMMETRY},
+            expected=EDITS + FOUR_TRACKS_EDITS.lstrip("\n"),
+        )
 
 
 if __name__ == "__main__":

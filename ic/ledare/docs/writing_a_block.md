@@ -1205,8 +1205,9 @@ block's use rejects: listing one keeps `bazel test //...` green,
 and the block's other checks running, but `:<block>` and
 `:<block>_<pdk>_gds` on that PDK fail to build, printing the entries, so
 that no other block and no chip uses it until it is fixed; the library is
-then `:<block>_library`, which only the block's package and scratch code
-can use (see `ic/ledare/known_failure_test`'s `unfinished`). Say in a DRC
+then `:<block>_library`, which only the block's package, scratch code and
+ic/framework_tests can use (see `ic/ledare/known_failure_test`'s
+`unfinished`). Say in a DRC
 violation's `why` whose it is: drawn with the rows and the pictures, it is
 a gap in Ledare's rules, which
 [framework_feedback.md](proposals/framework_feedback.md) records; with the
@@ -1223,23 +1224,22 @@ the picture layouts draw at other sizes is Ledare's, in
 layout action, `:inverter_<pdk>_layout`, drew. It also recognises the
 transistors' fingers in each layout it reads, from the shapes
 (`ic/ledare/layout/fingers.py`), and fails if they aren't the schematic's
-devices'. A new block writes that file with
-`bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
-change that draws something else updates it (see
-[Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
-Set `layout_golden = "golden/inverter_layout_golden.txtpb"` on
-`ledare_block` to keep the file in a subdirectory; the test and update command
-use that path, creating its directory when needed. Another layout that
-the block's package keeps, such as the StrongARM's four tracks, has a
-golden test of its own, `layout_golden_test` in `ic/ledare/ledare.bzl`.
-These targets are private to the block's package; elsewhere, the layout is
-`:inverter_sky130A_gds`. If a block meets its spec in the schematic but
-not after layout on a PDK, it lists each expectation that falls short
-under `postlayout` there (above): its `:<block>_<pdk>_postlayout` test
-passes when exactly those fall short, so its other requirements stay
-checked, and it isn't tagged manual, nor is its qualification table's
-check; but the block is unfinished, so `:<block>_<pdk>_gds` and
-`:<block>` fail to build, printing the entries.
+devices'. A new block writes that file with `bazel run
+//ic/blocks/inverter:inverter_layout_golden -- --update`, and a change
+that draws something else updates it (see [Changing what layout code
+draws](layout.md#changing-what-layout-code-draws)). Set `layout_golden =
+"golden/inverter_layout_golden.txtpb"` on `ledare_block` to keep the file
+in a subdirectory; the test and update command use that path, creating its
+directory when needed. Another layout that the block keeps is a variant's,
+whose golden is its own (see [Keeping another
+layout](#keeping-another-layout)). These targets are private to the
+block's package; elsewhere, the layout is `:inverter_sky130A_gds`. If a
+block meets its spec in the schematic but not after layout on a PDK, it
+lists each expectation that falls short under `postlayout` there (above):
+its `:<block>_<pdk>_postlayout` test passes when exactly those fall short,
+so its other requirements stay checked, and it isn't tagged manual, nor is
+its qualification table's check; but the block is unfinished, so
+`:<block>_<pdk>_gds` and `:<block>` fail to build, printing the entries.
 Every block also gets `:inverter_sweep`, for exploring its parameters (see
 [sweeps.md](sweeps.md)).
 
@@ -1293,11 +1293,8 @@ at other parameters takes an optional flag for them
 `ic/framework_tests` reads a block's parameters alike, from
 `//ic/blocks/<block>:<block>_parameters`. A library's label also gives a
 block's parameters to `picture_explain` (`parameters =
-":inverter_parameters"`), and to `layout_golden_test` and
-`layout_matching_test`, the golden and matching tests of another layout
-that a block keeps; the parameters of such a layout at other sizes are a
-`parameters_library`, merged over the block's, as the double tail's
-authored construction's are (`ic/blocks/double_tail/BUILD.bazel`).
+":inverter_parameters"`), or a variant's, as the StrongARM's four tracks'
+explain binary takes `:strongarm_four_tracks_parameters`.
 
 A block states its parameters and requirements per process in four
 attributes of `ledare_block`, each keyed by the PDK's name:
@@ -1492,7 +1489,7 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_violations` and `unchecked`, with
+  `known_violations`, `unchecked` and `unsimulated`, with
   Ledare's defaults: none are
   its block's, as each reason is a claim about sizes, or a use, that may
   not hold at the variant's. A listed shortfall that marks it unfinished
@@ -1514,6 +1511,88 @@ sources.
 Each variant runs the whole suite: a size declared twice is simulated
 twice, so declare a size when a parent needs it or its block's owner
 wants it checked, and leave the rest to sweeps.
+
+### Keeping another layout
+
+A block keeps another layout, its circuit drawn another way, to keep a
+technique working, as a choice that its layout's parameters make, and
+checks it as a variant that makes it: the block's layout generator draws
+both, so the variant's whole suite checks the other, as the block's checks
+its own. The StrongARM's parameters choose how its outputs cross:
+
+```proto
+  // How the outputs cross the axis above the PMOS row.
+  enum OutputCrossing {
+    THREE_LEVELS = 0;  // the block's layout
+    FOUR_TRACKS = 1;   // a picture's other crossing
+  }
+  OutputCrossing output_crossing = 14;
+```
+
+```python
+@layout(schematic=strongarm)
+def strongarm_layout(p: StrongArmParameters, layout: Layout) -> None:
+    if p.output_crossing == StrongArmParameters.FOUR_TRACKS:
+        draw_four_tracks(p, layout)
+    elif p.output_crossing == StrongArmParameters.THREE_LEVELS:
+        draw_strongarm(p, layout)
+    else:
+        # An enum is open: a number that it doesn't name reads as itself.
+        raise LayoutError(f"output_crossing {p.output_crossing} ...")
+```
+
+```python
+ledare_variant(
+    name = "strongarm_four_tracks",
+    block = ":strongarm",
+    parameters = {
+        pdk: {"output_crossing": "FOUR_TRACKS"}
+        for pdk in _PARAMETERS_FILES
+    },
+    # Its own ceiling on the clock's coupling, a regression limit of its
+    # picture.
+    requirements_files = {...},
+    known_violations = {...},  # its own reasons
+    unchecked = _UNCHECKED,
+    # What the block's own tests measure of the rows that both place;
+    # it marks the variant unfinished.
+    unsimulated = {"gradients": _KEPT, "monte_carlo": _KEPT},
+    simulations = simulation_schedule(planning_batches = 1, stages = 4),
+    signoff_table = "signoff/strongarm_four_tracks.md",
+)
+```
+
+* **One layout generator.** The pictures of each choice are in the
+  layout's file, `<block>_layout.py`. A construction in Python long enough
+  to read better apart has a file of its own, `<block>_<name>_layout.py`,
+  which the layout imports and which imports nothing of the layout's: the
+  layout places the rows and gives them to it, as the double tail's gives
+  its rows to `route_authored`. A choice of the layout alone gives one
+  circuit two layouts, so no cell's hierarchy places both (above).
+* **What it leaves out.** A layout that nothing places needs its spec
+  after layout, which judges what its routes cost, and every check of its
+  layout. Its Monte Carlo and gradients take about a third of the solver
+  actions of the StrongARM's and the double tail's spec checks. Where they
+  measure the devices that the block's own targets measure at the same
+  sizes, as the four tracks' do, `unsimulated` names them, each with a
+  reason that holds on every PDK (the double tail's says what measured its
+  switches on sky130A, which differ from the block's): its checks neither
+  plan nor run those tests, and its sign-off and qualification tables rate
+  its spec Unchecked and say why. A kind that the spec has no test of
+  fails the planning, so a kind can't outlive its tests. Leaving them out
+  marks the target unfinished: its `name` fails to build, and only its
+  package, scratch code and ic/framework_tests can use its
+  `name_library`
+  ([decisions/specs.md](decisions/specs.md#simulations-that-a-target-leaves-out)).
+* **Its schedule.** Without its Monte Carlo population, each of the four
+  tracks' spec checks runs 80 solver actions, which one planning batch a
+  stage (`planning_batches = 1`) plans in 5 planning actions, where the
+  block's sixteen took 80, with the block's stages.
+* **Its own figures.** Its listings are its own, and so is a limit that
+  is its layout's regression limit rather than the use's, as the four
+  tracks' ceiling on the clock's coupling is.
+* **Its tables.** Its sign-off table stands beside the block's, each in
+  `signoff/` (`signoff_table`).
 
 ## Blocks of blocks
 
@@ -1851,8 +1930,9 @@ what it accepts and why, or why a check has nothing to read in it
 A check is OK where it identified no issue; Not OK where it identified
 one, also one that the block's BUILD.bazel accepts, or that leaves the
 block unfinished; Unchecked where the block leaves it unchecked, as it
-could change: its BUILD.bazel's `unchecked` names it, or it has no spec
-or no layout; and Unsupported where Ledare can't check it yet in what
+could change: its BUILD.bazel's `unchecked` names it, its `unsimulated`
+leaves out some of its spec's tests (the Spec line), or it has no spec or
+no layout; and Unsupported where Ledare can't check it yet in what
 the block has: a matched group of resistors, capacitors or instances,
 which it has no rules for yet, say, as
 [layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't
@@ -1861,7 +1941,8 @@ PDK answers unchecked, a check where no source gives a figure for
 anything that it measured. What is the chip's has no line; the table's
 introduction names it. A device that the block
 chose is no opt-out: its line is Unsupported, or not listed. A check of
-part of what its line names is rated on that part. Each PDK's heading
+part of what its line names is rated on that part, but Unchecked where
+the block's BUILD.bazel leaves the rest out. Each PDK's heading
 counts the block's three ratings, then, after a semicolon, the
 Unsupported lines, each only where a line is of it.
 

@@ -23,6 +23,7 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.requirements_files, _short_paths(info.requirements_files))
     asserts.equals(env, json.decode(ctx.attr.known_violations), info.known_violations)
     asserts.equals(env, ctx.attr.unchecked, info.unchecked)
+    asserts.equals(env, ctx.attr.unsimulated, info.unsimulated)
     asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
     asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
     asserts.equals(env, bool(ctx.attr.layout), info.layout_generator != None, "a block has a layout generator if it has a layout")
@@ -85,5 +86,8 @@ block_info_test = analysistest.make(
         "symmetry_simulations": attr.string(mandatory = True),
         # Dict from a check to why it has nothing to read in the block.
         "unchecked": attr.string_dict(),
+        # Dict from a kind of simulation that its spec checks leave out to
+        # why.
+        "unsimulated": attr.string_dict(),
     },
 )

@@ -1018,6 +1018,62 @@ class LinesTest(unittest.TestCase):
             ),
         )
 
+    def test_tests_that_the_spec_checks_leave_out(self) -> None:
+        """Unchecked, with why, where the block's spec checks leave its
+        Monte Carlo or gradients' tests out (`unsimulated`), a reason a
+        sentence; Not OK where it lists a shortfall after layout too."""
+        reports = _reports()
+        found = table.lines(
+            _BLOCK,
+            "sky130A",
+            signoff_lib.load(pdk_lib.load("sky130A")),
+            reports,
+            table.Listed(
+                unfinishing=_UNFINISHING,
+                unsimulated=("gradients|kept", "monte_carlo|kept"),
+            ),
+            layout=True,
+            spec=True,
+        )
+        (line,) = [line for line in found if line.check == "Spec"]
+        self.assertEqual(line.status, table.UNCHECKED)
+        self.assertEqual(
+            line.result,
+            "Its expectation met, before and after layout. Its tests of Monte "
+            "Carlo samples and under the gradients across the die aren't "
+            "simulated, as its BUILD.bazel lists: kept. Leaving them out marks "
+            "the block unfinished: no other block can use it",
+        )
+        self.assertIn("1 Unchecked", table.heading("sky130A", found))
+        apart = table.spec_line(
+            reports.spec,
+            reports.postlayout,
+            table.Listed(unsimulated=("gradients|why", "monte_carlo|another")),
+            layout=True,
+        )
+        self.assertEqual(
+            apart.result,
+            "Its expectation met, before and after layout. Its tests of Monte "
+            "Carlo samples aren't simulated, as its BUILD.bazel lists: another. "
+            "Its tests under the gradients across the die aren't simulated, as "
+            "its BUILD.bazel lists: why. Leaving them out marks the block "
+            "unfinished: no other block can use it",
+        )
+        reports.postlayout = [_spec(spec_report_pb2.SpecReport.EXTRACTED, passed=False)]
+        listed = table.spec_line(
+            reports.spec,
+            reports.postlayout,
+            table.Listed(
+                ("postlayout|delay: delay||slower",),
+                unfinishing=_UNFINISHING,
+                unsimulated=("monte_carlo|kept",),
+            ),
+            layout=True,
+        )
+        self.assertEqual(listed.status, table.NOT_OK)
+        with self.assertRaisesRegex(ValueError, "isn't <kind>|<why>"):
+            table.Listed(unsimulated=("statistics|kept",)).left_out()
+
     def test_a_block_without_a_spec(self) -> None:
         found = _results(_reports(), spec=False)
         self.assertEqual(

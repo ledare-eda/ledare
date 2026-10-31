@@ -485,10 +485,13 @@ py_test(
 # DRC and LVS of the double tail's authored construction at the size
 # variants of its own sizes that take the other side of each of its routes
 # that depend on the parameters (VARIANTS in the test), the authored
-# routing API's branches by the sizes. Small: the three layouts' DRC and
-# LVS on gf180mcuD, one after the other, took 9 s in a plain `bazel test
-# //...`, and 19 s under the load of a whole one that ran 79 tests; the
-# two on sky130A 7 and 13 s.
+# routing API's branches by the sizes, and on sky130A at the parameter
+# files' two switch fingers, at which the block's own targets no longer
+# draw it. Small: the three layouts' DRC and LVS on gf180mcuD, one after
+# the other, took 9 s in a plain `bazel test //...`, and 19 s under the
+# load of a whole one that ran 79 tests; the two on sky130A 7 and 13 s,
+# before the third was added, which the block's check test took a few
+# seconds for.
 [
     py_test(
         name = "double_tail_authored_variants_check_test_" + pdk,
@@ -536,8 +539,9 @@ py_test(
 # and how far each picture draws beyond its block's sizes. Each varies its
 # block's built parameters, which it reads, with the block's layout
 # generator, from the block's target (its LedareBlockInfo), as the block's
-# own golden does; the StrongARM's four tracks name their layout, and the
-# authored construction its parameters too. Each variant derives its gaps
+# own golden does; the StrongARM's four tracks and the authored
+# construction from their variants', whose parameters choose them. Each
+# variant derives its gaps
 # (auto), in several lowerings, and one that fails says what can't hold
 # whatever the gaps, a solve narrowed to a conflict. In a `bazel test
 # //...` at a load average of 35 to 51 on 32 cores, the OTAs', the bank's,
@@ -633,10 +637,9 @@ layout_golden_test(
 layout_golden_test(
     name = "strongarm_four_tracks_size_variants_golden",
     size = "medium",
-    block = "//ic/blocks/strongarm",
+    block = "//ic/blocks/strongarm:strongarm_four_tracks_library",
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_four_tracks_size_variants_golden.txtpb",
-    layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
     processes = _PDKS,
     shard_count = 2,
 )
@@ -650,31 +653,29 @@ layout_golden_test(
     shard_count = 2,
 )
 
-# The authored construction from its own sizes, which its block states
-# (on sky130A one switch finger).
+# The authored construction from its own sizes, the variant's (on sky130A
+# one switch finger).
 layout_golden_test(
     name = "double_tail_authored_size_variants_golden",
-    block = "//ic/blocks/double_tail",
+    block = "//ic/blocks/double_tail:double_tail_authored_library",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_authored_size_variants_golden.txtpb",
-    layout = "double_tail_authored_layout:double_tail_authored_layout",
-    parameters = "//ic/blocks/double_tail:double_tail_authored_parameters",
+    processes = _PDKS,
     shard_count = 2,
 )
 
-# The arguments that a golden test's rule writes, of a layout that its
-# block's package keeps beside the block's: from the block's
-# LedareBlockInfo but for the layout generator, as the four tracks', or
-# from the layout generator and the parameters library that it is given,
-# as the authored construction's at its own sizes.
+# The arguments that a golden test's rule writes of a variant, from its
+# LedareBlockInfo, as of a block: its block's layout generator and its own
+# parameters, which choose the layout's other technique (the four tracks'
+# crossing, the authored construction).
 check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
+        "--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout",
         "--source=ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
         "--target=//ic/framework_tests:strongarm_four_tracks_size_variants_golden",
-        "--parameters-file=gf180mcuD=_main/ic/blocks/strongarm/strongarm_gf180mcuD_parameters.txtpb",
-        "--parameters-file=sky130A=_main/ic/blocks/strongarm/strongarm_sky130A_parameters.txtpb",
+        "--parameters-file=gf180mcuD=_main/ic/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.txtpb",
+        "--parameters-file=sky130A=_main/ic/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.txtpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         "--golden=_main/ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
     ],
@@ -688,7 +689,7 @@ check_arguments_test(
 check_arguments_test(
     name = "double_tail_authored_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
+        "--layout=ic.blocks.double_tail.double_tail_layout:double_tail_layout",
         "--source=ic/framework_tests/golden/double_tail_authored_size_variants_golden.txtpb",
         "--target=//ic/framework_tests:double_tail_authored_size_variants_golden",
         "--parameters-file=gf180mcuD=_main/ic/blocks/double_tail/double_tail_authored_gf180mcuD_parameters.txtpb",
@@ -791,11 +792,18 @@ picture_explain_test(
     parameters = "//ic/blocks/voltage_divider:voltage_divider_units2_2_parameters",
 )
 
+# The StrongARM's pictures, each at the parameters of the target whose
+# crossing it draws.
 picture_explain_test(
     name = "strongarm_picture_explain_test",
-    also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
     layout = "strongarm_layout:strongarm_layout",
     parameters = "//ic/blocks/strongarm:strongarm_parameters",
+)
+
+picture_explain_test(
+    name = "strongarm_four_tracks_picture_explain_test",
+    layout = "strongarm_layout:strongarm_layout",
+    parameters = "//ic/blocks/strongarm:strongarm_four_tracks_parameters",
 )
 
 # The sweep (ic/ledare/sweep) of a real block, the inverter, through layout

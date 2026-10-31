@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished")
+load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "check_unsimulated", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -152,9 +152,7 @@ def _variant_block(ctx, pdk):
 
     Args:
       ctx: The rule's context, whose `block` is the variant's block, and
-        `layoutless` whether the variant states that it has no layout;
-        with `sizes`, the parameters of a layout that the block keeps,
-        which have no targets of a block's, so `layoutless` isn't checked.
+        `layoutless` whether the variant states that it has no layout.
       pdk: The process.
 
     Returns:
@@ -171,7 +169,7 @@ def _variant_block(ctx, pdk):
     # block in another package, so a variant states it; it must agree with
     # the block, so that no variant lacks the checks of its block's layout,
     # nor has checks of a layout that its block lacks.
-    if not getattr(ctx.attr, "sizes", False) and ctx.attr.layoutless == bool(info.layout):
+    if ctx.attr.layoutless == bool(info.layout):
         if ctx.attr.layoutless:
             fail("%s: the variant states `has_layout = False`, but its block %s has a layout, which the variant's checks would leave out: remove `has_layout = False` from its ledare_variant" % (ctx.attr.source, info.block))
         fail("%s: the variant's block %s has no layout, so the variant has none to draw or check: state `has_layout = False` in its ledare_variant" % (ctx.attr.source, info.block))
@@ -199,7 +197,7 @@ def _block_parameters_impl(ctx):
         base = info.parameters_files[pdk]
         inputs.append(base)
         variant = [
-            ("--sizes-of=" if ctx.attr.sizes else "--variant-of=") + info.block,
+            "--variant-of=" + info.block,
             "--base=" + base.path,
         ]
 
@@ -292,17 +290,12 @@ _block_parameters = rule(
         "generator": attr.string(),
         # Whether the parent, or the variant, has no layout: a parent with
         # one must have children with layouts, and a variant's must be
-        # whether its block has one (`has_layout`). Not checked with
-        # `sizes`.
+        # whether its block has one (`has_layout`).
         "layoutless": attr.bool(),
         # With `children`, the binary that builds the file, which imports
         # the parent's code and its children's: its `name_merged_parameters`.
         "merger": attr.label(cfg = "exec", executable = True),
         "pdk": attr.string(mandatory = True),
-        # With `block`, whether these are the block's parameters at other
-        # sizes (`parameters_library`), which merge as a variant's do, but
-        # whose header says that they are no variant.
-        "sizes": attr.bool(),
         # What the file's header and errors name: the parent and the process.
         "source": attr.string(mandatory = True),
         # The parent's values on the process, as json.encode gives them.
@@ -393,6 +386,7 @@ def _block_impl(ctx):
         spec = shared.spec,
         symmetry_simulations = symmetry_simulations,
         unchecked = dict(ctx.attr.unchecked),
+        unsimulated = dict(ctx.attr.unsimulated),
     ))
     return providers
 
@@ -438,6 +432,10 @@ _block = rule(
         # Dict from a check to why it has nothing to read in the block
         # (`unchecked`; a block's or a variant's own, never its block's).
         "unchecked": attr.string_dict(),
+        # Dict from a kind of simulation that the spec checks leave out to
+        # why (`unsimulated`; a block's or a variant's own, never its
+        # block's).
+        "unsimulated": attr.string_dict(),
     },
 )
 
@@ -497,9 +495,8 @@ _variant_requirements = rule(
 )
 
 _ParametersInfo = provider(
-    doc = """A parameters library's built files, which the rules that write
-the arguments of a golden, explain or matching test read in place of a
-block's (`layout_golden_test`, `picture_explain`, `layout_matching_test`).""",
+    doc = """A parameters library's built files, which the rule that writes
+the arguments of an explain binary or test reads (`picture_explain`).""",
     fields = {
         "files": "Dict from process to the File of the parameters there.",
         "processes": "The processes, in the order of `files`.",
@@ -552,16 +549,9 @@ def _parameters_text(source, library, generator, spec, parameters, requirements)
 
 def _parameters_module_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    if ctx.attr.parameters_files:
-        # Parameters that aren't the block's own (`parameters_library`),
-        # without its requirements.
-        parameters = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()}
-        requirements = {}
-        spec = ""
-    else:
-        parameters = info.parameters_files
-        requirements = info.requirements_files
-        spec = info.spec or ""
+    parameters = info.parameters_files
+    requirements = info.requirements_files
+    spec = info.spec or ""
     out = ctx.actions.declare_file(ctx.attr.module + ".py")
     ctx.actions.write(out, _parameters_text(
         ctx.attr.source,
@@ -593,9 +583,6 @@ _parameters_module = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The module's name, the library's.
         "module": attr.string(mandatory = True),
-        # Dict from process to parameter files in place of the block's,
-        # whose module then has no requirements (`parameters_library`).
-        "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"]),
         # What the module's docstring and errors name the files of.
         "source": attr.string(mandatory = True),
     },
@@ -606,7 +593,7 @@ def _parameters_library_impl(ctx):
 
 # A parameters library, `name`: its module's py_library, which it forwards,
 # so that what depends on it imports the module, and the module's
-# _ParametersInfo, so that a golden, explain or matching test can take the
+# _ParametersInfo, so that an explain binary or test can take the
 # library's label.
 _parameters_library_rule = rule(
     implementation = _parameters_library_impl,
@@ -618,7 +605,7 @@ _parameters_library_rule = rule(
     },
 )
 
-def _parameters_library(name, block, source, visibility, parameters_files = {}):
+def _parameters_library(name, block, source, visibility):
     """A parameters library, `name`, of `block`'s parameters.
 
     It is testonly, as no block's code may read files: block code can't
@@ -630,15 +617,14 @@ def _parameters_library(name, block, source, visibility, parameters_files = {}):
         depends on, so that its module imports the generator and the spec.
       source: What its module names the files of: the block's label.
       visibility: The library's: the block's, so that a block that isn't
-        finished keeps its library to its package and scratch code.
-      parameters_files: Parameter files in place of the block's, by process.
+        finished keeps its library to those that may use its
+        `name_library` (`_UNFINISHED_USERS`).
     """
     _parameters_module(
         name = name + "_module",
         testonly = True,
         block = block,
         module = name,
-        parameters_files = parameters_files,
         source = source,
         visibility = ["//visibility:private"],
     )
@@ -659,53 +645,6 @@ def _parameters_library(name, block, source, visibility, parameters_files = {}):
         deps = [":" + name + "_code"],
         module = ":" + name + "_module",
         visibility = visibility,
-    )
-
-def parameters_library(name, block, parameters, visibility = None):
-    """A block's parameters at other sizes, and their library, for its tests.
-
-    For the parameters of a layout that a block keeps beside its own, at the
-    sizes that it is drawn at: the double tail's authored construction
-    (`//ic/blocks/double_tail:double_tail_authored_parameters`). A use of a
-    block at other sizes is a variant (`ledare_variant`), whose whole suite
-    runs at them; these run only the tests that read them.
-
-    Creates `name_<pdk>_parameters`, on each process of `parameters`, the
-    block's built parameters there with its values merged over them, as a
-    variant's are (outside the package of the block whose parameters
-    message it is, only the fields that the block exposes), and
-    `name_parameters`, their library, typed by the block's parameters
-    message, without requirements (see `ledare_block`).
-
-    Args:
-      name: What the parameters are of, e.g. "double_tail_authored".
-      block: The block's `name`, a block with a spec.
-      parameters: Dict from process, one of the block's, to a dict of
-        values that merge over its parameters there, as `ledare_variant`'s
-        `parameters`; `{}` keeps the block's.
-      visibility: The library's.
-    """
-    if not parameters:
-        fail("parameters: %s states no processes, so it would be %s's own parameters, whose library is its `name_parameters`" % (name, block))
-    package = native.package_name()
-    files = {}
-    for pdk, values in parameters.items():
-        target = name + "_" + pdk + "_parameters"
-        _block_parameters(
-            name = target,
-            block = block,
-            pdk = pdk,
-            values = json.encode(values),
-            source = "//%s:%s on %s" % (package, name, pdk),
-            sizes = True,
-        )
-        files[pdk] = ":" + target
-    _parameters_library(
-        name = name + "_parameters",
-        block = block,
-        source = "//%s:%s" % (package, name),
-        visibility = visibility,
-        parameters_files = files,
     )
 
 _DependedOnInfo = provider(
@@ -1007,15 +946,28 @@ def _check_known(name, processes, layout, known_violations, unchecked, spec = Tr
     """
     check_listing(name, processes, layout, known_violations, unchecked, spec = spec)
 
-def _library(name, package, visibility, unfinished, spec = True):
+# What may use an unfinished target's library, `name_library`, beside its
+# own package: scratch code, and Ledare's tests on real blocks, which take
+# a block as a specimen rather than rely on its results (decisions/
+# blocks.md, "Tests of Ledare that need real blocks are in
+# ic/framework_tests.").
+_UNFINISHED_USERS = [
+    "//ic/framework_tests:__pkg__",
+    "//scratch:__subpackages__",
+]
+
+def _library(name, package, visibility, unfinished, spec = True, unsimulated = {}):
     """The target that returns the LedareBlockInfo of a block or a variant.
 
     It is `name`, unless the block lists a shortfall that marks it
-    unfinished (`unfinished`), or has no spec (`spec`), so that nothing can
-    judge it: it isn't finished, so no other block may build on it, which
-    would hide what only its BUILD file records. `name` is then a target
-    that fails to build, giving the reason, and this is `name_library`,
-    which only its package and scratch code can use.
+    unfinished (`unfinished`), has no spec (`spec`), so that nothing can
+    judge it, or leaves its spec's Monte Carlo or gradients unsimulated
+    (`unsimulated`), so that nothing judged its statistics: it isn't
+    finished, so no other block may build on it, which would hide what
+    only its BUILD file records. `name` is then a target that fails to
+    build, giving the reason, and this is `name_library`, which only its
+    package, scratch code and ic/framework_tests can use
+    (`_UNFINISHED_USERS`).
 
     Args:
       name: The block's or the variant's name.
@@ -1024,6 +976,7 @@ def _library(name, package, visibility, unfinished, spec = True):
       unfinished: What it lists that marks it unfinished, by process, as
         `unfinished` in listing.bzl gives it; empty for none.
       spec: Whether it has a spec.
+      unsimulated: What its spec checks leave out, by kind, with why.
 
     Returns:
       The target's name and its visibility.
@@ -1035,12 +988,14 @@ def _library(name, package, visibility, unfinished, spec = True):
         ))
     if not spec:
         reasons.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see spec in its BUILD.bazel")
+    if unsimulated:
+        reasons.append("leaves its spec's %s unsimulated, so nothing has judged its statistics, and no other block can use it until they run; see unsimulated in its BUILD.bazel" % unsimulated_words(unsimulated))
     if not reasons:
         return name, visibility
     library = name + "_library"
     _unusable(
         name = name,
-        reason = "//%s:%s %s. (Scratch code can use :%s.)" % (
+        reason = "//%s:%s %s. (Scratch code and ic/framework_tests can use :%s.)" % (
             package,
             name,
             "; and it ".join(reasons),
@@ -1050,7 +1005,7 @@ def _library(name, package, visibility, unfinished, spec = True):
         tags = ["manual"],
         visibility = visibility,
     )
-    return library, ["//scratch:__subpackages__"]
+    return library, _UNFINISHED_USERS
 
 def ledare_block(
         name,
@@ -1064,6 +1019,7 @@ def ledare_block(
         layout = None,
         known_violations = {},
         unchecked = {},
+        unsimulated = {},
         children = {},
         deps = [],
         size = "small",
@@ -1082,11 +1038,13 @@ def ledare_block(
       from a py_library, and returns LedareBlockInfo (see block_info.bzl), what
       the block's checks are built from. If the block is unfinished, listing on
       any PDK a shortfall of a check that marks it so (`drc`, a hazard that a
-      deck answers, `tap_distance` or `postlayout`; see `known_violations`), or
-      has no spec, it is instead a target that fails to build, giving the reason
-      and the entries, so that no other block can use it; the block is then
-      `name_library`, which only the block's own package and scratch code
-      (`//scratch/...`) can use.
+      deck answers, `tap_distance` or `postlayout`; see `known_violations`),
+      has no spec, or leaves its spec's Monte Carlo or gradients unsimulated
+      (`unsimulated`), it is instead a target that fails to build, giving the
+      reason and the entries, so that no other block can use it; the block is
+      then `name_library`, which only the block's own package, scratch code
+      (`//scratch/...`) and Ledare's tests on real blocks
+      (`//ic/framework_tests`) can use.
     * `name_code`: the py_library of the block's code, private to the
       package, which `name` forwards, and which the binaries that its
       LedareBlockInfo names import (the layout generator, and the tools
@@ -1135,8 +1093,7 @@ def ledare_block(
       none; a block without a spec has no `requirements`); and
       `parameters_file(process)` and `requirements_file(process)`, the
       files in the runfiles, for a tool that reads a file. Its label also
-      gives `layout_golden_test`, `picture_explain` and
-      `layout_matching_test` the files. It is testonly, as no block's code
+      gives `picture_explain` the files. It is testonly, as no block's code
       may read files (the purity test refuses its import too), and its
       visibility is `name`'s, or for a block that isn't finished,
       `name_library`'s.
@@ -1491,6 +1448,19 @@ def ledare_block(
         block with one, and not of a check that `known_violations` lists; a
         reason with a line break fails to load, as each is a line of its test's
         arguments.
+      unsimulated: Dict from a kind of simulation that the block's spec
+        checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
+        ic/ledare/listing.bzl), to why, the same on every PDK, which mustn't
+        be blank or break a line: the checks, before layout and after it,
+        neither plan nor run the spec's tests that declare a bench of that
+        kind (a `MonteCarlo` population, the `Gradients` cases), getting the
+        kinds alone, and the sign-off table rates the spec Unchecked, and the
+        qualification table, with the reasons, says so. Only of a block with
+        a spec; the planning fails where the spec has no test of a kind that
+        it names, or where it leaves no test. It marks the block unfinished,
+        as nothing has judged its statistics: `name` and `name_<pdk>_gds`
+        fail to build, saying so (decisions/specs.md, "A target may leave its
+        spec's tests of Monte Carlo samples ...").
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -1588,6 +1558,7 @@ def ledare_block(
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
     _check_known(name, processes, bool(layout), known_violations, unchecked, spec = bool(spec))
+    check_unsimulated(name, unsimulated, spec = bool(spec))
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1607,7 +1578,7 @@ def ledare_block(
     # What it lists that a foundry or its use rejects, which marks it
     # unfinished, by process.
     unfinished_by_pdk = unfinished(known_violations)
-    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk, spec = bool(spec))
+    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk, spec = bool(spec), unsimulated = unsimulated)
 
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on
@@ -1654,6 +1625,7 @@ def ledare_block(
         requirements_files = requirement_targets,
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
         unchecked = unchecked,
+        unsimulated = unsimulated,
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
@@ -1679,6 +1651,7 @@ def ledare_block(
         visibility = library_visibility,
         qualification_table = qualification_table,
         signoff_table = signoff_table or name + "_signoff.md",
+        unsimulated = unsimulated,
     )
 
     # The block's own sources have no side effects.
@@ -1701,6 +1674,7 @@ def ledare_variant(
         has_layout = True,
         known_violations = {},
         unchecked = {},
+        unsimulated = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -1749,9 +1723,11 @@ def ledare_variant(
       LedareBlockInfo, with the block's code's entry points and binaries,
       its children, and the variant's own files and listings. If the
       variant is unfinished, listing on any PDK a shortfall that marks it
-      so (see `ledare_block`'s `known_violations`), `name` instead fails to
-      build, giving the reason and the entries, and the variant is
-      `name_library`, which only its own package and scratch code can use.
+      so (see `ledare_block`'s `known_violations`), or leaving its spec's
+      Monte Carlo or gradients unsimulated (`unsimulated`), `name` instead
+      fails to build, giving the reason and the entries, and the variant is
+      `name_library`, which only its own package, scratch code and
+      ic/framework_tests can use.
       A variant of a block that is unfinished, or has no spec, fails to
       build, as the block's `name` does.
     * `name_<pdk>_parameters` and `name_<pdk>_requirements`, for each of
@@ -1792,6 +1768,8 @@ def ledare_variant(
         the block's, as each is a claim about its sizes and its use.
       unchecked: As `ledare_block`'s, for the variant, a use
         of its own: not the block's.
+      unsimulated: As `ledare_block`'s, for the variant: not the block's,
+        as each target chooses what its checks leave out.
       size: Size of the variant's layout's golden test (default small), as
         `ledare_block`'s `size` says. It isn't inherited from the block: a
         variant of a block that needs another states it too.
@@ -1821,12 +1799,13 @@ def ledare_variant(
         "requirements_files": requirements_files,
     }, variant = True)
     _check_known(name, processes, has_layout, known_violations, unchecked)
+    check_unsimulated(name, unsimulated)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
     package = native.package_name()
     unfinished_by_pdk = unfinished(known_violations)
-    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk)
+    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk, unsimulated = unsimulated)
 
     # Its parameters and requirements on each process, over its block's,
     # which its checks read, and its tests and binaries through
@@ -1868,6 +1847,7 @@ def ledare_variant(
         requirements_files = built["requirements"],
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
         unchecked = unchecked,
+        unsimulated = unsimulated,
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         visibility = library_visibility,
@@ -1886,6 +1866,7 @@ def ledare_variant(
         visibility = library_visibility,
         qualification_table = qualification_table,
         signoff_table = signoff_table or name + "_signoff.md",
+        unsimulated = unsimulated,
     )
 
 def _requirements(name, package, spec, processes, requirements_files, requirements):
@@ -2001,35 +1982,12 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
     return built
 
 def _quoted(text):
-    """`text` as one argument of a test's `args`.
+    """`text` as one argument of a test's or a binary's `args`.
 
     Bazel replaces `$(...)` and `$$` in them, then splits them as a shell
     would.
     """
     return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
-
-def listing_args(pdk, checks, known_violations = {}, unchecked = {}):
-    """A test's `args` for what a target lists for `checks` on `pdk`.
-
-    The lines that a check's test reads from its file of arguments
-    (ic/ledare/listing.bzl): `--unchecked=<check>|<why>`, then
-    `--known=<check>|<item>|<at_most>|<why>`, each quoted so that the test
-    gets it whole, for a test that runs a check in its own process, as the
-    symmetry tests of another layout that a block's package keeps do.
-    ic/ledare/known_failure_test checks that they parse to what the target
-    lists as written (`listing_args_test`).
-
-    Args:
-      pdk: The process.
-      checks: The keys of the checks that the test reads.
-      known_violations: As `ledare_block`'s.
-      unchecked: As `ledare_block`'s.
-
-    Returns:
-      A list of arguments, for a test's `args`.
-    """
-    lines = unchecked_arguments(unchecked, checks) + known_arguments(known_violations, pdk, checks)
-    return [_quoted(line) for line in lines]
 
 # The checks that DRC's action runs, which the DRC test reads: `drc`, and
 # the hazards that a deck answers (`deck` in CHECKS).
@@ -2089,7 +2047,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished = [], spec = True):
+def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated = []):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout generator, its binary and the
@@ -2114,6 +2072,9 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True):
         which `name_gds` then fails to build with; empty for none.
       spec: Whether the block has a spec: without one, nothing can judge
         it, so `name_gds` fails to build, saying so.
+      unsimulated: The kinds of simulation that the block's spec checks
+        leave out (`unsimulated`), which `name_gds` then fails to build
+        with, as nothing has judged its statistics; empty for none.
     """
 
     # The layout's targets are private to the package: elsewhere, a layout is
@@ -2170,9 +2131,10 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True):
         name = name + "_gds",
         layout = layout,
         unfinished = unfinished,
+        unsimulated = unsimulated,
         without_spec = not spec,
         # Not built by `bazel build //...`, only by what needs it.
-        tags = ["manual"] if unfinished or not spec else [],
+        tags = ["manual"] if unfinished or unsimulated or not spec else [],
     )
 
     # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
@@ -2327,29 +2289,17 @@ _symmetry_arguments = rule(
 def _matching_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
-    if ctx.attr.parameters:
-        parameters = ctx.attr.parameters[_ParametersInfo]
-        if pdk not in parameters.files:
-            fail("%s has no parameters on %s, only on %s" % (parameters.source, pdk, ", ".join(parameters.processes)))
-        parameters_file = parameters.files[pdk]
-    else:
-        check_process(info, pdk)
-        parameters_file = info.parameters_files[pdk]
-    if not ctx.attr.layout:
-        check_layout(info)
+    check_process(info, pdk)
+    parameters_file = info.parameters_files[pdk]
+    check_layout(info)
 
-    # The block's own layout, which its layout action drew: the check reads
-    # its cells rather than drawing it. Another layout that the block keeps
-    # no layout action draws, so the check draws it.
-    cells = []
-    if ctx.attr.drawn:
-        if ctx.attr.layout or ctx.attr.parameters:
-            fail("%s: the matching check of the block's layout action (`drawn`) measures the block's own layout at its own parameters, so it takes no `layout` or `parameters`" % ctx.label)
-        drawn = ctx.attr.drawn[LedareLayoutInfo]
-        process = layout_process(ctx.label, info, drawn)
-        if process != pdk:
-            fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
-        cells = [drawn.cells]
+    # The block's layout, which its layout action drew: the check reads its
+    # cells rather than drawing it.
+    drawn = ctx.attr.drawn[LedareLayoutInfo]
+    process = layout_process(ctx.label, info, drawn)
+    if process != pdk:
+        fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
+    cells = [drawn.cells]
     tested = [
         (layout, file)
         for layout, process, file in ctx.attr.block[_DependedOnInfo].blocks.to_list()
@@ -2361,7 +2311,7 @@ def _matching_report_impl(ctx):
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
             "report",
-            "--layout=" + (ctx.attr.layout or info.layout),
+            "--layout=" + info.layout,
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
         ] + ["--cells=" + file.path for file in cells] + [
@@ -2386,23 +2336,14 @@ def _matching_report_impl(ctx):
 # check; and as `--other`, whose code each other block that it depends on
 # is, as the children test gets them, so that a cell that another block's
 # code made and that no test of its own checks fails it; as the
-# `_depended_on` aspect gathers them. Or of another layout that the block
-# keeps (`layout_matching_test`), at the block's parameters or at a
-# parameters library's, which the check draws. Not what the block lists,
-# which its test reads.
+# `_depended_on` aspect gathers them. Not what the block lists, which its
+# test reads.
 _matching_report = rule(
     implementation = _matching_report_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
-        # The block's `name_<pdk>_layout`, whose cells the check reads; None
-        # for another layout that the block keeps, which the check draws.
-        "drawn": attr.label(providers = [LedareLayoutInfo]),
-        # Another layout generator than the block's, "module:function" with
-        # the module's dotted path.
-        "layout": attr.string(),
-        # A parameters library, whose parameters on the process are drawn
-        # in place of the block's.
-        "parameters": attr.label(providers = [_ParametersInfo]),
+        # The block's `name_<pdk>_layout`, whose cells the check reads.
+        "drawn": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "pdk": attr.string(mandatory = True),
         # The check's program, ic/ledare/layout/matching.py as a binary that
         # imports the block's code and its PDK's descriptor.
@@ -2412,12 +2353,11 @@ _matching_report = rule(
 
 def _matching_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    known = json.decode(ctx.attr.known_violations) if ctx.attr.known_violations else info.known_violations
     report = ctx.file.report
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + known_arguments(known, ctx.attr.pdk, ["matching"]))
+    ] + known_arguments(info.known_violations, ctx.attr.pdk, ["matching"]))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2426,23 +2366,19 @@ def _matching_arguments_impl(ctx):
 # The matching test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
 # the check's report, and the target's entries of `known_violations` for
-# `matching` on the process, from its LedareBlockInfo, or those of another
-# layout that the block keeps (`layout_matching_test`), its own, as
-# listing.bzl writes them for every check. With the report in its runfiles.
+# `matching` on the process, from its LedareBlockInfo, as listing.bzl
+# writes them for every check. With the report in its runfiles.
 _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # What the layout falls short of, as json.encode gives
-        # `known_violations`, in place of the block's; "" for the block's.
-        "known_violations": attr.string(),
         "pdk": attr.string(mandatory = True),
         # The check's `<name>_report`.
         "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
-def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_violations = None, parameters = None):
+def _matching_check(name, block, pdk, deps, drawn):
     """A matching check: its program, its report and its test.
 
     Args:
@@ -2450,21 +2386,15 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_v
         `name_arguments`.
       block: The block's `name`.
       pdk: The process.
-      deps: The program's dependencies beside the check's: the block, its
-        PDK's descriptor, and a parameters library.
-      drawn: The block's `name_<pdk>_layout`, whose cells the check reads,
-        or None for another layout that the block keeps.
-      layout: That layout's generator, "module:function", or None.
-      known_violations: Its shortfalls, as json.encode gives
-        `known_violations`, or None for the block's own.
-      parameters: A parameters library, or None.
+      deps: The program's dependencies beside the check's: the block and
+        its PDK's descriptor.
+      drawn: The block's `name_<pdk>_layout`, whose cells the check reads.
     """
     private = ["//visibility:private"]
 
     # The check's program, which imports the block's code and its PDK's
     # descriptor and sign-off file, whose `matching` it holds the groups to,
-    # and draws its children's cells, or another layout that the block
-    # keeps, in its process.
+    # and draws its children's cells in its process.
     py_binary(
         name = name + "_tool",
         testonly = True,
@@ -2478,8 +2408,6 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_v
         testonly = True,
         block = block,
         drawn = drawn,
-        layout = layout,
-        parameters = parameters,
         pdk = pdk,
         runner = ":" + name + "_tool",
         tags = ["manual"],
@@ -2489,7 +2417,6 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_v
         name = name + "_arguments",
         testonly = True,
         block = block,
-        known_violations = known_violations,
         pdk = pdk,
         report = ":" + name + "_report",
         tags = ["manual"],
@@ -2502,55 +2429,6 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_v
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
         deps = ["//ic/ledare/layout:reading"],
-    )
-
-def layout_matching_test(name, block, pdk, layout, known_violations = {}, parameters = None):
-    """The matching test of another layout that a block keeps, on `pdk`.
-
-    The check that the block's `name_<pdk>_matching` is (ic/ledare/layout/
-    matching.py), of `layout` in place of the block's layout generator, with
-    the shortfalls that it states, at the block's parameters or at those of
-    a parameters library: the StrongARM's four tracks' picture, and the
-    double tail's authored construction at its own sizes. Its report,
-    `name_report`, is a build action that draws the layout and measures it,
-    and the test reads it, as the block's own check is; rules write their
-    arguments from the block's LedareBlockInfo and the library's files.
-
-    Args:
-      name: the test.
-      block: the block's `name`, e.g. ":strongarm", whose package holds the
-        layout's file.
-      pdk: the process.
-      layout: the layout generator, as "module:function" in the block's
-        package.
-      known_violations: the rules of matching that the layout falls short
-        of on `pdk`, in the form of `ledare_block`'s, `{pdk: {"matching":
-        {"M1/M2: dummies": {"why": "..."}}}}`, which the test reads: the
-        BUILD file fails to load on a check other than `matching`, or on
-        an entry that `ledare_block`'s would fail on.
-      parameters: a parameters library, such as
-        ":double_tail_authored_parameters", or None for the block's
-        parameters.
-    """
-    for process, checks in known_violations.items():
-        if process != pdk:
-            fail("known_violations: %s lists %s, but the test is of %s alone" % (name, process, pdk))
-        others = sorted([check for check in checks if check != "matching"]) if type(checks) == "dict" else []
-        if others:
-            fail("known_violations: %s on %s lists %s, but a matching test reads matching alone" % (name, process, ", ".join(others)))
-    check_listing(name, [pdk], True, known_violations, {})
-    block_package = native.package_relative_label(block).package
-    _matching_check(
-        name = name,
-        block = block,
-        pdk = pdk,
-        deps = [
-            block,
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ] + ([parameters] if parameters else []),
-        layout = _layout_reference(block_package, layout),
-        known_violations = json.encode(known_violations),
-        parameters = parameters,
     )
 
 # The checks that read the electromigration check's pool, that check's own
@@ -3052,8 +2930,8 @@ def _drawn_golden_arguments(ctx, info):
     `ctx.attr.processes`, in their order, whose Drawing, cells and circuit
     the test reads rather than drawing the layout itself.
     """
-    if ctx.attr.parameters or ctx.attr.layout or ctx.attr.changes:
-        fail("%s: a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `parameters`, `layout` or `changes`" % ctx.label)
+    if ctx.attr.changes:
+        fail("%s: a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `changes`" % ctx.label)
     if not info:
         fail("%s: %s is no block's `name`, which would return LedareBlockInfo, whose layouts a golden test reads" % (ctx.label, ctx.attr.block.label))
     check_layout(info)
@@ -3089,39 +2967,22 @@ def _golden_arguments_impl(ctx):
             files = depset([out]),
             runfiles = ctx.runfiles(files = [out] + drawn.files + golden),
         )]
-    if bool(ctx.attr.processes) == bool(ctx.attr.parameters):
-        fail("%s: a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not %s" % (
-            ctx.label,
-            "both" if ctx.attr.processes else "neither",
-        ))
-    if ctx.attr.parameters:
-        files = ctx.attr.parameters[_ParametersInfo].files
-    elif not info:
-        fail("%s: %s is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters`" % (
+    if not info:
+        fail("%s: %s is no block's `name`, which would return LedareBlockInfo, whose layout generator and parameters a golden test draws" % (
             ctx.label,
             ctx.attr.block.label,
         ))
-    elif sorted(ctx.attr.processes) != sorted(info.processes):
+    if sorted(ctx.attr.processes) != sorted(info.processes):
         fail("%s: %s has parameters on %s, not on %s" % (
             ctx.label,
             info.block,
             ", ".join(info.processes),
             ", ".join(ctx.attr.processes),
         ))
-    else:
-        files = {pdk: info.parameters_files[pdk] for pdk in ctx.attr.processes}
-    if ctx.attr.layout:
-        layout = ctx.attr.layout
-    elif info:
-        check_layout(info)
-        layout = info.layout
-    else:
-        fail("%s: %s is no block's `name`, which would return LedareBlockInfo, so its golden test needs `layout`" % (
-            ctx.label,
-            ctx.attr.block.label,
-        ))
+    files = {pdk: info.parameters_files[pdk] for pdk in ctx.attr.processes}
+    check_layout(info)
     out = _arguments_file(ctx, [
-        "--layout=" + layout,
+        "--layout=" + info.layout,
         "--source=" + ctx.attr.source,
         "--target=" + ctx.attr.target,
     ] + [
@@ -3138,33 +2999,26 @@ def _golden_arguments_impl(ctx):
 # ic/ledare/layout/block_golden.py): of a block's own golden, the Drawing,
 # cells and circuit that its layout action wrote on each process, from the
 # layouts' LedareLayoutInfo; of another, the layout generator and the
-# parameters on each process, from `block`'s LedareBlockInfo unless given,
-# and the changes. And the golden file and the test's label. With the files
-# in its runfiles.
+# parameters on each process, from `block`'s LedareBlockInfo, and the
+# changes. And the golden file and the test's label. With the files in its
+# runfiles.
 _golden_arguments = rule(
     implementation = _golden_arguments_impl,
     attrs = {
-        # A block's `name` (`name_library` for an unfinished
-        # block, or for one without a spec), or another library that
-        # holds the layout generator.
+        # A block's or a variant's `name` (`name_library` for an
+        # unfinished block, or for one without a spec).
         "block": attr.label(mandatory = True),
         "changes": attr.string_list(),
         # The golden file, if it exists yet.
         "golden": attr.label(allow_single_file = True),
-        # The layout generator, "module:function" with the module's dotted
-        # path, or "" for the block's.
-        "layout": attr.string(),
         # The block's layouts, its `name_<pdk>_layout` on each of
         # `processes`, in their order, whose files the test reads rather
         # than drawing the layout: a block's own golden test. Not with
-        # `layout`, `parameters` or `changes`.
+        # `changes`.
         "layouts": attr.label_list(providers = [LedareLayoutInfo]),
-        # A parameters library, whose files on each process are drawn in
-        # place of the block's parameters.
-        "parameters": attr.label(providers = [_ParametersInfo]),
-        # The processes to draw the block's parameters on, all of them, in
-        # the order of the arguments, without `parameters`.
-        "processes": attr.string_list(),
+        # The processes of the block's parameters, all of them, in the
+        # order of the arguments.
+        "processes": attr.string_list(mandatory = True),
         # The golden file's path in the workspace, which --update writes.
         "source": attr.string(mandatory = True),
         # The test's label, which the golden file names.
@@ -3175,50 +3029,38 @@ _golden_arguments = rule(
 def layout_golden_test(
         name,
         block,
-        processes = None,
-        layout = None,
-        parameters = None,
+        processes,
         golden = None,
         changes = [],
         size = "small",
         shard_count = 1):
-    """A golden test of what a layout generator draws, in the test's process.
+    """A golden test of what a block's layout generator draws, in its process.
 
-    The test draws the layout from the parameters on each process, or,
-    given `changes`, the variants that they make of the parameters'
+    The test draws the layout from the block's parameters on each process,
+    or, given `changes`, the variants that they make of the parameters'
     `ledare.MosfetSize` fields instead, and checks the drawings' hashes
     against the golden file and the fingers recognised in each layout
     against the schematic (ic/ledare/layout/block_golden.py). Its arguments
     come from a rule, `name_arguments`, which reads the layout generator and
-    the parameters from the block's LedareBlockInfo, or takes them as given.
-    `bazel run` it with `-- --update` to write the file; `bazel run
+    the parameters from the block's LedareBlockInfo. `bazel run` it with
+    `-- --update` to write the file; `bazel run
     //ic/ledare/layout:golden_update` finds it by its tag, `layout_golden`,
-    and updates it with the others. A block's package makes one for
-    another layout that it keeps, and ic/framework_tests one of the size
-    variants of a block's layout: layouts that no layout action draws.
-    `ledare_block` makes a block's own, `name_layout_golden`, which reads
-    what the block's layout actions drew rather than drawing it again
-    (`_block_golden_test`). See "Changing what layout code draws" in
+    and updates it with the others. ic/framework_tests makes one of the
+    size variants of a block's or a variant's layout, which no layout
+    action draws. `ledare_block` makes a block's own, `name_layout_golden`,
+    which reads what the block's layout actions drew rather than drawing it
+    again (`_block_golden_test`). See "Changing what layout code draws" in
     ic/ledare/docs/layout.md.
 
     Args:
       name: the test.
-      block: the block's `name`, e.g. "//ic/blocks/ota" or ":ota", whose
+      block: the block's or the variant's `name`, e.g. "//ic/blocks/ota" or
+        "//ic/blocks/strongarm:strongarm_four_tracks", whose
         LedareBlockInfo gives the layout generator and the parameters on
-        each process; or, with `layout` and `parameters`, a library that
-        holds the layout generator. Its package holds the layout's file.
+        each process.
       processes: the block's processes, all of them, on which the test
         draws the block's parameters, in this order; the test depends on
-        their PDKs' descriptors. Not with `parameters`: given both, or
-        neither, the rule that writes the test's arguments fails.
-      layout: another layout generator than the block's, as
-        "module:function", where module is a file in the block's package
-        without ".py".
-      parameters: a parameters library, whose parameters on each of its
-        processes the test draws in place of the block's, such as
-        `//ic/blocks/double_tail:double_tail_authored_parameters`
-        (`parameters_library`); the test then depends on every PDK's
-        descriptor. Not with `processes`.
+        their PDKs' descriptors.
       golden: the golden file's path in this package (default
         name.txtpb); may include a subdirectory. It may not exist yet:
         the test then says how to write it.
@@ -3230,8 +3072,6 @@ def layout_golden_test(
         before they are drawn (default 1).
     """
     package = native.package_name()
-    block_package = native.package_relative_label(block).package
-    layout_module, _, layout_function = (layout or "").partition(":")
     golden_file = golden or name + ".txtpb"
     found = native.glob([golden_file], allow_empty = True)
     arguments = name + "_arguments"
@@ -3239,9 +3079,7 @@ def layout_golden_test(
         name = arguments,
         testonly = True,
         block = block,
-        processes = processes or [],
-        layout = _module(block_package, layout_module) + ":" + layout_function if layout else "",
-        parameters = parameters,
+        processes = processes,
         golden = found[0] if found else None,
         source = package + "/" + golden_file,
         target = "//" + package + ":" + name,
@@ -3259,9 +3097,9 @@ def layout_golden_test(
         deps = [
             block,
             "//ic/ledare/layout:block_golden",
-        ] + ([parameters] if parameters else []) + [
+        ] + [
             "//ic/ledare/pdk:" + pdk + "_descriptor"
-            for pdk in (processes or PDKS)
+            for pdk in processes
         ],
         tags = ["layout_golden"],
     )
@@ -3503,7 +3341,8 @@ def _block_checks(
         layout_generator = None,
         spec = True,
         qualification_table = None,
-        signoff_table = None):
+        signoff_table = None,
+        unsimulated = {}):
     """Every check of a block, its sweep and its parameters library.
 
     Each is made from the block's target, `block`. Rules build each check's
@@ -3544,6 +3383,9 @@ def _block_checks(
       qualification_table: The path in the package of the block's
         qualification table, which its reports check, or None.
       signoff_table: The path in the package of the block's sign-off table.
+      unsimulated: What the block's spec checks leave out, and why, which
+        its qualification table says, and which its GDS fails to build
+        with.
     """
 
     # Its parameters and requirements on each process, for the tests and
@@ -3604,6 +3446,7 @@ def _block_checks(
             pdk = pdk,
             unfinished = unfinished.get(pdk, []),
             spec = spec,
+            unsimulated = sorted(unsimulated),
         )
         _layout_checks(
             name = name + "_" + pdk,
@@ -3655,7 +3498,7 @@ def _block_checks(
         )
 
     if qualification_table:
-        _qualification_table(name, qualification_table, reports)
+        _qualification_table(name, qualification_table, reports, unsimulated)
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
@@ -3692,7 +3535,7 @@ def _block_checks(
         }) if layout else []),
     )
 
-def _qualification_table(name, table, reports):
+def _qualification_table(name, table, reports, unsimulated = {}):
     """A block's qualification table's test, and the binary that writes it.
 
     The test checks that the table is the datasheet of the block's reports.
@@ -3708,13 +3551,16 @@ def _qualification_table(name, table, reports):
       name: The block's name.
       table: The table's path in the package, e.g. "qualification.md".
       reports: The labels of the block's checks' reports.
+      unsimulated: What the block's spec checks leave out, and why
+        (`ledare_block`'s `unsimulated`), which the table says, as the
+        reports don't: their actions get the kinds alone.
     """
     package = native.package_name()
     binary = name + "_qualification_table"
     args = [
         "--source=%s/%s" % (package, table),
         "--target=//%s:%s" % (package, binary),
-    ] + ["$(rlocationpaths %s)" % report for report in reports]
+    ] + [_quoted(line) for line in unsimulated_arguments(unsimulated)] + ["$(rlocationpaths %s)" % report for report in reports]
     deps = ["//ic/ledare/spec:qualification"]
     py_test(
         name = binary + "_check",
@@ -3758,6 +3604,7 @@ def _signoff_table_arguments_impl(ctx):
         args.append("--spec")
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
     args += unchecked_arguments(info.unchecked, sorted(CHECKS))
+    args += unsimulated_arguments(info.unsimulated)
     files = []
     for pdk in info.processes:
         args.append("--process=" + pdk)
@@ -3898,9 +3745,6 @@ rules_for_tests = struct(
 def _explain_arguments_impl(ctx):
     info = ctx.attr.parameters[_ParametersInfo]
     out = _arguments_file(ctx, ["--layout=" + ctx.attr.layout] + [
-        "--also=" + other
-        for other in ctx.attr.also
-    ] + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in info.files.items()
     ])
@@ -3910,14 +3754,12 @@ def _explain_arguments_impl(ctx):
     )]
 
 # The explain binary's or test's arguments, a file of them, one a line,
-# which it reads (`@` and its path in the runfiles): the layout generator,
-# the test's other ones, and the parameter file on each process of a
-# parameters library, which its runfiles have.
+# which it reads (`@` and its path in the runfiles): the layout generator
+# and the parameter file on each process of a parameters library, which its
+# runfiles have.
 _explain_arguments = rule(
     implementation = _explain_arguments_impl,
     attrs = {
-        # The other picture layouts, for the test, as `layout`.
-        "also": attr.string_list(),
         # The picture's layout generator, "module:function" with the
         # module's dotted path.
         "layout": attr.string(mandatory = True),
@@ -3970,14 +3812,13 @@ def picture_explain(name, layout, parameters, deps = []):
         ],
     )
 
-def picture_explain_test(name, layout, parameters, also = [], deps = []):
+def picture_explain_test(name, layout, parameters, deps = []):
     """A test, for ic/framework_tests, that a block's pictures explain.
 
-    The explain binary's main, run for each process of `parameters`, and
-    for `layout` and each of `also`, prints every part of its explanation,
-    with no claim that the contacts contradict and no statement of a
-    technique that doesn't hold
-    (ic/ledare/layout/routing/pictures/explain_check.py).
+    The explain binary's main, run for each process of `parameters`, prints
+    every part of its explanation of `layout` at those parameters, with no
+    claim that the contacts contradict and no statement of a technique that
+    doesn't hold (ic/ledare/layout/routing/pictures/explain_check.py).
 
     Args:
       name: the test, `<block>_picture_explain_test` by convention.
@@ -3986,7 +3827,6 @@ def picture_explain_test(name, layout, parameters, also = [], deps = []):
       parameters: the block's parameters library, e.g.
         "//ic/blocks/ota:ota_parameters", whose package holds the layouts,
         and at whose parameters the test explains them.
-      also: the block's other picture layouts, as `layout`.
       deps: further libraries that hold the layouts.
     """
     package = native.package_relative_label(parameters).package
@@ -3994,7 +3834,6 @@ def picture_explain_test(name, layout, parameters, also = [], deps = []):
         name = name + "_arguments",
         testonly = True,
         layout = _layout_reference(package, layout),
-        also = [_layout_reference(package, other) for other in also],
         parameters = parameters,
         visibility = ["//visibility:private"],
     )

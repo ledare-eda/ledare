@@ -18,14 +18,15 @@ joined to the first unit's free terminal, and `vss`'s right of it, joined
 to the last unit's end and fed on m2 from a via at the rail's end; `out`'s
 is a column from a via on the joint between the legs to the nearer edge,
 the top for 2 + 1 and the bottom, across the rail, for 2 + 2. The schematic
-declares no edge for them: the authored construction beside this, which
-draws the same schematic, keeps its m1 pins at the heads, which `finish`
-would refuse for a port whose edge they don't reach (decisions/blocks.md,
-"The divider's pins are m3, which a parent's connect can join").
+declares no edge for them: the authored construction, which the
+parameters may choose and which draws the same schematic, keeps its m1
+pins at the heads, which `finish` would refuse for a port whose edge they
+don't reach (decisions/blocks.md, "The divider's pins are m3, which a
+parent's connect can join").
 
 How the chain's current leaves each head differs by PDK (decisions/
-blocks.md, "On GF180MCU, each of the divider's heads is left by two
-landings, ..."). On sky130A, whose limits its current is well within,
+blocks.md, "On GF180MCU, each head that the divider's chain leaves is left
+by two landings, ..."). On sky130A, whose limits its current is well within,
 neighbouring units' terminals that meet are joined by an m1 run between
 their labels, and the straps by m1 runs to a via on each (UNITS2_1_SKY130A,
 UNITS2_2_SKY130A). On gf180mcuD, whose limits at 125 C an m1 run at its
@@ -51,13 +52,13 @@ edit of one of them, make the same edit in the others.
 A picture names the units by the schematic's names, so each draws one
 chain: UNITS2_1_* the parameter files' two units above the output and one
 below, and UNITS2_2_* the two and two of `voltage_divider_units2_2`, the
-targets' chains. `routing` refuses another by name. The authored
-construction, in voltage_divider_authored_layout.py, draws a chain of any
-length, but no target or variant can select it: it is Ledare's small
-example of authored routing on passive terminals, which scratch code may
-draw, and a sweep that names it with `--layout=` after its file, for all
-of its variants (decisions/blocks.md, "The voltage divider's layout is its
-picture, ...").
+targets' chains. `routing` refuses another by name. Where the parameters
+choose it (`routing: AUTHORED`), the layout draws the authored
+construction instead (`draw_authored`; voltage_divider_authored_layout.py),
+which draws a chain of any length: Ledare's small example of authored
+routing on passive terminals, which the variants voltage_divider_authored
+and voltage_divider_units2_2_authored choose (decisions/blocks.md, "The
+voltage divider's layout is its picture, ...").
 """
 
 from __future__ import annotations
@@ -65,6 +66,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ic.blocks.voltage_divider.voltage_divider import chain_nets, voltage_divider
+from ic.blocks.voltage_divider.voltage_divider_authored_layout import (
+    DividerRouting,
+    route_authored,
+)
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare import units as lengths
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, resistors
@@ -238,12 +243,9 @@ def routing(p: VoltageDividerParameters, pdk: str) -> Picture:
         "the divider's pictures draw the chains of its targets, 2 + 1 units "
         "(UNITS2_1_*, the parameter files') and 2 + 2 (UNITS2_2_*, "
         f"voltage_divider_units2_2's), but the parameters' is {chain[0]} + "
-        f"{chain[1]}: draw a picture of it, as a picture names each unit. The "
-        "authored construction (voltage_divider_authored_layout) draws any "
-        "chain, but no variant selects it: scratch code draws it, and a sweep, "
-        "for all of its variants, given --layout=ic.blocks.voltage_divider."
-        "voltage_divider_authored_layout:voltage_divider_authored_layout "
-        "after its file"
+        f"{chain[1]}: draw a picture of it, as a picture names each unit, or "
+        "choose the authored construction (routing: AUTHORED), which draws "
+        "any chain"
     )
 
 
@@ -274,8 +276,29 @@ def draw_divider(p: VoltageDividerParameters, layout: Layout) -> Drawn:
     return draw(layout, expansion, native)
 
 
+def draw_authored(p: VoltageDividerParameters, layout: Layout) -> DividerRouting:
+    """Place the units and join them by the authored construction
+    (voltage_divider_authored_layout.py), turned as the pictures turn them
+    (`turned`): on sky130A on m1, its pins at the units' heads; on gf180mcuD
+    on m2 from two landings on each head, the output's and the ground's
+    pins on m2."""
+    names = units(p)
+    return route_authored(p, layout, names, turned(names))
+
+
 @layout(schematic=voltage_divider)
 def voltage_divider_layout(p: VoltageDividerParameters, layout: Layout) -> None:
     """The units in one row, each meeting the next at the end they share,
-    routed from the picture of the chain on the PDK; pins on m3."""
-    draw_divider(p, layout)
+    routed from the picture of the chain on the PDK, its pins on m3; or,
+    where the parameters choose it (`routing`), by the authored
+    construction. A routing that the layout doesn't know, which an open
+    enum reads from an unknown number, is refused by its number."""
+    if p.routing == VoltageDividerParameters.AUTHORED:
+        draw_authored(p, layout)
+    elif p.routing == VoltageDividerParameters.PICTURES:
+        draw_divider(p, layout)
+    else:
+        raise LayoutError(
+            f"routing {p.routing} is no routing that the divider's layout draws: "
+            "PICTURES or AUTHORED"
+        )
