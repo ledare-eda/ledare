@@ -20,13 +20,16 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared
   by the schematic, allowing unequal output-to-supply capacitances under
   the contract below.
-* `strongarm_four_tracks_layout.py`: the alternative,
-  `strongarm_four_tracks_layout`, the picture with its outputs crossing on
-  four tracks, as the rows engine crossed them, on the default's rows and
-  with its tail's column, which it imports from `strongarm_layout.py`; see
-  [The picture's layout](#the-pictures-layout). `strongarm_layout_test.py`
-  tests both layouts, and `ic/framework_tests/strongarm_picture_test.py`
-  tests Ledare on them.
+* The layout's other picture, `FOUR_TRACKS` in `strongarm_layout.py`,
+  its outputs crossing on four tracks, as the rows engine crossed them,
+  on the same rows and with the same tail's column, which the layout
+  draws where the parameters choose it (`output_crossing: FOUR_TRACKS`),
+  as the variant `strongarm_four_tracks` does, whose whole suite checks
+  it, but for its Monte Carlo and gradients, with its own ceiling on the
+  clock's coupling (`requirements/four_tracks/`); see [The picture's
+  layout](#the-pictures-layout). `strongarm_layout_test.py` tests both
+  pictures, and `ic/framework_tests/strongarm_picture_test.py` tests
+  Ledare on them.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -1210,16 +1213,16 @@ The picture's limits, which the rows-engine layout didn't have:
   StrongARM draws the others now.
 
 The four-track variants above approximated the rows engine's crossing,
-whose stubs end at nothing. A picture now draws its own (pictures.md, "Ends
-at nothing"): `strongarm_four_tracks_layout` (in
-`strongarm_four_tracks_layout.py`), an alternative to the default, crosses
-the outputs on four tracks above the upper `vdd` track, each output
-stepping just beside the axis and running on the other's tracks to the
-image of its step, and its steps and stubs end with the rows engine's gaps
-(`//ic/framework_tests:strongarm_picture_test`). Against three levels,
-with the parameter files, after layout (worst over the spec's conditions;
-`--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout`;
-capacitances extracted, each output's wiring to everything):
+whose stubs end at nothing. A picture now draws its own (pictures.md,
+"Ends at nothing"): `FOUR_TRACKS` (in `strongarm_layout.py`, which
+`output_crossing: FOUR_TRACKS` chooses), an alternative to the default,
+crosses the outputs on four tracks above the upper `vdd` track, each
+output stepping just beside the axis and running on the other's tracks to
+the image of its step, and its steps and stubs end with the rows engine's
+gaps (`//ic/framework_tests:strongarm_picture_test`). Against three
+levels, with the parameter files, after layout (worst over the spec's
+conditions; a sweep given the four tracks' layout generator, then a file
+of its own; capacitances extracted, each output's wiring to everything):
 
 | | gf180mcuD three levels | four tracks | sky130A three levels | four tracks |
 |---|---|---|---|---|
@@ -1241,20 +1244,38 @@ and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
 0.50 and 0.44 fF, 0.36 and 0.29 fF of it to the other output, decisions
 3.0 and 3.3 % slower, 1.4 and 0.8 % more energy and cells 3.8 and 4.2 %
 larger (two more lines of tracks). The default still crosses on three
-levels. The four tracks' picture has the limits above, and is chosen
-as a layout (`--layout=`), as no parameter chooses the crossing. It
-draws the same sizes as the default, 24 of the 30 size variants that
+levels. The four tracks' picture has the limits above, and is chosen by
+the parameters (`output_crossing`), as the variant `strongarm_four_tracks`
+chooses it. It draws the same sizes as the default, 24 of the 30 size
+variants that
 `//ic/framework_tests:strongarm_four_tracks_size_variants_golden` pins;
-`:strongarm_four_tracks_layout_golden` pins its parameters, and
-`:strongarm_four_tracks_matching_test_<pdk>` and
-`:strongarm_four_tracks_check_test_<pdk>` check it as the block's
-own tests check the default. Since two vias that one column joins have no
-order, and rows stand for their own layers (proposals/routing_pictures.md,
-gaps 4 and 5), the four tracks are each a pitch of `m2` apart, the middle
-two too, and the cells 17.61 and 15.285 µm tall (237.0 and 151.2 µm²); the
-table's figures are from before. It keeps the clock from the outputs as the
-default does, which leaves it over the spec's ceiling on the clock's
-coupling on gf180mcuD (see The clock kept from the outputs).
+the variant's whole suite checks it at the parameter files' sizes, but
+for its Monte Carlo and gradients, which it leaves unsimulated, as the
+block's own tests measure the rows that both place, and which mark it
+unfinished. It keeps the clock from the outputs as the default does (see
+The clock kept from the outputs), but on gf180mcuD couples 565.0 aF of
+it into each output after layout, over the block's ceiling of 540 aF,
+the three levels' regression limit, so the variant states its own by the
+same rule (`requirements/four_tracks/`; decisions/blocks.md, "The four
+tracks keep a ceiling on the clock's coupling into each output of their
+own, ..."): halfway between the four tracks after layout with the
+technique and without it, at the gaps that they draw with it, rounded
+down to 10 aF. With it and without it they couple 565.0 and 593.1 aF on
+gf180mcuD, so 570 aF, and 664.3 and 753.5 aF on sky130A, so 700 aF,
+where the three levels couple 531.3 and 559.4 aF, and 630.7 and
+717.7 aF, by which the rule gives the block's 540 and 670 aF (a scratch
+probe of 2026-10-31, which drew each with the layout's code and
+extracted it).
+The four tracks keep 5.0 aF (0.9 %) within their ceiling on gf180mcuD
+and 35.7 aF (5.1 %) on sky130A, against the 8.7 aF (1.6 %) and 39.3 aF
+(5.9 %) that the three levels keep within the block's: a change that
+adds 5 aF of the clock to either output on gf180mcuD fails them, and on
+sky130A they keep 5.7 aF within the block's own 670 aF. Since two vias
+that one column joins have no order, and rows stand for their own
+layers (proposals/routing_pictures.md, gaps 4 and 5), the four tracks
+are each a pitch of `m2` apart, the middle two too. The cells are now
+14.86 × 18.81 and 11.16 × 14.895 µm (279.5 and 166.2 µm², the bounds in
+the variant's golden); the table's figures are from before.
 
 ### Standing on the DAC
 
@@ -1358,8 +1379,9 @@ supply at each edge kicks both by, in reset and as they regenerate. It is
 a regression ceiling that states the intent, as the double tail's are,
 not an allocation of a decision's time or energy: halfway between the
 layout's coupling and the picture's without the spacing, rounded down to
-10 aF. On sky130A that is 670 aF, from 621.7 and 726.7 aF when it was set;
-step 8c doesn't move sky130A. On gf180mcuD it was 520 aF, from 508.8 and
+10 aF. On sky130A that is 670 aF, from 621.7 and 726.7 aF when it was set,
+and from the 630.7 and 717.7 aF of 2026-10-31 too: the figures moved
+since, and the ceiling didn't. On gf180mcuD it was 520 aF, from 508.8 and
 534.5 aF, and was re-derived after step 8c, as the user asked on
 2026-10-31, as the matched rows' wider drain straps raised both: at the
 gaps stated before, the jog's channel 1200 nm and the gates' 1100 nm, the
@@ -2299,5 +2321,6 @@ Distances between columns and pins are from centre to centre.
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
 with what checked it and what came of it, is in its generated [sign-off
-table](strongarm_signoff.md) ([Sign-off
+table](signoff/strongarm.md), and the four tracks' in
+[strongarm_four_tracks](signoff/strongarm_four_tracks.md) ([Sign-off
 tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

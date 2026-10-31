@@ -21,8 +21,7 @@ in the runfiles, and names its methods (see `ledare_block`):
 ty infers each function's type from the generator's and the spec's
 messages (`Generator[P]` and `type[Spec[Any, R]]`), so a caller of
 `ota_parameters.parameters` gets an `OtaParameters`. A block without a
-spec, or parameters that aren't a block's own (`parameters_library`), make
-`Parameters`, which has no requirements.
+spec makes `Parameters`, which has no requirements.
 """
 
 from __future__ import annotations

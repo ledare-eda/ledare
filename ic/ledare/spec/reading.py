@@ -133,6 +133,47 @@ def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
     )
 
 
+# What a target's spec checks leave out, by the key of its `unsimulated`
+# (ic/ledare/listing.bzl's UNSIMULATED, runner.py's, as
+# :unsimulated_kinds_test checks), as the tables name the tests that
+# declare a bench of that kind.
+UNSIMULATED = {
+    "gradients": "under the gradients across the die",
+    "monte_carlo": "of Monte Carlo samples",
+}
+
+
+def unsimulated(lines: Sequence[str]) -> dict[str, str]:
+    """What a target's spec checks leave out, from its `--unsimulated`
+    lines, "<kind>|<why>" (`unsimulated_arguments` in ic/ledare/listing.bzl):
+    why, by kind. Raises ValueError for a line of no kind of `UNSIMULATED`,
+    or without why."""
+    found: dict[str, str] = {}
+    for line in lines:
+        kind, separator, why = line.partition("|")
+        if kind not in UNSIMULATED or not separator or not why.strip():
+            raise ValueError(
+                f"--unsimulated={line} isn't <kind>|<why>, of a kind of "
+                f"{', '.join(sorted(UNSIMULATED))}"
+            )
+        found[kind] = why
+    return found
+
+
+def describe_unsimulated(left_out: Mapping[str, str]) -> list[str]:
+    """What the spec checks leave out, `left_out` as `unsimulated` gives it,
+    a sentence a reason, as the qualification and sign-off tables say it:
+    "Its tests of Monte Carlo samples and under the gradients across the die
+    aren't simulated, as its BUILD.bazel lists: <why>"."""
+    by_why: dict[str, list[str]] = {}
+    for kind, why in sorted(left_out.items(), key=lambda item: item[0], reverse=True):
+        by_why.setdefault(why, []).append(UNSIMULATED[kind])
+    return [
+        f"Its tests {_listed(kinds)} aren't simulated, as its BUILD.bazel lists: {why}"
+        for why, kinds in by_why.items()
+    ]
+
+
 def merge(
     reports: Sequence[spec_report_pb2.SpecReport],
 ) -> list[spec_report_pb2.SpecReport]:

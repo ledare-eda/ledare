@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:listing.bzl", "UNSIMULATED")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load(":gradient_cases.bzl", "gradient_cases_python")
 
@@ -286,6 +287,22 @@ py_test(
         "//ic/ledare/spec:spec_report_py_pb2",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# That the kinds that a target may leave unsimulated are the same in
+# listing.bzl, which a BUILD file's `unsimulated` is checked against, in the
+# runner, which leaves their tests out, and in the tables' words: Python
+# can't load a .bzl file, so listing.bzl's kinds reach the test as its
+# arguments.
+py_test(
+    name = "unsimulated_kinds_test",
+    size = "small",
+    srcs = ["unsimulated_kinds_test.py"],
+    args = ["--kind=" + kind for kind in UNSIMULATED],
+    deps = [
+        ":reading",
+        ":runner",
     ],
 )
 

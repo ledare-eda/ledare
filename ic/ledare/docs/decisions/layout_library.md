@@ -753,11 +753,11 @@ target with the whole suite, the spec before and after layout, DRC, LVS,
 matching, symmetry and this golden (proposed in !154), so a size that no
 target declares needn't draw, and what a layout draws at such sizes says
 nothing about the block. It is Ledare's to know (the next decision). A
-layout that a block's package keeps beside its own, the StrongARM's four
-tracks or the double tail's authored construction, has a golden of its own
-at the sizes that the package states for it, which `layout_golden_test` in
-`ledare.bzl` makes, as `_block_golden_test` makes the block's own (the
-next decision but one). The test still recognises each layout's fingers
+layout that a block keeps beside its own, the StrongARM's four tracks or
+the double tail's authored construction, is a variant's, which its
+parameters choose (blocks.md, "A block is its schematic, bench and spec,
+..."), whose golden is a variant's. The test still recognises each
+layout's fingers
 (verification.md, "Every block's golden test recognises its layouts'
 fingers").
 *Rejected:* qualifying a block over a grid of its parameters, as a pcell
@@ -787,21 +787,20 @@ and delay"). The other golden tests draw in their process what no layout
 action draws: `layout_golden_test`'s rule reads the block's layout
 generator and its built parameters on each process from the
 LedareBlockInfo of its `name`, so that the tests of size variants in
-`ic/framework_tests` need nothing but the target; a layout that a block's
-package keeps beside the block's names its layout generator (the
-StrongARM's four tracks), and one at sizes that no block's target returns
-names its parameter files too (the double tail's authored construction).
-Each test, a py_test of ic/ledare/layout/block_golden.py, gets `@<its path
-in the runfiles>`, as the checks of a layout do, and `bazel run` adds
-`--update` after it. What is chosen when BUILD files load stays there: the
-test's name, size, shards and tag, the golden file, which a glob finds,
-and the processes, whose PDKs' descriptors a test that draws depends on,
-and which must be the block's. A block's own golden test has a macro of
-its own (`_block_golden_test`, which `ledare_block` and `ledare_variant`
-call), and `layout_golden_test` makes the others, as they read different
-things: the block's own the files of layout actions that only the macros
-that make them name, and needs neither the block's code nor a PDK; the
-others a layout generator and parameters, with the code and the PDKs that
+`ic/framework_tests` need nothing but the target, a variant's where its
+parameters choose another technique of the layout (the StrongARM's four
+tracks, the double tail's authored construction). Each test, a py_test of
+ic/ledare/layout/block_golden.py, gets `@<its path in the runfiles>`, as
+the checks of a layout do, and `bazel run` adds `--update` after it. What
+is chosen when BUILD files load stays there: the test's name, size, shards
+and tag, the golden file, which a glob finds, and the processes, whose
+PDKs' descriptors a test that draws depends on, and which must be the
+block's. A block's own golden test has a macro of its own
+(`_block_golden_test`, which `ledare_block` and `ledare_variant` call),
+and `layout_golden_test` makes the others, as they read different things:
+the block's own the files of layout actions that only the macros that make
+them name, and needs neither the block's code nor a PDK; the others the
+target's layout generator and parameters, with the code and the PDKs that
 draw them. One rule, `_golden_arguments`, writes both's arguments, in two
 modes, so that a test's arguments are still written in one place.
 *Rejected:* a block's own golden test drawing the layout again, as it did
@@ -813,7 +812,10 @@ arguments in the test's `args`, which the macro formats from what the
 block's BUILD file states, as they were (a variant's golden would have to
 name its block's layout generator and files, which only the block's BUILD
 file states); the processes from the provider alone (a test's dependencies
-are chosen when BUILD files load).
+are chosen when BUILD files load); a golden test given another layout
+generator or a library's parameters than its target's, for a layout that a
+block kept beside its own, as there was (such a layout is a variant's now,
+with every check).
 
 **The picture layouts' size variants are Ledare's tests, of three
 changes.** What a layout draws at sizes that no block declares is a
@@ -937,21 +939,17 @@ they took half a minute each drawing it again). So the block's `size`
 (`ledare_block`; a variant states its own) is small, unless a parent's
 matching test, which draws its children's cells in its process to compare
 them with those placed, takes long enough to near small's minute under
-load. The tests that draw in their process: a layout that a block's
-package keeps (`layout_golden_test`'s and `layout_matching_test`'s
-`size`), small unless its draw nears the minute (the StrongARM's four
-tracks derive their gaps in 9 and 18 lowerings, 1.3 and 1.7 s on a quiet
-machine: proposals/routing_pictures.md, gap 21); and a test of many size
-variants, which sets its own size and shards (`layout_golden_test`'s
-`size` and `shard_count`), which Bazel spreads its entries over before
-they are drawn. The metric solver keeps its budget, 60 CPU-seconds within
-300 wall-seconds ("Budget metric CPU work separately from scheduling
-delay" in authored_routing.md). *Rejected:* increasing every block's
-timeout or weakening the solver's bound to accommodate a larger regression
-suite; a setting of their own for the golden and the matching tests (each
-block's checks that read its layout take as long); stating the gaps that
-the lowering derives, to draw in fewer lowerings (`auto` is the normal
-form; decisions.md, "Routing is authored on placed terminals, ...").
+load. The tests that draw in their process: a test of many size variants,
+which sets its own size and shards (`layout_golden_test`'s `size` and
+`shard_count`), which Bazel spreads its entries over before they are
+drawn. The metric solver keeps its budget, 60 CPU-seconds within 300
+wall-seconds ("Budget metric CPU work separately from scheduling delay" in
+authored_routing.md). *Rejected:* increasing every block's timeout or
+weakening the solver's bound to accommodate a larger regression suite; a
+setting of their own for the golden and the matching tests (each block's
+checks that read its layout take as long); stating the gaps that the
+lowering derives, to draw in fewer lowerings (`auto` is the normal form;
+decisions.md, "Routing is authored on placed terminals, ...").
 
 ## Deferred
 

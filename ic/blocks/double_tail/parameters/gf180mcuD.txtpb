@@ -41,9 +41,8 @@ latch_n { w { um: 2 } l { um: 0.28 } }
 # their diffusion (rows share it only between fingers of one width).
 # The block's layout, drawn from its pictures, can't draw either with twice
 # its fingers: vdd_top's via then has no room on the rail beyond the PMOS
-# row's outer strap. To sweep them, give the sweep
-# --layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout,
-# whose authored construction lands the via beyond the rail on an m1
-# extension.
+# row's outer strap. To sweep them, set `routing: AUTHORED` in the
+# sweep's variants, whose authored construction lands the via beyond the
+# rail on an m1 extension.
 latch_p { w { um: 4 } l { um: 0.28 } fingers: 2 }
 tail2 { w { um: 8 } l { um: 0.28 } fingers: 4 }

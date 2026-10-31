@@ -209,16 +209,19 @@ relate the unit outputs' crossing by reflections and half turns. Its
 [qualification](../../blocks/mirror_bank/qualification/README.md) gives the
 parameter points swept through the full spec.
 
-The [double-tail comparator](../../blocks/double_tail/double_tail_layout.py)
-routes two stages from its pictures: reflected supply and integrating-node
-trunks, outer output trunks and an M4 feedback crossing. Its [authored
-construction](../../blocks/double_tail/double_tail_authored_layout.py) of the
-same routing, `double_tail_authored_layout`, stays beside the pictures as this
-API's example of routes that depend on the parameters (a supply via beyond a
-narrow rail on an M1 extension, feedback branches that approach the gates from
-the axis side where their lane closes). Its
-[qualification](../../blocks/double_tail/qualification/README.md) gives both
-layouts' results against the full spec on both PDKs.
+The [double-tail
+comparator](../../blocks/double_tail/double_tail_layout.py) routes two
+stages from its pictures: reflected supply and integrating-node trunks,
+outer output trunks and an M4 feedback crossing. Its [authored
+construction](../../blocks/double_tail/double_tail_authored_layout.py) of
+the same routing, `route_authored`, which the layout draws where its
+parameters choose it (`routing: AUTHORED`, the variant
+`double_tail_authored`), stays beside the pictures as this API's example
+of routes that depend on the parameters (a supply via beyond a narrow rail
+on an M1 extension, feedback branches that approach the gates from the
+axis side where their lane closes). Its
+[qualification](../../blocks/double_tail/qualification/README.md) gives
+both layouts' results against the full spec on both PDKs.
 
 The [preamplifier](../../blocks/preamp/preamp_layout.py) routes its
 cross-coupled quad from a picture on gf180mcuD: each pair of nets that
@@ -248,14 +251,16 @@ The voltage divider keeps this API's small example on passive terminals
 ([voltage_divider_authored_layout.py](../../blocks/voltage_divider/voltage_divider_authored_layout.py))
 beside its pictures, which draw its layout on a row of resistors (below;
 [pictures.md](pictures.md#passive-terminals)): `Layout.resistors` places the
-units and their tap, straight M1 wires join them, the last unit's ground end
-to the tap's rail among them, and its ports' pins are on M1, the input's a
-terminal exported without a wire, of which a parent's `connect` joins only
-those whose height holds its via's pad (the pictures' pins are M3). It
-draws a chain of any length, where each picture draws one, but no variant
-selects it, as a variant runs its block's layout: scratch code draws it,
-and a sweep that names it with `--layout=` after its file, for all of the
-run's variants ([sweeps.md](sweeps.md), "Things to know"). Its
+units and their tap, and on SKY130 straight M1 wires join them, the last
+unit's ground end to the tap's rail among them, and its ports' pins are on
+M1, the input's a terminal exported without a wire, of which a parent's
+`connect` joins only those whose height holds its via's pad (the pictures'
+pins are M3); on GF180MCU each head is left by two landings, a via each,
+and the chain runs on M2, as the pictures run it there, whose limits at
+125 C an M1 run at its least width falls short of. It draws a chain of any
+length, where each picture draws one; the layout draws it where the
+parameters choose it (`routing: AUTHORED`), as the variants
+`voltage_divider_authored` and `voltage_divider_units2_2_authored` do. Its
 [qualification](../../blocks/voltage_divider/qualification/README.md) gives
 its results when it was the divider's layout.
 

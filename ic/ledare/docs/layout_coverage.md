@@ -433,7 +433,7 @@ automatic router on the authored-routing API are not implemented.
 [mirror-bank]: ../../blocks/mirror_bank/mirror_bank_layout.py
 [ota]: ../../blocks/ota/ota_layout.py
 [low-offset]: ../../blocks/ota/ota_low_offset_layout.py
-[four-tracks]: ../../blocks/strongarm/strongarm_four_tracks_layout.py
+[four-tracks]: ../../blocks/strongarm/strongarm_layout.py
 [strongarm]: ../../blocks/strongarm/strongarm_layout.py
 [strongarm-parameters]: ../../blocks/strongarm/strongarm.proto
 [double-tail]: ../../blocks/double_tail/double_tail_layout.py

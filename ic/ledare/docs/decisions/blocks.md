@@ -13,47 +13,70 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## All blocks
 
-**A block is its schematic, bench and spec, and its layout once
-drawn.** Its code is `<block>.py`, `<block>_bench.py`, `<block>_spec.py`
-and `<block>_layout.py`, with their tests, beside the proto of its
-parameters and requirements and their files (`parameters/`,
-`requirements/`). Ledare accepts a block with only a schematic, a bench
-and a spec (`ledare_block` without `layout`, and its variants with
-`has_layout = False`), which is useful work, though not silicon-ready:
-it has the checks before layout, its sweep stops before layout, and its
-spec bounds its power, and its area once it has a layout (specs.md); the
-blocks in ic/blocks have layouts, as examples. A block with a layout
-places its children's cells, as their own tests check them, so each of its
-children has a layout too: its parameters, which every target of it
-reads, fail to build, naming the child and both fixes (a layout for the
-child, or none for the parent), for one without. A layout's
-routing pictures are in its layout's file. A block that keeps more than
-one layout may give each its own `<block>_<name>_layout.py`, where that
-reads more clearly (the StrongARM's four tracks, the double tail's and the
-voltage divider's authored constructions), with the parts that they share
-in the default's file,
-which the other imports: they belong to a layout that draws them, the
-default, where a picture module would belong to none. The tests are a file
-per layout file, or one for the block where the alternative's tests are
-written against the default's, as the StrongARM's are. The tests of
-Ledare on a block's pictures are in `ic/framework_tests` (below), where
-each layout file with pictures has its own `assert_edits_keep_routing`
-call, as the check asks that every picture of one module be used
-(pictures.md, "Reading and editing"). A variant of its parameters that the block qualifies is a
-`ledare_block` with `parameters` that runs the whole spec, as the current
-mirror's are, and a sweep explores the rest. Another module needs a reason
-that these files can't meet.
-A layout that a better one replaces goes, with its comparisons: git keeps
-them. The blocks are examples of the API as well as its tests, and a new
-block copies their shape. *Rejected:* a picture module beside the layout,
-which splits one layout over two files and belongs to no layout; layout
-cases and check tests of a block's own, which a variant with the spec
-replaces; keeping a replaced layout to compare against; requiring a
-layout, as !171 did of a variant's block (work before layout is useful);
-a parent with a layout that draws a child without one itself, or leaves
-the error to its matching test (the cell would be one that no test of
-the child's draws, and the matching test's "place it as a child's target
-draws it" points at another fix).
+**A block is its schematic, bench and spec, and its layout once drawn.**
+Its code is `<block>.py`, `<block>_bench.py`, `<block>_spec.py` and
+`<block>_layout.py`, with their tests, beside the proto of its parameters
+and requirements and their files (`parameters/`, `requirements/`). Ledare
+accepts a block with only a schematic, a bench and a spec (`ledare_block`
+without `layout`, and its variants with `has_layout = False`), which is
+useful work, though not silicon-ready: it has the checks before layout,
+its sweep stops before layout, and its spec bounds its power, and its area
+once it has a layout (specs.md); the blocks in ic/blocks have layouts, as
+examples. A block with a layout places its children's cells, as their own
+tests check them, so each of its children has a layout too: its
+parameters, which every target of it reads, fail to build, naming the
+child and both fixes (a layout for the child, or none for the parent), for
+one without. A layout's routing pictures are in its layout's file. A block
+that keeps another layout, its circuit drawn another way, keeps it as a
+technique that its layout's parameters choose, an enum (the StrongARM's
+`output_crossing`, the double tail's and the voltage divider's `routing`),
+which a sweep can vary, and checks it as a `ledare_variant` that chooses
+it, whose whole suite runs, as "A block at other sizes, or for another
+use, is a variant of it; ..." (schematics.md) takes a layout that the
+block's layout generator draws. Its layout generator is one,
+`<block>_layout.py`, which holds the pictures of each technique, as they
+belong to the layout that draws them; a construction in Python long enough
+to read better apart is in a file of its own, `<block>_<name>_layout.py`
+(the double tail's and the divider's authored constructions), which the
+layout imports and which imports nothing of the layout's, as the layout
+gives it what it places. A variant may leave its spec's Monte Carlo and
+gradients unsimulated, which marks it unfinished (specs.md, "A target may
+leave its spec's tests of Monte Carlo samples ..."), and state its own
+schedule (`simulations`). The tests are a file per layout file, the
+alternative's beside the default's where they are written against them, as
+the StrongARM's are. The tests of Ledare on a block's pictures are in
+`ic/framework_tests` (below), where each layout file with pictures has its
+own `assert_edits_keep_routing` call, as the check asks that every picture
+of one module be used (pictures.md, "Reading and editing"). A variant of
+its parameters that the block qualifies is a `ledare_block` with
+`parameters` that runs the whole spec, as the current mirror's are, and a
+sweep explores the rest. Another module needs a reason that these files
+can't meet. A layout that a better one replaces goes, with its
+comparisons: git keeps them. The blocks are examples of the API as well as
+its tests, and a new block copies their shape. *Rejected:* a picture
+module beside the layout, which splits one layout over two files and
+belongs to no layout; layout cases and check tests of a block's own, which
+a variant with the spec replaces; another layout that a block keeps
+checked by tests of its own, `layout_golden_test` given its generator,
+`layout_matching_test`, DRC and LVS tests in the block's package and, in
+!311, `layout_signoff_test`, as it was (each check was added one at a
+time, so the sign-off checks' was missing until !311, each drew the layout
+again, four times, and the checks that a variant gets, the
+electromigration test and the spec after layout among them, found what
+those didn't: the divider's construction over GF180MCU's limits, the four
+tracks over the block's ceiling on the clock's coupling; the user,
+2026-10-31: "I see those alternative layouts as legit blocks still, it's
+strange to introduce alternative APIs for them"); a `ledare_block` of its
+own for each (a layout generator of its own, the use's requirements
+written again, and a technique that no sweep of the block can choose); a
+layout generator per alternative, named by a variant (a variant runs its
+block's layout generator, which is what keeps it the block's); keeping a
+replaced layout to compare against; requiring a layout, as !171 did of a
+variant's block (work before layout is useful); a parent with a layout
+that draws a child without one itself, or leaves the error to its matching
+test (the cell would be one that no test of the child's draws, and the
+matching test's "place it as a child's target draws it" points at another
+fix).
 
 **A block's default layout is a routing picture wherever pictures can
 draw it; authored routing is a complement, kept as examples.** Each block's
@@ -130,28 +153,30 @@ block's package holds what a production block would have: the tests that
 `ledare_block` makes (the spec before and after layout, DRC, LVS,
 matching, parasitic symmetry, golden, parameters and purity), its bench's
 test, tests of its own rules (the mirror bank's refusal of other than four
-reference fingers), the checks of an alternative layout that it keeps, at
-the sizes that the block states for it, and its author's tools (render,
-sweep, characterize, the `picture_explain` binary). A test that checks
-Ledare with a block as a realistic specimen is in `ic/framework_tests`:
-what its picture layouts explain (`picture_explain_test`), that every
-edit that the edit tools accept keeps its routing, what the lowering
-completes or `finish` reports on it, an error that Ledare raises for it,
-that names don't move what it draws, a picture of the test's own over
-its schematic and placement (the current mirror's m3 collector), its
-layouts at sizes that no block declares (the golden of the picture
-layouts' size variants, and the DRC and LVS of the double tail's
-authored construction at the variants that take its routes' other sides;
-layout_library.md, "The picture layouts' size variants are Ledare's
-tests, of three changes"), a sweep of it. Where a
-fixture of Ledare's own that copies no block serves (the pictures'
-crossing cases, the routing IR's units), the test stays in Ledare. The dependencies run from
-`ic/framework_tests` to `ic/blocks` to `ic/ledare`, tests included. A
+reference fingers), its variants, an alternative layout's among them, and
+its author's tools (render, sweep, characterize, the `picture_explain`
+binary). A test that checks Ledare with a block as a realistic specimen is
+in `ic/framework_tests`: what its picture layouts explain
+(`picture_explain_test`), that every edit that the edit tools accept keeps
+its routing, what the lowering completes or `finish` reports on it, an
+error that Ledare raises for it, that names don't move what it draws, a
+picture of the test's own over its schematic and placement (the current
+mirror's m3 collector), its layouts at sizes that no block declares (the
+golden of the picture layouts' size variants, and the DRC and LVS of the
+double tail's authored construction at the variants that take its routes'
+other sides; layout_library.md, "The picture layouts' size variants are
+Ledare's tests, of three changes"), a sweep of it. Where a fixture of
+Ledare's own that copies no block serves (the pictures' crossing cases,
+the routing IR's units), the test stays in Ledare. The dependencies run
+from `ic/framework_tests` to `ic/blocks` to `ic/ledare`, tests included. A
 block's package gives its targets the visibility of `//ic/blocks:users`
 (`//ic/blocks/...`, `//ic/framework_tests/...` and `//scratch/...`), and
 `ic/framework_tests`'s are private, so the build refuses a dependency the
-other way. So the blocks stay examples of production blocks,
-and Ledare's tests stay independent of them. A change to a block's
+other way. An unfinished target's `name_library`, which no other block
+can use, is visible here too, as these tests rely on none of a block's
+results (verification.md, "A block that lists what a foundry or its use
+rejects is unfinished, ..."). So the blocks stay examples of production
+blocks, and Ledare's tests stay independent of them. A change to a block's
 picture, or to Ledare, can then fail a framework test that pins what the
 picture means, which the change updates. *Rejected:* tests in Ledare that
 depend on blocks, as `ic/ledare/sweep`'s `sweep_inverter_test` did (a
@@ -851,39 +876,38 @@ test); enumerating every non-exempt net in an inclusion list (obscures the
 contract and can omit new couplings); adopting two tracks on both PDKs for
 uniformity (the measured trade-offs differ).
 
-**The StrongARM's default layout is its picture, which crosses its
-outputs on three levels between `vdd` tracks.** The picture passes the
-unchanged spec after layout, DRC, LVS, the symmetry test and the matching
-test on both PDKs, falling short of the same matching rules as the
-rows-engine layout (with the clock's columns over the pair), so it is the
-block's layout, as blocks adopt authored routing one at a time once their
-specs qualify it (authored_routing.md, "Routing is authored on placed
-terminals, ..."). The rows-engine layout was the
-alternative until it was removed, as the blocks are there to exercise
-the API and to be examples of its use, with one layout each and an
-alternative only where it shows a pattern (the four tracks' picture, a
-picture's other crossing): what only it drew, the quad, the pair kept
-clear, pins other than at the edges a parent joins, and the outputs
-crossing on two tracks, which gf180mcuD's parameters chose, has no
-layout now, as the pictures draw their own, the plain pair, pins at
-the edges a parent joins and three levels (four tracks in the
-alternative), and the README keeps what it cost. The parameters' fields
-that chose them went with it, as a parameter that no layout draws does
-("A parameter that no layout of the block draws is deleted from its
+**The StrongARM's default layout is its picture, which crosses its outputs
+on three levels between `vdd` tracks.** The picture passes the unchanged
+spec after layout, DRC, LVS, the symmetry test and the matching test on
+both PDKs, falling short of the same matching rules as the rows-engine
+layout (with the clock's columns over the pair), so it is the block's
+layout, as blocks adopt authored routing one at a time once their specs
+qualify it (authored_routing.md, "Routing is authored on placed terminals,
+..."). The rows-engine layout was the alternative until it was removed, as
+the blocks are there to exercise the API and to be examples of its use,
+with one layout each and an alternative only where it shows a pattern (the
+four tracks' picture, a picture's other crossing, which `output_crossing:
+FOUR_TRACKS` chooses and the variant `strongarm_four_tracks` checks): what
+only it drew, the quad, the pair kept clear, pins other than at the edges
+a parent joins, and the outputs crossing on two tracks, which gf180mcuD's
+parameters chose, has no layout now, as the pictures draw their own, the
+plain pair, pins at the edges a parent joins and three levels (four tracks
+in the alternative), and the README keeps what it cost. The parameters'
+fields that chose them went with it, as a parameter that no layout draws
+does ("A parameter that no layout of the block draws is deleted from its
 proto", above). The picture's other limits are in the README's "The
-picture's layout".
-*Rejected:* keeping the rows-engine layout as the alternative (a second
-layout that the block's tests keep alive for choices that no parameter
-file makes, while the rows engine's routing gave way to pictures);
-keeping it the default: it decides 14 ps sooner on GF180MCU and has
-other nets' metal over 1.33 % (`vdd`) rather than 9.33 % (the clock) of
-the pair's gates there, but it decides 10 ps later
-on SKY130, is 9.9 µm² larger on GF180MCU and 5.7 µm² larger on SKY130,
-has 12.5 % (the clock and `vdd`) rather than 2.5 % over the pair on
-SKY130, and its thresholds without mismatch spread wider (-25 to 350
-rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than -50 to
-250 µV on SKY130); blocks adopt authored routing once their specs qualify
-it, and the picture's offset rests on no cancellation.
+picture's layout". *Rejected:* keeping the rows-engine layout as the
+alternative (a second layout that the block's tests keep alive for choices
+that no parameter file makes, while the rows engine's routing gave way to
+pictures); keeping it the default: it decides 14 ps sooner on GF180MCU and
+has other nets' metal over 1.33 % (`vdd`) rather than 9.33 % (the clock)
+of the pair's gates there, but it decides 10 ps later on SKY130, is 9.9
+µm² larger on GF180MCU and 5.7 µm² larger on SKY130, has 12.5 % (the clock
+and `vdd`) rather than 2.5 % over the pair on SKY130, and its thresholds
+without mismatch spread wider (-25 to 350 rather than 25 to 175 µV on
+GF180MCU, -50 to 500 rather than -50 to 250 µV on SKY130); blocks adopt
+authored routing once their specs qualify it, and the picture's offset
+rests on no cancellation.
 
 The gates' columns end on the middle track; `outp` steps up and `outn`
 down from it to cross the axis to their trunks, so that `outn`'s route is
@@ -926,6 +950,30 @@ larger than the outer columns'); excluding the clock's couplings from the
 intent, or a larger tolerance (the intent is the circuit's requirement,
 which a layout must meet rather than choose, as the contract entry above
 argues against a contract conditional on `outputs_crossing`).
+
+**The four tracks keep a ceiling on the clock's coupling into each output
+of their own, by the rule of the block's.** The block's ceiling,
+`max_clock_coupling`, is a regression limit of its picture, which states
+that the picture keeps the clock from the outputs (`TECHNIQUES`): halfway
+between the three levels after layout with the technique and without it,
+rounded down to 10 aF (requirements/<pdk>.txtpb). The four tracks are
+another picture, whose crossing faces the clock's column on the axis with
+both outputs' steps, and on gf180mcuD they couple more of the clock into
+each output than the three levels' limit allows, though they keep the
+clock from the outputs too. So the variant `strongarm_four_tracks` states
+its own ceiling, derived by the same rule for its own picture, at the gaps
+that it draws with the technique (requirements/four_tracks/<pdk>.txtpb,
+which give the figures, as the StrongARM's README does, "The picture's
+layout"). The rule's rounding leaves the four tracks less within their
+ceiling than the three levels within the block's; the rule is the
+block's, and so its rounding.
+*Rejected:* the block's ceiling, which the four tracks fail after layout,
+listed as a shortfall of `postlayout` (the ceiling is the three levels'
+regression limit, not the use's, so the listing would accept as a use's
+shortfall what is another picture's coupling); another ceiling than the
+rule's, chosen for the margin (a figure that no rule derives, which reads
+as the use's); a crossing that keeps more from the clock (another picture
+than the one kept).
 
 **The StrongARM's rows are as near as its routing lets them, but for its
 clock's jog and its gates' channel on GF180MCU.** Both pictures place the
@@ -1178,68 +1226,86 @@ intent is the circuit's requirement, which a layout must meet rather than
 choose).
 
 **The double tail keeps its authored construction beside its picture, as
-the example of routes that depend on the parameters, and checks those
-routes beyond its nominal sizes.** `double_tail_authored_layout`, in
-`double_tail_authored_layout.py`, routes the picture's rows with the
-routing API (`Design`, collectors, accesses, reflected groups and orders),
-as the pictures do, and chooses some routes in Python from the sizes: a supply's
+the example of routes that depend on the parameters, a variant's layout,
+and checks those routes beyond its nominal sizes.** `route_authored`, in
+`double_tail_authored_layout.py`, routes the pictures' rows, which the
+layout places (`place_double_tail`) and gives it, with the routing API
+(`Design`, collectors, accesses, reflected groups and orders), as the
+pictures do, and chooses some routes in Python from the sizes: a supply's
 via beside the rail's outer strap where the rail has room, else beyond the
-rail on an `m1` extension; the feedback's branches between the latch's gates
-where both minimum areas fit, else from the axis side; a ground joint where
-two rows' straps meet the rail at one x; and reflections about
+rail on an `m1` extension; the feedback's branches between the latch's
+gates where both minimum areas fit, else from the axis side; a ground
+joint where two rows' straps meet the rail at one x; and reflections about
 corresponding extreme contacts, so that collected drains may have several.
-The voltage divider keeps the other, without rows. Only the
-first is beyond a picture, which can draw either landing but states one
-for every size (proposals/routing_pictures.md, gap 17): of the 42 size
-variants of each that Ledare's tests pin (layout_library.md, "The picture
-layouts' size variants are Ledare's tests, of three changes"), the
-pictures, which land beside the outer strap, draw 34 and the authored
-construction 37, and each of the four that only it draws fails at the
-supply's via, which the rail leaves no room for beyond the PMOS row's
-outer strap; the pictures draw the feedback wherever the authored
-construction takes the axis side (their spine may stand over a gate's
-access), and the joints wherever it does.
-Its value is in those routes, which its own sizes take one side of, so its
-checks reach the other sides too, at little cost. The block's own, at its
-own sizes on both PDKs: DRC, LVS and the symmetry test, and on SKY130 DRC
-and LVS at the parameter file's sizes too
-(`:double_tail_authored_check_test_<pdk>`); the matching test; and a
-golden. Ledare's, in `ic/framework_tests`, as they check the authored API
-at sizes that no block uses: DRC and LVS of the five size variants that
-take the extension, the axis-side branches and joints off the axis
+The voltage divider keeps the other, without rows. Only the first is
+beyond a picture, which can draw either landing but states one for every
+size (proposals/routing_pictures.md, gap 17): of the 42 size variants of
+each that Ledare's tests pin (layout_library.md, "The picture layouts'
+size variants are Ledare's tests, of three changes"), the pictures, which
+land beside the outer strap, draw 34 and the authored construction 37, and
+each of the four that only it draws fails at the supply's via, which the
+rail leaves no room for beyond the PMOS row's outer strap; the pictures
+draw the feedback wherever the authored construction takes the axis side
+(their spine may stand over a gate's access), and the joints wherever it
+does. Its value is in those routes, which its own sizes take one side of,
+so its checks reach the other sides too, at little cost. The layout draws
+it where the parameters choose it (`routing: AUTHORED`), and the variant
+`double_tail_authored` chooses it at its own sizes, whose whole suite runs
+there on both PDKs, the spec after layout, the sign-off checks and the
+electromigration test among them, but for its spec's Monte Carlo and
+gradients, which it leaves unsimulated, which marks it unfinished
+(specs.md, "A target may leave its spec's tests of Monte Carlo samples
+..."): nothing places it; on GF180MCU it routes the block's rows at the
+block's sizes, whose offsets the block's own tests measure, and on SKY130,
+where its switches are one 3 µm finger, as wide as the block's two, no
+test measures them, and its reason cites what the qualification sweep
+measured. Ledare's, in `ic/framework_tests`, as they check the authored
+API at sizes that no target uses: DRC and LVS of the five size variants
+that take the extension, the axis-side branches and joints off the axis,
+and on sky130A of the parameter file's two switch fingers
 (`double_tail_authored_variants_check_test_<pdk>`), and a golden of its
-size variants.
-It passed the unchanged spec after layout as the block's layout (the
-qualification README); no test reruns that. Its own sizes, which
-`BUILD.bazel` states once for those tests, are the parameter files', but
-on SKY130 with the switches in one 3 µm finger, at which it was qualified;
-its check test runs DRC and LVS at the parameter file's two fingers too,
-as a size variant. With two, its outputs' capacitances to ground differ
-by 0.95 of the symmetry test's tolerance, too thin a margin to make them
-its sizes (the second finger adds about 4 aF to that difference in both
-layouts, for a reason not established: the qualification README).
-*Rejected:* removing it (no block would show authored routing on rows whose
-routes depend on the sizes); checking it at its nominal sizes alone (they
-reach one side of each route, and the notch that the lowering fills beside
-the `m1` extension, which DRC backs, only a variant draws); a `ledare_block`
-of its own (it would run the whole spec again after layout on both PDKs,
-Monte Carlo and gradients included, for a layout that no block uses);
-keeping its other crossings, the direct and the reversed, and the single
-supply trunk, which only compared crossings, and the rows engine's layout,
-with its quad (a block keeps an alternative only where it shows a pattern:
-"A block is its schematic, bench and spec, and its layout once
-drawn"); selecting another route silently after a lowering error, or claiming that the nominal
-qualification covers every size (Ledare's tests pin the variants'
-drawings and their DRC and LVS, not their electrical results); checking
-its symmetry at one sizing and its matching and golden at another (one
-target, one statement of its sizes); giving the authored crossing the
-pictures' ends, so that it might pass at two fingers (not a small change:
-the other output's via pad on its spine, 0.505 to 0.835 µm from the axis,
-would stop an end at about 1.1 µm, against its turn's 1.27, so its spines
-would have to move too, which is another crossing than the one qualified,
-and with the cause unknown nothing shows that it would pass); listing the
-mismatch as known (`ParasiticSymmetry` is the schematic's requirement,
-which a layout meets rather than waives).
+size variants. Its own sizes, which the variant states, are the parameter
+files', but on SKY130 with the switches in one 3 µm finger, at which it
+was qualified as the block's layout (the qualification README). With two,
+its outputs' capacitances to ground differ by 0.95 of the symmetry test's
+tolerance, too thin a margin to make them its sizes (the second finger
+adds about 4 aF to that difference in both layouts, for a reason not
+established: the qualification README). After layout it passes its spec's
+nominal tests on both PDKs, and every check of its layout, with the
+matching test's shortfalls of its sizes and the block's voltage listing.
+*Rejected:* removing it (no block would show authored routing on rows
+whose routes depend on the sizes); checking it at its nominal sizes alone
+(they reach one side of each route, and the notch that the lowering fills
+beside the `m1` extension, which DRC backs, only a variant draws); a
+`ledare_block` of its own (a layout generator of its own, the use's
+requirements written again, and a technique that no sweep of the block can
+choose); tests of its own in the block's package, DRC, LVS, the symmetry,
+matching and golden tests, as it had (a variant runs every check, and they
+missed the sign-off checks: "A block is its schematic, bench and spec, and
+its layout once drawn"); its Monte Carlo and gradients run (about a third
+of the solver actions of a spec check, on GF180MCU for the offsets of rows
+that the block's own tests measure, and on SKY130, where its switches
+differ, for a layout that nothing places), or on SKY130 alone (a per-PDK
+`unsimulated`, for one target, where an unfinished target costs nothing
+more); its sizes the block's two switch fingers on SKY130, so that the
+block's tests measured its rows (its outputs' capacitances to ground then
+differ by 0.95 of the symmetry test's tolerance, above); keeping its other
+crossings, the direct and the reversed, and the single supply trunk, which
+only compared crossings, and the rows engine's layout, with its quad (a
+block keeps an alternative only where it shows a pattern: "A block is its
+schematic, bench and spec, and its layout once drawn"); selecting another
+route silently after a lowering error, or claiming that the nominal
+qualification covers every size (Ledare's tests pin the variants' drawings
+and their DRC and LVS, not their electrical results); checking its
+symmetry at one sizing and its matching and golden at another (one target,
+one statement of its sizes); giving the authored crossing the pictures'
+ends, so that it might pass at two fingers (not a small change: the other
+output's via pad on its spine, 0.505 to 0.835 µm from the axis, would stop
+an end at about 1.1 µm, against its turn's 1.27, so its spines would have
+to move too, which is another crossing than the one qualified, and with
+the cause unknown nothing shows that it would pass); listing the mismatch
+as known (`ParasiticSymmetry` is the schematic's requirement, which a
+layout meets rather than waives).
 
 **The double tail's SKY130 latch is 7/28 µm, and its switches two 1.5 µm
 fingers, for the decision time.** SKY130 keeps the input stage and uses a
@@ -2190,61 +2256,64 @@ would cross the other nets' tracks).
 
 ## Voltage divider
 
-**The voltage divider's layout is its picture, a picture of each chain that
-its targets declare; its authored construction stays beside it, the small
-example of authored routing on passive terminals.**
+**The voltage divider's layout is its picture, a picture of each chain
+that its targets declare; its authored construction stays beside it, the
+small example of authored routing on passive terminals.**
 `voltage_divider_layout.py` places the units in one row of resistors
 (`place_rows`) and routes them from a picture of their chain on each PDK
-("On GF180MCU, each of the divider's heads is left by two landings, ...",
-and the two entries after it),
-`UNITS2_1_*` for the parameter files' 2 + 1 units and `UNITS2_2_*` for
+("On GF180MCU, each head that the divider's chain leaves is left by two
+landings, ...", and the two entries after it), `UNITS2_1_*` for the
+parameter files' 2 + 1 units and `UNITS2_2_*` for
 `voltage_divider_units2_2`'s 2 + 2, which is the other side of the one
-choice of both layouts that depends on the parameters, which units turn over
-(`turned`): the last unit upright for every chain length, the first turned
-over when the chain is even. A picture names each unit by the schematic's
-name, so each draws one chain, and the layout refuses another by name before
-placement: it draws the chains that its targets' whole suites qualify, and
-another, as a variant at another chain would need, takes a picture of its
-own, stated in the block, rather than a drawing that no target checks. The
-user accepted this restriction (!213); a general means of varying a
-picture's counts, a picture-editing tool that the user has deferred and
-whose design is to reconcile with the pictures' being constants, is to lift
-it (proposals/framework_feedback.md, "A picture can't be edited
-structurally, ..."). `voltage_divider_authored_layout.py` places the units
-with `Layout.resistors` and joins them with the routing API, and draws a
-chain of any length, but no target or variant can select it, as a variant
-runs its block's layout: scratch code draws it, with DRC and LVS through
-`check.py`, and a sweep with the whole spec after layout, given
-`--layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout`
-after its file, one layout for all of the run's variants (sweeps.md,
-"Things to know"). As
-the double tail's, it isn't the block's layout, so its own tests check it at
-both targets' sizes, its layout test, DRC and LVS, and goldens, with no
-matching or symmetry test, as neither checks a group of resistors yet.
-*Rejected:* a picture generated from the parameters (a block's pictures are
-module constants, which the edit tools, the formatter, explain and the
-picture test read, and a generator of them would be the authored
-construction again in another form); a picture for every chain that the
-qualification sweep visited (1 + 1, 1 + 2, 3 + 1, 4 + 3), each another
-picture to draw, test and keep for sizes that no target uses; a parameter
-naming the picture (it would restate the chain that `top_units` and
-`bottom_units` give, and could disagree with them); dropping
-`voltage_divider_units2_2` (no target would take the even side of the
-turning); keeping the authored construction the default ("A block's default
-layout is a routing picture wherever pictures can draw it, ..."); replacing
-it with the picture (no block would show authored routing on passive
-terminals, or without rows); a path around the row for even chains, which
-would need an order and a detour where turning the units differently needs
-neither; the research program's restriction to odd chains; a notation
-that names no unit, labels by net (`vin.t`) and an annotation that straps
-neighbouring resistors' terminals on one net (`↔`), as !215 built
-(authored_routing.md, "A passive row's labels are its devices' terminals,
-...", gives why; here the `m3` pins still took four pictures, one for each
-pair of the legs' parities, as `out`'s column rises from its joint, whose
-line the bottom leg's parity decides); layout cases
+choice of both layouts that depends on the parameters, which units turn
+over (`turned`): the last unit upright for every chain length, the first
+turned over when the chain is even. A picture names each unit by the
+schematic's name, so each draws one chain, and the layout refuses another
+by name before placement: it draws the chains that its targets' whole
+suites qualify, and another, as a variant at another chain would need,
+takes a picture of its own, stated in the block, rather than a drawing
+that no target checks, or the authored construction (`routing: AUTHORED`),
+which draws any chain, as the error says. The user accepted this
+restriction (!213); a general means of varying a picture's counts, a
+picture-editing tool that the user has deferred and whose design is to
+reconcile with the pictures' being constants, is to lift it
+(proposals/framework_feedback.md, "A picture can't be edited structurally,
+..."). `voltage_divider_authored_layout.py` places the units with
+`Layout.resistors` and joins them with the routing API, and draws a chain
+of any length: the layout draws it where the parameters choose it
+(`routing: AUTHORED`), as the variants `voltage_divider_authored` and
+`voltage_divider_units2_2_authored` do at both targets' chains, whose
+whole suites check it (their spec has no Monte Carlo or gradients to leave
+out), and a sweep's variants may. Its matching and symmetry tests report
+the units' group as not checked, as the block's do. On GF180MCU it runs
+the chain as the pictures do, each head left by two landings and the chain
+on `m2` ("On GF180MCU, each head that the divider's chain leaves is left
+by two landings, ..."), as its `m1` at the least width carried 1.66 of
+the limit at 2 + 1 there, which its electromigration test, which its own
+tests lacked, found. *Rejected:* a picture generated from the parameters (a
+block's pictures are module constants, which the edit tools, the
+formatter, explain and the picture test read, and a generator of them
+would be the authored construction again in another form); a picture for
+every chain that the qualification sweep visited (1 + 1, 1 + 2, 3 + 1, 4 +
+3), each another picture to draw, test and keep for sizes that no target
+uses; a parameter naming the picture (it would restate the chain that
+`top_units` and `bottom_units` give, and could disagree with them);
+dropping `voltage_divider_units2_2` (no target would take the even side of
+the turning); keeping the authored construction the default ("A block's
+default layout is a routing picture wherever pictures can draw it, ...");
+replacing it with the picture (no block would show authored routing on
+passive terminals, or without rows); a path around the row for even
+chains, which would need an order and a detour where turning the units
+differently needs neither; the research program's restriction to odd
+chains; a notation that names no unit, labels by net (`vin.t`) and an
+annotation that straps neighbouring resistors' terminals on one net (`↔`),
+as !215 built (authored_routing.md, "A passive row's labels are its
+devices' terminals, ...", gives why; here the `m3` pins still took four
+pictures, one for each pair of the legs' parities, as `out`'s column rises
+from its joint, whose line the bottom leg's parity decides); layout cases
 with DRC and LVS checks of the block's own, which a declared variant with
-the spec replaces ("A block is its schematic, bench and spec, and its layout
-once drawn").
+the spec replaces ("A block is its schematic, bench and spec, and its
+layout once drawn").
 
 **The divider's pins are m3, which a parent's connect can join.** Its
 default layout is a picture block's now, and a parent must be able to join
@@ -2262,15 +2331,18 @@ column from a via on the joint between the legs to the nearer edge. `m3`
 is the layer of the supplies' straps, which an abutting neighbour's
 continue, and of the pins that other picture blocks draw to their edges.
 The schematic declares no edge for them: the authored construction draws
-the same schematic and keeps its `m1` pins at the units' heads, as the
-example, and `finish` refuses a port whose pins don't reach its declared
-edge. Of those, `connect` joins `vss`'s wire down to the rail and `vin`'s
-head on both PDKs (on GF180MCU since the `m1` that encloses a matched
-resistor's contacts by 0.12 µm, step 8c, made the head 0.46 µm tall), but
-not `out`'s joint on either. The straps widen the cell by 0.61 µm on
-GF180MCU, where they are 0.46 µm wide, and 0.66 µm on SKY130, and the vias
-between the chain and
-the `vin` and `vss` pins move the ratio after layout, at 2 + 1 by
+the same schematic and keeps its pins in the row, as the example, on `m1`
+on SKY130 and, but for `vin`'s `m1` head, on `m2` on GF180MCU ("On
+GF180MCU, each head that the divider's chain leaves is left by two
+landings, ..."), and `finish` refuses a port whose pins don't reach its
+declared edge. Of those, `connect` joins `vin`'s head on both PDKs (on
+GF180MCU since the `m1` that encloses a matched resistor's contacts by
+0.12 µm, step 8c, made the head 0.46 µm tall), `vss`'s wire down to the
+rail on SKY130 and its `m2` on GF180MCU, and `out`'s `m2` joint on
+GF180MCU, but not its `m1` joint on SKY130. The straps widen the cell by
+0.61 µm on GF180MCU, where they are 0.46 µm wide, and 0.66 µm on SKY130,
+and the vias between the chain and the `vin` and `vss` pins move the
+ratio after layout, at 2 + 1 by
 +0.012 % on both PDKs (+0.046 % on SKY130 with 5 µm units; the block's
 README, "Layout"); at 2 + 2 the two legs' vias balance.
 *Rejected:* `m1` pins at the units' heads, as the pictures first drew them
@@ -2285,32 +2357,43 @@ tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU, stood in the
 lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the ports,
 which the authored construction's pins don't reach.
 
-**On GF180MCU, each of the divider's heads is left by two landings,
-joined over its label by an overlay on `m2`, and its chain's end heads'
-by a second on `m3`.** At 125 °C, across the supply, a head's current
-falls short of GF180MCU's limits in an `m1` run from it at its least
-width, 1.99 of the limit with 5 µm units, and in one cut where it lands,
-1.70 (proposals/done/electromigration.md, steps 7 and 8); a picture's `width`
+**On GF180MCU, each head that the divider's chain leaves is left by two
+landings and the chain runs on `m2`; the pictures join a head's landings
+over its label by an overlay on `m2`, and the chain's end heads' by a
+second on `m3`.** At 125 °C, across the supply, a head's current falls
+short of GF180MCU's limits in an `m1` run from it at its least width, 1.99
+of the limit with 5 µm units, and in one cut where it lands, 1.70
+(proposals/done/electromigration.md, steps 7 and 8); a picture's `width`
 sizes wires from `m2` up, and a via that lands on a terminal is one cut.
-So each head is left by two landings, one each side of its label, a cut
-of `via1` each, and the chain runs on `m2`. The label stands between them,
-so an overlay joins them over it on `m2` (`HEADS2_*_GF180MCUD`); `vin`'s
-and `vss`'s heads' landings rise to the straps' `m3`, and a second overlay
+So each head is left by two landings, one each side of its label, a cut of
+`via1` each, and the chain runs on `m2`, in the pictures and in the
+authored construction alike, whose `m2` is `wire_width` wide too. The
+construction's ground's pin is the last head's landings' `m2`, and an `m1`
+wire at the least width joins the head to the tap's rail, carrying the
+tap's current alone, as a wire wider than the rail's 0.38 µm can't land on
+it; its `vin` stays the first unit's `m1` head, on which a parent's
+`connect` would land one cut, the case of 1.70 above: no block places
+either variant that chooses it, and one that did would need to land two.
+It orders a head's two landings on `via1`, as an order on `m1` doesn't
+prove their cuts apart (framework_feedback.md, "An order's layers can't
+name a cut layer"). In the pictures, the label stands between them, so an
+overlay joins them over it on `m2` (`HEADS2_*_GF180MCUD`); `vin`'s and
+`vss`'s heads' landings rise to the straps' `m3`, and a second overlay
 joins them on `m3` too (`ENDS2_*_GF180MCUD`): joined on one layer only,
 the lowering keeps the stacks' pads apart, and a head's 0.81 µm of `m1`
 doesn't hold them. Every wire and cut is then within its limit, the
 landings' cuts at 0.72. sky130A keeps its `m1` pictures: its heads,
-0.35 µm wide, hold one landing, and its current is within SKY130's
-limits, 0.12 of them at worst with its 19 µm units (0.42 with 5 µm
-units). *Rejected:* longer units with one landing on each head
-(one `via1` at its limit takes 9 µm units, about 69 µm² at 2 + 1, over the
-67 µm² that the requirements allow); a width per net and column, so that
-the strap's `via2` is a 2 × 2 array and one overlay does (0.8 µm straps,
-by their widths about 67.3 µm² at 2 + 2); `m3` loops in the picture below
-to join an end head's landings (the lowering keeps a loop's legs a space
-from the other landing, which the head doesn't hold); one overlay, with
-`m3` feeds from the end heads to tees on the straps (68.6 µm² at 2 + 2);
-listing the shortfalls as gaps in Ledare (decision 17 of
+0.35 µm wide, hold one landing, and its current is within SKY130's limits,
+0.12 of them at worst with its 19 µm units (0.42 with 5 µm units).
+*Rejected:* longer units with one landing on each head (one `via1` at its
+limit takes 9 µm units, about 69 µm² at 2 + 1, over the 67 µm² that the
+requirements allow); a width per net and column, so that the strap's
+`via2` is a 2 × 2 array and one overlay does (0.8 µm straps, by their
+widths about 67.3 µm² at 2 + 2); `m3` loops in the picture below to join
+an end head's landings (the lowering keeps a loop's legs a space from the
+other landing, which the head doesn't hold); one overlay, with `m3` feeds
+from the end heads to tees on the straps (68.6 µm² at 2 + 2); listing the
+shortfalls as gaps in Ledare (decision 17 of
 proposals/done/electromigration.md: the block can state each fix).
 
 **The divider's units are 6 µm on GF180MCU, for its heads' contacts.** A

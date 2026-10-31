@@ -52,7 +52,9 @@ from ic.ledare.spec.conditions import (
 from ic.ledare.spec.spec import (
     CONFIDENCE,
     Estimate,
+    Gradients,
     LayoutSize,
+    MonteCarlo,
     Spec,
     expect,
     expect_true,
@@ -384,6 +386,79 @@ class _ExampleSpec(
 
     def helper(self) -> None:
         """Not a test: has no @spec."""
+
+
+class _PopulationSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
+):
+    """A nominal test, one of Monte Carlo samples and one under the
+    gradients, whose declarations alone the runner reads to leave them
+    out (`runner.simulated`)."""
+
+    @spec()
+    def test_nominal(self, condition: Condition) -> None:
+        expect(1.0, "one").at_least(0)
+
+    @spec(benches=(MonteCarlo(None, samples=2),))
+    def test_offset(self, condition: Condition, samples: object) -> None:
+        expect(1.0, "one").at_least(0)
+
+    @spec(benches=(Gradients(None),))
+    def test_gradient(self, condition: Condition, values: object) -> None:
+        expect(1.0, "one").at_least(0)
+
+
+class _StatisticalSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
+):
+    @spec(benches=(MonteCarlo(None, samples=2),))
+    def test_offset(self, condition: Condition, samples: object) -> None:
+        expect(1.0, "one").at_least(0)
+
+
+class SimulatedTest(unittest.TestCase):
+    """The tests that a check runs when its target leaves some simulations
+    out (`unsimulated`), and the opt-outs that the runner refuses."""
+
+    def test_leaves_out_the_tests_of_each_kind(self) -> None:
+        self.assertEqual(
+            runner.simulated(_PopulationSpec, ["monte_carlo"]),
+            ["test_gradient", "test_nominal"],
+        )
+        self.assertEqual(
+            runner.simulated(_PopulationSpec, ["gradients"]),
+            ["test_nominal", "test_offset"],
+        )
+        self.assertEqual(
+            runner.simulated(_PopulationSpec, ["gradients", "monte_carlo"]),
+            ["test_nominal"],
+        )
+
+    def test_refuses_a_kind_that_the_spec_has_no_test_of(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsimulated names gradients, but _StatisticalSpec has no test that "
+            "declares a Gradients bench: remove it",
+        ):
+            runner.simulated(_StatisticalSpec, ["gradients"])
+        with self.assertRaisesRegex(ValueError, "no test that declares a MonteCarlo"):
+            runner.simulated(_ExampleSpec, ["monte_carlo"])
+
+    def test_refuses_leaving_out_every_test(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "unsimulated leaves none of _StatisticalSpec's tests to run"
+        ):
+            runner.simulated(_StatisticalSpec, ["monte_carlo"])
+
+    def test_refuses_an_unknown_kind(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "statistics is no simulation that a spec check leaves out"
+        ):
+            runner.simulated(_PopulationSpec, ["statistics"])
 
 
 class ParametersTypeTest(unittest.TestCase):

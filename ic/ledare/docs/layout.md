@@ -409,8 +409,9 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   far apart.
 
 See `ic/blocks/rc_lowpass`. The authored construction that
-`ic/blocks/voltage_divider` keeps beside its pictures joins such resistors
-with authored routing instead (see [routing.md](routing.md)).
+`ic/blocks/voltage_divider`'s layout draws where its parameters choose it
+joins such resistors with authored routing instead (see
+[routing.md](routing.md)).
 
 Resistors that stand among a block's rows, or that a picture routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are
@@ -870,14 +871,15 @@ which layouts it changes:
   `:<block>_layout_golden`: the block's layout on every PDK of its
   parameters, with the cells of the blocks it places, an entry per PDK,
   which the test reads from what the block's layout action
-  (`:<block>_<pdk>_layout`) drew, rather than drawing it again; a layout
-  that a block keeps beside its own (the StrongARM's four tracks, the
-  double tail's authored construction) has one of its own, of the same
-  parameters, which draws it;
+  (`:<block>_<pdk>_layout`) drew, rather than drawing it again; a
+  variant's, `:<variant>_layout_golden`, alike, as the StrongARM's four
+  tracks' and the double tail's authored construction's, which their
+  variants' parameters choose ([Keeping another
+  layout](writing_a_block.md#keeping-another-layout));
 * `ic/framework_tests/golden/<layout>_size_variants_golden.txtpb`,
   checked by `//ic/framework_tests:<layout>_size_variants_golden`: the
   picture layouts and the double tail's authored construction at sizes
-  that no block declares, each `ledare.MosfetSize` field of the
+  that no block or variant declares, each `ledare.MosfetSize` field of the
   parameters with one more finger, twice the fingers, each half as wide,
   or twice the length (`layout_golden_test`'s `changes`; see
   `ic/ledare/layout/block_golden.py`). They are Ledare's tests: what a

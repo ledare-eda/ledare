@@ -1,10 +1,10 @@
 """The StrongARM's layout: the plain pair's rows, routed from a picture
-whose outputs cross on three levels (`strongarm_layout`). The alternative,
-whose outputs cross on four tracks (`strongarm_four_tracks_layout`, in
-strongarm_four_tracks_layout.py), places the same rows (`place_strongarm`)
-and draws its picture with the tail's column (TAIL), the declarations
-(SYMMETRY) and the techniques (TECHNIQUES) of this one, as
-`draw_from_picture` draws both.
+whose outputs cross on three levels (`strongarm_layout`), or, where the
+parameters choose (`output_crossing: FOUR_TRACKS`, which the variant
+strongarm_four_tracks sets), on four tracks (FOUR_TRACKS, below). Both
+place the same rows (`place_strongarm`) and draw their pictures with the
+tail's column (TAIL), the declarations (SYMMETRY) and the techniques
+(TECHNIQUES), as `draw_from_picture` draws both.
 
 The PMOS row's drains collect above it and its gates escape below it, as
 the NMOS latch's gates escape above that row and its drains below it (drain), so
@@ -81,6 +81,7 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare.layout.layout import (
     Layout,
+    LayoutError,
     NativeRows,
     at_least,
     auto,
@@ -94,6 +95,7 @@ from ic.ledare.layout.routing.pictures import (
     Symmetry,
     draw,
     expand,
+    half_turn,
     mirror_x,
     overlay,
     parse,
@@ -142,9 +144,9 @@ vss    ←─•─[────────────────────
 # stands where ROUTING's does, and its lines follow on from the pair row's
 # first, so a column inserted or deleted in ROUTING left of T, or a line from
 # the pair row to the tail row's second line, is inserted or deleted in TAIL
-# too. The four tracks' picture draws it over FOUR_TRACKS
-# (strongarm_four_tracks_layout.py), whose columns and lines from the vdd
-# rail down are ROUTING's, so such an edit is made in FOUR_TRACKS too.
+# too. The four tracks' picture draws it over FOUR_TRACKS, whose columns
+# and lines from the vdd rail down are ROUTING's, so such an edit is made in
+# FOUR_TRACKS too.
 TAIL = """
                                                                          T
 pair
@@ -174,6 +176,88 @@ SYMMETRY = mirror_x(
 def routing() -> Picture:
     """The StrongARM's picture, as draw_strongarm expands it."""
     return overlay(parse(ROUTING), parse(TAIL))
+
+
+# The outputs crossing on four tracks, as the rows engine crossed them
+# (decisions/authored_routing.md, "Nets that cross the axis cross on four m2
+# tracks"), rather than on three levels: the parameters' other crossing
+# (`output_crossing: FOUR_TRACKS`). Everything but the crossing is ROUTING's,
+# and TAIL is drawn over it as over ROUTING, so an edit of ROUTING from the
+# vdd rail down, or one of TAIL that ROUTING takes too, is made here too, and
+# the tests fail where it isn't (strongarm_layout_test.py).
+#
+# Above the supply's upper track, outp rises on the lowest of four tracks
+# (low) from its gates' column G to just short of the axis, steps up to the
+# second, and crosses the axis on it to its trunk P; outn does the same
+# turned half a turn, from its gates' column H on the highest (high), down
+# to the third just right of the axis and across to its trunk N. Each also
+# runs on the other's two tracks from its own columns towards the axis,
+# ending at nothing (◦): on the lowest and highest at the image of the
+# other's step, which mirror_x holds, and on the middle two clear of the
+# other's step, at each other's image under the half turn, which holds them
+# about the middle of the four tracks. So each column meets the tracks that
+# its mirror image's does, and the lowest and highest tracks, next to the
+# vdd tracks, are mirror images. The lowering draws each end as near its
+# image as the orders allow (pictures.md, "Ends at nothing"): the steps come
+# to the axis, a spacing apart, and the middle stubs a spacing short of the
+# steps, with the rows engine's gaps.
+#
+# The block keeps it as a picture's other crossing, whose runs end at
+# nothing, which the variant strongarm_four_tracks checks as the block's
+# own targets check the three levels (decisions/blocks.md, "The
+# StrongARM's default layout is its picture"); README.md, "The picture's
+# layout", compares the two.
+FOUR_TRACKS = """
+             A     I           C           G     N                E      T      F                P     H           D           J     B
+                                                 ↑                       ↑                       ↑
+                                                 ║@outn                  ║@clk              @outp║
+            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+high        ║                              •━━━━━║━━━━━━━━━━━━━━━━━━━━◦  ║  ┏━━━━━━━━━━━━━━━━━━━━║━━━━━•                              ║
+            ║                              ║     ║                       ║  ┃                    ║     ║                              ║
+            ║                              ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ◦━━━━━━━━━━━━━━━━━•     ║                              ║
+            ║                              ║     ║                       ║                       ║     ║                              ║
+            ║                              ║     •━━━━━━━━━━━━━━━━━◦  ┏━━║━━━━━━━━━━━━━━━━━━━━━━━•     ║                              ║
+            ║                              ║     ║                    ┃  ║                       ║     ║                              ║
+low         ║                              •━━━━━║━━━━━━━━━━━━━━━━━━━━┛  ║  ◦━━━━━━━━━━━━━━━━━━━━║━━━━━•                              ║
+            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+            ║                              ║     ║                       ║                       ║     ║                              ║
+vdd    ←───[•──────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║──────────────────────────────•]───→
+pmos                     [  vdd.sd↑        ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
+             •━━━━━━━━━━━[━━━• M1.d.sd↑    ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║   M10.d.sd↑ •━━━]━━━━━━━━━━━•
+             ║                clk.g↓ •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━• clk.g↓                ║
+             ║                             •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                             ║
+             ║                             ║     ║                       ║                       ║     ║                             ║
+             ║                             •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                             ║
+latch        ║                                [  ║                       ║                       ║  ]                                ║  # M3 | M4
+             •━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━•
+drain        ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
+jog          ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
+vss2     •─[─║─────────────────║─────────────────────────────────────── vss ───────────────────────────────────────║─────────────────║─]─•
+pair     ┃ [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ] ┃  # M1 | M2
+         ┃ [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ] ┃
+         ┃                     ║                                                                                   ║                     ┃
+clock    ┃                     •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                     ┃
+         ┃  inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓  ┃
+tail     ┃                                           [            ║    clk.g    ║            ]                                           ┃  # M0 | M0
+         ┃                                           [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]                                           ┃
+         ┃                                           [ vss.sd↓    ║             ║            ]                                           ┃
+vss    ←─•─[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]─•─→
+                                                                  ↓@inp     @inn↓
+"""
+
+# The block's mirror image, and the crossing's half turn about the middle
+# of its four tracks, which no contacts give: the lowering keeps it where
+# the tracks are.
+FOUR_TRACKS_SYMMETRY: tuple[Symmetry, ...] = (
+    SYMMETRY,
+    half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low")),
+)
+
+
+def four_tracks_routing() -> Picture:
+    """The four tracks' picture, as draw_four_tracks expands it, under the
+    tail's column as the three levels' picture draws it."""
+    return overlay(parse(FOUR_TRACKS), parse(TAIL))
 
 
 # The clock's metal kept twice each layer's least spacing from the
@@ -259,10 +343,9 @@ def draw_from_picture(
     """Place the StrongARM's rows (`place_strongarm`) and route them from
     ``picture``, with the declarations ``symmetry``, to abut its
     neighbours, its inputs' pins where the parameters state (`pins`), if
-    they do. Both pictures, this file's and the four tracks'
-    (strongarm_four_tracks_layout.py), state the clock kept from the
-    outputs (TECHNIQUES), which the spec's ceiling on its coupling asks
-    (strongarm_spec.py)."""
+    they do. Both pictures, the three levels' and the four tracks', state
+    the clock kept from the outputs (TECHNIQUES), which the spec's ceiling
+    on its coupling asks (strongarm_spec.py)."""
     native = place_strongarm(layout)
     layout.abut("top", "bottom", "left", "right")
     layout.pins_at(p.pins)
@@ -287,8 +370,24 @@ def draw_strongarm(p: StrongArmParameters, layout: Layout) -> Drawn:
     return draw_from_picture(p, layout, routing(), [SYMMETRY])
 
 
+def draw_four_tracks(p: StrongArmParameters, layout: Layout) -> Drawn:
+    """Draw the plain pair from the four tracks' picture, to abut its
+    neighbours with its inputs' pins where the parameters state, as the
+    three levels' picture does. It chooses the pins as that picture does."""
+    return draw_from_picture(p, layout, four_tracks_routing(), FOUR_TRACKS_SYMMETRY)
+
+
 @layout(schematic=strongarm)
 def strongarm_layout(p: StrongArmParameters, layout: Layout) -> None:
-    """The plain-pair StrongARM, routed from its picture, to abut its
-    neighbours."""
-    draw_strongarm(p, layout)
+    """The plain-pair StrongARM, routed from its picture, its outputs
+    crossing on three levels, or on four tracks where the parameters choose
+    (`output_crossing`), to abut its neighbours."""
+    if p.output_crossing == StrongArmParameters.FOUR_TRACKS:
+        draw_four_tracks(p, layout)
+    elif p.output_crossing == StrongArmParameters.THREE_LEVELS:
+        draw_strongarm(p, layout)
+    else:
+        raise LayoutError(
+            f"output_crossing {p.output_crossing} is no crossing that the "
+            "StrongARM's layout draws: THREE_LEVELS or FOUR_TRACKS"
+        )

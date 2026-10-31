@@ -1,12 +1,12 @@
 """The test that picture_explain_test (ic/ledare/ledare.bzl) declares in
 ic/framework_tests for a block's explain binary: the binary's main, run with
-the binary's arguments for each PDK that it has parameters for, and for its
-layout and each other one named, prints every part of its explanation,
-and finds no claim that the contacts contradict and no statement of a
-technique that doesn't hold, which would refuse to draw.
+the binary's arguments for each PDK that it has parameters for, prints
+every part of its explanation of the layout at those parameters, and finds
+no claim that the contacts contradict and no statement of a technique that
+doesn't hold, which would refuse to draw.
 
 Usage: explain_check --layout=module:generator
-    --parameters-file=<pdk>=<path> ... [--also=module:generator ...]
+    --parameters-file=<pdk>=<path> ...
 
 or a file of them, `@<rlocation>`, which picture_explain_test writes.
 """
@@ -52,9 +52,9 @@ def main(argv: Sequence[str]) -> int:
     layouts = [
         argument.split("=", 1)[1]
         for argument in argv
-        if argument.startswith(("--layout=", "--also="))
+        if argument.startswith("--layout=")
     ]
-    common = [a for a in argv if not a.startswith(("--layout=", "--also="))]
+    common = [a for a in argv if not a.startswith("--layout=")]
     pdks = [
         argument.removeprefix("--parameters-file=").split("=", 1)[0]
         for argument in common

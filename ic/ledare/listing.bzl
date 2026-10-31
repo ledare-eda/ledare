@@ -25,6 +25,13 @@ So a check that its block can list adds its key to `CHECKS`, with the
 function that checks its items, and its test reads those three flags for
 the keys that it reads; it adds no attribute, no flag and no form of its
 own.
+
+A third attribute is no check's listing: `unsimulated = {"<kind>": "why"}`
+names simulations that the target's spec checks leave out, Monte Carlo's
+and the gradients' (`UNSIMULATED`), which their actions don't run, so it
+reaches them, the kinds alone; `unsimulated_problems` is what loading a
+BUILD file fails on (`check_unsimulated`), and `unsimulated_arguments` the
+lines of the tables that say why.
 """
 
 # ledare.bzl and the fixtures of Ledare's own tests load it.
@@ -555,6 +562,28 @@ CHECKS = {
     ),
 }
 
+# The simulations that a target's spec checks may leave out, by the key of
+# `unsimulated` on `ledare_block` and `ledare_variant`, each the bench that
+# a test of the spec declares to ask for them (ic/ledare/spec/spec.py): a
+# population of Monte Carlo samples, `MonteCarlo`, and the gradients'
+# cases, `Gradients`. The runner, which plans the checks' simulations and
+# writes their reports, runs none of the tests that declare one of those
+# that the target names (`UNSIMULATED` in ic/ledare/spec/runner.py, and the
+# tables' words in reading.py's, which have the same keys, as
+# //ic/ledare/spec:unsimulated_kinds_test checks). Each is given with its
+# name in the messages that refuse an unfinished target's use, in the
+# order that they name them (`unsimulated_words`).
+_UNSIMULATED_WORDS = [
+    ("monte_carlo", "Monte Carlo"),
+    ("gradients", "gradients"),
+]
+
+UNSIMULATED = [kind for kind, _ in _UNSIMULATED_WORDS]
+
+def unsimulated_words(unsimulated):
+    """The kinds of `unsimulated`, in words: "Monte Carlo and gradients"."""
+    return " and ".join([words for kind, words in _UNSIMULATED_WORDS if kind in unsimulated])
+
 def _reason_problem(why):
     """What is wrong with `why`, a reason, or None."""
     if type(why) != "string":
@@ -690,6 +719,69 @@ def check_listing(name, processes, layout, known_violations, unchecked, spec = T
     problems = listing_problems(name, processes, layout, known_violations, unchecked, spec = spec)
     if problems:
         fail("\n".join(problems))
+
+def unsimulated_problems(name, unsimulated, spec = True):
+    """What is wrong with `name`'s `unsimulated`, what its checks leave out.
+
+    It is a dict from a key of `UNSIMULATED` to why the target leaves them
+    out, which mustn't be blank or break a line, as it is a line of the
+    arguments of the tables that say so; only of a target with a spec,
+    whose checks would leave them out. That the spec has a test of each
+    kind that it names, so that a kind can't outlive its tests, only the
+    spec checks' program can tell: it fails to plan where one has none
+    (ic/ledare/spec/runner.py).
+
+    Args:
+      name: The block's or the variant's name.
+      unsimulated: Its `unsimulated`.
+      spec: Whether it has a spec. A variant's block has one, or the
+        variant fails to build.
+
+    Returns:
+      A list of problems, each naming the attribute, the target and where;
+      empty for none.
+    """
+    if type(unsimulated) != "dict":
+        return ["unsimulated: %s's is a %s, not a dict from a kind of simulation to why its spec checks leave it out" % (name, type(unsimulated))]
+    if unsimulated and not spec:
+        return ["unsimulated: %s has no spec, whose checks would leave out %s" % (name, ", ".join(sorted(unsimulated)))]
+    problems = []
+    for kind, why in sorted(unsimulated.items()):
+        where = "unsimulated: %s's %s" % (name, kind)
+        if kind not in UNSIMULATED:
+            problems.append("%s is no simulation that a spec check leaves out; those are %s" % (where, ", ".join(sorted(UNSIMULATED))))
+            continue
+        problem = _reason_problem(why)
+        if problem:
+            problems.append("%s has a why that %s" % (where, problem))
+    return problems
+
+def check_unsimulated(name, unsimulated, spec = True):
+    """Fails, naming each problem, unless `name`'s `unsimulated` is well formed.
+
+    `ledare_block` and `ledare_variant` call it when their BUILD file
+    loads (`unsimulated_problems`).
+    """
+    problems = unsimulated_problems(name, unsimulated, spec = spec)
+    if problems:
+        fail("\n".join(problems))
+
+def unsimulated_arguments(unsimulated):
+    """A table's `--unsimulated` arguments: what the spec checks leave out.
+
+    Each is `--unsimulated=<kind>|<why>`, by kind, for the sign-off and
+    qualification tables, which say what the target leaves out and why;
+    the spec checks' actions get the kinds alone (`block_arguments` in
+    ic/ledare/spec/simulation.bzl), so that an edit of a reason reruns no
+    action.
+
+    Args:
+      unsimulated: A LedareBlockInfo's `unsimulated`, or a dict like it.
+
+    Returns:
+      A list of arguments.
+    """
+    return ["--unsimulated=%s|%s" % (kind, why) for kind, why in sorted(unsimulated.items())]
 
 def unfinished(known_violations, checks = CHECKS):
     """What a target lists that marks it unfinished, by process.

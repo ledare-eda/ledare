@@ -4,7 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "layout_golden_test", "layout_matching_test", "ledare_block", "listing_args", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -82,9 +82,9 @@ _UNCHECKED = {"drops": _CLOCKED}
 # layout (proposals/done/signoff.md, step 8b-4).
 _MP9 = "the comparator's decisions, energy and area: the pair 0.5 um long and the latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept it resolved no decision in the bench's threshold scan, and with W/L kept its energy (1.94 against 1.89 pJ) and area (323 against 321 um^2) exceeded their budgets, its decision taking 905 ps rather than 526, within its 1.5 ns, before layout (proposals/done/signoff.md, step 8b-4)"
 
-# The matched groups' shortfalls, alike in both pictures, the default's and
-# the four tracks': below the crossing the two pictures are the same. See
-# README.md, "Matching".
+# The matched groups' shortfalls, alike in both pictures, the three levels'
+# and the four tracks' (strongarm_four_tracks): below the crossing the two
+# pictures are the same. See README.md, "Matching".
 _MATCHING = {
     "gf180mcuD": {
         "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
@@ -161,7 +161,6 @@ ledare_block(
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
-        "strongarm_four_tracks_layout.py",
         "strongarm_layout.py",
         "strongarm_spec.py",
     ],
@@ -199,6 +198,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    signoff_table = "signoff/strongarm.md",
     simulations = simulation_schedule(
         planning_batches = 16,
         stages = 4,
@@ -213,14 +213,68 @@ ledare_block(
     ],
 )
 
+# Why the four tracks' spec checks leave out the Monte Carlo and gradients'
+# tests, which take 36 of the 116 solver actions of each of the block's
+# spec checks (its execution log on 2026-10-31, against the variant's 80).
+_KEPT = "a picture's other crossing, which the block keeps as an example of the API and nothing places: it places the rows that the three levels place, whose offset from mismatch and under the gradients the block's own tests measure; the threshold without mismatch, which the crossing moves, is a nominal test, which runs"
+
+# The picture with its outputs crossing on four tracks (FOUR_TRACKS, in
+# strongarm_layout.py), as the rows engine crossed them, rather than on
+# three levels: a picture's other crossing, whose runs end at nothing,
+# which the block keeps (decisions/blocks.md, "The StrongARM's default
+# layout is its picture, ..."). It is the block at the parameter files'
+# sizes with that crossing, and its whole suite runs, but for its spec's
+# Monte Carlo and gradients (`unsimulated`); its shortfalls are the three
+# levels', as below the crossing the two pictures are the same.
+ledare_variant(
+    name = "strongarm_four_tracks",
+    block = ":strongarm",
+    known_violations = {
+        pdk: {
+            "matching": _MATCHING[pdk],
+            "voltages": _VOLTAGES[pdk],
+        }
+        for pdk in _MATCHING
+    },
+    layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
+    parameters = {pdk: {"output_crossing": "FOUR_TRACKS"} for pdk in _PARAMETERS_FILES},
+    # Its own ceiling on the clock's coupling into each output, a regression
+    # limit of its picture by the rule of the block's (the files give it).
+    requirements_files = {
+        "gf180mcuD": "requirements/four_tracks/gf180mcuD.txtpb",
+        "sky130A": "requirements/four_tracks/sky130A.txtpb",
+    },
+    signoff_table = "signoff/strongarm_four_tracks.md",
+    # One planning batch a stage, where the block plans its Monte Carlo
+    # population in sixteen: without it, each of the variant's checks, of 80
+    # solver actions, took the block's 80 planning actions, 16 batches over
+    # 5 rounds, which took 741 s of the 1590 s of its spec after layout on
+    # both PDKs; in one, its two checks after layout planned in 5 actions
+    # each, 16 s together (at a lower load). The stages stay the block's.
+    simulations = simulation_schedule(
+        planning_batches = 1,
+        stages = 4,
+    ),
+    unchecked = _UNCHECKED,
+    unsimulated = {
+        "gradients": _KEPT,
+        "monte_carlo": _KEPT,
+    },
+)
+
 # What each element of the routing picture expands to, for reading it:
-# `bazel run //ic/blocks/strongarm:strongarm_picture_explain`. Append
-# `-- --layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout`
-# for the four tracks' alternative.
+# `bazel run //ic/blocks/strongarm:strongarm_picture_explain`, and
+# `:strongarm_four_tracks_picture_explain` for the four tracks' picture.
 picture_explain(
     name = "strongarm_picture_explain",
     layout = "strongarm_layout:strongarm_layout",
     parameters = ":strongarm_parameters",
+)
+
+picture_explain(
+    name = "strongarm_four_tracks_picture_explain",
+    layout = "strongarm_layout:strongarm_layout",
+    parameters = ":strongarm_four_tracks_parameters",
 )
 
 # The offset from the regeneration's start, which the gradient test
@@ -318,111 +372,15 @@ py_proto_library(
     deps = [":measurements_proto"],
 )
 
-# The alternative to the default layout, which the block's own DRC, LVS
-# and symmetry tests check: the picture with its outputs crossing on four
-# tracks, as the rows engine crossed them (strongarm_four_tracks_layout.py),
-# rather than on three levels.
-_ALTERNATIVES = {
-    "four_tracks": "ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-}
-
-# DRC, LVS and the parasitic-symmetry check (the one that
-# :strongarm_<pdk>_symmetry runs) for each alternative layout, on each
-# PDK's parameters, the symmetry check on an extraction that runs after
-# LVS, judged by the block's opt-out of the drops, which both layouts leave
-# unchecked alike. The picture had a test like this one until it became the default.
-# Small: drawing the layout, DRC, LVS, the extraction and the check took 8
-# to 12 s in a `bazel test //...` at a load average of 35 to 51 on 32
-# cores.
-[
-    py_test(
-        name = "strongarm_" + alternative + "_check_test_" + pdk,
-        size = "small",
-        srcs = ["strongarm_alternative_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-            "--layout=" + generator,
-        ] + listing_args(
-            pdk,
-            [
-                "symmetry",
-                "drops",
-            ],
-            unchecked = _UNCHECKED,
-        ),
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "strongarm_alternative_check_test.py",
-        deps = [
-            ":strongarm",
-            ":strongarm_parameters",
-            ":strongarm_py_pb2",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:drc_check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:extracted",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
-            "//ic/ledare/layout:reading",
-            "//ic/ledare/layout:verification_py_pb2",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for alternative, generator in _ALTERNATIVES.items()
-    for pdk in _PARAMETERS_FILES
-]
-
-# How well the four tracks' picture's matched groups match, as the block's
-# own :strongarm_<pdk>_matching measures the three levels', with the same
-# shortfalls: below the crossing the two pictures are the same. Its report
-# action draws the layout in its process, as no layout action draws it,
-# which derives its gaps in 9 and 18 lowerings, 1.3 and 1.7 s on a quiet
-# machine (gap 21 of ic/ledare/docs/proposals/routing_pictures.md); the
-# test reads the report.
-[
-    layout_matching_test(
-        name = "strongarm_four_tracks_matching_test_" + pdk,
-        block = ":strongarm",
-        known_violations = {pdk: {"matching": _MATCHING[pdk]}},
-        layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-        pdk = pdk,
-    )
-    for pdk in _PARAMETERS_FILES
-]
-
-# What the four tracks' picture draws from the parameters, as
-# :strongarm_layout_golden pins the default's: a golden of a layout with
-# ends at nothing. Its size variants are Ledare's tests:
-# //ic/framework_tests:strongarm_four_tracks_size_variants_golden. Small:
-# it draws the layout on both PDKs in its process, in 9 s in a `bazel test
-# //...` at a load average of 35 to 51 on 32 cores.
-layout_golden_test(
-    name = "strongarm_four_tracks_layout_golden",
-    block = ":strongarm",
-    golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
-    layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    processes = list(_PARAMETERS_FILES),
-)
-
-# Each picture's kept form; where the default draws its pins and rails,
-# that it keeps its clock from its outputs and can't keep its pair clear;
-# that the four tracks' draws what the default does but for the crossing,
-# and the four tracks' tap distance on sky130A, as no sign-off test reads
-# that layout. The tests of Ledare on these pictures are
+# Each picture's kept form; where the three levels' draws its pins and
+# rails, that it keeps its clock from its outputs and can't keep its pair
+# clear; and that the four tracks' draws what the three levels' does but
+# for the crossing, which the layout draws where the parameters choose it.
+# The tests of Ledare on these pictures are
 # //ic/framework_tests:strongarm_picture_test. Small, in two shards, a
-# test class each (the default's and the four tracks'): they draw the
-# pictures on both PDKs, lowering them again for each order that draw()
-# completes, and the four tracks' once more on sky130A for its tap
-# distance: its two shards took 7 and 16 s, run beside Ledare's tests and
-# the blocks' sign-off tests from a load average of 13 on 32 cores (!300).
+# test class each (the three levels' and the four tracks'): they draw the
+# three levels on both PDKs, and the four tracks' class compares the
+# pictures' text, and draws each crossing once on sky130A.
 py_test(
     name = "strongarm_layout_test",
     size = "small",
@@ -436,7 +394,6 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

@@ -2,7 +2,7 @@
 block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":listing.bzl", "CHECKS", "known_arguments", "known_child_arguments", "listing_problems", "unchecked_arguments", "unfinished")
+load(":listing.bzl", "CHECKS", "known_arguments", "known_child_arguments", "listing_problems", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
 
 _WHY = "a test of the listing"
 
@@ -439,6 +439,30 @@ def _lines_impl(ctx):
 
 _lines_test = unittest.make(_lines_impl)
 
+def _unsimulated_impl(ctx):
+    """What a target's spec checks leave out, and the tables' lines of it.
+
+    A dict of the kinds that the runner knows, each with why, only of a
+    target with a spec; the lines by kind.
+    """
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], unsimulated_problems("t", {}))
+    asserts.equals(env, [], unsimulated_problems("t", {"gradients": _WHY, "monte_carlo": _WHY}))
+    _one(env, unsimulated_problems("t", ["monte_carlo"]), "unsimulated: t's is a list, not a dict")
+    _one(env, unsimulated_problems("t", {"statistics": _WHY}), "unsimulated: t's statistics is no simulation that a spec check leaves out; those are gradients, monte_carlo")
+    _one(env, unsimulated_problems("t", {"monte_carlo": " "}), "unsimulated: t's monte_carlo has a why that is blank")
+    _one(env, unsimulated_problems("t", {"gradients": "a\nb"}), "has a why that has a line feed")
+    _one(env, unsimulated_problems("t", {"gradients": _WHY}, spec = False), "unsimulated: t has no spec, whose checks would leave out gradients")
+    asserts.equals(env, [], unsimulated_problems("t", {}, spec = False))
+    asserts.equals(env, [
+        "--unsimulated=gradients|why, with | in it",
+        "--unsimulated=monte_carlo|another",
+    ], unsimulated_arguments({"gradients": "why, with | in it", "monte_carlo": "another"}))
+    asserts.equals(env, [], unsimulated_arguments({}))
+    return unittest.end(env)
+
+_unsimulated_test = unittest.make(_unsimulated_impl)
+
 def listing_bzl_test_suite(name):
     """The tests of listing.bzl, `<name>_<case>` each, and `name`, a suite.
 
@@ -459,6 +483,7 @@ def listing_bzl_test_suite(name):
         "reasons": _reasons_test,
         "resistor_currents": _resistor_currents_test,
         "unfinished": _unfinished_test,
+        "unsimulated": _unsimulated_test,
         "voltages": _voltages_test,
         "well_formed": _well_formed_test,
         "where": _where_test,

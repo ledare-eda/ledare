@@ -1,0 +1,18 @@
+# proto-file: ic/blocks/strongarm/strongarm.proto
+# proto-message: ic.blocks.strongarm.StrongArmRequirements
+#
+# What the four tracks' picture (strongarm_four_tracks) requires beyond the
+# block's use on sky130A (requirements/sky130A.txtpb), merged over it:
+# its own ceiling on the clock's coupling into each output.
+
+# A regression limit of the four tracks' picture, by the rule of the
+# block's own (requirements/four_tracks/gf180mcuD.txtpb gives why):
+# halfway between the four tracks after layout with the clock kept from
+# the outputs and without it, at the gaps that they draw with it (65,
+# 1020, 695, 65, 370 and 65 nm, the cell 11.16 x 14.895 um), 664.3 and
+# 753.5 aF, halfway 708.9 aF, rounded down to 10 aF, so 700 aF (measured on
+# 2026-10-31, as on gf180mcuD; the same probe gave the three levels' 630.7
+# and 717.7 aF). The layout drawn couples 664.3 aF, 35.7 aF (5.1 %) within
+# it, less than the 39.3 aF (5.9 %) that the three levels keep within the
+# block's 670 aF. The four tracks pass the block's ceiling too, by 5.7 aF.
+max_clock_coupling { farads: 700e-18 }

@@ -4,7 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "layout_golden_test", "layout_matching_test", "ledare_block", "listing_args", "parameters_library", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -196,6 +196,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    signoff_table = "signoff/double_tail.md",
     simulations = simulation_schedule(
         planning_batches = 16,
         stages = 4,
@@ -259,30 +260,19 @@ py_test(
     ],
 )
 
-# The authored construction's own sizes, at which its check, matching and
-# golden tests draw it: the parameter files', but on sky130A with the
-# switches in one 3 um finger, as it was qualified as the block's layout
+# The authored construction's own sizes, at which the variant
+# double_tail_authored draws it: the parameter files', but on sky130A with
+# the switches in one 3 um finger, as it was qualified as the block's layout
 # (qualification/README.md). At the parameter file's two fingers its
 # outputs' capacitances to ground differ by 23.2 aF, 0.95 of the symmetry
 # check's tolerance (19.7 aF, 0.80, with one finger; the pictures' 16.3 aF,
 # 0.67, and 13.0 aF, 0.53), too thin a margin to make them its sizes; at
 # the gaps that the rows stated before they were auto, 27.0 aF, 1.07: the
 # second finger adds about 4 aF to both layouts' difference, for a reason
-# not established (README.md, "The authored construction"). Its check test
-# draws the block's sizes too, for DRC and LVS.
+# not established (README.md, "The authored construction"). DRC and LVS of
+# it at the block's sizes are Ledare's, with its other size variants
+# (//ic/framework_tests:double_tail_authored_variants_check_test_<pdk>).
 _AUTHORED_SIZES = {"sky130A": {"switches": {"fingers": 1}}}
-
-# Merged over the block's parameters on each PDK, they are the
-# construction's, `:double_tail_authored_<pdk>_parameters`, which its tests
-# here and Ledare's read from their library,
-# `:double_tail_authored_parameters`
-# (//ic/framework_tests:double_tail_authored_size_variants_golden and
-# :double_tail_authored_variants_check_test_<pdk>).
-parameters_library(
-    name = "double_tail_authored",
-    block = ":double_tail",
-    parameters = {pdk: _AUTHORED_SIZES.get(pdk, {}) for pdk in _PARAMETERS_FILES},
-)
 
 # What it falls short of at its own sizes.
 _AUTHORED_SHORTFALLS = {
@@ -290,90 +280,49 @@ _AUTHORED_SHORTFALLS = {
     "sky130A": _SKY130A["3"],
 }
 
+# Why its spec checks leave out the Monte Carlo and gradients' tests, which
+# take 54 of the 176 solver actions of each of the block's spec checks (its
+# execution log on 2026-10-31, against the variant's 122). On gf180mcuD
+# the rows are the block's; on sky130A the switches are not, and the
+# reason says what measured them there.
+_KEPT = "the authored routing API's example of routes that depend on the parameters, which nothing places: on gf180mcuD it routes the block's rows at the block's sizes, whose offset from mismatch and under the gradients the block's own tests measure; on sky130A its switches are one 3 um finger, as wide as the block's two 1.5 um fingers, at which no test measures them: the qualification sweep measured its 3-sigma offset at 23.6 mV, against the block's 22.3 mV, and its threshold-gradient sensitivity at 4.06 um, against 4.02 um (qualification/README.md, the table after layout); the threshold without mismatch, which its routes move, is a nominal test, which runs"
+
 # The authored construction, kept beside the pictures as the authored
-# routing API's example of routes that depend on the parameters. It isn't
-# the block's layout, so the block's own targets don't check it: DRC, LVS
-# and the parasitic-symmetry check at its own sizes, the symmetry check on
-# an extraction that runs after LVS, judged by the block's opt-out of the
-# drops, as the block's own symmetry test is; and DRC and LVS at the block's
-# parameters where they differ (on sky130A), at which the block draws it.
-# DRC and LVS of the size variants that take its routes' other sides are
-# Ledare's tests:
-# //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
-# Small: the own sizes' part took 10 to 11 s in a whole `bazel test
-# //...`, and the parameter file's DRC and LVS on sky130A add a few.
-[
-    py_test(
-        name = "double_tail_authored_check_test_" + pdk,
-        size = "small",
-        srcs = ["double_tail_authored_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ] + listing_args(
-            pdk,
-            [
-                "symmetry",
-                "drops",
-            ],
-            unchecked = _UNCHECKED,
-        ),
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "double_tail_authored_check_test.py",
-        deps = [
-            ":double_tail",
-            ":double_tail_authored_parameters",
-            ":double_tail_parameters",
-            "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:drc_check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:extracted",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/layout:lvs_check",
-            "//ic/ledare/layout:reading",
-            "//ic/ledare/layout:verification_py_pb2",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
-            "//ic/ledare/schematic",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in _PARAMETERS_FILES
-]
-
-# How well the authored construction's matched groups match at its own
-# sizes, as the block's own :double_tail_<pdk>_matching measures the
-# pictures'. Its report action draws the construction, in about 4 s; the
-# test reads the report.
-[
-    layout_matching_test(
-        name = "double_tail_authored_matching_test_" + pdk,
-        block = ":double_tail",
-        known_violations = {pdk: {"matching": _AUTHORED_SHORTFALLS[pdk]}},
-        layout = "double_tail_authored_layout:double_tail_authored_layout",
-        parameters = ":double_tail_authored_parameters",
-        pdk = pdk,
-    )
-    for pdk in _PARAMETERS_FILES
-]
-
-# What the authored construction draws at its own sizes, as
-# :double_tail_layout_golden pins the pictures'. Its size variants, which
-# take its routes' other sides, are Ledare's tests:
-# //ic/framework_tests:double_tail_authored_size_variants_golden.
-layout_golden_test(
-    name = "double_tail_authored_layout_golden",
+# routing API's example of routes that depend on the parameters
+# (double_tail_authored_layout.py), which the layout draws where the
+# parameters choose it (`routing: AUTHORED`), at its own sizes. Its whole
+# suite runs, but for its spec's Monte Carlo and gradients (`unsimulated`).
+# DRC and LVS of the size variants that take its routes' other sides, and
+# a golden of them, are Ledare's tests:
+# //ic/framework_tests:double_tail_authored_variants_check_test_<pdk> and
+# :double_tail_authored_size_variants_golden.
+ledare_variant(
+    name = "double_tail_authored",
     block = ":double_tail",
-    golden = "golden/double_tail_authored_layout_golden.txtpb",
-    layout = "double_tail_authored_layout:double_tail_authored_layout",
-    parameters = ":double_tail_authored_parameters",
+    known_violations = {
+        pdk: {
+            "matching": _AUTHORED_SHORTFALLS[pdk],
+            "voltages": _VOLTAGES[pdk],
+        }
+        for pdk in _AUTHORED_SHORTFALLS
+    },
+    layout_golden = "golden/double_tail_authored_layout_golden.txtpb",
+    parameters = {pdk: {"routing": "AUTHORED"} | _AUTHORED_SIZES.get(pdk, {}) for pdk in _PARAMETERS_FILES},
+    signoff_table = "signoff/double_tail_authored.md",
+    # One planning batch a stage, where the block plans its Monte Carlo
+    # population in sixteen: without it, each of the variant's checks, of
+    # 122 solver actions, took the block's 80 planning actions, 16 batches
+    # over 5 rounds, which took 737 s of the 1317 s of its spec after layout
+    # on both PDKs. The stages stay the block's.
+    simulations = simulation_schedule(
+        planning_batches = 1,
+        stages = 4,
+    ),
+    unchecked = _UNCHECKED,
+    unsimulated = {
+        "gradients": _KEPT,
+        "monte_carlo": _KEPT,
+    },
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec.

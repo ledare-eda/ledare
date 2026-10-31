@@ -58,9 +58,8 @@ latch_n { w { um: 1 } l { um: 0.15 } }
 # or its tail's width changed alone, or either with twice its fingers:
 # vdd_top's via then has no room on the rail beyond the PMOS row's outer
 # strap. (Their widths changed together, as qualification/latch_sky130A
-# changes them, draw.) To sweep them, give the sweep
-# --layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout,
-# whose authored construction lands the via beyond the rail on an m1
-# extension.
+# changes them, draw.) To sweep them, set `routing: AUTHORED` in the
+# sweep's variants, whose authored construction lands the via beyond the
+# rail on an m1 extension.
 latch_p { w { um: 7 } l { um: 0.15 } fingers: 2 }
 tail2 { w { um: 28 } l { um: 0.15 } fingers: 8 }

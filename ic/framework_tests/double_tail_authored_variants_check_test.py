@@ -1,11 +1,12 @@
 """DRC and LVS of the double tail's authored construction
-(`double_tail_authored_layout`, ic/blocks/double_tail) at the size variants
-of its own sizes (which its block states: on sky130A one switch finger)
-that take the other side of each of its routes that depend on the
-parameters (`VARIANTS`), which its own sizes don't reach: the authored
-routing API's branches by the sizes, at sizes that no block uses. The
-block's own :double_tail_authored_check_test_<pdk> checks the construction
-at its own sizes and at the parameter files'.
+(double_tail_authored_layout.py, ic/blocks/double_tail) at the size
+variants of its own sizes, the variant double_tail_authored's (on sky130A
+one switch finger), that take the other side of each of its routes that
+depend on the parameters (`VARIANTS`), which its own sizes don't reach:
+the authored routing API's branches by the sizes, at sizes that no target
+of it uses. On sky130A, the parameter files' two switch fingers too, the
+block's sizes, at which the block's layout drew it before the pictures.
+The variant's own suite checks the construction at its own sizes.
 
 The layouts are drawn and checked one after the other (tests run with one
 worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -23,9 +24,7 @@ from python.runfiles import runfiles
 
 from ic.blocks.double_tail import double_tail_authored_parameters
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_authored_layout import (
-    double_tail_authored_layout,
-)
+from ic.blocks.double_tail.double_tail_layout import double_tail_layout
 from ic.ledare.layout import drc_check, dummies, gds, lvs_check
 from ic.ledare.layout.block_golden import CHANGES
 from ic.ledare.layout.tech import Tech
@@ -57,6 +56,8 @@ VARIANTS = {
         ("latch_p", "length*2"): "axis-side feedback",
         # A width that the pictures can't draw: an m1 rail extension.
         ("tail2", "width*3/2"): "m1 rail extension",
+        # The parameter files' two switch fingers, each half as wide.
+        ("switches", "fingers*2"): "the block's sizes",
     },
 }
 
@@ -77,7 +78,7 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
             with self.subTest(variant=f"{field} {change}", branch=branch):
                 p = double_tail_authored_parameters.parameters(PDK)
                 CHANGES[change](getattr(p, field), pdk.grid_nm)
-                cell = double_tail_authored_layout(p, pdk)
+                cell = double_tail_layout(p, pdk)
                 block = double_tail(p, pdk)
                 name = f"{field}_{change}".replace("*", "x").replace("/", "_")
                 directory = root / name

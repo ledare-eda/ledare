@@ -6,6 +6,39 @@ history.
 
 ## Functionality gaps
 
+- **An order's layers can't name a cut layer** (!316). `Design.order`'s
+  `layers` are typed as metals (`Layer`, `m1` to `m6`), but the voltage
+  divider's authored construction on GF180MCU leaves each head by two
+  landings on one terminal, whose pads join on the head's `m1` and on the
+  bridge's `m2`, so only their cuts need a space between them: an order on
+  `m1` doesn't prove the cuts apart (the lowering raises `Unproven` for
+  the two `via1` cuts), and one on every layer asks the `m2` pads apart
+  too, 0.74 µm, which the head doesn't hold. An order on `via1` does,
+  which the lowering keeps as it keeps any layer that it names, so the
+  construction casts the name to `Layer`. *Proposal:* `layers` typed to
+  take a cut layer too, which reruns every layout, as the authoring module
+  is in every block's code.
+- **What the kept layouts' macros needed has no caller** (!316). With
+  `parameters_library` and `layout_matching_test` gone,
+  merged_parameters.py still takes `--sizes-of` and
+  `parameters.variant_origin` its `variant` flag, for parameters at other
+  sizes, and matching.py's docstring names `layout_matching_test` and its
+  path that draws a layout that no layout action drew (a sweep's
+  in-process call still draws so); block_golden.py names "the others".
+  They stay, as an edit of merged_parameters.py reruns every block's and
+  variant's parameters actions, one of parameters.py every action of every
+  block's code, and one of matching.py every matching report action.
+  *Proposal:* remove them with the next change that reruns those actions
+  anyway.
+- **A variant's checks before layout repeat its block's simulations where
+  only its layout differs** (!316). The StrongARM's four tracks place the
+  block's circuit, so their spec before layout simulates what the block's
+  does, but in pools of their own, whose solver actions' outputs are the
+  variant's: 1344 s of action time on both PDKs, with sixteen planning
+  batches a stage, for results that the block's pools hold (its area and
+  its cells' places, which a test reads, differ). *Proposal:* solver
+  results shared across pools by their requests' content, or a variant
+  that states that its checks before layout are its block's.
 - **GF180's resistors have no mismatch** (!191). A resistor's `mis_r`
   is a parameter of its subcircuit, 0 unless an instance sets it
   (`gf180mcuD.txtpb`), so Monte Carlo samples on gf180mcuD vary no
@@ -413,21 +446,14 @@ history.
   and lower. *Proposal:* where one tap row holds a row alone, the reach
   also admits the pair's, as a disjunction that the lowering resolves, or
   the pair's alone when the one's contradicts the routing.
-- **A block's kept layouts have no sign-off test** (!300). The StrongARM's
-  four tracks, the double tail's authored construction and the voltage
-  divider's have DRC and LVS (`_check_test_<pdk>`), matching and golden
-  tests, but no `_signoff`: nothing measures a kept layout's finished cell
-  for its tap distance, and nothing checks its well bias. 5c deleted
-  step 5b's copies of the test at 6 µm, whose blocks' cells the sign-off
-  tests hold, but kept a check of the four tracks' cell in
-  `FourTracksLayoutTest` until a sign-off test reads it. The double tail's
-  and the voltage divider's, and the buffer's range of second stages in
-  `buffer_layout_test` (the 0.5 and 5.1 times stages, and the buffers that
-  place them), sizes that no target declares, are held to 6 µm by the
-  rows' placement check alone, and nothing holds a tap that isn't a
-  row's. *Proposal:* `layout_signoff_test`, beside
-  `layout_matching_test`, for a layout that a block keeps, and for a test's
-  sizes of a block.
+- **A test's sizes of a block that no target declares have no sign-off
+  test** (!300). The buffer's range of second stages in
+  `buffer_layout_test` (the 0.5 and 5.1 times stages, and the buffers
+  that place them) is held to 6 µm by the rows' placement check alone, and
+  nothing holds a tap that isn't a row's. A layout that a block keeps is a
+  variant's now, with every check (decisions/blocks.md, "A block is its
+  schematic, bench and spec, ..."). *Proposal:* the sign-off checks of the
+  sizes that a decision promises, such as a range's ends.
 - **A rule added to a matching level renames every module with a group
   of it** (!301, !304). A preset expands into its geometric intents before
   the module is hashed (decisions.md, "Schematic intents combine
@@ -1516,17 +1542,6 @@ history.
   `compensation_gap`, five values through extraction in 22 minutes
   (!229). *Proposal:* a layout override per variant, or a target that
   extracts coupling only.
-- **Only a whole sweep draws another layout that a block keeps, and no
-  variant** (!213, !215). A sweep takes `--layout=module:function` after
-  its file (sweeps.md, "Things to know"), a layout generator in the
-  block's library that lays out its schematic, which overrides the
-  block's for every variant of the run, as the StrongARM's README measured
-  its four tracks, and as a sweep of the voltage divider's authored
-  construction at 3 + 1 and 1 + 2 drew and checked it through the whole
-  spec (!215); but the sweep file can't name it, so a qualification
-  record states it beside its command, and a variant, which runs its
-  block's layout, can't select one. *Proposal:* a sweep file's field, or
-  a variant's, naming another of the block's layout generators.
 - **A comment in a block's Python reruns its spec's simulations** (!230).
   Bazel keys an action on its inputs' contents, and the actions that
   measure a block's spec run a tool that imports its generator
@@ -2122,7 +2137,7 @@ history.
   "before" by emptying the matched set by hand, with its areas checked
   against the goldens; whether each was within its use's `max_area` was read
   from 15 requirements files. *Proposal:* a target that draws every layout of
-  a PDK, a block's variants and kept layouts with them, and prints each
+  a PDK, a block's variants with them, and prints each
   one's area against its golden's and its use's `max_area`, and what failed
   to draw, with the layout's error.
 - **A gradient figure below the solver's noise reads as a figure** (!308).
@@ -2178,10 +2193,8 @@ Tooling to author and edit pictures, which the user has deferred.
   quad's fingers at any count in the notation. The rows engine stated a
   crossing's style as a plan statement that parameters could set; a
   picture draws one, so the StrongARM's crossing on four tracks is a
-  layout of its own
-  (`strongarm_four_tracks_layout.py`), which a sweep selects for
-  all its variants or none ("Only a whole sweep draws another layout that a
-  block keeps, and no variant", whose remedy is the cheaper one there).
+  picture of its own, which a parameter of its own chooses
+  (`output_crossing`), a field per technique that a block keeps.
   Authors wrote generators for their pictures in scratch code instead: four
   of them, two of about 600 lines and two of about 340 (!190, !192, !206,
   !210), for the current DAC's 58 lines and the resistor-load preamplifier's

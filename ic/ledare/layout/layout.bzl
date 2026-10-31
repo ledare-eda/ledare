@@ -15,6 +15,7 @@ alone, as `ledare_variant` makes a variant's.
 """
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
+load("//ic/ledare:listing.bzl", "unsimulated_words")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
 
 # Ledare's rules and macros read and make these; blocks use `ledare_block`.
@@ -379,6 +380,11 @@ def _layout_gds_impl(ctx):
         ))
     if ctx.attr.without_spec:
         fail("%s has no spec, so nothing can judge it, and its layout can't be used until it has one" % layout.block)
+    if ctx.attr.unsimulated:
+        fail("%s leaves its spec's %s unsimulated, so nothing has judged its statistics, and its layout can't be used until they run" % (
+            layout.block,
+            unsimulated_words(ctx.attr.unsimulated),
+        ))
 
     # As a filegroup of the GDS has them: the file, and in the runfiles of
     # what has it in its `data`, as the rules above have theirs.
@@ -391,15 +397,18 @@ def _layout_gds_impl(ctx):
 # whose other layout targets are private. With `unfinished`, what the block
 # lists on the process that marks it unfinished, each entry "<check>'s
 # <item> (<why>)" (`unfinished` in ic/ledare/listing.bzl), or
-# `without_spec`, for a block without a spec, which nothing can judge, it
-# fails to build, saying why, when anything that is built depends on it; tag
-# it "manual" then, so that `//...` skips it.
+# `without_spec`, for a block without a spec, which nothing can judge, or
+# `unsimulated`, the kinds of simulation that its spec checks leave out
+# (`gradients`, `monte_carlo`), it fails to build, saying why, when
+# anything that is built depends on it; tag it "manual" then, so that
+# `//...` skips it.
 layout_gds = rule(
     implementation = _layout_gds_impl,
     attrs = {
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "unfinished": attr.string_list(),
+        "unsimulated": attr.string_list(),
         "without_spec": attr.bool(),
     },
 )

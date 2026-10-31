@@ -1,6 +1,7 @@
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
@@ -167,4 +168,109 @@ fails_to_build_test(
     name = "no_layout_sweep_test",
     message = "//ic/ledare/scheduling_test:scheduled has no layout generator, so it has no layout to draw or check",
     target_under_test = ":no_layout_sweep_arguments",
+)
+
+# Why the variant below leaves out its spec's Monte Carlo and gradients'
+# tests.
+_LEFT_OUT = "a fixture of the opt-out, whose nominal test is all that it checks"
+
+# The block with its spec's tests of Monte Carlo samples and under the
+# gradients left out (`unsimulated`), which marks it unfinished: its `name`
+# fails to build, saying why (nominal_unfinished_test), and it is
+# `nominal_library`; its checks plan and run its nominal test alone, its
+# LedareBlockInfo says so (nominal_block_info_test), its planning and its
+# report get the kinds (nominal_spec_simulations_test,
+# nominal_spec_report_test), its report has none of the tests left out
+# (nominal_report_test), and its sign-off and qualification tables say why.
+ledare_variant(
+    name = "nominal",
+    block = ":scheduled",
+    has_layout = False,
+    parameters = {"gf180mcuD": {}},
+    qualification_table = "qualification/nominal.md",
+    signoff_table = "signoff/nominal.md",
+    unsimulated = {
+        "gradients": _LEFT_OUT,
+        "monte_carlo": _LEFT_OUT,
+    },
+)
+
+block_info_test(
+    name = "nominal_block_info_test",
+    block = "//ic/ledare/scheduling_test:nominal",
+    generator = "ic.ledare.scheduling_test.scheduled:scheduled",
+    parameters_files = {"gf180mcuD": "ic/ledare/scheduling_test/nominal_gf180mcuD_parameters.txtpb"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ic/ledare/scheduling_test/nominal_gf180mcuD_requirements.txtpb"},
+    simulations = json.encode(simulation_schedule()),
+    sources = ["ic/ledare/scheduling_test/scheduled.py"],
+    spec = "ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":nominal_library",
+    unsimulated = {
+        "gradients": _LEFT_OUT,
+        "monte_carlo": _LEFT_OUT,
+    },
+)
+
+fails_to_build_test(
+    name = "nominal_unfinished_test",
+    message = "//ic/ledare/scheduling_test:nominal leaves its spec's Monte Carlo and gradients unsimulated, so nothing has judged its statistics, and no other block can use it until they run; see unsimulated in its BUILD.bazel. (Scratch code and ic/framework_tests can use :nominal_library.)",
+    target_under_test = ":nominal",
+)
+
+# The kinds alone, in planning and in the report, by key: the reasons
+# reach the tables, so that an edit of one reruns no action.
+spec_simulations_test(
+    name = "nominal_spec_simulations_test",
+    arguments = [
+        "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
+        "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/scheduling_test:nominal",
+        "--unsimulated=gradients",
+        "--unsimulated=monte_carlo",
+    ],
+    files = {
+        "--parameters-file": "ic/ledare/scheduling_test/nominal_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/scheduling_test/nominal_gf180mcuD_requirements.txtpb",
+    },
+    target_under_test = ":nominal_gf180mcuD_simulations",
+)
+
+spec_report_test(
+    name = "nominal_spec_report_test",
+    arguments = [
+        "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
+        "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/scheduling_test:nominal",
+        "--unsimulated=gradients",
+        "--unsimulated=monte_carlo",
+    ],
+    files = [
+        "--parameters-file=ic/ledare/scheduling_test/nominal_gf180mcuD_parameters.txtpb",
+        "--requirements-file=ic/ledare/scheduling_test/nominal_gf180mcuD_requirements.txtpb",
+        "--simulation-manifest=ic/ledare/scheduling_test/nominal_gf180mcuD_simulations/stage_1.binpb",
+        "--simulation-mismatch-results=ic/ledare/scheduling_test/nominal_gf180mcuD_simulations/mismatch_results_0",
+        "--simulation-results=ic/ledare/scheduling_test/nominal_gf180mcuD_simulations/results_0",
+    ],
+    target_under_test = ":nominal_gf180mcuD_report",
+)
+
+# Its report, which the action wrote, has the nominal test's results alone,
+# and the block's has every test's.
+py_test(
+    name = "nominal_report_test",
+    size = "small",
+    srcs = ["nominal_report_test.py"],
+    args = [
+        "$(rlocationpaths :nominal_gf180mcuD_report)",
+        "$(rlocationpaths :scheduled_gf180mcuD_report)",
+    ],
+    data = [
+        ":nominal_gf180mcuD_report",
+        ":scheduled_gf180mcuD_report",
+    ],
+    deps = ["//ic/ledare/spec:reading"],
 )

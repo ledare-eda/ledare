@@ -71,6 +71,24 @@ class DatasheetTest(unittest.TestCase):
         self.assertIn("| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) |", text)
         self.assertIn("1.1 V (567 mV to 1.053 V; **FAIL**, 20 conditions)", text)
 
+    def test_it_says_which_tests_the_spec_checks_leave_out(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        self.assertNotIn("Unchecked", datasheet.render([report]))
+        text = datasheet.render(
+            [report], reading.unsimulated(["monte_carlo|kept", "gradients|kept"])
+        )
+        self.assertIn(
+            "Unchecked: the block's spec checks leave out some of its tests, "
+            "which have no rows. Its tests of Monte Carlo samples and under the "
+            "gradients across the die aren't simulated, as its BUILD.bazel "
+            "lists: kept.",
+            text,
+        )
+        for line in ("statistics|kept", "monte_carlo", "monte_carlo| "):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(ValueError, "isn't <kind>|<why>"):
+                    reading.unsimulated([line])
+
     def test_a_statistic_of_samples_shows_its_estimate_and_bound(self) -> None:
         report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         worst = report.expectations[0].worst

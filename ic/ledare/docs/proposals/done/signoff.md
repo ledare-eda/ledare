@@ -1868,8 +1868,10 @@ order in which they're built, below the list.
    The five copies of 5b's layout test at 6 µm go. The inverter's stays,
    as it checks which picture its parameter chooses, and that the rows
    refuse the plain one at inverter_x3's widths on sky130A; and the
-   StrongARM's measures the four tracks' cell, a layout that the block
-   keeps, which no sign-off test reads. 6 µm refuses what 15 µm drew at
+   StrongARM's measured the four tracks' cell, a layout that the block
+   kept, which no sign-off test read, until the four tracks became a
+   variant, whose sign-off test reads it (!316). 6 µm refuses what 15 µm
+   drew at
    sizes that no target declares:
    - the buffer's second stage at 5.15 times, beyond its stated range;
    - the resistor-load preamplifier's bias devices at 16/1 µm, the bias

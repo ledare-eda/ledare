@@ -24,14 +24,17 @@ What belongs here, for any block:
 - variants of a block's picture that the block doesn't draw, over its
   schematic and placement, as `current_mirror_case.py`'s m3 collector is,
   with their DRC, LVS and golden;
-- a block's layout at sizes that no block declares: the size variants of
-  the picture layouts and of the double tail's authored construction
-  (`<layout>_size_variants_golden`, made by `layout_golden_test` with
-  `changes`, its golden file in `golden/`), each `ledare.MosfetSize` field
-  with one more finger, twice the fingers, each half as wide, or twice
-  the length; and the
-  authored construction's DRC and LVS at the variants that take its
-  routes' other sides (`double_tail_authored_variants_check_test_<pdk>`).
+- a block's layout at sizes that no block or variant declares: the size
+  variants of the picture layouts and of the double tail's authored
+  construction, each drawn from its target's parameters, a variant's
+  where its parameters choose the layout (`strongarm_four_tracks`,
+  `double_tail_authored`) (`<layout>_size_variants_golden`, made by
+  `layout_golden_test` with `changes`, its golden file in `golden/`), each
+  `ledare.MosfetSize` field with one more finger, twice the fingers, each
+  half as wide, or twice the length; and the authored construction's DRC
+  and LVS at the variants that take its routes' other sides, and at the
+  block's switches on sky130A
+  (`double_tail_authored_variants_check_test_<pdk>`).
   A block's own golden pins its parameters only. See "The picture
   layouts' size variants are Ledare's tests, of three changes" in
   [decisions/layout_library.md](../ledare/docs/decisions/layout_library.md);
@@ -43,6 +46,13 @@ What belongs here, for any block:
   is like: `buffer_children_arguments_test`, the children test's
   arguments of a parent whose children state lifetimes, which its
   `cooler` reads.
+
+A test here may take an unfinished target as its specimen, through its
+`<name>_library`, which no other block can use, as a test here relies on
+none of its results: the size variants' goldens take
+`//ic/blocks/strongarm:strongarm_four_tracks_library` and
+`//ic/blocks/double_tail:double_tail_authored_library`, whose spec
+checks leave their Monte Carlo and gradients out.
 
 A test here that reads a block's parameters or requirements depends on
 the block's parameters library, `//ic/blocks/<block>:<block>_parameters`
@@ -61,8 +71,8 @@ p = ota_parameters.parameters("gf180mcuD")  # an OtaParameters
 
 What doesn't: a block's own tests stay in its package (the targets that
 `ledare_block` makes, its bench's test, tests of its own rules and of a
-layout that it keeps), and a test of Ledare that a fixture of Ledare's own
-can serve, one that copies no block, stays in `ic/ledare`.
+construction that its layout draws), and a test of Ledare that a fixture
+of Ledare's own can serve, one that copies no block, stays in `ic/ledare`.
 
 A change to a block's picture, or to Ledare, can fail a test here that
 pins what the picture means or draws; the change updates the pinned

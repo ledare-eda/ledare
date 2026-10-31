@@ -4,9 +4,9 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "listing_args", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
-load("//ic/ledare/layout:layout.bzl", "block_layout")
+load("//ic/ledare/layout:layout.bzl", "block_layout", "layout_gds")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
@@ -110,7 +110,7 @@ _UNFINISHED_ENTRIES = "antenna's ANT.16_i_ANT.2 (a test of a listed antenna: the
 
 fails_to_build_test(
     name = "parent_test",
-    message = "//ic/ledare/known_failure_test:unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD " + _UNFINISHED_ENTRIES + ", so no other block can use it until that is fixed; see known_violations in its BUILD.bazel. (Scratch code can use :unfinished_library.)",
+    message = "//ic/ledare/known_failure_test:unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD " + _UNFINISHED_ENTRIES + ", so no other block can use it until that is fixed; see known_violations in its BUILD.bazel. (Scratch code and ic/framework_tests can use :unfinished_library.)",
     target_under_test = ":parent",
 )
 
@@ -120,8 +120,8 @@ fails_to_build_test(
 # reading its own checks' (the symmetry test `symmetry` and `drops`), with
 # the group named with its members in either order; and its spec refuses DC
 # states, so its target names the drops of its group, which asks for them,
-# in `unchecked`. listing_args_test checks that each reason reaches a test
-# whole.
+# in `unchecked`. mismatched_symmetry_arguments_test checks that each
+# reason reaches a test whole.
 _MISMATCHES = {
     "matching": {
         "M2/M1: common centroid": {"why": "a test of known mismatches: the pair's halves side by side"},
@@ -224,30 +224,6 @@ py_test(
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/spec:reading",
     ],
-)
-
-# The arguments that listing_args gives what the block lists for its
-# symmetry test, for a test that runs the check in its own process (as the
-# StrongARM's four tracks' symmetry test), quoted in its `args`, which must
-# parse to the reasons as written. The block's own tests get theirs from
-# their files of arguments (mismatched_symmetry_arguments_test, below).
-py_test(
-    name = "listing_args_test",
-    size = "small",
-    srcs = ["listing_args_test.py"],
-    args = listing_args(
-        "gf180mcuD",
-        [
-            "symmetry",
-            "drops",
-        ],
-        known_violations = {"gf180mcuD": _MISMATCHES},
-        unchecked = {
-            "drops": _NO_DROPS,
-            "electromigration": _NO_ELECTROMIGRATION,
-        },
-    ),
-    deps = ["//ic/ledare/layout:reading"],
 )
 
 proto_library(
@@ -362,6 +338,22 @@ block_info_test(
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
+)
+
+# The GDS of a target whose spec checks leave its Monte Carlo out
+# (`unsimulated`), whose `name_<pdk>_gds` the macros make so, fails to
+# build, saying why: nothing has judged its statistics.
+layout_gds(
+    name = "unsimulated_gf180mcuD_gds",
+    layout = ":mismatched_gf180mcuD_layout",
+    tags = ["manual"],
+    unsimulated = ["monte_carlo"],
+)
+
+fails_to_build_test(
+    name = "unsimulated_gds_test",
+    message = "//ic/ledare/known_failure_test:mismatched leaves its spec's Monte Carlo unsimulated, so nothing has judged its statistics, and its layout can't be used until they run",
+    target_under_test = ":unsimulated_gf180mcuD_gds",
 )
 
 # Its GDS fails to build where it is unfinished, printing the entries
@@ -1604,10 +1596,8 @@ fails_to_build_test(
 )
 
 # A golden test's arguments fail to build, saying why: given processes that
-# aren't the block's; given a library that isn't a block's `name`, without
-# a parameters library and the layout generator, which a block's provider
-# would give; and given both `processes` and `parameters`, or neither,
-# which `layout_golden_test` passes on.
+# aren't the block's, and given a library that isn't a block's `name`, whose
+# provider would give the layout generator and the parameters.
 rules_for_tests.golden_arguments(
     name = "wrong_processes_golden_arguments",
     testonly = True,
@@ -1628,7 +1618,6 @@ rules_for_tests.golden_arguments(
     name = "no_block_golden_arguments",
     testonly = True,
     block = ":mismatched_code",
-    layout = "ic.ledare.known_failure_test.mismatched:mismatched_layout",
     processes = ["gf180mcuD"],
     source = "ic/ledare/known_failure_test/no_block_golden.txtpb",
     tags = ["manual"],
@@ -1637,40 +1626,8 @@ rules_for_tests.golden_arguments(
 
 fails_to_build_test(
     name = "no_block_golden_test",
-    message = "//ic/ledare/known_failure_test:mismatched_code is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters`",
+    message = "//ic/ledare/known_failure_test:mismatched_code is no block's `name`, which would return LedareBlockInfo, whose layout generator and parameters a golden test draws",
     target_under_test = ":no_block_golden_arguments",
-)
-
-rules_for_tests.golden_arguments(
-    name = "both_golden_arguments",
-    testonly = True,
-    block = ":mismatched",
-    parameters = ":mismatched_parameters",
-    processes = ["gf180mcuD"],
-    source = "ic/ledare/known_failure_test/both_golden.txtpb",
-    tags = ["manual"],
-    target = "//ic/ledare/known_failure_test:both_golden",
-)
-
-fails_to_build_test(
-    name = "both_golden_test",
-    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not both",
-    target_under_test = ":both_golden_arguments",
-)
-
-rules_for_tests.golden_arguments(
-    name = "neither_golden_arguments",
-    testonly = True,
-    block = ":mismatched",
-    source = "ic/ledare/known_failure_test/neither_golden.txtpb",
-    tags = ["manual"],
-    target = "//ic/ledare/known_failure_test:neither_golden",
-)
-
-fails_to_build_test(
-    name = "neither_golden_test",
-    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not neither",
-    target_under_test = ":neither_golden_arguments",
 )
 
 # A block's own golden test reads its layouts, which must be the block's,
@@ -1706,7 +1663,7 @@ rules_for_tests.golden_arguments(
 
 fails_to_build_test(
     name = "drawn_and_drawing_golden_test",
-    message = "a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `parameters`, `layout` or `changes`",
+    message = "a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `changes`",
     target_under_test = ":drawn_and_drawing_golden_arguments",
 )
 

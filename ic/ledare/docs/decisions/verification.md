@@ -335,7 +335,11 @@ not a variant's block's:
 - `unchecked` names a check that has nothing to read in the block, the
   same on every PDK: the check requires it there and refuses it where it
   has something to read, so that it can't go stale, and reports
-  "unchecked: <why>".
+  "unchecked: <why>". A third attribute, `unsimulated`, the spec's tests
+  that a target's spec checks leave out, is no check's listing: it is a
+  choice, which changes what the checks' actions run, so its kinds reach
+  them (specs.md, "A target may leave its spec's tests of Monte Carlo
+  samples ...").
 - A check that they serve is strict both ways, and keeps running: it fails
   on a shortfall that isn't listed, on a listed one beyond its `at_most`
   or that no longer falls short, and on an entry that names nothing that
@@ -395,45 +399,55 @@ alone).
 other block and no chip can use it.** A listed shortfall of `drc`, of a
 hazard that a deck answers (`antenna`), of `tap_distance` or of
 `postlayout`, the checks of `CHECKS` whose `unfinished` is set
-(proposals/done/signoff.md, decisions 10 and 12, the tap distance's decided by
-the user on !283: a foundry's rule, which GF180MCU's deck doesn't code and
-the foundry rejects all the same), keeps the
-block's tests green and its other checks running, so that it
-can be worked on in main. Otherwise a parent would build on a block that
-isn't finished, and the only record of that would be a line in the
-child's BUILD file, which nobody reading the parent would look at. So
-`name` is then a target that fails when anything depends on it, printing
-the entries by PDK ("... is unfinished: its BUILD.bazel lists what a
-foundry or its use rejects, on gf180mcuD drc's M1.1 (why), ..."), and the
-library is `name_library`, visible only to the block's package and to
-scratch code; and `name_<pdk>_gds`, the only way to use the layout
-outside its package, fails on a PDK where the block lists one, printing
-its entries there, and builds on the others: a GDS is one PDK's, and
-there it passes every check and carries no listing to hide. The block's source files are
-private to its package, so they can't be used without the library
-either. `name` fails on every PDK, even those where the block lists
-nothing: a parent can only use it once the shortfall is fixed, or once the
-block drops the parameters of the PDK where it falls short. Changing a
-block that has parents so that it lists one means fixing or removing the
-parents first; `bazel test //...` fails until then. A listed shortfall of
-another check (`matching`, `symmetry`, `drops`, `electromigration`,
-`voltages`, `well_bias`) is a trade-off that a finished block accepts,
-with why. The unfinished block of `ic/ledare/known_failure_test`, which
-lists all four on gf180mcuD (the tap distance by an n-well that it draws
-between its transistor and its tap) and nothing on sky130A, checks that a
-parent can't be built, and that its GDS fails on gf180mcuD and builds on
-sky130A.
-*Rejected:* relying on the parent's own post-layout spec (it can list a
-shortfall too, silencing the child's); private visibility (the error
-wouldn't say why, and invites widening the visibility); blocking only the
-PDKs where the block falls short (a provider passing the entries to
-parents, and parents accepting them in their BUILD files, which hides them
-again); every listing marking a block unfinished (a block that accepts a
-matching trade-off, with why, is finished, and blocking its parents would
-push an author to lower the intent instead, which blocks.md's "Blocks
-declare their groups at the levels their targets ask for" refuses); no
-listing marking it (a listed DRC violation or post-layout shortfall would
-reach a parent and a chip).
+(proposals/done/signoff.md, decisions 10 and 12, the tap distance's
+decided by the user on !283: a foundry's rule, which GF180MCU's deck
+doesn't code and the foundry rejects all the same), keeps the block's
+tests green and its other checks running, so that it can be worked on in
+main. Otherwise a parent would build on a block that isn't finished, and
+the only record of that would be a line in the child's BUILD file, which
+nobody reading the parent would look at. So `name` is then a target that
+fails when anything depends on it, printing the entries by PDK ("... is
+unfinished: its BUILD.bazel lists what a foundry or its use rejects, on
+gf180mcuD drc's M1.1 (why), ..."), and the library is `name_library`,
+visible only to the block's package, to scratch code and to
+ic/framework_tests, Ledare's tests on real blocks, which take a block as a
+specimen and rely on none of its results (a block's alternative layout, a
+variant that leaves its statistics unsimulated, among them); and
+`name_<pdk>_gds`, the only way to use the layout outside its package,
+fails on a PDK where the block lists one, printing its entries there, and
+builds on the others: a GDS is one PDK's, and there it passes every check
+and carries no listing to hide. The block's source files are private to
+its package, so they can't be used without the library either. `name`
+fails on every PDK, even those where the block lists nothing: a parent can
+only use it once the shortfall is fixed, or once the block drops the
+parameters of the PDK where it falls short. Changing a block that has
+parents so that it lists one means fixing or removing the parents first;
+`bazel test //...` fails until then. A listed shortfall of another check
+(`matching`, `symmetry`, `drops`, `electromigration`, `voltages`,
+`well_bias`) is a trade-off that a finished block accepts, with why. The
+unfinished block of `ic/ledare/known_failure_test`, which lists all four
+on gf180mcuD (the tap distance by an n-well that it draws between its
+transistor and its tap) and nothing on sky130A, checks that a parent can't
+be built, and that its GDS fails on gf180mcuD and builds on sky130A. A
+target that leaves its spec's Monte Carlo or gradients unsimulated is
+unfinished too, on every PDK, as nothing has judged its statistics
+(specs.md, "A target may leave its spec's tests of Monte Carlo samples
+..."). *Rejected:* relying on the parent's own post-layout spec (it can
+list a shortfall too, silencing the child's); private visibility (the
+error wouldn't say why, and invites widening the visibility); the library
+visible to scratch code alone, as it was (ic/framework_tests, which test
+Ledare on real blocks and take no block's results, couldn't take an
+unfinished target as a specimen); a visibility of their own for the
+targets that leave their statistics unsimulated alone (two rules for one
+state, where every unfinished target serves those tests alike); blocking
+only the PDKs where the block falls short (a provider passing the entries
+to parents, and parents accepting them in their BUILD files, which hides
+them again); every listing marking a block unfinished (a block that
+accepts a matching trade-off, with why, is finished, and blocking its
+parents would push an author to lower the intent instead, which
+blocks.md's "Blocks declare their groups at the levels their targets ask
+for" refuses); no listing marking it (a listed DRC violation or
+post-layout shortfall would reach a parent and a chip).
 
 ## DRC and LVS
 
@@ -1605,9 +1619,9 @@ from the drawn cell.** Its action, `:<block>_<pdk>_matching_report`
 action drew (`--cells`), as the golden test reads its Drawing, and builds
 the schematic, checking that the cells are its module's, so it needs
 neither PDK files nor extraction and takes about a second, however long
-the layout takes to draw (specs.md, "Area, power and delay"); the check of
-another layout that a block's package keeps, which no layout action
-draws, draws it in its action (`layout_matching_test`). Its test,
+the layout takes to draw (specs.md, "Area, power and delay"); a block's
+other layout is a variant's, whose layout action draws it (blocks.md, "A
+block is its schematic, bench and spec, ..."). Its test,
 `:<block>_<pdk>_matching`, reads the report. It recognises the cell's fingers
 (`fingers.py`); and measures each group of transistors of the block's
 module by the geometric properties that it declares, with the tolerances
@@ -1752,23 +1766,15 @@ and both tests get as `--other`; `whose` in ic/ledare/child.py classifies
 for both, cells are matched to modules by name, and both count a module's
 instances by every path to it. The children test checks the schematic and
 the benches, and this the layout, which can place a child's module at the
-child's parameters as a cell that no target draws, with another of its
-block's layout generators (the StrongARM's four tracks'). A sweep calls
+child's parameters as a cell that no target draws. A sweep calls
 `matching.report` without the cells that blocks' own tests check and
 without whose code the modules are, so that a variant that changes a
 child's fields, which places a cell that no test draws, is reported with
 every shortfall the parent's (the `match` column), not refused; the sweep
 names the instances of such cells, which the children test would fail
 for, from the schematic and the benches (`undeclared` in its report;
-schematics.md, "A parent names its children's targets, ..."). A test of
-another layout that a block's package keeps, written by hand, as the
-StrongARM's four tracks' and the double tail's authored construction's
-are, gets neither `--tested` nor `--other`, and so doesn't apply this
-rule: it takes every module placed as the block's own, and every
-shortfall as the block's. Neither layout places a cell; a parent that
-keeps another layout needs such a test's arguments written from its
-target, as `_matching_arguments` writes a block's, with that layout and
-its entries.
+schematics.md, "A parent names its children's targets, ..."). A block's
+other layout is a variant's, whose own matching test applies the rule.
 *Rejected:* charging such a cell's shortfalls to the parent, as before (a
 block at sizes that no target declares would pass the parent's test, its
 shortfalls listed in the parent's BUILD file, where every use is to be
@@ -1804,20 +1810,12 @@ group's other rules stay checked: the low-offset OTA can list its quads'
 dummies, and drawn as a plain pair it still fails, on common centroid.
 The entries reach the test, never the check's action, as lines of its
 file of arguments, `--known=matching|<group>: <rule>||<why>`, which
-listing.bzl writes from the target's LedareBlockInfo, as for every check.
-A test of another layout that a block's package keeps
-(`layout_matching_test`, the StrongARM's four tracks' and the double
-tail's authored construction's) takes `known_violations` too, in the same
-form, by its PDK, `matching` alone, which its BUILD file fails to load
-on another check; and a test that runs the symmetry check in its own
-process, as the same two layouts' check tests do, gets the target's lines
-in its `args` from `listing_args`, quoted for Bazel's splitting of `args`,
-with `$` doubled for its make variables. `ic/ledare/known_failure_test`'s
-`mismatched` block, a precise pair drawn side by side, lists its four
-shortfalls, one with `$`, `|` and `'` in its reason, and passes; its
-matching test's file has the reasons as written
-(`mismatched_matching_arguments_test`), and `listing_args_test` checks
-that `listing_args` parse to them.
+listing.bzl writes from the target's LedareBlockInfo, as for every check;
+a block's other layout is a variant's, which lists its own.
+`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair drawn
+side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
+reason, and passes; its matching test's file has the reasons as written
+(`mismatched_matching_arguments_test`).
 *Rejected:* `known_asymmetries`' form, or a list by group only
 (proposals/done/matching.md's "Rejected"); `known_mismatches`' form, a
 dict from a group to its rules, by PDK (a form of the check's own; the
@@ -2977,7 +2975,9 @@ issue; Not OK where it identified one, also one that the block's
 BUILD.bazel accepts, whose result says what it accepts and why, or that
 leaves the block unfinished; Unchecked where the block leaves the line
 unchecked, as it could change: what its BUILD.bazel's `unchecked` lists,
-a block without a spec or without a layout; and Unsupported where Ledare
+the spec's tests that its spec checks leave out (`unsimulated`; specs.md,
+"A target may leave its spec's tests of Monte Carlo samples ..."), a
+block without a spec or without a layout; and Unsupported where Ledare
 can't check the line yet in what the block has, what it has no rules
 for yet: a matched group of capacitors, resistors or instances, which
 neither the matching test nor the symmetry check holds, nor the drops;
@@ -3034,12 +3034,15 @@ proposed with !309, for the user to confirm. `lines`
 Unlisted ones as it returns them, in one place, so that the rule is one
 line of code and each check's rating stays what its tests pin. A line
 checked in part, as the voltages with a quantity that no figure holds,
-is rated on what was checked, and Unlisted where that is nothing. A line
-unchecked through the block and through the PDK or Ledare too is rated
-by whether the block could change it: Unchecked, as the resistor
-currents of a spec that refuses DC states, which a DC state would hold,
-though no figure holds its activities' currents; Unlisted, as a hazard
-that the PDK answers unchecked, which the block's `unchecked` names too.
+is rated on what was checked, and Unlisted where that is nothing, but
+Unchecked where the block's BUILD.bazel leaves the rest out, as the Spec
+line of a target that leaves its Monte Carlo or gradients unsimulated,
+which the legend says. A line unchecked through the block and through the
+PDK or Ledare too is rated by whether the block could change it:
+Unchecked, as the resistor currents of a spec that refuses DC states,
+which a DC state would hold, though no figure holds its activities'
+currents; Unlisted, as a hazard that the PDK answers unchecked, which the
+block's `unchecked` names too.
 A line that the PDK and Ledare both leave unchecked is rated by which of
 them would have to change for it to be checked: Unsupported where
 Ledare would, whether or not the PDK would too; Unlisted where the PDK

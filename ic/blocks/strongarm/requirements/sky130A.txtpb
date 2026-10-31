@@ -34,9 +34,11 @@ max_area { square_meters: 193.75e-12 }
 # not an allocation of a decision's time or energy, states that the picture
 # keeps the clock from the outputs (strongarm_layout.TECHNIQUES): halfway
 # between the adopted layout's coupling and the picture's without the clock
-# kept from the outputs, 621.7 and 726.7 aF (README.md, "The clock kept from
-# the outputs"), rounded down to 10 aF. The adopted layout may drift by
-# 48 aF, 7.8 %, before it fails.
+# kept from the outputs, rounded down to 10 aF: 621.7 and 726.7 aF when it
+# was set (README.md, "The clock kept from the outputs"), and 630.7 and
+# 717.7 aF on 2026-10-31 (a scratch probe that drew each with the layout's
+# code and extracted it), halfway 674.2 aF either way. The layout drawn
+# couples 630.7 aF, 39.3 aF (5.9 %) within it.
 max_clock_coupling { farads: 670e-18 }
 
 # The decision threshold without mismatch or gradient, over process,

@@ -3,10 +3,11 @@
 The double tail has two layouts of the same rows, each at the gaps that
 its own routing needs: `double_tail_layout`, in `double_tail_layout.py`,
 routed from the block's three routing pictures, which is the block's
-layout, and `double_tail_authored_layout`,
-in `double_tail_authored_layout.py`, the authored construction that the
-pictures were drawn from, kept beside them as the authored routing API's
-example of routes that depend on the parameters (see the block's
+layout, and the authored construction that the pictures were drawn from,
+in `double_tail_authored_layout.py`, which the layout draws where the
+parameters choose it (`routing: AUTHORED`, as the variant
+`double_tail_authored` does), kept beside them as the authored routing
+API's example of routes that depend on the parameters (see the block's
 [README](../README.md#layout)). Both place the stages' rows with
 `Layout.place_rows`, their gaps `auto`, which each layout's lowering
 widens to the room that its own routing needs, and use no automatic
@@ -212,19 +213,19 @@ range.
 
 The layout goldens pin what each layout draws from its sizes:
 `:double_tail_layout_golden`, the pictures', from the parameter files, and
-`:double_tail_authored_layout_golden`, the authored construction's, from
-its own sizes (on SKY130 one switch finger). Ledare's tests pin each
+`:double_tail_authored_layout_golden`, the variant's, the authored
+construction's from its own sizes (on SKY130 one switch finger). Ledare's tests pin each
 layout's size variants (`//ic/framework_tests:double_tail_size_variants_golden`
 and `:double_tail_authored_size_variants_golden`): of their 42 layouts
 each, the pictures draw 34 and the authored construction 37; the four
 that only the authored construction draws all fail at the PMOS row's
 supply via, which it lands beyond the rail (the README's "The authored
 construction"). The parameter files say which sizes those are, and how
-to sweep them. DRC and LVS check the pictures' layout at the parameter
-files' sizes, and the authored construction's at its own and on SKY130
-at the parameter file's (`:double_tail_authored_check_test_<pdk>`), and
-Ledare's tests the authored construction's at five variants that take
-the other sides of its routes that depend on the sizes
+to sweep them. Every check of a layout checks the pictures' at the
+parameter files' sizes, and the variant's the authored construction's at
+its own, and Ledare's tests run DRC and LVS of the authored construction
+at five variants that take the other sides of its routes that depend on
+the sizes, and on SKY130 at the parameter file's
 (`//ic/framework_tests:double_tail_authored_variants_check_test_<pdk>`).
 A variant that draws isn't qualified by that: only the parameter files'
 sizes run the spec.
@@ -244,9 +245,10 @@ for pdk in gf180mcuD sky130A; do
 done
 ```
 
-Append
-`--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`
-to sweep the authored construction. `parameters_gf180mcuD.txtpb` runs
+Set `routing: AUTHORED` in a sweep's variants to sweep the authored
+construction (until !316, these records' commands appended
+`--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`,
+a layout generator of its own then). `parameters_gf180mcuD.txtpb` runs
 the full spec at the five GF180 points above, `switches_sky130A.txtpb`
 at the four SKY130 switch sizes, `crossing_sky130A.txtpb` DRC, LVS
 and the symmetry test at two more (with either layout), and
@@ -265,7 +267,7 @@ and their size variants:
 
 ```sh
 timeout -k 60 -s INT 300 bazel run //ic/blocks/double_tail:double_tail_layout_golden -- --update
-timeout -k 60 -s INT 300 bazel run //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update
+timeout -k 60 -s INT 300 bazel run //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update  # the variant's
 timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
   //ic/framework_tests:double_tail_size_variants_golden -- --update
 timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \

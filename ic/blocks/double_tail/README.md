@@ -30,10 +30,12 @@ outputs.
   `auto` (`place_double_tail`), are routed from three
   [routing pictures](../../ledare/docs/pictures.md) (see [Layout](#layout)).
 * `double_tail_authored_layout.py`: the authored construction of the same
-  routing on the same rows, at the gaps that it needs,
-  `double_tail_authored_layout`, kept beside the
-  pictures as the authored routing API's example of routes that depend on
-  the parameters (see [The authored construction](#the-authored-construction)).
+  routing on the same rows, at the gaps that it needs, `route_authored`,
+  kept beside the pictures as the authored routing API's example of
+  routes that depend on the parameters, which the layout draws where the
+  parameters choose it (`routing: AUTHORED`), as the variant
+  `double_tail_authored` does (see [The authored
+  construction](#the-authored-construction)).
 * `double_tail_spec.py`: the requirements (see below).
 * `double_tail_inspection.py`: reports of either layout's route pairs,
   each against its mirror image (see the
@@ -497,8 +499,9 @@ at the gaps that the layout derives, by 16.3 aF (0.67).
 
 ### The authored construction
 
-`double_tail_authored_layout`, in `double_tail_authored_layout.py`, routes
-the same rows, at the gaps that its own routing needs (above), with the
+`route_authored`, in `double_tail_authored_layout.py`, which the layout
+draws where the parameters choose it (`routing: AUTHORED`), routes the
+same rows, at the gaps that its own routing needs (above), with the
 authored routing API (`ic.ledare.layout.routing`:
 `Design`, collectors, accesses, reflected groups and orders). The pictures
 were drawn from it, and draw the same construction, but for the crossing's
@@ -541,15 +544,22 @@ separation; the pictures draw them at theirs.
 
 The construction's own sizes are the parameter files', but on sky130A
 with the switches in one 3 µm finger, as it was qualified as the block's
-layout; `BUILD.bazel` states them once, for its check, matching and golden
-tests and Ledare's tests of its size variants. At them it passes DRC,
-LVS, the symmetry test and the matching test on both PDKs
-(`:double_tail_authored_check_test_<pdk>`,
-`:double_tail_authored_matching_test_<pdk>`), with the shortfalls of the
-pictures' rows at those sizes, and its golden pins what it draws at them
-(`:double_tail_authored_layout_golden`). At the parameter file's two
-fingers, which the check test draws as a size variant, it passes DRC and
-LVS, and its outputs' capacitances to ground differ by 23.2 aF, 0.95 of
+layout; the variant `double_tail_authored` states them, with `routing:
+AUTHORED`, and its whole suite checks the construction there on both
+PDKs, but for its spec's Monte Carlo and gradients, which it leaves
+unsimulated, which marks it unfinished. On gf180mcuD it routes the
+block's rows at the block's sizes, whose offsets the block's own tests
+measure; on sky130A its switches are one 3 µm finger, as wide as the
+block's two 1.5 µm fingers, at which no test measures its offsets: the
+qualification sweep measured its 3-sigma offset after layout at 23.6 mV,
+against the block's 22.3 mV, and its threshold-gradient sensitivity at
+4.06 µm, against 4.02 µm (qualification/README.md, the table after
+layout). It passes its spec's nominal tests after layout, DRC, LVS, the
+sign-off checks, the symmetry, matching and electromigration tests, with
+the shortfalls of the pictures' rows at those sizes, and its golden pins
+what it draws there. At the parameter file's two fingers, which Ledare's
+variants check test draws as a size variant, it passes DRC and LVS, and
+its outputs' capacitances to ground differ by 23.2 aF, 0.95 of
 the symmetry test's tolerance (0.01 fF and 1 % of the larger), which
 passes, though too narrowly to make those sizes its own; at the gaps
 that the rows stated before they were `auto`, 27.0 aF, 1.07, which
@@ -568,9 +578,10 @@ on gf180mcuD the PMOS latch's and the tail's doubled fingers (the `m1`
 extension, with the axis-side branches and without) and the input tail's
 doubled multiplier (ground joints off the axis), and on sky130A the PMOS
 latch's doubled length (the axis-side branches) and the tail's widths
-times 3/2 (the extension). As the block's layout, it passed the unchanged
-spec after layout on both PDKs, at its own sizes (the qualification); no
-test reruns that.
+times 3/2 (the extension), and the switches' two fingers (the block's
+sizes). As the block's layout, it passed the unchanged spec after layout
+on both PDKs, at its own sizes (the qualification); its variant's suite
+reruns the nominal part of it.
 
 ### Plain pair or quad
 
@@ -825,5 +836,6 @@ after layout; along y every part was under 0.002 µm and 0.015 µV per
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
 with what checked it and what came of it, is in its generated [sign-off
-table](double_tail_signoff.md) ([Sign-off
+table](signoff/double_tail.md), and the authored construction's in
+[double_tail_authored](signoff/double_tail_authored.md) ([Sign-off
 tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

@@ -1861,9 +1861,11 @@ the order drawn, `Composition(("BASE",), ("FIRST", "SECOND"))`, each over
 those before it. The test checks
 the pictures of one module, every one of them, so each layout file with
 pictures has a call of its own; a layout in a file of its own that draws
-over another file's picture names that file's module as `imported`, as the
-StrongARM's four tracks draw over the default's `TAIL`, and that file's own
-call covers the rest of its pictures. Through the names
+over another file's picture names that file's module as `imported`, and
+that file's own call covers the rest of its pictures (Ledare's own
+fixture, `edits_fixture_alternative.py`, is the example, as no block keeps
+its pictures in two files; writing_a_block.md, "Keeping another layout").
+Through the names
 of what the edit moved (most stay the same, see [How elements are
 named](#how-elements-are-named)), the edit must keep the routing graph, up to orders that
 the orders before imply, and the order that the picture states between any

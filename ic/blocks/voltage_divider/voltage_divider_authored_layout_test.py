@@ -1,21 +1,24 @@
 """The divider's authored construction (voltage_divider_authored_layout.py),
-which the block keeps beside its pictures, at the sizes that its targets
-declare: the parameter files' chain of three units, and
-`voltage_divider_units2_2`'s even chain, which turns the first unit over,
-and which of its m1 pins a parent's connect can join. Its DRC and LVS are
-:voltage_divider_authored_check_test_<pdk>."""
+which the block's layout draws where the parameters choose it, at the sizes
+of the targets that choose it: voltage_divider_authored's, the parameter
+files' chain of three units, and voltage_divider_units2_2_authored's, an
+even chain, which turns the first unit over: where it puts its pins, on m1
+on sky130A and on m2 but for the input's on gf180mcuD, and which of them a
+parent's connect can join. Their whole suites check it, its DRC and LVS
+among them (:voltage_divider_authored_<pdk>_drc, ...)."""
 
 import re
 import unittest
 
 from ic.blocks.voltage_divider import (
+    voltage_divider_authored_parameters,
     voltage_divider_parameters,
-    voltage_divider_units2_2_parameters,
+    voltage_divider_units2_2_authored_parameters,
 )
 from ic.blocks.voltage_divider.voltage_divider import voltage_divider
-from ic.blocks.voltage_divider.voltage_divider_authored_layout import (
+from ic.blocks.voltage_divider.voltage_divider_layout import (
     draw_authored,
-    voltage_divider_authored_layout,
+    voltage_divider_layout,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare import parameters
@@ -28,8 +31,10 @@ _PDKS = voltage_divider_parameters.PROCESSES
 # The targets whose parameters the test reads, from their parameters
 # libraries.
 _TARGETS = {
-    "voltage_divider": voltage_divider_parameters.parameters,
-    "voltage_divider_units2_2": voltage_divider_units2_2_parameters.parameters,
+    "voltage_divider_authored": voltage_divider_authored_parameters.parameters,
+    "voltage_divider_units2_2_authored": (
+        voltage_divider_units2_2_authored_parameters.parameters
+    ),
 }
 
 
@@ -47,56 +52,82 @@ def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
     netlist.add("X", child, **{port: port for port in child.pins})
 
 
+# The layers of the construction's pins, by PDK: the input's is the first
+# unit's head on m1 on both; on sky130A the chain runs on m1, as its
+# pictures run it, so the output's is the m1 joint and the ground's the m1
+# wire down to the rail; on gf180mcuD it runs on m2, each head left by two
+# landings, as its pictures run it, so the output's is the m2 joint and the
+# ground's the last head's landings' m2.
+_LAYERS = {
+    "gf180mcuD": {("vin", "m1"), ("out", "m2"), ("vss", "m2")},
+    "sky130A": {("vin", "m1"), ("out", "m1"), ("vss", "m1")},
+}
+
 # The pins of the construction's that a parent's connect joins, by PDK: its
-# via's pad on m1 must fit within a pin's height, which vss's wire down to
-# the rail gives on both PDKs and vin's unit's head on both, 2.09 um tall
-# on sky130A and 0.46 um on gf180mcuD, where the m1 that encloses a matched
-# resistor's contacts by 0.12 um (step 8c) made it taller than the pad
-# (0.23 um before), but not out's joint, an m1 wire of the least width (the
-# pictures' pins are m3, which it joins). connect names a pin that it
+# via's pad on the pin's layer must fit within a pin's height, which vss's
+# wire down to the rail gives on sky130A, its m2 on gf180mcuD, vin's unit's
+# head on both, 2.09 um tall on sky130A and 0.46 um on gf180mcuD, where the
+# m1 that encloses a matched resistor's contacts by 0.12 um (step 8c) made
+# it taller than the pad (0.23 um before), and out's m2 joint on gf180mcuD,
+# 0.46 um wide, but not its m1 joint on sky130A, a wire of the least width
+# (the pictures' pins are m3, which it joins). connect names a pin that it
 # doesn't join, against its via's pad on m1, by PDK.
-_JOINED = {"gf180mcuD": {"vin", "vss"}, "sky130A": {"vin", "vss"}}
+_JOINED = {"gf180mcuD": {"vin", "out", "vss"}, "sky130A": {"vin", "vss"}}
 _PADS = {"gf180mcuD": "0.38", "sky130A": "0.32"}
 
 
 class DividerAuthoredLayoutTest(unittest.TestCase):
-    def test_every_unit_drawn_with_m1_pins(self) -> None:
+    def test_every_unit_drawn_with_its_pins(self) -> None:
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    drawn = voltage_divider_authored_layout.draw(p, pdk)
+                    drawn = voltage_divider_layout.draw(p, pdk)
                     units = p.top_units + p.bottom_units
                     self.assertEqual(drawn.drawn, {f"R{i}": 1 for i in range(units)})
                     self.assertEqual(
                         {(pin.net, pin.layer) for pin in drawn.cell.pins},
-                        {("vin", "m1"), ("out", "m1"), ("vss", "m1")},
+                        _LAYERS[pdk_name],
                     )
                     self.assertNotIn("m3", {s.layer for s in drawn.cell.shapes})
 
     def test_pins_are_where_the_construction_puts_them(self) -> None:
         """The input on the first unit's free head, the output on the joint
-        where the legs meet, ground on the wire to the rail, which the last
-        unit's bottom end meets: the last unit is upright, and the first is
-        turned over, its input at the bottom, if the chain is even."""
+        where the legs meet, ground on the last unit's bottom end, which the
+        wire to the rail meets on sky130A, and its landings' m2 on
+        gf180mcuD: the last unit is upright, and the first is turned over,
+        its input at the bottom, if the chain is even."""
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    layout = Layout(
-                        voltage_divider_authored_layout.schematic(p, pdk), pdk
-                    )
+                    layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
                     result = draw_authored(p, layout)
                     shapes = dict(result.drawn.shapes)
                     pins = {pin.net: pin.rect for pin in layout.cell.pins}
                     first = result.resistors.terminal("R0", "a").rect
                     self.assertEqual(pins["vin"], first)
-                    self.assertEqual(pins["out"], shapes[f"join{p.top_units - 1}"].rect)
-                    self.assertEqual(pins["vss"], shapes["body_return"].rect)
                     last = f"R{p.top_units + p.bottom_units - 1}"
                     end = result.resistors.terminal(last, "b").rect
+                    if pdk_name == "sky130A":
+                        joint = shapes[f"join{p.top_units - 1}"].rect
+                        self.assertEqual(pins["out"], joint)
+                        self.assertEqual(pins["vss"], shapes["body_return"].rect)
+                    else:
+                        # The joint between the legs' heads, on their line,
+                        # and the ground's m2 over the last head.
+                        above = result.resistors.terminal(
+                            f"R{p.top_units - 1}", "b"
+                        ).rect
+                        below = result.resistors.terminal(f"R{p.top_units}", "a").rect
+                        out = pins["out"]
+                        self.assertTrue(above.x0 < out.x0 < out.x1 < below.x1)
+                        self.assertTrue(above.y0 <= out.cy <= above.y1)
+                        vss = pins["vss"]
+                        self.assertTrue(end.x0 < vss.cx < end.x1)
+                        self.assertTrue(end.y0 <= vss.cy <= end.y1)
                     head = result.resistors.terminal(last, "a").rect
                     rail = result.resistors.terminal(last, "body").rect
                     self.assertTrue(rail.cy < end.cy < head.cy)
@@ -112,7 +143,7 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                     with self.subTest(pdk=pdk_name, target=target, net=net):
                         p = params(target, pdk_name)
                         enclosing = Layout(parent(p, pdk), pdk)
-                        enclosing.instance("X", voltage_divider_authored_layout)
+                        enclosing.instance("X", voltage_divider_layout)
                         if net in _JOINED[pdk_name]:
                             enclosing.connect(net)
                         else:
@@ -131,13 +162,19 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                     with self.subTest(pdk=pdk_name, target=target, leg=leg):
                         p = params(target, pdk_name)
                         setattr(p, leg, 0)
-                        layout = Layout(
-                            voltage_divider_authored_layout.schematic(p, pdk), pdk
-                        )
+                        layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
                         with self.assertRaisesRegex(
                             LayoutError, "at least one unit in each leg"
                         ):
                             draw_authored(p, layout)
+
+    def test_an_unknown_routing_is_refused(self) -> None:
+        # An open enum reads an unknown number, which the layout refuses.
+        pdk = pdks.load("sky130A")
+        p = params("voltage_divider_authored", "sky130A")
+        setattr(p, "routing", 7)
+        with self.assertRaisesRegex(LayoutError, "routing 7 is no routing"):
+            voltage_divider_layout.draw(p, pdk)
 
     def test_a_variant_with_an_empty_leg_is_refused(self) -> None:
         # Before the schematic, which would read 0 units as one: a sweep's
@@ -146,7 +183,7 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
         for pdk_name in _PDKS:
             for leg in ("top_units", "bottom_units"):
                 with self.subTest(pdk=pdk_name, leg=leg):
-                    base = params("voltage_divider", pdk_name)
+                    base = voltage_divider_parameters.parameters(pdk_name)
                     with self.assertRaisesRegex(
                         parameters.ParameterError,
                         re.escape(f"variant: {leg} is 0, but must be at least 1"),

@@ -1,21 +1,19 @@
-"""The StrongARM's two layouts, the default (strongarm_layout.py) and the
-alternative (strongarm_four_tracks_layout.py), tested together, as the
-alternative's picture, and so its tests, are the default's but for the
-crossing. The default's picture is kept formatted, draws a pin of each port,
-its inputs' where the parameters state, and its rails to its left and right
-edges, keeps its clock from its outputs, and can't keep its pair clear of the
-clock. The four tracks' picture, the alternative, is kept formatted and draws
-what the default's does but for the crossing, and its cell every diffusion
-within sky130A's 6 um of its taps, which no sign-off test reads.
+"""The StrongARM's layout's two pictures, tested together, as the four
+tracks' picture, and so its tests, are the three levels' but for the
+crossing: the layout draws the three levels (ROUTING), or the four tracks
+(FOUR_TRACKS) where the parameters choose them (`output_crossing`). The
+three levels' picture is kept formatted, draws a pin of each port, its
+inputs' where the parameters state, and its rails to its left and right
+edges, keeps its clock from its outputs, and can't keep its pair clear of
+the clock. The four tracks' picture is kept formatted, draws what the three
+levels' does but for the crossing, and is what the layout draws where the
+parameters choose it.
 
-The default is the block's layout, so DRC, LVS and the parasitic-symmetry
-check are the block's own (:strongarm_<pdk>_drc, :strongarm_<pdk>_lvs and
-:strongarm_<pdk>_symmetry), and :strongarm_layout_golden pins what it
-draws. The alternative's DRC, LVS and parasitic-symmetry check are
-:strongarm_four_tracks_check_test_<pdk>, the matched groups' geometry
-:strongarm_four_tracks_matching_test_<pdk>, and what it draws
-:strongarm_four_tracks_layout_golden. The tests of Ledare that use these
-pictures are in ic/framework_tests.
+The three levels are the block's layout, and the four tracks the variant
+strongarm_four_tracks's, so each one's checks are its target's own: DRC,
+LVS, the sign-off checks, the matching and parasitic-symmetry tests and its
+golden (:strongarm_<pdk>_drc, :strongarm_four_tracks_<pdk>_drc, ...). The
+tests of Ledare that use these pictures are in ic/framework_tests.
 """
 
 import textwrap
@@ -24,30 +22,27 @@ from collections.abc import Sequence
 
 from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_four_tracks_layout import (
-    FOUR_TRACKS,
-    strongarm_four_tracks_layout,
-)
 from ic.blocks.strongarm.strongarm_layout import (
+    FOUR_TRACKS,
     ROUTING,
     SYMMETRY,
     TAIL,
     TECHNIQUES,
+    draw_four_tracks,
     draw_strongarm,
     place_strongarm,
     routing,
+    strongarm_layout,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     clear,
     expand,
     parse,
 )
-from ic.ledare.layout.signoff import tap_distance
-from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
 
@@ -175,18 +170,28 @@ class FourTracksLayoutTest(unittest.TestCase):
         # Twenty-two lines and the text's last line break.
         self.assertEqual(len(default) - at(default, "vdd"), 23)
 
-    def test_sky130A_holds_every_diffusion_within_6_um_of_its_taps(self) -> None:
-        # The four tracks are a layout that the block keeps, which no
-        # sign-off test reads, so this holds its finished cell to sky130A's
-        # 6 um as the sign-off check measures it, until one does.
+    def test_the_layout_draws_it_where_the_parameters_choose_it(self) -> None:
+        # The layout's generator draws the three levels at the parameter
+        # files' crossing and the four tracks where `output_crossing`
+        # chooses them, as the variant strongarm_four_tracks does.
         pdk = pdks.load("sky130A")
-        drawn = strongarm_four_tracks_layout.draw(params("sky130A"), pdk)
-        found = tap_distance.findings(drawn.cell, drawn.schematic.package, Tech(pdk))
-        self.assertTrue(found)
-        for finding in found:
-            with self.subTest(item=finding.item):
-                self.assertEqual(finding.limit, 6)
-                self.assertLessEqual(finding.value, 6)
+        p = params("sky130A")
+        self.assertEqual(p.output_crossing, StrongArmParameters.THREE_LEVELS)
+        four = StrongArmParameters()
+        four.CopyFrom(p)
+        four.output_crossing = StrongArmParameters.FOUR_TRACKS
+        for chosen, draw in ((p, draw_strongarm), (four, draw_four_tracks)):
+            with self.subTest(crossing=chosen.output_crossing):
+                layout = Layout(strongarm(chosen, pdk), pdk)
+                draw(chosen, layout)
+                self.assertEqual(
+                    strongarm_layout.draw(chosen, pdk).cell.shapes,
+                    layout.finish().shapes,
+                )
+        # An open enum reads an unknown number, which the layout refuses.
+        setattr(four, "output_crossing", 7)
+        with self.assertRaisesRegex(LayoutError, "output_crossing 7 is no crossing"):
+            strongarm_layout.draw(four, pdk)
 
 
 if __name__ == "__main__":
