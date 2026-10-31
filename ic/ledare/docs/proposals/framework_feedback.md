@@ -482,18 +482,6 @@ history.
   would keep its stack's cuts. *Proposal:* the cuts between two straps
   drawn from the straps' final shapes, in one place, as many as fit, so
   that every strap that the rows draw holds x.18 by construction.
-- **A contact's via is one cut, however much room its pads leave**
-  (!308). The lowering draws a contact's via as one cut, in its lane, and
-  arrays only where a stated width meets it (pictures.md, `width`), so
-  where native metal grows around an access's landing nothing draws the
-  second cut that fits: 8c's matched heads, 0.46 µm tall to enclose their
-  contacts by 0.12 µm, hold 14 gate accesses' via1s under their m2 tracks
-  with room for a second beside each, which the redundant cuts' check finds
-  and five blocks list (ic/blocks/cuts.bzl). No picture can ask for the
-  second. *Proposal:* a step of the lowering that draws as many cuts as fit
-  at a contact's via, within its native metal and the segment that it
-  joins, as `_strip_cuts` fills a tap's strips; the listings would go with
-  it.
 - **The tap distance that a lowering keeps is the rule at the rows' placed
   space** (!308). `taps.holds` reads each row's reach from the rows as
   placed, where `auto` gaps put an n-well as near n-diffusion as the rules

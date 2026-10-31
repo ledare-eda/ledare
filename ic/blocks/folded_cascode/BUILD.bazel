@@ -1,7 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks:cuts.bzl", "second_via1")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -66,15 +65,6 @@ ledare_block(
             "MB3/M0: same diffusion lengths": {"why": "MB3's fingers are in runs of 2.52 um with MB4's, at the row's ends, and M0's in one of 26.28 um"},
             "MB3/M0: same metal": {"why": "MB3, the tail's diode, two fingers, has no m3 of its own, so its coverage is wherever the bias columns, bnc's and bp's, which the lowering places by wire length against MB3's drain contact, cross its gate, where M0's, of 24 fingers, is the supplies' and the ports' straps' near the axis: at 0.5 um long they covered 24.0 % of MB3's gate area and 23.3 % of M0's, which passed by coincidence, and at 0.56 um, MP.9's twice the least, MB3's gate grows away from that contact under bnc's column, 32.1 % against 21.3 %, past the 1 % that is a tolerance of Ledare's own; a picture places no column by a distance, and the tail's row reordered left MB3 without metal, 0 % (decisions/blocks.md, the folded cascode's lengths)"},
         },
-        "redundant_cuts": second_via1([
-            "bnc",
-            "bp",
-            "bpc",
-            "ibias",
-            "inn",
-            "inp",
-            "x",
-        ]),
         "symmetry": {
             "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.493 fF per finger to x, M10's 0.165 (README.md, Matching)"},
         },

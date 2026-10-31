@@ -13,7 +13,9 @@ rating, Unsupported, as the user asked (!305, decision 9), which since
 support isn't listed or counted, as the user decided on 2026-10-31
 (decision 9); with 8c, the
 StrongARM's ceiling on its clock's coupling on gf180mcuD re-derived, as the
-user asked (2026-10-31, [Steps](#steps), step 8). The four
+user asked (2026-10-31, [Steps](#steps), step 8); and after 8c the
+lowering step that draws as many cuts as fit at a contact's via, which
+removed 8c's 14 listings of redundant cuts (!310). The four
 questions that step 1's probe raised are answered in decisions 3, 4, 7
 and 11, and the decisions are recorded in decisions.md,
 decisions/verification.md, decisions/pdks_and_tools.md,
@@ -25,10 +27,10 @@ decisions/schematics.md. 8b-3's guideline is a hazard of its own,
 ([Steps](#steps), step 8):
 
 - a matched strap's first via1 is left out of the device's cuts, and
-  holding Vn.3iii and Vn.4iii there is a follow-up, to measure first;
-- the lowering step that draws as many cuts as fit at a contact's via is
-  being built as its own merge request, which removes 8c's 14 listings of
-  redundant cuts (ic/blocks/cuts.bzl);
+  holding Vn.3iii and Vn.4iii there is a follow-up, to measure first: the
+  via1s that the lowering fills along a matched head stand as near its
+  ends as m1's least enclosure lets them, so holding 0.12 µm there would
+  pull them in;
 - the qualification records' gf180mcuD sweeps are still to rerun after 8c.
 
 What a `schematic_only` sweep costs for `volts` (step 9, decision 8),
@@ -2356,22 +2358,21 @@ order in which they're built, below the list.
    670 aF doesn't move. Before the re-derivation, 1900 nm kept main's
    margin under 520 aF, in 281.6 µm². Every layout passes DRC, LVS, the
    matching test, the sign-off test and its spec after layout. The matched
-   heads' taller pads hold 14 gate accesses' via1s under their m2 tracks
-   with room for a second, which the lowering doesn't draw, as it draws a
-   contact's via as one cut: the current DAC's 2, the folded cascode's 7,
-   the mirror bank's 1, the low-offset OTA's 2 and the preamplifier's 2
-   are listed under the redundant cuts (ic/blocks/cuts.bzl), until a step
-   of the lowering draws as many cuts as fit at a contact's via, a
-   follow-up to !308 that the user asked for on 2026-10-31, which removes
-   the listings. The qualification records' gf180mcuD sweep figures, of
-   the current mirror's finger counts, the double tail's authored
-   construction, the mirror bank's sweep points and the voltage divider's,
-   are of the layouts before 8c, which they say, until a sweep of each
-   block, which no step runs, refreshes them. *Rejected,* measured:
-   sources and drains alone, sparing the heads, which drew 24 of 25
-   layouts at most 1.6 % larger and listed no redundant cut, but left the
-   matched gates' contacts short of CO.6iii, and the StrongARM's clock
-   coupled 528.5 aF.
+   heads' taller pads hold 25 gate accesses' via1s under their m2 tracks
+   with room for a second, which the lowering drew as one cut: 14 items, a
+   net and via1 each, the current DAC's 2, the folded cascode's 7, the
+   mirror bank's 1, the low-offset OTA's 2 and the preamplifier's 2, were
+   listed under the redundant cuts, until the lowering drew as many cuts
+   as fit at a contact's via, a follow-up to !308 that the user asked for
+   on 2026-10-31 (!310), which removed the listings. The qualification
+   records' gf180mcuD sweep figures, of the current mirror's finger
+   counts, the double tail's authored construction, the mirror bank's
+   sweep points and the voltage divider's, are of the layouts before 8c,
+   which they say, until a sweep of each block, which no step runs,
+   refreshes them. *Rejected,* measured: sources and drains alone, sparing
+   the heads, which drew 24 of 25 layouts at most 1.6 % larger and listed
+   no redundant cut, but left the matched gates' contacts short of
+   CO.6iii, and the StrongARM's clock coupled 528.5 aF.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8). **Built** (!307):
    - `signoff` runs the sign-off checks' action's code on each variant's

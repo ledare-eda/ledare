@@ -22,10 +22,13 @@ the PDK's answer names (`RedundantCutRules.cuts`):
   cut lands on, of each conductor, by the descriptor's enclosures of the
   cut, its sides on two opposite sides and its ends on the other two,
   either way round, and keeps the layer's space from the other and from
-  every other cut of the layer along x or along y (`fits`): room for the
-  single cut and a second, by the descriptor's cut sizes, spaces and
-  enclosures. That the single cut may move to make room, as a tap's strip
-  one cut long centres its cut, is Ledare's reading of "can be added to";
+  every other cut of the layer along x or along y (`cut_room.fits`, by
+  which the lowering places a contact's via's cuts too, so that it draws
+  two wherever this finds room for them on the shapes that it sees, which
+  the finished cell may add to): room for the single cut and a
+  second, by the descriptor's cut sizes, spaces and enclosures. That the
+  single cut may move to make room, as a tap's strip one cut long centres
+  its cut, is Ledare's reading of "can be added to";
   a place that straddles two shapes of a conductor, or nearer another cut
   on a diagonal, as DRC's corner space allows, the check doesn't measure;
   nor a crossing of the two pieces elsewhere, where a cut would be another
@@ -48,6 +51,7 @@ from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell, Nets, Shape
+from ic.ledare.layout.cut_room import Enclosures, fits
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import report_pb2
 from ic.ledare.layout.tech import Tech
@@ -107,99 +111,6 @@ def pieces(rects: Sequence[Rect], nets: Sequence[str]) -> list[int]:
                 if a != b:
                     parent[max(a, b)] = min(a, b)
     return [root(i) for i in range(len(rects))]
-
-
-@dataclass(frozen=True)
-class Enclosures:
-    """How far a cut's conductor below and its conductor above must enclose
-    it: each on two opposite sides, and by its ends on the other two."""
-
-    below: tuple[int, int]
-    above: tuple[int, int]
-
-
-# A closed range of places, (x0, y0, x1, y1), in nm, which may be a line or
-# a point, as a rectangle can't.
-_Range = tuple[int, int, int, int]
-
-
-def _corners(r: Rect, enclosure: tuple[int, int], size: int) -> Iterator[_Range]:
-    """Where the bottom left corner of a cut `size` wide may be within `r`,
-    by `enclosure`, its sides and its ends, either way round."""
-    sides, ends = enclosure
-    for ex, ey in sorted({(sides, ends), (ends, sides)}):
-        x0, y0 = r.x0 + ex, r.y0 + ey
-        x1, y1 = r.x1 - ex - size, r.y1 - ey - size
-        if x0 <= x1 and y0 <= y1:
-            yield x0, y0, x1, y1
-
-
-def fits(
-    lows: Sequence[Rect],
-    highs: Sequence[Rect],
-    others: Sequence[Rect],
-    size: int,
-    space: int,
-    enclosures: Enclosures,
-) -> bool:
-    """Whether two cuts `size` wide fit, `space` apart, each within one of
-    `lows`, the shapes of the conductor below that a single cut lands on,
-    and one of `highs`, of the conductor above, by their `enclosures`, and
-    each `space` from every one of `others`, the layer's other cuts near
-    them, along x or along y: so that the single cut and a second could be
-    drawn there."""
-    free: list[tuple[int, int]] = []
-    for low in lows:
-        for high in highs:
-            if not low.overlaps(high):
-                continue
-            for a in _corners(low, enclosures.below, size):
-                for b in _corners(high, enclosures.above, size):
-                    both = (
-                        max(a[0], b[0]),
-                        max(a[1], b[1]),
-                        min(a[2], b[2]),
-                        min(a[3], b[3]),
-                    )
-                    if both[0] <= both[2] and both[1] <= both[3]:
-                        free += _free(both, others, size, space)
-    if not free:
-        return False
-    pitch = size + space
-    xs = [x for x, _ in free]
-    ys = [y for _, y in free]
-    return max(xs) - min(xs) >= pitch or max(ys) - min(ys) >= pitch
-
-
-def _free(
-    corners: _Range, cuts: Sequence[Rect], size: int, space: int
-) -> list[tuple[int, int]]:
-    """The corners in `corners` that put a cut `size` wide `space` from each
-    of `cuts` along x or along y, at the extremes of where they may be:
-    each cut rules out an open range of corners, so the free corners
-    furthest apart, along x or along y, lie at an end of `corners` or of a
-    range that a cut rules out, both ways."""
-    x0, y0, x1, y1 = corners
-    near = [
-        c
-        for c in cuts
-        if c.x1 + space > x0
-        and c.x0 - space - size < x1
-        and c.y1 + space > y0
-        and c.y0 - space - size < y1
-    ]
-    xs = {x0, x1} | {c.x1 + space for c in near} | {c.x0 - space - size for c in near}
-    ys = {y0, y1} | {c.y1 + space for c in near} | {c.y0 - space - size for c in near}
-    return [
-        (x, y)
-        for x in sorted(x for x in xs if x0 <= x <= x1)
-        for y in sorted(y for y in ys if y0 <= y <= y1)
-        if not any(
-            c.x0 - space - size < x < c.x1 + space
-            and c.y0 - space - size < y < c.y1 + space
-            for c in near
-        )
-    ]
 
 
 @dataclass(frozen=True)

@@ -2096,10 +2096,13 @@ bottom                                              ↓
   pad holds, is the largest array whose pads fit the narrowest of them,
   less the enclosures. GF180MCU keeps 0.36 µm between the cuts of an
   array of 4 × 4 or more (V*.2b), which its descriptor now states.
-- **Pads and landings.** A contact's via stays one cut, as its escape in
+- **Pads and landings.** A contact's via has no array, as its escape in
   the contact's lane is `m1` at its least; a landing on a rail fills the
   rail's height, and a landing on a track (`◆`) the track's width, along
-  its column's.
+  its column's. **Implemented** since !310: a contact's via holds as many
+  cuts as fit within the rows' metal and the segment that it joins
+  (decisions/authored_routing.md, "A contact's via is as many cuts as fit
+  ...").
 - **The metric solve** is unchanged. Where the wider wires need more
   room, `auto` gaps widen to it (gap 19); where a gap is pinned, the
   constraints contradict, and the conflict's lines name the widths and

@@ -1,7 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks:cuts.bzl", "second_via1")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
@@ -139,10 +138,6 @@ ledare_block(
                 "M1/M2: dummies": {"why": _PAIR_DUMMIES},
                 "M3/M4: dummies": {"why": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
             },
-            "redundant_cuts": second_via1([
-                "inn",
-                "inp",
-            ]),
         },
         "sky130A": {"matching": {
             "M1/M2: dummies": {"why": _PAIR_DUMMIES},

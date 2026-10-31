@@ -599,9 +599,10 @@ contacts and vias, recommendations, by a net and the cut's layer:
 ```
 
 The rows fill a tap's strips with as many cuts as fit, so they leave
-none of their own; where a matched head's pad holds a picture's single via1
-with room for a second, the lowering draws one cut, and the block lists it
-(ic/blocks/cuts.bzl).
+none of their own, and the lowering draws as many cuts as fit at a
+contact's via, by this check's rule, on the shapes that it sees, which
+the finished cell may add to: a matched head's pad on gf180mcuD holds its
+gate access's via1s under the track that runs along it.
 
 The matched cuts hold each matched device's contacts, a transistor's on
 its sources, drains and gates and a resistor's on its heads, and the cuts
