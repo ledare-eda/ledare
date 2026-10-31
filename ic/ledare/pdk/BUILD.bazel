@@ -3,11 +3,25 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load(":binary_proto.bzl", "binary_proto")
 load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
+
+# The PDKs' descriptors and sign-off files, which programs load only
+# compiled (`<pdk>_descriptor_binpb` and `<pdk>_signoff_binpb` below), are
+# private to this package, so that no target elsewhere can read one and
+# rerun on an edit of its comments (decisions/pdks_and_tools.md, "A PDK's
+# descriptor and sign-off file are compiled to binary protos, ..."). Bazel
+# 9 exports a source file that a rule here names to every package unless
+# it is declared so.
+exports_files(
+    [pdk + ".textproto" for pdk in PDKS] + [pdk + "_signoff.textproto" for pdk in PDKS],
+    visibility = ["//visibility:private"],
+)
 
 py_library(
     name = "pdk",
@@ -32,6 +46,7 @@ py_library(
 # <variant>_verification, so that a change to the copies doesn't rerun them.
 # The checks and tests that read its answers to what sign-off checks beyond
 # the descriptor's depend on <variant>_signoff too, which nothing else does.
+# The descriptor and the sign-off file reach them compiled (below).
 py_library(
     name = "sky130A",
     data = [
@@ -53,17 +68,20 @@ py_library(
 
 py_library(
     name = "sky130A_descriptor",
-    data = ["sky130A.textproto"],
+    data = [":sky130A_descriptor_binpb"],
     deps = [":pdk"],
 )
 
 # Its answers to what sign-off checks that only checks and tests read, which
-# only they depend on (`pdk.signoff`), apart from the descriptor, which every
+# only they depend on (signoff.py), apart from the descriptor, which every
 # program that draws or simulates loads (`IN_DESCRIPTOR` in pdk.py).
 py_library(
     name = "sky130A_signoff",
-    data = ["sky130A_signoff.textproto"],
-    deps = [":sky130A_descriptor"],
+    data = [":sky130A_signoff_binpb"],
+    deps = [
+        ":signoff",
+        ":sky130A_descriptor",
+    ],
 )
 
 py_library(
@@ -87,17 +105,20 @@ py_library(
 
 py_library(
     name = "gf180mcuD_descriptor",
-    data = ["gf180mcuD.textproto"],
+    data = [":gf180mcuD_descriptor_binpb"],
     deps = [":pdk"],
 )
 
 # Its answers to what sign-off checks that only checks and tests read, which
-# only they depend on (`pdk.signoff`), apart from the descriptor, which every
+# only they depend on (signoff.py), apart from the descriptor, which every
 # program that draws or simulates loads (`IN_DESCRIPTOR` in pdk.py).
 py_library(
     name = "gf180mcuD_signoff",
-    data = ["gf180mcuD_signoff.textproto"],
-    deps = [":gf180mcuD_descriptor"],
+    data = [":gf180mcuD_signoff_binpb"],
+    deps = [
+        ":gf180mcuD_descriptor",
+        ":signoff",
+    ],
 )
 
 # The PDKs' layer properties, for rendering layouts. The PDK targets above
@@ -121,12 +142,15 @@ py_test(
     deps = [
         ":gf180mcuD",
         ":pdk",
+        ":pdk_py_pb2",
         ":sections",
+        ":signoff",
+        ":signoff_py_pb2",
         ":sky130A",
         ":sky130A_signoff",
         "//ic/ledare:units",
-        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/spec",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -139,6 +163,136 @@ proto_library(
 py_proto_library(
     name = "pdk_py_pb2",
     deps = [":pdk_proto"],
+)
+
+# The catalogue of hazards, `Signoff`, and the messages of the answers that
+# only a sign-off file holds, in a proto of their own, which pdk.proto
+# doesn't import, so that no program that draws, plans or simulates depends
+# on it, as each block's `name_signoff_imports_test` holds (ledare.bzl),
+# only those that load a sign-off file (`<pdk>_signoff`) and the tests of
+# a layout's checks, which import it through reading.py: a new hazard
+# reruns no layout and no planning (decisions/pdks_and_tools.md, "A
+# sign-off answer is in a file that only its readers load, ...").
+proto_library(
+    name = "signoff_proto",
+    srcs = ["signoff.proto"],
+    deps = [
+        ":pdk_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "signoff_py_pb2",
+    deps = [":signoff_proto"],
+)
+
+# That the programs that every block's checks share, which draw, verify,
+# simulate or compile a descriptor, carry none of signoff.proto's generated
+# code, as each block's `name_signoff_imports_test` holds its own programs
+# to (ic/ledare/dependency_test.bzl); and, the test of those tests, that
+# programs that load a sign-off file carry it, by the path that they test.
+no_dependency_test(
+    name = "signoff_imports_test",
+    size = "small",
+    forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
+    programs = [
+        ":descriptor_compiler",
+        ":models_tool",
+        "//ic/ledare/layout:drc",
+        "//ic/ledare/layout:extract",
+        "//ic/ledare/layout:lvs",
+        "//ic/ledare/sim:kernel",
+        "//ic/ledare/spec:preparation_merge",
+    ],
+    why = "Programs that draw, verify or simulate may not depend on :signoff_py_pb2 (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
+)
+
+no_dependency_test(
+    name = "signoff_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
+    programs = [
+        ":signoff_compiler",
+        "//ic/ledare/layout/signoff:report",
+    ],
+)
+
+# A PDK's whole catalogue, its descriptor's answers with its sign-off
+# file's, for the checks and tests that read it, through `<pdk>_signoff`.
+py_library(
+    name = "signoff",
+    srcs = ["signoff.py"],
+    deps = [
+        ":pdk",
+        ":pdk_py_pb2",
+        ":signoff_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each PDK's descriptor and sign-off file compiled to the binary protos that
+# programs load, `<pdk>.binpb` and `<pdk>_signoff.binpb`, deterministically
+# (binary_proto.py), so that an edit that changes no answer, as a
+# comment's, reruns these actions alone, whose outputs are the same
+# (decisions/pdks_and_tools.md, "A PDK's descriptor and sign-off file are
+# compiled to binary protos, ..."). The descriptors' compiler depends on
+# pdk.proto alone, so that an edit of signoff.proto reruns no descriptor's
+# compile; the sign-off files' depends on both, which signoff.proto
+# imports.
+[
+    binary_proto(
+        name = pdk + "_descriptor_binpb",
+        src = pdk + ".textproto",
+        out = pdk + ".binpb",
+        compiler = ":descriptor_compiler",
+        message = "ic.ledare.pdk.pdk_pb2.Pdk",
+    )
+    for pdk in PDKS
+]
+
+[
+    binary_proto(
+        name = pdk + "_signoff_binpb",
+        src = pdk + "_signoff.textproto",
+        out = pdk + "_signoff.binpb",
+        compiler = ":signoff_compiler",
+        message = "ic.ledare.pdk.signoff_pb2.Signoff",
+    )
+    for pdk in PDKS
+]
+
+py_binary(
+    name = "descriptor_compiler",
+    srcs = ["binary_proto.py"],
+    main = "binary_proto.py",
+    deps = [
+        ":pdk_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "signoff_compiler",
+    srcs = ["binary_proto.py"],
+    main = "binary_proto.py",
+    deps = [
+        ":pdk_py_pb2",
+        ":signoff_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "binary_proto_test",
+    size = "small",
+    srcs = ["binary_proto_test.py"],
+    deps = [
+        ":descriptor_compiler",
+        ":pdk_py_pb2",
+        ":signoff_py_pb2",
+    ],
 )
 
 # Physical invariants every PDK must satisfy as described and simulated by
@@ -221,6 +375,7 @@ py_test(
         ":mismatch_models",
         ":models_tool",
         ":pdk_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -237,7 +392,7 @@ py_test(
 [
     pdk_models(
         name = pdk + suffix,
-        descriptor = pdk + ".textproto",
+        descriptor = ":" + pdk + "_descriptor_binpb",
         mismatch = mismatch,
         models = "@" + family + "//:" + pdk + "_simulation",
         root = "@" + family + "//:PDK_ROOT",

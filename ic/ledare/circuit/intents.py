@@ -54,7 +54,7 @@ def matched_members(module: circuit_pb2.Module) -> frozenset[str]:
     name: of every group, whatever its level or intents. The rows and the
     resistors draw the cuts of the matched transistors and resistors among
     them, and the sign-off check holds them, by the PDK's figure for a
-    matched device's cuts (`Signoff.matched_cuts` in
+    matched device's cuts (`Pdk.signoff.matched_cuts` in
     ic/ledare/pdk/pdk.proto)."""
     return frozenset(
         member

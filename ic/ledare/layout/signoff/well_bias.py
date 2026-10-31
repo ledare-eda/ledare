@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.signoff import items, report_pb2
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 
 HAZARD = "well_bias"
 
@@ -60,7 +60,7 @@ class Body:
 
 
 def findings(
-    package: circuit_pb2.Package, hazard: pdk_pb2.WellBias
+    package: circuit_pb2.Package, hazard: signoff_pb2.WellBias
 ) -> list[report_pb2.SignoffFinding]:
     """The well bias's findings of the circuit `package`, its top module
     the block's: each device whose body isn't on a net of a port of the
@@ -131,7 +131,7 @@ def bodies(
 
 
 def _finding(
-    body: Body, role: str | None, wanted: str, hazard: pdk_pb2.WellBias
+    body: Body, role: str | None, wanted: str, hazard: signoff_pb2.WellBias
 ) -> report_pb2.SignoffFinding:
     """The finding of `body`, on a net of a port of `role`, or of none,
     where the rule asks for one of `wanted`."""

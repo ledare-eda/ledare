@@ -42,7 +42,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell, Nets, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import report_pb2
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
 HAZARD = "contact_coverage"
 
@@ -207,7 +207,7 @@ def findings(
     cell: Cell,
     package: circuit_pb2.Package,
     descriptor: pdk_pb2.Pdk,
-    hazard: pdk_pb2.ContactCoverage,
+    hazard: signoff_pb2.ContactCoverage,
 ) -> list[report_pb2.SignoffFinding]:
     """The contact coverage's findings of finished `cell`, whose modules
     `package` has, on the PDK of `descriptor`, by its cuts: of the sources and
@@ -299,7 +299,7 @@ def _ranked(
     limit: float,
     unit: str,
     context: str,
-    hazard: pdk_pb2.ContactCoverage,
+    hazard: signoff_pb2.ContactCoverage,
 ) -> list[report_pb2.SignoffFinding]:
     """The findings of `measured`, each item's widest stretch and its value
     in `unit`, against `limit`: those that fall short, worst first, or the

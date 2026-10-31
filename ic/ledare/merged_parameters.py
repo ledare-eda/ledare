@@ -2,8 +2,11 @@
 `<name>_<pdk>_parameters.textproto`: the process's parameter file, with
 the values of ledare_block's `parameters` for the process merged over it
 (`parameters.with_values`), or the values alone where the block has no
-file there; and for a parent, each field that its `children` names filled
-in from that child's built parameters on the process.
+file there, or the file alone, written again, where it states no values,
+so that an edit of the file that changes no value, as a comment's, writes
+the same text and reruns nothing that reads it; and for a parent, each
+field that its `children` names filled in from that child's built
+parameters on the process.
 
 For a ledare_variant, its block's built parameters on the process come
 first: the variant's file there merges over them, as a sweep's variant
@@ -241,6 +244,11 @@ def write(
             )
         return header + "\n" + text_format.MessageToString(result)
     if not children:
+        if path and not values:
+            # The file, written again, so that an edit of it that changes
+            # no value writes the same text.
+            header += f"# The parameters of {source}: {path}\n\n"
+            return header + text_format.MessageToString(result)
         origin = (
             f": {path},\n# with these values merged over it"
             if path

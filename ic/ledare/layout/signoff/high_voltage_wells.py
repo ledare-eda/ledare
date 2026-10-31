@@ -1,11 +1,11 @@
 """The high-voltage wells' check (ic/ledare/docs/proposals/done/signoff.md,
-"Safe operating voltages", on SKY130's high-voltage wells): every well on a net
-above a voltage is covered by a marker, as the PDK's answer to the hazard
-states the rule (`Signoff.high_voltage_wells`, `HighVoltageWellRule` in
-ic/ledare/pdk/pdk.proto), which its sign-off file gives (`pdk.signoff`):
-SKY130's "All nwell connected to voltages greater than 1.8V must be
-enclosed by hvi". It reads the drawn cell and the electromigration check's
-pool:
+"Safe operating voltages", on SKY130's high-voltage wells): every well on a
+net above a voltage is covered by a marker, as the PDK's answer to the
+hazard states the rule (`Signoff.high_voltage_wells`, `HighVoltageWellRule`
+in ic/ledare/pdk/signoff.proto), which its sign-off file gives
+(`signoff.load`): SKY130's "All nwell connected to voltages greater than
+1.8V must be enclosed by hvi". It reads the drawn cell and the
+electromigration check's pool:
 
 - the cell's wells (`wells`): the touching shapes of the rule's layer, flat,
   each a well, on the net of the taps in it (`connectivity`'s rule: an
@@ -63,7 +63,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_measuring
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import Condition
@@ -261,7 +261,7 @@ def _readings(
 
 
 def findings(
-    rule: pdk_pb2.HighVoltageWellRule,
+    rule: signoff_pb2.HighVoltageWellRule,
     found_wells: Sequence[Well],
     markers: Sequence[Rect],
     states: Mapping[At, Mapping[str, float]],
@@ -322,14 +322,14 @@ def measure_target(
     cell: Cell,
     package: circuit_pb2.Package,
     pdk: Pdk,
-    answer: pdk_pb2.HighVoltageWells,
+    answer: signoff_pb2.HighVoltageWells,
     spec: Spec[Any, Any] | None,
     target: str,
     read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
 ) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The report that `target`'s action writes of `cell`, the layout of
     `package`'s top module, whose spec is `spec` (None for a block without
-    one), on `pdk`, which answers the hazard by `answer` (`pdk.signoff`):
+    one), on `pdk`, which answers the hazard by `answer` (`signoff.load`):
     each net that a well is on, its highest voltage at the DC states and
     over the activities' periods that the spec declares, which `read`
     gives at each condition of the pool (`conditions_of`), at those of the

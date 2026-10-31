@@ -315,15 +315,23 @@ requirements on each process, genrules that run those binaries (for a
 parent, `_block_parameters`, a rule that reads its children's targets),
 whose files `name` returns, so that they can't read `name` (a variant
 builds its own from its block's provider, with `_block_parameters` given
-the block, below); `name`, and for an unfinished block or one without a
-spec the target that fails to build in its place; and the purity test of the block's own
-sources, which a variant, without sources, has none of. *Rejected:* the
+the block, below), and which write a block's file again also where it
+merges no values, so that an edit of it that changes no value, as a
+comment's, reruns that action alone and none of the many that read its
+output (!313; pdks_and_tools.md, "A PDK's descriptor and sign-off file
+are compiled to binary protos, ..."); `name`, and for an unfinished block
+or one without a spec the target that fails to build in its place; and the
+purity test of the block's own sources, which a variant, without sources,
+has none of. *Rejected:* the
 built files as rules that read the block's own provider (a cycle, as
 `name` returns them); the purity test as a rule (it checks the files that
 the BUILD file names, and a variant has none); the sweep's arguments in
 its `args`, formatted by the macro (a variant's sweep, which the proposal
 gives every variant, would name its block's entry points, which only the
-block's BUILD file states).
+block's BUILD file states); a block's file itself where it merges no
+values, an alias, as it was until !313 (a comment in the StrongARM's
+gf180mcuD file reran 180 actions, 167 of them planning, in a build of
+every sign-off table).
 
 **A variant is made from its block's target: the block's code and
 binaries, its own files and loading-time facts.** `ledare_variant` and

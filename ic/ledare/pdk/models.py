@@ -17,7 +17,7 @@ sections' (section `a.b` of `lib.spice` and section `b` of
 of every corner or of a MOSFET corner or of a passive corner with it,
 isn't in the copy.
 
-    models --descriptor=<pdk>.textproto --root=<PDK_ROOT's directory>
+    models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
         --variant=<pdk> --output=<directory> [--mismatch]
 """
 
@@ -29,8 +29,6 @@ import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-
-from google.protobuf import text_format
 
 from ic.ledare.pdk import pdk_pb2, sections
 from ic.ledare.pdk.mismatch_models import Dealing
@@ -135,7 +133,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--output", required=True)
     parser.add_argument("--mismatch", action="store_true")
     args = parser.parse_args(argv)
-    descriptor = text_format.Parse(Path(args.descriptor).read_text(), pdk_pb2.Pdk())
+    descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
     simulation = descriptor.simulation
     named = [
         (library.file, library.section)

@@ -4,21 +4,19 @@
     signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
         --report=<path>
 
-It runs the checks of the hazards of the PDK's catalogue that read the
-drawn cell and the circuit alone, on those that the block's layout action
-wrote, the tap distance (tap_distance.py), the tap contacts
-(tap_contacts.py), the contact coverage (contact_coverage.py), the
-redundant cuts (redundant_cuts.py) and the matched cuts (matched_cuts.py),
-of the cell, and the well bias (well_bias.py), of the circuit, and writes
-their
-SignoffReport, binary,
-whether or not the layout passes, with the hazards that the PDK answers as
-unchecked, in its descriptor or its sign-off file (`pdk.signoff`). Its test, `:<block>_<pdk>_signoff`, is
-ic/ledare/layout/reading.py's `signoff`, which judges the report by what
-the target lists; this program holds none of that
-(decisions/verification.md, "No action's program contains a test's
-judging code"). The action names its files by their paths, as Bazel's
-actions do.
+It runs the checks of the hazards of the PDK's catalogue that read the drawn
+cell and the circuit alone, on those that the block's layout action wrote,
+the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
+contact coverage (contact_coverage.py), the redundant cuts
+(redundant_cuts.py) and the matched cuts (matched_cuts.py), of the cell, and
+the well bias (well_bias.py), of the circuit, and writes their
+SignoffReport, binary, whether or not the layout passes, with the hazards
+that the PDK answers as unchecked, in its descriptor or its sign-off file
+(`signoff.load`). Its test, `:<block>_<pdk>_signoff`, is
+ic/ledare/layout/reading.py's `signoff`, which judges the report by what the
+target lists; this program holds none of that (decisions/verification.md,
+"No action's program contains a test's judging code"). The action names its
+files by their paths, as Bazel's actions do.
 """
 
 from __future__ import annotations
@@ -46,14 +44,15 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 
 
 def measure(
     library: cell_pb2.Library,
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
-    answers: pdk_pb2.Signoff | None = None,
+    answers: signoff_pb2.Signoff | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`: what the checks find, and the hazards
@@ -61,13 +60,13 @@ def measure(
     the cell says why in its `errors`, and one that ran without error is
     in its `checked`. The hazards' answers are `answers`, by default the
     PDK's whole catalogue, the descriptor's and its sign-off file's
-    (`pdk.signoff`)."""
+    (`signoff.load`)."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
         )
     cell = from_library(library)
-    signoff = pdk_lib.signoff(pdk) if answers is None else answers
+    signoff = signoff_lib.load(pdk) if answers is None else answers
     found = report.report(cell.name, pdk.name, signoff)
     # The transistors' fingers and the taps, which the tap distance and the
     # tap contacts both read, found once; fingers that can't be recognised
@@ -135,11 +134,11 @@ def measure(
 
 _Answer = (
     pdk_pb2.TapDistance
-    | pdk_pb2.TapContacts
-    | pdk_pb2.ContactCoverage
-    | pdk_pb2.RedundantCuts
+    | signoff_pb2.TapContacts
+    | signoff_pb2.ContactCoverage
+    | signoff_pb2.RedundantCuts
     | pdk_pb2.MatchedCuts
-    | pdk_pb2.WellBias
+    | signoff_pb2.WellBias
 )
 
 

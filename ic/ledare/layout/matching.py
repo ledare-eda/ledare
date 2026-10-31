@@ -162,7 +162,8 @@ from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff as signoff_lib
+from ic.ledare.pdk import signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 
@@ -247,7 +248,7 @@ class Sizes:
     least: Mapping[tuple[str, int], tuple[int, int]]
 
     @staticmethod
-    def of(pdk: Pdk, answer: pdk_pb2.MatchedSizes) -> Sizes | None:
+    def of(pdk: Pdk, answer: signoff_pb2.MatchedSizes) -> Sizes | None:
         """`pdk`'s, by `answer`, its sign-off file's `matching.sizes`; None
         where it doesn't state a multiple, so that the rule isn't held."""
         if answer.WhichOneof("answer") != "least_multiple":
@@ -1370,7 +1371,7 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
         cell,
         schematic.package,
         pdk.name,
-        sizes=Sizes.of(pdk, pdk_lib.signoff(pdk).matching.sizes),
+        sizes=Sizes.of(pdk, signoff_lib.load(pdk).matching.sizes),
         tested=tested_cells(args.tested, cell, pdk, Path),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]

@@ -24,7 +24,8 @@ from ic.ledare.layout.signoff import (
     voltages_report_pb2,
 )
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec import spec_report_pb2
 
 _BLOCK = "//ic/blocks/toy:toy"
@@ -251,7 +252,7 @@ def _reports() -> table.Reports:
             cell="toy",
             pdk="sky130A",
             declared=_DECLARED,
-            rule=pdk_pb2.HighVoltageWellRule(
+            rule=signoff_pb2.HighVoltageWellRule(
                 well="nwell", above=units_pb2.Voltage(volts=1.8), marker="hvi"
             ),
             source="SkyWater's note on hvnwell",
@@ -272,7 +273,7 @@ def _results(
     found = table.lines(
         _BLOCK,
         "sky130A",
-        pdk_lib.signoff(pdk_lib.load("sky130A")),
+        signoff_lib.load(pdk_lib.load("sky130A")),
         reports,
         table.Listed(known, unchecked, _UNFINISHING),
         layout,
@@ -425,7 +426,7 @@ class LinesTest(unittest.TestCase):
         another check's says that none falls short."""
 
         def line(
-            hazard: str, answer: pdk_pb2.MatchedCuts | pdk_pb2.RedundantCuts
+            hazard: str, answer: pdk_pb2.MatchedCuts | signoff_pb2.RedundantCuts
         ) -> table.Line:
             found = report_pb2.SignoffReport(
                 cell="toy", pdk="gf180mcuD", checked=[hazard]
@@ -434,7 +435,7 @@ class LinesTest(unittest.TestCase):
                 hazard, answer, found, table.Listed((), (), _UNFINISHING)
             )
 
-        answers = pdk_lib.signoff(pdk_lib.load("gf180mcuD"))
+        answers = signoff_lib.load(pdk_lib.load("gf180mcuD"))
         none = line("matched_cuts", answers.matched_cuts)
         self.assertEqual((none.result, none.status), ("No matched devices", table.OK))
         cuts = line("redundant_cuts", answers.redundant_cuts)
@@ -444,7 +445,7 @@ class LinesTest(unittest.TestCase):
         """A figure that is the least that a value may be, GF180MCU's LU.7:
         the worst value's ratio to it, below 1 where it falls short, and the
         items at it."""
-        answer = pdk_lib.signoff(pdk_lib.load("gf180mcuD")).tap_contacts
+        answer = signoff_lib.load(pdk_lib.load("gf180mcuD")).tap_contacts
 
         def line(*values: tuple[str, float], known: tuple[str, ...] = ()) -> table.Line:
             found = report_pb2.SignoffReport(
@@ -502,7 +503,7 @@ class LinesTest(unittest.TestCase):
         """The matching line names the guidelines that no rule of the test
         holds, as the PDK's answers say, gf180mcuD's matched-pair
         guidelines."""
-        omissions = pdk_lib.signoff(pdk_lib.load("gf180mcuD")).left_out.matching
+        omissions = signoff_lib.load(pdk_lib.load("gf180mcuD")).left_out.matching
         matching = _reports().matching
         assert matching is not None
         found = table.matching_line(
@@ -515,7 +516,7 @@ class LinesTest(unittest.TestCase):
         self.assertNotIn("Non-minimum size", found.result)
         # sky130A answers the non-minimum size unchecked, which the line
         # says as what the rules leave out.
-        sky130 = table.matching_left_out(pdk_lib.signoff(pdk_lib.load("sky130A")))
+        sky130 = table.matching_left_out(signoff_lib.load(pdk_lib.load("sky130A")))
         self.assertIn(
             _SIZES,
             table.matching_line(
@@ -528,8 +529,8 @@ class LinesTest(unittest.TestCase):
         the non-minimum size holds, and that it states it as a guideline, as
         every guideline's line says (decision 5); an answer that isn't one
         says no such thing."""
-        answers = pdk_pb2.Signoff()
-        answers.CopyFrom(pdk_lib.signoff(pdk_lib.load("gf180mcuD")))
+        answers = signoff_pb2.Signoff()
+        answers.CopyFrom(signoff_lib.load(pdk_lib.load("gf180mcuD")))
         matching = _reports().matching
         assert matching is not None
 
@@ -800,7 +801,7 @@ class LinesTest(unittest.TestCase):
         unchecked; a line checked in part, where no source gives a figure
         for anything that it measured. DRC's, LVS's and the spec's lines are
         never Unlisted, so no process is left without a line."""
-        answers = pdk_lib.signoff(pdk_lib.load("sky130A"))
+        answers = signoff_lib.load(pdk_lib.load("sky130A"))
         answers.ClearField("aging")
         reports = _reports()
         resistors = verification_pb2.MatchingGroup(
@@ -994,7 +995,7 @@ class LinesTest(unittest.TestCase):
         found = table.lines(
             _BLOCK,
             "gf180mcuD",
-            pdk_lib.signoff(pdk_lib.load("gf180mcuD")),
+            signoff_lib.load(pdk_lib.load("gf180mcuD")),
             reports,
             table.Listed((), ("high_voltage_wells|capacitors only",), _UNFINISHING),
             layout=True,
@@ -1030,7 +1031,7 @@ class LinesTest(unittest.TestCase):
         found = table.lines(
             _BLOCK,
             "gf180mcuD",
-            pdk_lib.signoff(pdk_lib.load("gf180mcuD")),
+            signoff_lib.load(pdk_lib.load("gf180mcuD")),
             _reports(),
             table.Listed(unfinishing=_UNFINISHING),
             layout=True,
@@ -1066,7 +1067,7 @@ class LinesTest(unittest.TestCase):
         found = table.lines(
             _BLOCK,
             "sky130A",
-            pdk_lib.signoff(pdk_lib.load("sky130A")),
+            signoff_lib.load(pdk_lib.load("sky130A")),
             reports,
             table.Listed(
                 ("matching|M1/M2: dummies||no room",), (), frozenset({"matching"})

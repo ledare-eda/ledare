@@ -18,13 +18,14 @@ from ic.ledare.layout.signoff import fixtures, main, matched_cuts
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, inp, out
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
-ANSWER = pdk_lib.signoff(GF180).matched_cuts
+ANSWER = signoff_lib.load(GF180).matched_cuts
 
 
 class EnclosureTest(unittest.TestCase):
@@ -149,7 +150,7 @@ class TransistorsTest(unittest.TestCase):
             sorted((s.layer, s.rect, s.net) for _, s in matched.flat()),
             sorted((s.layer, s.rect, s.net) for _, s in plain.flat()),
         )
-        answer = pdk_lib.signoff(SKY130).matched_cuts
+        answer = signoff_lib.load(SKY130).matched_cuts
         self.assertEqual(answer.WhichOneof("answer"), "unchecked")
         block = _pair(pdk, matched=True)
         self.assertEqual(

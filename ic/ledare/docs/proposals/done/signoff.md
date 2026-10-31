@@ -698,11 +698,16 @@ that leaves the file as it was.
   other in its sign-off file. `DescriptorTest` names what is unanswered,
   and the conformance fixtures show whether the named decks' rules catch
   what the descriptor says they do.
-- **A new hazard**: add a field of `Signoff`, its check in
+- **A new hazard**: add a field of `Signoff`, with its message, in
+  ic/ledare/pdk/signoff.proto (!313), its check in
   `ic/ledare/layout/signoff/` and its fixture. Every PDK fails until it
   answers the hazard, in its sign-off file, possibly as unchecked with a
   reason, which the sign-off table then shows; the check's program
-  depends on the file (`//ic/ledare/pdk:<pdk>_signoff`).
+  depends on the file (`//ic/ledare/pdk:<pdk>_signoff`). A hazard that a
+  program which draws or simulates reads is answered in the descriptor
+  instead: its message is pdk.proto's, and `DescriptorSignoff` has a field
+  of the same name, number and message as `Signoff`'s, which pdk_test
+  holds equal.
 
 ## The checks
 

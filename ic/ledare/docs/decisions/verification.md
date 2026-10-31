@@ -627,7 +627,8 @@ it: its name in its deck's report, a KLayout deck's category ("M1.1",
 description alone ("Antenna violation detected at plane metal1"). The
 test (ic/ledare/layout/reading.py's `drc_problems`, whose failures are
 by the key that they fail, which the sign-off table's lines read too)
-loads the PDK's answers itself, `pdk.signoff` of the report's PDK, from its sign-off file,
+loads the PDK's answers itself, `signoff.load` of the report's PDK, from
+its sign-off file,
 `//ic/ledare/pdk:<pdk>_signoff`, which the macro makes a dependency of
 it and no action's program has (pdks_and_tools.md, "A sign-off answer is
 in a file that only its readers load, ..."), and gets what the block lists for `drc` and for each hazard that
@@ -2727,10 +2728,7 @@ guideline's findings in the resistor current check's report and test,
 two keys of one action, as the symmetry test's drops (that report would
 hold two answers' sources, kinds and findings, where every other check of
 the pool reports one hazard's, to save an action of seconds per layout);
-a message of its own in pdk.proto (the same quantity in the same form;
-either change reruns every program, which all load pdk.proto:
-proposals/framework_feedback.md, "A sign-off answer's message in
-pdk.proto reruns every spec's planning").
+a message of its own (the same quantity in the same form).
 
 ## The high-voltage wells' check
 
@@ -2924,7 +2922,7 @@ DRC's, with the KLayout report among its files, LVS's, the sign-off
 checks', the matching, symmetry and electromigration checks', the voltage,
 resistor current and high-voltage wells' checks', and the spec's before
 and after layout. The program loads each process's whole catalogue
-(`pdk.signoff`), for the source of the figures that a check holds where
+(`signoff.load`), for the source of the figures that a check holds where
 its report doesn't carry it (the electromigration limits'), and which
 hazards nothing checks, with why. It judges each report with its test's
 own verdict, the functions that the test calls: reading.py's, DRC's by key

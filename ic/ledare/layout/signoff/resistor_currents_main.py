@@ -9,7 +9,7 @@
 
 `report` reads the circuit that the block's layout action drew, the PDK's
 answer to the hazard, `resistor_currents`, from its sign-off file
-(`pdk.signoff`), and the currents of its DC states and activities from the
+(`signoff.load`), and the currents of its DC states and activities from the
 electromigration check's pool,
 `:<block>_<pdk>_electromigration_simulations`, which it plans none of, so
 that the check simulates nothing of its own (given no pool, as tests and
@@ -35,6 +35,7 @@ from ic.ledare.layout.electromigration.simulation import prepared, simulated
 from ic.ledare.layout.signoff import pool, resistor_currents_report_pb2
 from ic.ledare.layout.signoff.resistor_currents import measure_target
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec.spec import Spec
 
 _Measure = Callable[
@@ -54,7 +55,7 @@ def measuring(hazard: str) -> _Measure:
         package: circuit_pb2.Package,
         spec: Spec[Any, Any] | None,
     ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
-        answer = getattr(pdk_lib.signoff(pdk), hazard)
+        answer = getattr(signoff_lib.load(pdk), hazard)
         read = pool.reader(args, prepared, simulated)
         return measure_target(package.top, pdk, hazard, answer, spec, args.block, read)
 

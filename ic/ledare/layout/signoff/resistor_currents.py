@@ -1,14 +1,14 @@
 """The resistor current check (ic/ledare/docs/proposals/done/signoff.md,
-"Resistor current density"): each resistor's current per um of its width,
-at its use's supplies, against the figure of the PDK's answer to the hazard
+"Resistor current density"): each resistor's current per um of its width, at
+its use's supplies, against the figure of the PDK's answer to the hazard
 (`Signoff.resistor_currents`, `ResistorCurrentFigures` in
-ic/ledare/pdk/pdk.proto), which its sign-off file gives (`pdk.signoff`):
-a limit for a resistor's life (GF180MCU's HRES.11) or the range where its
-models are valid (SKY130's res_high_po), as their `kind` says. The same
-code holds the current that the PDK prefers, a guideline with a figure of
-the same message (`Signoff.preferred_resistor_currents`, SKY130's
-"preferred use" of res_high_po), a check of its own with its own action
-and test, which `measure_target` is given the hazard of.
+ic/ledare/pdk/signoff.proto), which its sign-off file gives
+(`signoff.load`): a limit for a resistor's life (GF180MCU's HRES.11) or the
+range where its models are valid (SKY130's res_high_po), as their `kind`
+says. The same code holds the current that the PDK prefers, a guideline with
+a figure of the same message (`Signoff.preferred_resistor_currents`,
+SKY130's "preferred use" of res_high_po), a check of its own with its own
+action and test, which `measure_target` is given the hazard of.
 
 It reads the electromigration check's pool, which simulates the block's
 schematic under test at the use's temperature and supplies, every MOSFET
@@ -54,7 +54,7 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.layout.signoff.holding import MA_PER_UM, tolerance
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.simulator import STATIC_RELTOL
 from ic.ledare.spec.conditions import Condition
@@ -90,8 +90,8 @@ def current_a(terminals: Mapping[str, float]) -> float:
 
 
 def figure(
-    limits: pdk_pb2.ResistorCurrentFigures, device_class: str, hazard: str
-) -> pdk_pb2.ResistorCurrentFigure:
+    limits: signoff_pb2.ResistorCurrentFigures, device_class: str, hazard: str
+) -> signoff_pb2.ResistorCurrentFigure:
     """The figure of resistor class `device_class` in `limits`, the PDK's
     answer to `hazard`, the field of `Signoff` that the check holds. Raises
     ResistorCurrentsError where the answer gives none, nor why, naming the
@@ -109,7 +109,7 @@ def figure(
 
 def held(
     found: resistor_currents_report_pb2.ResistorCurrentFinding,
-    class_figure: pdk_pb2.ResistorCurrentFigure,
+    class_figure: signoff_pb2.ResistorCurrentFigure,
 ) -> None:
     """Holds `found`'s worst current per um to `class_figure`, its class's
     figure: its limit, their ratio and whether it is over it by more than
@@ -157,7 +157,7 @@ def _finding(
 
 
 def state_findings(
-    limits: pdk_pb2.ResistorCurrentFigures,
+    limits: signoff_pb2.ResistorCurrentFigures,
     devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
     states: Mapping[At, Mapping[str, Mapping[str, float]]],
     hazard: str,
@@ -220,7 +220,7 @@ def measure_target(
     cell: str,
     pdk: Pdk,
     hazard: str,
-    answer: pdk_pb2.ResistorCurrents,
+    answer: signoff_pb2.ResistorCurrents,
     spec: Spec[Any, Any] | None,
     target: str,
     read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
@@ -229,7 +229,7 @@ def measure_target(
     module, whose spec is `spec` (None for a block without one), on `pdk`,
     which answers `hazard`, the field of `Signoff` that the action holds,
     `resistor_currents` or `preferred_resistor_currents`, by `answer`
-    (`pdk.signoff`), and whether it is a guideline: each resistor's
+    (`signoff.load`), and whether it is a guideline: each resistor's
     worst current per um at the DC states that the spec declares, and its
     peak over the activities' periods, which `read` gives at each condition
     (`conditions_of`); without what the target lists, which its test reads.

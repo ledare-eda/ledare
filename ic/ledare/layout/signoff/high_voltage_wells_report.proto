@@ -9,7 +9,7 @@ syntax = "proto3";
 
 package ledare;
 
-import "ic/ledare/pdk/pdk.proto";
+import "ic/ledare/pdk/signoff.proto";
 
 // What the check measured: each net that a well of the rule's layer is on,
 // its highest voltage at the DC states and over the activities' periods

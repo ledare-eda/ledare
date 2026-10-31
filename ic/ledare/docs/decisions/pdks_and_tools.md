@@ -116,6 +116,47 @@ extraction, as it reran every one on both PDKs while `:<pdk>` held them
 (!253). *Rejected:* one target with the copies (every change to them
 reruns every layout's checks).
 
+**A PDK's descriptor and sign-off file are compiled to binary protos,
+which programs load, so that an edit that changes no answer, as a
+comment's, reruns only their compile (asked for by the user, 2026-10-31:
+"It sounds like this textproto, and maybe also others, should be compiled
+to a binary proto and then other actions should read that instead").**
+`binary_proto` (ic/ledare/pdk/binary_proto.bzl) parses `<pdk>.textproto`
+and `<pdk>_signoff.textproto` and writes `<pdk>.binpb` and
+`<pdk>_signoff.binpb`, deterministically, which `pdk.load`, `signoff.load`
+and the models' action read, so that no program's runfiles hold the
+textprotos. An edit of a comment writes the same bytes, so that no action
+that reads them runs again: in a build of every sign-off table, one in
+gf180mcuD.textproto reran 1,054 actions, 0.98 h of action time, every
+layout, planning, DRC, LVS, extraction and check of the PDK, and one in
+gf180mcuD_signoff.textproto 149, every sign-off, matching, resistor
+current and high-voltage wells' report, where each now reruns its compile
+alone (!313). A file that doesn't parse fails at its compile, naming the
+textproto, the line and the column, as does a hazard answered in the wrong
+file, with where to answer it, and an error that names a PDK's file names
+its textproto, which a human edits. The descriptors' compiler depends on
+pdk.proto alone, so that an edit of signoff.proto reruns no descriptor's
+compile. The textprotos are private to ic/ledare/pdk (`exports_files(...,
+visibility = ["//visibility:private"])`), as Bazel 9 exports to every
+package a source file that a rule names, so that a target elsewhere that
+names one fails with a visibility error, and in the package only the
+compiles read them: an aquery finds no other action with one among its
+inputs or runfiles (!313). A block's parameters and requirements reach its
+programs written again by an action, its parameters also where the block
+merges no values (blocks.md, "`ledare_block` states a block's loading-time
+facts, ..."), as textprotos, the format of every block's built parameters;
+the other textprotos are goldens, qualification tables and fixtures, each
+read by a few tests, and sweeps' inputs, which `bazel run` reads.
+*Rejected:* the textprotos in the runfiles, as they were (an edit of a
+comment reran every program that loads them); protoc's `--encode` (its
+errors name the file as `input`, `input:3:9`); one compiler for both
+messages (a new hazard would rerun the descriptors' compiles, for the same
+bytes); the textprotos visible, as Bazel exports them by default (a target
+elsewhere could read one again, and rerun on every comment, without a
+word); a block's built parameters compiled too (every reader of a block's
+parameters, the merge, the sweeps and the tools that print them, reads
+them as text, and writing a block's file again spares as much).
+
 ## Sign-off
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its
@@ -123,12 +164,12 @@ rules, by the figures that Ledare's generic check reads, each with its
 source, or as unchecked with a reason. Ledare never chooses a figure that
 a PDK doesn't publish.** A hazard is something that sign-off checks and
 that a block's own layout or circuit can break, and `Signoff`
-(pdk.proto) has a field for each, which a PDK answers in its descriptor
-where a program that draws or simulates reads it, and else in its sign-off
-file, which only the checks and tests that read it load (decided by the
-user, 2026-10-30: "A sign-off answer is in a file that only its readers
-load, ...", below). Its message's oneof `answer` is, in this order of
-preference:
+(signoff.proto) has a field for each, which a PDK answers in its
+descriptor where a program that draws or simulates reads it, and else in
+its sign-off file, which only the checks and tests that read it load
+(decided by the user, 2026-10-30: "A sign-off answer is in a file that
+only its readers load, ...", below). Its message's oneof `answer` is, in
+this order of preference:
 - `deck`: one of the descriptor's decks, which DRC's action runs, and
   the rules of it that report the hazard, by the names that the DRC
   report gives them (`DrcRule.name`), which only tests read: the
@@ -180,42 +221,64 @@ changed its wording would rename it; no hazard is answered by Magic's DRC,
 and the step that answers one gives its rules names first).
 
 **A sign-off answer is in a file that only its readers load, as a report
-is: a PDK's descriptor holds the answers that a program which draws or
-simulates reads, and its sign-off file, `<pdk>_signoff.textproto`, every
-other, which only the checks and tests that read them load (decided by the
-user, 2026-10-30, editing 2a's `Pdk.signoff`).** `IN_DESCRIPTOR` (pdk.py)
-names the descriptor's, each by its reader: the tap distance and, since
-step 8c, the matched cuts, by which the rows draw (`Tech.tap_distance`,
-`Tech.matched_enclosure`); the voltage figures, by which
-`Conditions.resolve` caps every supply that a test states (`supply_cap`),
-in every program that resolves a condition: the spec checks', the symmetry
-and electromigration checks' planning, the children's tests; and the
-electromigration limits, which the pool's planner reads (`conditions_of`,
-which plans nothing for a use whose temperature they don't cover), and so
-every check of the pool. The sign-off file is a `Signoff` too, in a
-library of its own, `//ic/ledare/pdk:<pdk>_signoff`, on which only the
-programs of the checks that read it depend (the sign-off checks' of the
-cell and the circuit, `//ic/ledare/layout/signoff:report`, which reads the
-well bias and lists the unchecked hazards, on both PDKs' files, the
-resistor currents' and the high-voltage wells', each block's matching
-check's, which reads its PDK's `matching`, and the sweeps', which carry
-both files), the tests that judge
+is, and its message in a proto that only they import: a PDK's descriptor
+holds the answers that a program which draws or simulates reads, and its
+sign-off file, `<pdk>_signoff.textproto`, every other, which only the
+checks and tests that read them load (decided by the user, 2026-10-30,
+editing 2a's `Pdk.signoff`).** The descriptor's `signoff` is a
+`DescriptorSignoff` (pdk.proto), whose fields, `IN_DESCRIPTOR` (pdk.py),
+are the descriptor's hazards, each by its reader: the tap distance and,
+since step 8c, the matched cuts, by which the rows draw
+(`Tech.tap_distance`, `Tech.matched_enclosure`); the voltage figures, by
+which `Conditions.resolve` caps every supply that a test states
+(`supply_cap`), in every program that resolves a condition: the spec
+checks', the symmetry and electromigration checks' planning, the
+children's tests; and the electromigration limits, which the pool's
+planner reads (`conditions_of`, which plans nothing for a use whose
+temperature they don't cover), and so every check of the pool. The
+sign-off file is a `Signoff`, the catalogue (signoff.proto), each of whose
+fields that `DescriptorSignoff` has too is the same, by name, number and
+message (pdk_test.py), in a library of its own,
+`//ic/ledare/pdk:<pdk>_signoff`, on which only the programs of the checks
+that read it depend (the sign-off checks' of the cell and the circuit,
+`//ic/ledare/layout/signoff:report`, which reads the well bias and lists
+the unchecked hazards, on both PDKs' files, the resistor currents' and the
+high-voltage wells', each block's matching check's, which reads its PDK's
+`matching`, and the sweeps', which carry both files), the tests that judge
 their reports or print their sources, the DRC test, by which it tells a
-hazard's rules, and Ledare's tests. `pdk.signoff` loads both files into
-the whole catalogue, fails, naming that library, where the file isn't in
-the runfiles, and refuses a hazard answered in the other file
-(`pdk.whole`), which `DescriptorTest` holds each PDK to. So an edit of one
-of its answers reruns those checks' actions, every matching report of
-the PDK's blocks among them, and those tests, the sweep tests too, and no
-layout, DRC, LVS, extraction, planning or simulation, where an edit of the
-descriptor reruns every layout and every check of both PDKs, as the
-blocks' generators load both descriptors (proposals/framework_feedback.md,
-"A check's figure in the descriptor reruns every program"). A step that
-builds a check answers its hazard in the sign-off file and makes its
-program depend on it; an answer moves to the descriptor only where a
-program that draws or simulates comes to read it. It extends
-verification.md's "A report is in a file that only its readers load" from
-reports to figures.
+hazard's rules, and Ledare's tests. `signoff.load`
+(ic/ledare/pdk/signoff.py) loads both files into the whole catalogue,
+fails, naming that library, where the file isn't in the runfiles, and
+refuses a hazard of the descriptor's answered in the sign-off file
+(`signoff.whole`), which `DescriptorTest` holds each PDK to, as the
+sign-off file's compile does; the descriptor's message has no field for
+another, so that the descriptor's compile fails on one, saying where to
+answer it (binary_proto.py). The messages of the answers that only the
+sign-off file holds are signoff.proto's, with the catalogue's, and
+pdk.proto imports nothing of it, so that no program that draws, plans or
+simulates imports their generated code, only the programs that load a
+sign-off file and the tests of a layout's checks, through reading.py,
+whose DRC verdict reads the catalogue. A cquery found it so (!313), and
+each block's `name_signoff_imports_test` holds it of its layout generator
+and of the programs of its checks that don't load a sign-off file, as
+ic/ledare/pdk's `signoff_imports_test` does of the programs that every
+block's checks share (ic/ledare/dependency_test.bzl). In a build of every
+sign-off table, a new message and field of `Signoff` in pdk.proto reran
+2,513 actions, 3.8 h of action time, every planning, layout and check of
+both PDKs, where in signoff.proto they rerun 261, 0.29 h, the five reports
+of the programs that load a sign-off file and the compiles, and no
+planning (!313). So an edit of one of the file's answers reruns those
+checks' actions, every matching report of the PDK's blocks among them, and
+those tests, the sweep tests too, and no layout, DRC, LVS, extraction,
+planning or simulation, where an edit of a value of the descriptor reruns
+every layout and every check of both PDKs, as the blocks' generators load
+both descriptors (proposals/framework_feedback.md, "An edit to a PDK's
+descriptor reruns every block's layout checks"). A step that builds a
+check answers its hazard in the sign-off file, with its message in
+signoff.proto, and makes its program depend on it; an answer moves to the
+descriptor, and its message to pdk.proto, only where a program that draws
+or simulates comes to read it. It extends verification.md's "A report is
+in a file that only its readers load" from reports to figures.
 *Rejected:* every answer in the descriptor, as 2a had them (an edit of a
 figure that one check reads reran every program); the split by kind, every
 answer but the tap distance in the sign-off file, as !282's review
@@ -228,9 +291,18 @@ loads (an edit of them would spare only the layouts and their DRC, LVS,
 extraction and matching, for a third file); `pdk.load` merging the file
 where a target has it (a program's answers would depend on its
 dependencies, and a check without the file would read an empty answer,
-where `pdk.signoff` fails); a file per hazard (fifteen a PDK, where the
+where `signoff.load` fails); a file per hazard (fifteen a PDK, where the
 actions that read the file are a check's of the pool's results or the
-cell, seconds each).
+cell, seconds each); the sign-off file's messages in pdk.proto, as they
+were until !313 (above); `Pdk.signoff` a `Signoff`, with pdk.proto
+importing signoff.proto (an import cycle as the files stand, as
+signoff.proto imports pdk.proto; with the messages that both use moved,
+every program would import signoff.proto's generated code); the sign-off
+file a message of its own hazards alone, beside the catalogue (its fifteen
+fields declared twice, where the descriptor's four are); the catalogue as
+the two messages, read side by side (`hazards`' reflection and each reader
+of an answer would read two messages); the loader in pdk.py (every program
+imports it).
 
 **A deck's answer is checked on every PDK by a fixture that breaks the
 hazard, drawn with Ledare's API from the PDK's rules: every rule that the
@@ -361,7 +433,7 @@ frame, which no use states).
 **A PDK's well bias is its rules by their names, the n-well's and the
 substrate's, which state no figure: GF180MCU's LU.9 and LU.10, a
 guideline; SKY130's unchecked.** `WellBias.limits` (`WellBiasRules`,
-pdk.proto) names the source's rule that puts an n-well on the highest
+signoff.proto) names the source's rule that puts an n-well on the highest
 potential (`n_well`) and the one that puts the substrate on the lowest
 (`substrate`), which a finding cites, and `source` the document;
 `DescriptorTest` requires both names of an answer by them. It is in the
@@ -430,42 +502,42 @@ forward bias, gives a value over it an infinite ratio, which no
 `at_most` accepts, so such a shortfall can't be listed.
 
 **A PDK's resistor current figures are each resistor class's, a most
-current per µm of its width, its strips' widths summed, each a figure
-that its source states or unchecked with why, with their kind.**
-`ResistorCurrents.limits` (`ResistorCurrentFigures`, pdk.proto) gives each
-`ResistorClass` of the descriptor `at_most_ma_per_um` or a reason, and
-the figures' kind, the voltage figures' (`VoltageFigures.Kind`): gf180mcuD
-its design manual's HRES.11 (10.3), "Maximum current density of Poly2
-resistor", 1 mA per µm, which its deck doesn't code (drm_16), a limit for
-a resistor's life; sky130A `res_high_po`'s "Currents up to 500 µA/µm of
-width", among the device details' "Operating ranges where SPICE models are
-valid", so where its models are valid. Neither says whether its figure is
-an average, an RMS or a peak, so it holds the DC states, and the check
-reports a transient's unchecked (verification.md, "A block's resistors
-are held to the PDK's current figure per µm of their width ..."). The
-current that a PDK prefers, below that figure, is a hazard of its own,
-`preferred_resistor_currents`, answered by the same message, as step 8b-3
-of proposals/done/signoff.md proposed with !306, and the user approved
-with it (verification.md, "The current that a PDK prefers in a resistor is
-a hazard of its own, ...", which weighs it against a second figure of
-`resistor_currents`): sky130A's is the same sentence's "(preferred use ≤
-100 µA/µm)", `guideline` set by its word, of a kind of its own,
-`PREFERRED_USE`, a preference that the source states without a reason,
-within the range where its models are valid, as SkyWater says no more of
-it: its models hold to 500 µA, so the 100 µA is no edge of their
+current per µm of its width, its strips' widths summed, each a figure that
+its source states or unchecked with why, with their kind.**
+`ResistorCurrents.limits` (`ResistorCurrentFigures`, signoff.proto) gives
+each `ResistorClass` of the descriptor `at_most_ma_per_um` or a reason,
+and the figures' kind, the voltage figures' (`VoltageFigures.Kind`):
+gf180mcuD its design manual's HRES.11 (10.3), "Maximum current density of
+Poly2 resistor", 1 mA per µm, which its deck doesn't code (drm_16), a
+limit for a resistor's life; sky130A `res_high_po`'s "Currents up to 500
+µA/µm of width", among the device details' "Operating ranges where SPICE
+models are valid", so where its models are valid. Neither says whether its
+figure is an average, an RMS or a peak, so it holds the DC states, and the
+check reports a transient's unchecked (verification.md, "A block's
+resistors are held to the PDK's current figure per µm of their width
+..."). The current that a PDK prefers, below that figure, is a hazard of
+its own, `preferred_resistor_currents`, answered by the same message, as
+step 8b-3 of proposals/done/signoff.md proposed with !306, and the user
+approved with it (verification.md, "The current that a PDK prefers in a
+resistor is a hazard of its own, ...", which weighs it against a second
+figure of `resistor_currents`): sky130A's is the same sentence's
+"(preferred use ≤ 100 µA/µm)", `guideline` set by its word, of a kind of
+its own, `PREFERRED_USE`, a preference that the source states without a
+reason, within the range where its models are valid, as SkyWater says no
+more of it: its models hold to 500 µA, so the 100 µA is no edge of their
 validity, and nothing says that it bounds a resistor's life. gf180mcuD
-answers it unchecked, as its manual states HRES.11's limit alone. They
-are in the PDKs' sign-off files. `DescriptorTest` requires a figure or a
+answers it unchecked, as its manual states HRES.11's limit alone. They are
+in the PDKs' sign-off files. `DescriptorTest` requires a figure or a
 reason of every resistor class, and of no other, in each answer, and a
 preferred figure below the class's figure where both are given.
 *Rejected:* a figure per strip, by its cell's width (a resistor's strips
-share its current, and a block sizes a resistor by their number); one
-kind for all figures of a PDK (a PDK's sources differ by hazard: SKY130's
+share its current, and a block sizes a resistor by their number); one kind
+for all figures of a PDK (a PDK's sources differ by hazard: SKY130's
 voltage and current figures are both its models', but GF180MCU's are its
 manual's limits); the preferred figure of the kind of the figure beside
 it, `MODEL_VALIDITY`, as !306 first had it (the table would say that the
-models end at 100 µA and that it isn't about a resistor's life, neither
-of which SkyWater says); the preferred figure beside the other in
+models end at 100 µA and that it isn't about a resistor's life, neither of
+which SkyWater says); the preferred figure beside the other in
 `ResistorCurrentFigure` (the catalogue marks a guideline by its answer,
 `guideline`, so each figure would need a mark of its own).
 

@@ -44,7 +44,7 @@ the decks that DRC's action runs, each by its name in its deck's report
 ("M1.1") or Magic's description of it, and, under its own key, each hazard
 of the catalogue that the PDK answers by a deck (`antenna`), whose rules
 it tells from DRC's own by the PDK's answer, from the PDK's sign-off file,
-which it loads itself (`pdk.signoff`, `drc_problems`).
+which it loads itself (`signoff.load`, `drc_problems`).
 `symmetry` reads two checks: `symmetry`, the parasitics that differ from
 their mirror images', "capacitance between M1.d and vss", and the groups'
 parasitic rules but the drops, "M1/M2: same coupling"; and `drops`, the
@@ -111,7 +111,8 @@ from ic.ledare.layout.signoff import (
     voltages_report_pb2,
 )
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 
 
 def _runfile(path: str) -> Path:
@@ -662,13 +663,13 @@ class DrcFinding:
 
 
 def drc_finding(
-    answers: pdk_pb2.Signoff,
+    answers: signoff_pb2.Signoff,
     deck: verification_pb2.DrcDeck,
     rule: verification_pb2.DrcRule,
 ) -> DrcFinding:
     """`rule` of `deck`, under the key that lists it: the hazard whose
     answer by a deck in `answers`, the PDK's whole catalogue
-    (`pdk.signoff`), claims it (`catalogue.claims`), or `drc`. Raises
+    (`signoff.load`), claims it (`catalogue.claims`), or `drc`. Raises
     ValueError for a rule that two answers claim, which a descriptor's test
     refuses (`catalogue.unanswered`)."""
     keys = [
@@ -684,7 +685,7 @@ def drc_finding(
 
 
 def drc_findings(
-    report: verification_pb2.DrcReport, answers: pdk_pb2.Signoff
+    report: verification_pb2.DrcReport, answers: signoff_pb2.Signoff
 ) -> list[DrcFinding]:
     """Each rule of `report` that found violations, by deck, under the key
     that lists it (`drc_finding`)."""
@@ -698,7 +699,7 @@ def drc_findings(
 
 def drc_problems(
     report: verification_pb2.DrcReport,
-    answers: pdk_pb2.Signoff,
+    answers: signoff_pb2.Signoff,
     listed: Mapping[str, Mapping[str, listing.Entry]],
     checked: Collection[str] = (),
 ) -> dict[str, list[str]]:
@@ -836,9 +837,9 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     """The DRC test: the report that its action wrote, by what the target
     lists for `drc` and for the hazards that a deck answers, each under its
     key, which it tells by the PDK's answers, its descriptor's and its
-    sign-off file's (`pdk.signoff`)."""
+    sign-off file's (`signoff.load`)."""
     report = _read(verification_pb2.DrcReport, args.report)
-    answers = pdk_lib.signoff(pdk_lib.load(report.pdk))
+    answers = signoff_lib.load(pdk_lib.load(report.pdk))
     known = listing.known(
         args.known, (DRC, *(hazard for hazard, _ in catalogue.hazards(answers)))
     )
@@ -1053,12 +1054,12 @@ def _source(source: str, guideline: bool) -> str:
 def signoff_summary(
     report: report_pb2.SignoffReport,
     known: Mapping[str, Mapping[str, listing.Entry]],
-    answers: pdk_pb2.Signoff,
+    answers: signoff_pb2.Signoff,
 ) -> str:
     """What the sign-off report says: by hazard, in the catalogue's order,
     each finding, with what the target lists of it, or, of a check that ran
     and found nothing, that none falls short, with the source of its answer
-    in `answers`, the report's PDK's whole catalogue (`pdk.signoff`); then
+    in `answers`, the report's PDK's whole catalogue (`signoff.load`); then
     each hazard that the PDK answers as unchecked, with its reason."""
     lines = [f"Sign-off of {report.cell} on {report.pdk}:"]
     for error in report.errors:
@@ -1090,9 +1091,9 @@ def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
     the target lists for each hazard of the catalogue that the action's
     checks answer, with the sources of the report's PDK's answers, its
     descriptor's and its sign-off file's, which it loads itself
-    (`pdk.signoff`)."""
+    (`signoff.load`)."""
     report = _read(report_pb2.SignoffReport, args.report)
-    answers = pdk_lib.signoff(pdk_lib.load(report.pdk))
+    answers = signoff_lib.load(pdk_lib.load(report.pdk))
     known = {
         hazard: items
         for hazard, items in listing.known(

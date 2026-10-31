@@ -306,7 +306,7 @@ def _net(item):
 #   requires there and refuses elsewhere;
 # - `deck`: whether DRC's action runs it, so that the DRC test reads it:
 #   `drc`, and a hazard of the catalogue (`Signoff` in
-#   ic/ledare/pdk/pdk.proto) that a deck answers, by its field, whose
+#   ic/ledare/pdk/signoff.proto) that a deck answers, by its field, whose
 #   rules the test tells from DRC's own by the PDK's answer;
 # - `spec`: whether the check reads the spec's reports, so that a block
 #   without a spec lists none of it;

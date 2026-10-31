@@ -1,19 +1,21 @@
-# proto-file: ic/ledare/pdk/pdk.proto
+# proto-file: ic/ledare/pdk/signoff.proto
 # proto-message: ledare.Signoff
 
 # sky130A's answers to what sign-off checks that a block's own layout or
-# circuit can break, a hazard a field (`Signoff` in pdk.proto;
-# ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), but for
-# those that a program which draws or simulates reads, which its descriptor,
-# sky130A.textproto, holds (`IN_DESCRIPTOR` in pdk.py). Only the checks and
-# the tests that read these load this file (`//ic/ledare/pdk:sky130A_signoff`,
-# `pdk.signoff`), so that an edit of one reruns them alone
-# (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only its
-# readers load"). Each is answered by one of the descriptor's decks and the
-# rules of it that report the hazard, by the figures that Ledare's check
-# reads, with their source and each with a comment naming its rule, or as
-# unchecked, with the reason. A hazard whose check isn't built yet is
-# unchecked, naming the step of proposals/done/signoff.md that builds it.
+# circuit can break, a hazard a field (`Signoff` in signoff.proto;
+# ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), but
+# for those that a program which draws or simulates reads, which its
+# descriptor, sky130A.textproto, holds (`IN_DESCRIPTOR` in pdk.py). Only the
+# checks and the tests that read these load this file, compiled to
+# sky130A_signoff.binpb (`//ic/ledare/pdk:sky130A_signoff`, `signoff.load`),
+# so that an edit of one reruns them alone, and an edit that changes no
+# answer, as a comment's, its compile alone (decisions/pdks_and_tools.md, "A
+# sign-off answer is in a file that only its readers load"). Each is
+# answered by one of the descriptor's decks and the rules of it that report
+# the hazard, by the figures that Ledare's check reads, with their source
+# and each with a comment naming its rule, or as unchecked, with the reason.
+# A hazard whose check isn't built yet is unchecked, naming the step of
+# proposals/done/signoff.md that builds it.
 
 # SkyWater's antenna rules (rules/antenna.html), which Magic's
 # antennacheck checks (`verification.magic_antenna`), every violation of

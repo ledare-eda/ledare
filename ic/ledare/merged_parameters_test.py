@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from google.protobuf import text_format
 from google.protobuf.message import Message
 
 from ic.ledare import merged_parameters, parameters, units
@@ -99,6 +100,24 @@ class MainTest(_ToolTest):
         # The message's text is the one that the values give.
         expected = parameters.parse(_FILE, Parameters, "f", values)
         self.assertTrue(text.endswith("\n\n" + str(expected)))
+
+    def test_without_values_the_file_is_written_again(self) -> None:
+        """A block that states no values on the process: its file alone,
+        whose edit that changes no value, as a comment's, writes the same
+        text, so that it reruns nothing that reads it."""
+        self.assertEqual(self.run_main({}), (0, ""))
+        text = self.out.read_text()
+        self.assertEqual(
+            text,
+            "# proto-file: ic/ledare/parameters_test.proto\n"
+            "# proto-message: ledare.parameters_test.Parameters\n"
+            "#\n"
+            f"# The parameters of //a:b on sky130A: {self.file}\n\n"
+            + text_format.MessageToString(parameters.parse(_FILE, Parameters)),
+        )
+        self.file.write_text("# A comment.\n" + _FILE)
+        self.assertEqual(self.run_main({}), (0, ""))
+        self.assertEqual(self.out.read_text(), text)
 
     def test_without_a_file_the_values_are_the_parameters(self) -> None:
         self.assertEqual(

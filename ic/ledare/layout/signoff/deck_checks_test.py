@@ -6,7 +6,7 @@ hazard's key, which a BUILD file must be able to list, and no other.
 Starlark can't read a descriptor, so BUILD.bazel passes the keys of
 `CHECKS` that are a deck's but `drc` (`deck`), each `--deck=<key>`, and
 this test reads each PDK's answers, its descriptor's and its sign-off
-file's (`pdk.signoff`).
+file's (`signoff.load`).
 
 Usage: deck_checks_test.py <pdk> ... [--deck=<key> ...]
 """
@@ -19,6 +19,7 @@ import unittest
 
 from ic.ledare.layout.signoff import catalogue
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import signoff as signoff_lib
 
 ARGS = argparse.Namespace()
 
@@ -27,7 +28,7 @@ class DeckChecksTest(unittest.TestCase):
     def test_the_deck_keys_are_the_hazards_that_decks_answer(self) -> None:
         for name in ARGS.pdks:
             with self.subTest(pdk=name):
-                answers = pdk_lib.signoff(pdk_lib.load(name))
+                answers = signoff_lib.load(pdk_lib.load(name))
                 hazards = {hazard for hazard, _ in catalogue.hazards(answers)}
                 self.assertLessEqual(set(ARGS.deck), hazards)
                 self.assertEqual(

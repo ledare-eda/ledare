@@ -41,7 +41,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.signoff import report_pb2, tap_distance, taps
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 
 HAZARD = "tap_contacts"
 
@@ -68,7 +68,7 @@ class _Region:
 def findings(
     cell: Cell,
     package: circuit_pb2.Package,
-    hazard: pdk_pb2.TapContacts,
+    hazard: signoff_pb2.TapContacts,
     *,
     fingers: Sequence[fingers_lib.Finger] | None = None,
     distances: taps.Distances | None = None,
@@ -149,7 +149,7 @@ def _finding(
     key: int | None,
     region: _Region,
     figure: float,
-    hazard: pdk_pb2.TapContacts,
+    hazard: signoff_pb2.TapContacts,
 ) -> report_pb2.SignoffFinding:
     """The finding of `region`, `item`, the substrate where `key` is None,
     against `figure`, a fraction of its channels' area."""

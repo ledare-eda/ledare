@@ -28,6 +28,7 @@ py_library(
     name = "sweep",
     srcs = ["sweep.py"],
     deps = [
+        "//ic/ledare/pdk:signoff",
         ":sweep_py_pb2",
         "//ic/ledare:arguments",
         "//ic/ledare:child",

@@ -649,16 +649,17 @@ layout {
 }
 
 # What sign-off checks that a block's own layout or circuit can break, a
-# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/done/
-# signoff.md, "A catalogue of hazards"), as far as programs that draw or
-# simulate read it (`IN_DESCRIPTOR` in pdk.py): the tap distance, by which
-# the rows draw; the voltages, which cap the supplies that a test states;
-# and the electromigration limits, which the pool's planner reads (pdk.py).
-# The other hazards, which only checks and tests read, are answered in
-# sky130A_signoff.textproto (decisions/pdks_and_tools.md, "A sign-off answer
-# is in a file that only its readers load"). Each is answered by the figures
-# that Ledare's check reads, with their source and each with a comment
-# naming its rule.
+# hazard a field (`Signoff` in signoff.proto;
+# ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), as
+# far as programs that draw or simulate read it (`DescriptorSignoff` in
+# pdk.proto, `IN_DESCRIPTOR` in pdk.py): the tap distance and the matched
+# cuts, by which the rows draw; the voltages, which cap the supplies that a
+# test states; and the electromigration limits, which the pool's planner
+# reads (pdk.py). The other hazards, which only checks and tests read, are
+# answered in sky130A_signoff.textproto (decisions/pdks_and_tools.md, "A
+# sign-off answer is in a file that only its readers load"). Each is
+# answered by the figures that Ledare's check reads, with their source and
+# each with a comment naming its rule.
 signoff {
   # SkyWater's layer table says of areaid.ld (81:14): "Low tap density (15um
   # between taps) area. Must be at least 50um from padframe", whose "6um tap

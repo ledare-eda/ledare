@@ -16,13 +16,14 @@ from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, redundant_cuts
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff as signoff_lib
+from ic.ledare.pdk import signoff_pb2
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
 PDKS = ("gf180mcuD", "sky130A")
 SKY130 = pdk_lib.load("sky130A")
 TECH = Tech(SKY130)
-RULES = pdk_lib.signoff(SKY130).redundant_cuts
+RULES = signoff_lib.load(SKY130).redundant_cuts
 
 # sky130A's via1: its size and space, and the enclosure of it by m1 and by
 # m2, the same on its sides and on its ends (via.4a, via.5a, met2.4,
@@ -167,7 +168,7 @@ class FindingsTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
-                answer = pdk_lib.signoff(pdk).redundant_cuts
+                answer = signoff_lib.load(pdk).redundant_cuts
                 self.assertEqual(
                     redundant_cuts.findings(cell, block.package, Tech(pdk), answer),
                     [],
@@ -189,7 +190,7 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(_items(cell), ["a: via1", "b: via1"])
 
     def test_a_pdk_that_doesn_t_answer_by_its_cuts_finds_nothing(self) -> None:
-        unchecked = pdk_pb2.RedundantCuts()
+        unchecked = signoff_pb2.RedundantCuts()
         unchecked.unchecked.reason = "made up"
         self.assertEqual(
             redundant_cuts.findings(

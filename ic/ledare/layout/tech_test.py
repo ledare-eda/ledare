@@ -19,7 +19,8 @@ from ic.ledare.layout.tech import (
     TechError,
 )
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 
 # Every PDK descriptor in ic/ledare/pdk.
 _PDKS = ("gf180mcuD", "sky130A")
@@ -687,20 +688,20 @@ class DescriptorTest(unittest.TestCase):
 
     def test_every_hazard_is_answered(self) -> None:
         """Every hazard of `Signoff`, found by reflection, in the descriptor
-        or in the PDK's sign-off file (`pdk.signoff`): by a deck that the
+        or in the PDK's sign-off file (`signoff.load`): by a deck that the
         descriptor runs and its rules, by figures with their source, or as
         unchecked with a reason (`catalogue.unanswered`)."""
         for name in _PDKS:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
-                answers = pdk_lib.signoff(pdk)
+                answers = signoff_lib.load(pdk)
                 self.assertEqual(catalogue.unanswered(pdk.descriptor, answers), [])
 
     def test_the_answers_are_split_by_their_readers(self) -> None:
         """The descriptor answers the hazards that programs which draw or
         simulate read (`pdk.IN_DESCRIPTOR`), and the sign-off file every
         other, which only checks and tests read, so that no such program
-        loads them (`pdk.whole`)."""
+        loads them (`signoff.whole`)."""
         for name in _PDKS:
             with self.subTest(pdk=name):
                 signoff = pdk_lib.load(name).descriptor.signoff
@@ -708,7 +709,7 @@ class DescriptorTest(unittest.TestCase):
                     sorted(field.name for field, _ in signoff.ListFields()),
                     sorted(pdk_lib.IN_DESCRIPTOR),
                 )
-                answers = pdk_lib.signoff(pdk_lib.load(name))
+                answers = signoff_lib.load(pdk_lib.load(name))
                 self.assertEqual(
                     sorted(field.name for field, _ in answers.ListFields()),
                     sorted(
@@ -723,25 +724,25 @@ class DescriptorTest(unittest.TestCase):
         rules have no names, or a rule that another answer claims, on a copy
         of gf180mcuD's descriptor, whose decks are KLayout's."""
         loaded = pdk_lib.load("gf180mcuD")
-        whole = pdk_lib.signoff(loaded)
+        whole = signoff_lib.load(loaded)
 
-        def broken(change: Callable[[pdk_pb2.Signoff], object]) -> list[str]:
-            answers = pdk_pb2.Signoff()
+        def broken(change: Callable[[signoff_pb2.Signoff], object]) -> list[str]:
+            answers = signoff_pb2.Signoff()
             answers.CopyFrom(whole)
             change(answers)
             return catalogue.unanswered(loaded.descriptor, answers)
 
-        def magic(signoff: pdk_pb2.Signoff) -> None:
+        def magic(signoff: signoff_pb2.Signoff) -> None:
             signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
 
-        def magic_antenna(signoff: pdk_pb2.Signoff) -> None:
+        def magic_antenna(signoff: signoff_pb2.Signoff) -> None:
             signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_ANTENNA
 
-        def empty(signoff: pdk_pb2.Signoff) -> None:
+        def empty(signoff: signoff_pb2.Signoff) -> None:
             signoff.tap_distance.ClearField("limits")
             signoff.tap_distance.limits.SetInParent()
 
-        def shared(signoff: pdk_pb2.Signoff) -> None:
+        def shared(signoff: signoff_pb2.Signoff) -> None:
             """A rule that two answers claim, which the DRC test couldn't
             list under one hazard's key."""
             signoff.well_bias.deck.CopyFrom(signoff.antenna.deck)
@@ -796,9 +797,9 @@ class DescriptorTest(unittest.TestCase):
         field numbers: a oneof `answer` of the hazard's figures, if any, as
         `limits` (1), a deck's rules (2) and unchecked (3); and `guideline`
         (4) and `source` (5)."""
-        signoff = pdk_pb2.Signoff.DESCRIPTOR
+        signoff = signoff_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
-        hazards = {name for name, _ in catalogue.hazards(pdk_pb2.Signoff())}
+        hazards = {name for name, _ in catalogue.hazards(signoff_pb2.Signoff())}
         self.assertEqual(
             {field.name for field in signoff.fields} - hazards,
             {"left_out", "matching"},
@@ -857,7 +858,7 @@ class DescriptorTest(unittest.TestCase):
         source's rule for each body, which a finding cites: the n-well's and
         the substrate's."""
         for name in _PDKS:
-            answer = pdk_lib.signoff(pdk_lib.load(name)).well_bias
+            answer = signoff_lib.load(pdk_lib.load(name)).well_bias
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertTrue(answer.limits.n_well)
@@ -867,7 +868,7 @@ class DescriptorTest(unittest.TestCase):
         """A PDK that answers the tap contacts by its figure gives a least
         fraction of the channels' area, above 0 and below 1."""
         for name in _PDKS:
-            answer = pdk_lib.signoff(pdk_lib.load(name)).tap_contacts
+            answer = signoff_lib.load(pdk_lib.load(name)).tap_contacts
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertGreater(answer.limits.at_least_fraction, 0)
@@ -880,7 +881,7 @@ class DescriptorTest(unittest.TestCase):
         most squares of it without a cut."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
-            answer = pdk_lib.signoff(pdk).contact_coverage
+            answer = signoff_lib.load(pdk).contact_coverage
             if answer.WhichOneof("answer") != "limits":
                 continue
             with self.subTest(pdk=name):
@@ -901,7 +902,7 @@ class DescriptorTest(unittest.TestCase):
         two fit."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
-            answer = pdk_lib.signoff(pdk).redundant_cuts
+            answer = signoff_lib.load(pdk).redundant_cuts
             if answer.WhichOneof("answer") != "limits":
                 continue
             with self.subTest(pdk=name):
@@ -918,7 +919,7 @@ class DescriptorTest(unittest.TestCase):
         multiple of at least 1 of its classes' least, with its source, or
         unchecked, with why."""
         for name in _PDKS:
-            sizes = pdk_lib.signoff(pdk_lib.load(name)).matching.sizes
+            sizes = signoff_lib.load(pdk_lib.load(name)).matching.sizes
             with self.subTest(pdk=name):
                 kind = sizes.WhichOneof("answer")
                 self.assertIn(kind, ("least_multiple", "unchecked"))
@@ -936,7 +937,7 @@ class DescriptorTest(unittest.TestCase):
         has the rows draw a matched transistor's cuts as any other's."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
-            answer = pdk_lib.signoff(pdk).matched_cuts
+            answer = signoff_lib.load(pdk).matched_cuts
             tech = Tech(pdk)
             with self.subTest(pdk=name):
                 self.assertEqual(
@@ -961,7 +962,7 @@ class DescriptorTest(unittest.TestCase):
         """Each omission that a PDK's answers name, of DRC's decks or of the
         matching test's rules, says what and why."""
         for name in _PDKS:
-            left_out = pdk_lib.signoff(pdk_lib.load(name)).left_out
+            left_out = signoff_lib.load(pdk_lib.load(name)).left_out
             for omission in (*left_out.drc, *left_out.matching):
                 with self.subTest(pdk=name, what=omission.what):
                     self.assertTrue(omission.what)
@@ -976,7 +977,7 @@ class DescriptorTest(unittest.TestCase):
         check holds."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
-            answers = pdk_lib.signoff(pdk)
+            answers = signoff_lib.load(pdk)
             for hazard in ("resistor_currents", "preferred_resistor_currents"):
                 with self.subTest(pdk=name, hazard=hazard):
                     self._resistor_current_figures(pdk, getattr(answers, hazard))
@@ -997,7 +998,7 @@ class DescriptorTest(unittest.TestCase):
                         )
 
     def _resistor_current_figures(
-        self, pdk: pdk_lib.Pdk, answer: pdk_pb2.ResistorCurrents
+        self, pdk: pdk_lib.Pdk, answer: signoff_pb2.ResistorCurrents
     ) -> None:
         self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
         if answer.WhichOneof("answer") != "limits":
@@ -1022,7 +1023,7 @@ class DescriptorTest(unittest.TestCase):
         a well's net; else it answers unchecked."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
-            answer = pdk_lib.signoff(pdk).high_voltage_wells
+            answer = signoff_lib.load(pdk).high_voltage_wells
             with self.subTest(pdk=name):
                 self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
                 if answer.WhichOneof("answer") != "limits":

@@ -33,6 +33,7 @@ py_library(
     deps = [
         ":hazards",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
 
@@ -42,7 +43,10 @@ py_library(
 py_library(
     name = "hazards",
     srcs = ["hazards.py"],
-    deps = ["//ic/ledare/pdk:pdk_py_pb2"],
+    deps = [
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+    ],
 )
 
 # The checks of the hazards that sign-off checks, which the steps of
@@ -73,6 +77,7 @@ py_library(
         "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
 
@@ -247,6 +252,7 @@ py_library(
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
     ],
@@ -265,6 +271,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:signoff",
         "//ic/ledare/spec",
     ],
 )
@@ -307,7 +314,7 @@ py_library(
 proto_library(
     name = "high_voltage_wells_report_proto",
     srcs = ["high_voltage_wells_report.proto"],
-    deps = ["//ic/ledare/pdk:pdk_proto"],
+    deps = ["//ic/ledare/pdk:signoff_proto"],
 )
 
 py_proto_library(
@@ -333,6 +340,7 @@ py_library(
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
         "@pypi//numpy",
@@ -351,6 +359,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:signoff",
         "//ic/ledare/spec",
     ],
 )
@@ -462,6 +471,7 @@ py_test(
         ":voltages_report_py_pb2",
         "//ic/ledare/layout/electromigration:testing",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
 
@@ -493,6 +503,8 @@ py_library(
         "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
 
@@ -551,6 +563,8 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
     ],
@@ -575,6 +589,8 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
     ],
 )
@@ -597,6 +613,8 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
     ],
 )
@@ -619,6 +637,8 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
     ],
 )
@@ -642,6 +662,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:signoff",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
@@ -705,6 +726,7 @@ py_test(
     deps = [
         ":signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -751,6 +773,8 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/spec",
         "//tools/python:protobuf",
@@ -794,6 +818,8 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/spec",
@@ -813,6 +839,7 @@ py_test(
         "//ic/ledare:listing",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
 
@@ -834,6 +861,7 @@ py_library(
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "@pypi//numpy",
@@ -884,6 +912,8 @@ py_library(
             "//ic/ledare/pdk:" + pdk + "_signoff",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/pdk:pdk_py_pb2",
+            "//ic/ledare/pdk:signoff",
+            "//ic/ledare/pdk:signoff_py_pb2",
             "@rules_python//python/runfiles",
         ],
     )
@@ -905,6 +935,7 @@ py_test(
     deps = [
         ":catalogue",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:signoff",
     ] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
 )
 
@@ -937,6 +968,8 @@ py_library(
         "//ic/ledare/layout/electromigration:report",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/spec:reading",
         "//ic/ledare/spec:reports",
         "//ic/ledare/spec:spec_report_py_pb2",
@@ -959,6 +992,8 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",

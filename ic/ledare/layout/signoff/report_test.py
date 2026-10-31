@@ -7,7 +7,7 @@ import unittest
 from google.protobuf import text_format
 
 from ic.ledare.layout.signoff import report
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 
 # Some hazards answered each way, out of the catalogue's order, and others
 # unanswered, which DescriptorTest finds and the report leaves out.
@@ -31,7 +31,7 @@ class ReportTest(unittest.TestCase):
     def test_the_unchecked_hazards_with_their_reasons(self) -> None:
         """Those that the catalogue answers as unchecked, in the
         catalogue's order; none that a deck or figures answer."""
-        toy = text_format.Parse(_TOY, pdk_pb2.Signoff())
+        toy = text_format.Parse(_TOY, signoff_pb2.Signoff())
         found = report.report("inverter", "toy", toy)
         self.assertEqual((found.cell, found.pdk), ("inverter", "toy"))
         self.assertEqual(

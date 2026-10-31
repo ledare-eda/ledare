@@ -10,6 +10,7 @@ load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
+load(":dependency_test.bzl", "no_dependency_test")
 load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished")
 load(":single_cpu.bzl", "single_cpu_action")
 
@@ -1119,7 +1120,8 @@ def ledare_block(
       its targets use them: the file of `parameters_files` with its values
       of `parameters` merged over it, and a parent's children's filled in,
       `name_<pdk>_parameters.textproto` (see ic/ledare/merged_parameters.py),
-      or else an alias of the file.
+      written again where it merges nothing, so that an edit of the file
+      that changes no value reruns that action alone.
     * `name_parameters`: the block's parameters library, for the tests and
       binaries that read its parameters and requirements. It is a module,
       `name_parameters.py`, which a rule writes from the LedareBlockInfo of
@@ -1150,6 +1152,11 @@ def ledare_block(
       (`name_<pdk>_children_arguments`) from the LedareBlockInfo of `name`,
       which names the children, and of the blocks that it depends on.
     * `name_purity`: a test that the block's code has no side effects.
+    * `name_signoff_imports_test`: a test, judged when the build is
+      analysed, that its layout generator and the programs of its checks
+      that don't load a PDK's sign-off file, its planners' and the voltage
+      check's, carry none of signoff.proto's generated code, whose edit
+      would otherwise rerun them (ic/ledare/dependency_test.bzl).
     * `name_signoff_table_check`: a test that `name_signoff.md` in the
       package (or `signoff_table`) is the block's sign-off table: on each
       PDK, a line per check that a foundry's sign-off asks for, but those
@@ -1209,8 +1216,8 @@ def ledare_block(
       the PDK (`antenna`), from the LedareBlockInfo of `name`. The DRC
       test passes when exactly the listed rules fail, each under its key:
       it tells a hazard's rules from DRC's own by the PDK's answer to the
-      hazard (`Signoff` in ic/ledare/pdk/pdk.proto), from the PDK's sign-off
-      file in its runfiles (`//ic/ledare/pdk:<pdk>_signoff`).
+      hazard (`Signoff` in ic/ledare/pdk/signoff.proto), from the PDK's
+      sign-off file in its runfiles (`//ic/ledare/pdk:<pdk>_signoff`).
     * `name_<pdk>_extraction`: the netlist extracted from the layout, with
       parasitic capacitances and wire resistance, and with the schematic's
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
@@ -1295,7 +1302,7 @@ def ledare_block(
       and the test's arguments (`name_<pdk>_electromigration_arguments`)
       from the report and the LedareBlockInfo of `name`.
     * `name_<pdk>_voltages`: a test that the voltages across each device's
-      terminals are within the PDK's figures (`Signoff.voltages` in
+      terminals are within the PDK's figures (`Pdk.signoff.voltages` in
       ic/ledare/pdk/pdk.proto), at the supplies that the use's requirements
       state for its lifetime: the highest supply against each class of the
       block's devices, and each device's terminals at each DC state that the
@@ -1663,6 +1670,7 @@ def ledare_block(
         block = ":" + library,
         processes = processes,
         layout = bool(layout),
+        layout_generator = ":" + name + "_layout_generator" if layout else None,
         spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
@@ -1930,9 +1938,10 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
     them, with its children's filled in (`_block_parameters`), which fails
     for a child without a layout where the parent has one (`layout`); else, where
     the block states `parameters` on the PDK, a file built from them,
-    merged over its file of `parameters_files` if it has one; both
+    merged over its file of `parameters_files` if it has one; else its file
+    of `parameters_files`, written again; each
     `name_<pdk>_parameters.textproto` (see `parameters` and `children` in
-    `ledare_block`). Elsewhere, an alias of its file.
+    `ledare_block`).
     """
 
     # The tool imports the generator from the block's code, `code` (see
@@ -1967,10 +1976,13 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
             )
             built[pdk] = ":" + target
             continue
-        if pdk not in parameters:
-            native.alias(name = target, actual = file)
-            built[pdk] = file
-            continue
+
+        # Written again also where the block states no values on the PDK,
+        # so that an edit of its file that changes no value, as a
+        # comment's, reruns this action alone, whose output is the same,
+        # and none of the many that read it (decisions/pdks_and_tools.md,
+        # "A PDK's descriptor and sign-off file are compiled to binary
+        # protos, ...").
         out = target + ".textproto"
         native.genrule(
             name = target,
@@ -1979,7 +1991,7 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
             cmd = " ".join([
                 "$(execpath :" + tool + ")",
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
-                "--values=" + _quoted(json.encode(parameters[pdk])),
+                "--values=" + _quoted(json.encode(parameters.get(pdk, {}))),
                 "--source=" + _quoted("//%s:%s on %s" % (package, name, pdk)),
                 "--out=$@",
             ] + (["--file=$(execpath " + file + ")"] if file else [])),
@@ -3500,6 +3512,7 @@ def _block_checks(
         shard_count,
         unfinished,
         visibility,
+        layout_generator = None,
         spec = True,
         qualification_table = None,
         signoff_table = None):
@@ -3535,6 +3548,9 @@ def _block_checks(
         process, as `unfinished` in listing.bzl gives it.
       visibility: The parameters library's: the block's, or for a block
         that isn't finished, `name_library`'s.
+      layout_generator: The block's layout generator, which
+        `name_signoff_imports_test` holds with the checks' programs, or None
+        for a variant, which draws with its block's.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep.
       qualification_table: The path in the package of the block's
@@ -3558,6 +3574,11 @@ def _block_checks(
     # process, by "<pdk>|<check>", which the sign-off table is of.
     reports = []
     signoff_reports = {}
+
+    # The block's programs that draw, plan or simulate, or that check
+    # without its PDK's sign-off file, which `name_signoff_imports_test`
+    # holds to carry none of the sign-off file's messages.
+    programs = [layout_generator] if layout_generator else []
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -3580,8 +3601,15 @@ def _block_checks(
                 layout = drawn,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
+            programs.append(":%s_%s_simulations_plan" % (name, pdk))
         if not layout:
             continue
+        programs.append(":%s_%s_symmetry_plan_tool" % (name, pdk))
+        programs += [
+            ":%s_%s_%s_%s" % (name, pdk, check, "plan_tool" if traits.plans else "tool")
+            for check, traits in _POOL_CHECKS.items()
+            if not traits.signoff
+        ]
         _layout_targets(
             name = name + "_" + pdk,
             block = block,
@@ -3610,6 +3638,20 @@ def _block_checks(
                 lvs = name + "_" + pdk + "_lvs_report.binarypb",
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
+            programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
+
+    # That none of them carries signoff.proto's generated code, so that a
+    # new hazard or an edit of a sign-off answer's message reruns none of
+    # them (decisions/pdks_and_tools.md, "A sign-off answer is in a file
+    # that only its readers load, ...").
+    if programs:
+        no_dependency_test(
+            name = name + "_signoff_imports_test",
+            size = "small",
+            programs = programs,
+            forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
+            why = "Its layout generator and the programs of its checks that don't load a sign-off file may not depend on //ic/ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
+        )
 
     # Golden hashes of what the layout generator draws from the parameters
     # on every PDK, which the layout actions drew; see "Changing what
