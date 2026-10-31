@@ -5,8 +5,11 @@ from __future__ import annotations
 import re
 import unittest
 
+from google.protobuf import text_format
+from google.protobuf.descriptor import FieldDescriptor
+
 from ic.ledare import units
-from ic.ledare.pdk import pdk, pdk_pb2, sections
+from ic.ledare.pdk import pdk, pdk_pb2, sections, signoff, signoff_pb2
 from ic.ledare.spec import conditions
 
 _PDKS = ("sky130A", "gf180mcuD")
@@ -142,36 +145,57 @@ class LookupTest(unittest.TestCase):
 
 class SignoffTest(unittest.TestCase):
     """A PDK's answers to what sign-off checks, its descriptor's and its
-    sign-off file's (`pdk.signoff`, `pdk.whole`)."""
+    sign-off file's (`signoff.load`, `signoff.whole`)."""
 
     def test_the_catalogue_is_both_files(self) -> None:
         sky130 = pdk.load("sky130A")
-        answers = pdk.signoff(sky130)
+        answers = signoff.load(sky130)
         self.assertEqual(answers.tap_distance, sky130.descriptor.signoff.tap_distance)
         self.assertTrue(answers.HasField("antenna"))
-        self.assertFalse(sky130.descriptor.signoff.HasField("antenna"))
+
+    def test_the_descriptor_s_hazards_are_the_catalogue_s(self) -> None:
+        """Each field of the descriptor's `DescriptorSignoff`,
+        `IN_DESCRIPTOR`, is the catalogue's of the same name, as the protos
+        declare them: its number, label, type, message and oneof, so that
+        `whole` adds it to the sign-off file's answers."""
+        held = pdk_pb2.DescriptorSignoff.DESCRIPTOR
+        catalogue = signoff_pb2.Signoff.DESCRIPTOR
+        assert held is not None and catalogue is not None
+
+        def declared(field: FieldDescriptor) -> tuple[object, ...]:
+            message = field.message_type
+            oneof = field.containing_oneof
+            return (
+                field.number,
+                field.label,
+                field.type,
+                None if message is None else message.full_name,
+                None if oneof is None else oneof.name,
+            )
+
+        for field in held.fields:
+            with self.subTest(hazard=field.name):
+                same = catalogue.fields_by_name[field.name]
+                self.assertEqual(declared(field), declared(same))
 
     def test_a_hazard_in_the_wrong_file_is_refused(self) -> None:
         """Each hazard in one file, as its readers load it: a hazard that
         programs which draw or simulate read in the descriptor, and every
-        other in the sign-off file."""
-        descriptor = pdk_pb2.Pdk(name="toy")
-        descriptor.signoff.aging.unchecked.reason = "toy's"
-        with self.assertRaisesRegex(
-            pdk.PdkError, "toy.textproto answers aging, which only checks read"
-        ):
-            pdk.whole(descriptor, pdk_pb2.Signoff())
-        answers = pdk_pb2.Signoff()
+        other in the sign-off file. The descriptor's message has no field
+        for another, so that its compile fails on one."""
+        with self.assertRaisesRegex(text_format.ParseError, 'no field named "aging"'):
+            text_format.Parse("signoff { aging {} }", pdk_pb2.Pdk())
+        answers = signoff_pb2.Signoff()
         answers.voltages.unchecked.reason = "toy's"
         with self.assertRaisesRegex(
             pdk.PdkError, "toy_signoff.textproto answers voltages, which programs"
         ):
-            pdk.whole(pdk_pb2.Pdk(name="toy"), answers)
-        descriptor.signoff.ClearField("aging")
+            signoff.whole(pdk_pb2.Pdk(name="toy"), answers)
+        descriptor = pdk_pb2.Pdk(name="toy")
         descriptor.signoff.voltages.unchecked.reason = "toy's"
-        answers = pdk_pb2.Signoff()
+        answers = signoff_pb2.Signoff()
         answers.aging.unchecked.reason = "toy's"
-        whole = pdk.whole(descriptor, answers)
+        whole = signoff.whole(descriptor, answers)
         self.assertEqual(
             sorted(field.name for field, _ in whole.ListFields()),
             ["aging", "voltages"],

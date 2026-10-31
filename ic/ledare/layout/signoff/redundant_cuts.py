@@ -55,7 +55,7 @@ from ic.ledare.layout.cut_room import Enclosures, fits
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import report_pb2
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 
 HAZARD = "redundant_cuts"
 
@@ -230,7 +230,7 @@ def findings(
     cell: Cell,
     package: circuit_pb2.Package,
     tech: Tech,
-    hazard: pdk_pb2.RedundantCuts,
+    hazard: signoff_pb2.RedundantCuts,
 ) -> list[report_pb2.SignoffFinding]:
     """The redundant cuts' findings of finished `cell`, whose modules
     `package` has, on the PDK of `tech`: an item for each net and cut layer

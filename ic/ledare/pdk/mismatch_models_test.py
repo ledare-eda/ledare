@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from google.protobuf import text_format
+
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.mismatch_models import (
     Added,
@@ -219,11 +221,14 @@ simulation {
             (spice / "models.spice").write_text(
                 _MIM + _MIM.replace("mim", "mim_extracted")
             )
-            (Path(directory) / "pdk.textproto").write_text(descriptor)
+            # As the descriptor's compile writes it (binary_proto.py).
+            (Path(directory) / "pdk.binpb").write_bytes(
+                text_format.Parse(descriptor, pdk_pb2.Pdk()).SerializeToString()
+            )
             output = Path(directory) / "out"
             main(
                 [
-                    f"--descriptor={directory}/pdk.textproto",
+                    f"--descriptor={directory}/pdk.binpb",
                     f"--root={root}",
                     "--variant=pdk",
                     f"--output={output}",

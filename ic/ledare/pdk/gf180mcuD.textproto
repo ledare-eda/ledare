@@ -646,16 +646,17 @@ layout {
 }
 
 # What sign-off checks that a block's own layout or circuit can break, a
-# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/done/
-# signoff.md, "A catalogue of hazards"), as far as programs that draw or
-# simulate read it (`IN_DESCRIPTOR` in pdk.py): the tap distance, by which
-# the rows draw; the voltages, which cap the supplies that a test states;
-# and the electromigration limits, which the pool's planner reads (pdk.py).
-# The other hazards, which only checks and tests read, are answered in
-# gf180mcuD_signoff.textproto (decisions/pdks_and_tools.md, "A sign-off
-# answer is in a file that only its readers load"). Each is answered by the
-# figures that Ledare's check reads, with their source and each with a
-# comment naming its rule.
+# hazard a field (`Signoff` in signoff.proto;
+# ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), as
+# far as programs that draw or simulate read it (`DescriptorSignoff` in
+# pdk.proto, `IN_DESCRIPTOR` in pdk.py): the tap distance and the matched
+# cuts, by which the rows draw; the voltages, which cap the supplies that a
+# test states; and the electromigration limits, which the pool's planner
+# reads (pdk.py). The other hazards, which only checks and tests read, are
+# answered in gf180mcuD_signoff.textproto (decisions/pdks_and_tools.md, "A
+# sign-off answer is in a file that only its readers load"). Each is
+# answered by the figures that Ledare's check reads, with their source and
+# each with a comment naming its rule.
 signoff {
   # DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
   # in its n-well, and from a substrate tap to NCOMP outside n-wells, which

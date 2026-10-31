@@ -1,5 +1,6 @@
 // Describes a PDK to Ledare: its device classes, rules, simulation setup and
-// verification files. One textproto per PDK variant, in ic/ledare/pdk/.
+// verification files. One textproto per PDK variant, in ic/ledare/pdk/,
+// compiled to the binary proto that programs load (`pdk.load`).
 //
 // Blocks ask for devices by class (e.g. "core") rather than by cell name, so
 // that the framework never assumes a particular PDK.
@@ -40,12 +41,13 @@ message Pdk {
   // `signoff.electromigration`.
   reserved 12;
 
-  // What sign-off checks that a block can break: a field for each hazard,
-  // every one answered, here those that a program which draws or simulates
-  // reads (`IN_DESCRIPTOR` in pdk.py), and every other in the PDK's sign-off
-  // file, `<name>_signoff.textproto`, a `Signoff` too, which only the
-  // checks and tests that read it load (`pdk.signoff`).
-  Signoff signoff = 13;
+  // What sign-off checks that a block can break, as far as a program that
+  // draws or simulates reads it: the hazards of the catalogue (`Signoff` in
+  // ic/ledare/pdk/signoff.proto) that the descriptor answers. The PDK's
+  // sign-off file, `<name>_signoff.textproto`, a `Signoff`, answers every
+  // other, which only the checks and tests that read it load
+  // (ic/ledare/pdk/signoff.py).
+  DescriptorSignoff signoff = 13;
 }
 
 // MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
@@ -514,156 +516,26 @@ message CapacitorLayout {
   int64 space_nm = 9;
 }
 
-// What sign-off checks that a block's own layout or circuit can break, a
-// field for each hazard (ic/ledare/docs/proposals/done/signoff.md, "A
-// catalogue of hazards"). A descriptor answers every hazard in one of
-// three ways, in this order of preference:
-//
-// * by one of its decks and the rules of it that report the hazard
-//   (`DeckRules`);
-// * by what Ledare's own check of the hazard reads, `limits`, with the
-//   document that it comes from (`source`): its figures, each with a
-//   comment that names its rule, or, of a rule that states no figure, the
-//   rule (GF180MCU's well bias, LU.9 and LU.10);
-// * as unchecked, with the reason (`Unchecked`): what the PDK doesn't
-//   publish, why the hazard doesn't apply, or that its check isn't built
-//   yet.
-//
-// Ledare never chooses a figure that a PDK doesn't publish. A PDK answers
-// the hazards that programs which draw or simulate read in its descriptor,
-// and every other in its sign-off file, which only the checks and tests
-// that read them load, so that an edit of one reruns them alone
-// (`IN_DESCRIPTOR`, `signoff` in pdk.py). ic/ledare/layout/tech_test.py
-// fails a PDK that leaves a field unset or an answer empty, finding the
-// fields by reflection, so that a new hazard fails every PDK until each
-// answers it. A floating gate
-// and a floating conductor aren't hazards here but Ledare's invariants on
-// every PDK, as shorts and opens are, which need no figure.
-message Signoff {
-  // A gate's charge from the conductors on its net while they are etched
-  // (GF180MCU's ANT rules, SkyWater's antenna rules).
-  Hazard antenna = 1;
+// The hazards of the catalogue (`Signoff` in ic/ledare/pdk/signoff.proto)
+// that a PDK answers in its descriptor, as programs that draw or simulate
+// read them: the tap distance and the metal around a matched device's
+// cuts, by which the rows draw (`Tech.tap_distance`,
+// `Tech.matched_enclosure`); the voltage figures, which cap every supply
+// that a test states (`supply_cap` in ic/ledare/spec/conditions.py); and
+// the electromigration limits, which the pool's planner reads
+// (`conditions_of` in ic/ledare/layout/electromigration/simulation.py).
+// Each field is the catalogue's of the same name, number and message
+// (`IN_DESCRIPTOR` in pdk.py, which ic/ledare/pdk/pdk_test.py holds to
+// it). The other hazards' messages, which only the sign-off file answers,
+// are signoff.proto's, which this file doesn't import, so that a new one,
+// or an edit of one, reruns no program that draws or simulates
+// (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
+// its readers load, ...").
+message DescriptorSignoff {
   TapDistance tap_distance = 2;
-  WellBias well_bias = 3;
   Voltages voltages = 4;
-  ResistorCurrents resistor_currents = 5;
-  // Beside it, a guideline with a figure (proposals/done/signoff.md,
-  // "Guidelines with a figure"): the current per um of a resistor's width that
-  // the PDK prefers, SKY130's "preferred use" of res_high_po, below the figure
-  // that `resistor_currents` holds, which the resistor current check's
-  // code holds in a check of its own.
-  ResistorCurrents preferred_resistor_currents = 18;
-  HighVoltageWells high_voltage_wells = 6;
   Electromigration electromigration = 7;
-
-  // Guidelines with a figure (proposals/done/signoff.md, "Guidelines with a
-  // figure"): the area of a tap's contacts against the channels that it guards
-  // (GF180MCU's LU.7);
-  TapContacts tap_contacts = 8;
-  // diffusion and li that no contact covers within a distance (SKY130's
-  // licon.12 and li.2);
-  ContactCoverage contact_coverage = 9;
-  // a connection by one cut where two fit (SKY130's x.18, GF180MCU's notes
-  // on single cuts);
-  RedundantCuts redundant_cuts = 10;
-  // a matched device's contacts and vias without the metal around them that
-  // the PDK asks for "for minimum contact resistance variation" (GF180MCU's
-  // CO.6iii, Vn.3iii and Vn.4iii).
   MatchedCuts matched_cuts = 19;
-
-  // What the PDKs don't publish enough to check (proposals/done/signoff.md,
-  // "What the PDKs don't publish enough to check") and no other check covers,
-  // each answered unchecked with what is missing: hot carriers, BTI and TDDB,
-  // with the duty cycle of a gate's excursions above its DC maximum that
-  // TDDB lifetime would allow;
-  Hazard aging = 11;
-  // the voids that stress opens in metal;
-  Hazard stress_migration = 12;
-  // gradients of a layer's density across a block;
-  Hazard density_gradients = 13;
-  // the heating of a device by its own current and its neighbours';
-  Hazard self_heating = 14;
-  // current that a device injects into the substrate.
-  Hazard substrate_injection = 15;
-
-  // No hazard, but what the checks that sign-off checks leave out of the
-  // source's rules, and why, which the sign-off table says on their lines
-  // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
-  // one and `matching` is a hazard, a message with an `answer`, which the
-  // hazards' readers find by it (ic/ledare/layout/signoff/hazards.py).
-  LeftOut left_out = 16;
-
-  // No hazard either, but what the matching test, whose rules are Ledare's
-  // own on every PDK, holds a PDK's matched devices to by the PDK's own
-  // figures (ic/ledare/layout/matching.py).
-  MatchingFigures matching = 17;
-}
-
-// The PDK's figures that the matching test reads, each a figure with its
-// source or unchecked with why. Only the matching test and the sign-off
-// table read it, in the PDK's sign-off file.
-message MatchingFigures {
-  // The rule "non-minimum size", from moderate up: GF180MCU's MP.9.
-  MatchedSizes sizes = 1;
-}
-
-// The least finger width and length of a matched group's transistors, as
-// a multiple of their class's and polarity's least
-// (`MosfetCell.min_finger_width_nm` and `min_length_nm`).
-message MatchedSizes {
-  oneof answer {
-    // At least 1: GF180MCU's MP.9, "2 or 3X to the minimum design rules",
-    // 2.
-    double least_multiple = 1;
-    Unchecked unchecked = 3;
-  }
-  // As a hazard's: GF180MCU's matched-pair rules are guidelines.
-  bool guideline = 4;
-  // Where `least_multiple` comes from ("GF180MCU design manual, 10.6.2
-  // (MP.9)"); required with it.
-  string source = 5;
-}
-
-// What a check of a layout leaves out of what the PDK's sources state,
-// each with why, for the sign-off table's line of the check: what a deck's
-// options drop, as the descriptor runs it, and the guidelines that a check
-// of Ledare's covers in part. Only the table reads it, in the PDK's sign-off
-// file.
-message LeftOut {
-  // Of DRC's decks, as their options in `Verification` run them: GF180MCU's
-  // `decks=all,-density`.
-  repeated Omission drc = 1;
-  // Of the matching test's rules, which are Ledare's own on every PDK: a
-  // source's matched-pair guidelines that no rule holds, or holds to the
-  // source's words in part.
-  repeated Omission matching = 2;
-}
-
-message Omission {
-  // What is left out, in words, the subject of `reason`'s sentence, as the
-  // table names it: "Density", "MP.10".
-  string what = 1;
-  // The rest of the sentence: how far the check holds it, and why, "isn't
-  // checked: its rules are a die's, ...", which the table writes after
-  // `what`.
-  string reason = 2;
-}
-
-// A hazard that no check of Ledare's reads: one that a deck answers, or
-// that is unchecked, as every hazard is whose check isn't built. The step
-// that builds a check of Ledare's gives its hazard a message of its own,
-// of this shape with what the check reads as `limits` (1) in `answer`, as
-// `TapDistance` has: its figures, or, of a rule that states no figure, a
-// message that names the rule. That keeps the field's wire and text
-// formats.
-message Hazard {
-  oneof answer {
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  // As `TapDistance`'s.
-  bool guideline = 4;
-  string source = 5;
 }
 
 // A hazard that one of the descriptor's decks checks, and the rules of it
@@ -746,131 +618,6 @@ message TapStep {
   int64 distance_nm = 2;
 }
 
-// Each n-well on the highest potential and the substrate on the lowest
-// (GF180MCU's LU.9 and LU.10), which Ledare's check holds in a static form,
-// by the roles of a block's ports: a body that is an n-well, a PMOS's, on a
-// net of a `SUPPLY` port, and one that is the substrate, an NMOS's or a
-// resistor's, on a net of a `GROUND` port, with its children's bodies as
-// the block connects them (ic/ledare/layout/signoff/well_bias.py). No layout
-// generator reads it.
-message WellBias {
-  oneof answer {
-    WellBiasRules limits = 1;
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  // As `TapDistance`'s: GF180MCU's LU.9 and LU.10 are guidelines, which its
-  // deck doesn't code.
-  bool guideline = 4;
-  // Where the rules come from ("GF180MCU design manual, 14.3.1 (LU.9 and
-  // LU.10)"); required with them.
-  string source = 5;
-}
-
-// The source's rules of the well bias, which state no figure, each by its
-// name in the source, which a finding of a body that breaks it cites.
-message WellBiasRules {
-  // That an n-well is on the highest potential: "LU.9".
-  string n_well = 1;
-  // That the substrate is on the lowest: "LU.10".
-  string substrate = 2;
-}
-
-// The contacts of a well's or the substrate's taps against the channels in
-// it (GF180MCU's LU.7), which Ledare's check reads from the drawn cell
-// (ic/ledare/layout/signoff/tap_contacts.py). Only that check and the tests
-// read it, in the PDK's sign-off file.
-message TapContacts {
-  oneof answer {
-    TapContactArea limits = 1;
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  // As `TapDistance`'s: GF180MCU's LU.7 is a guideline, which its deck
-  // doesn't code.
-  bool guideline = 4;
-  // Where `limits` come from ("GF180MCU design manual, 14.3.1 (LU.7)");
-  // required with them.
-  string source = 5;
-}
-
-// The least area of the contacts on a region's taps, as a fraction of the
-// area of the channels in the region, each n-well's and the substrate's
-// (decided by the user, 2026-10-30): GF180MCU's "Total equivalent contact
-// area to the channel area generating substrate current (Poly2 intersecting
-// COMP) should be more than 3%".
-message TapContactArea {
-  // Above 0 and below 1: 0.03.
-  double at_least_fraction = 1;
-}
-
-// Source and drain diffusion and a conductor that no contact reaches within
-// a distance (SKY130's licon.12 and li.2), which Ledare's check reads from
-// the drawn cell (ic/ledare/layout/signoff/contact_coverage.py). Only that
-// check and the tests read it, in the PDK's sign-off file.
-message ContactCoverage {
-  oneof answer {
-    ContactCoverageRules limits = 1;
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  // As `TapDistance`'s: SKY130's licon.12 and li.2 are flagged NC, "not
-  // checked by DRC; it should be used as a guideline only".
-  bool guideline = 4;
-  // Where `limits` come from ("SkyWater's periphery rules, licon.12 and
-  // li.2"); required with them.
-  string source = 5;
-}
-
-// How far a contact may be from a transistor's source or drain, and from a
-// conductor's every stretch; both required.
-message ContactCoverageRules {
-  // The widest stretch of a source or drain, along its gate, that no
-  // contact reaches: SKY130's licon.12, "Max SD width without licon",
-  // 5.7 um.
-  int64 diffusion_without_contact_nm = 1;
-  // The conductors whose stretches that no cut reaches are bounded: SKY130's
-  // li.2, of li.
-  repeated ConductorSquares conductors = 2;
-}
-
-// The longest stretch of a conductor that no cut to it, from below or from
-// above, reaches, over the conductor's width there.
-message ConductorSquares {
-  // A conductor of the descriptor's layout, e.g. "li".
-  string layer = 1;
-  // SKY130's li.2, "Max ratio of length to width of LI without licon or
-  // mcon", 10.
-  double at_most_squares = 2;
-}
-
-// A connection by one cut where its two conductors have room for two
-// (SKY130's x.18; GF180MCU's 7.12 note 2 and 7.14 note 3), which Ledare's
-// check reads from the drawn cell (ic/ledare/layout/signoff/
-// redundant_cuts.py). Only that check and the tests read it, in the PDK's
-// sign-off file.
-message RedundantCuts {
-  oneof answer {
-    RedundantCutRules limits = 1;
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  // As `TapDistance`'s: SKY130's x.18 is flagged RR, "Recommended rule at
-  // any IP level", and GF180MCU's notes number no rule.
-  bool guideline = 4;
-  // Where `limits` come from ("SkyWater's periphery rules, x.18"); required
-  // with them.
-  string source = 5;
-}
-
-// The cuts that the rule holds, each a cut of the descriptor's layout, by
-// its name: SKY130's x.18, "Use redundant mcon, via, via2, via3 and via4",
-// "mcon" to "via4" and "capm_via", which is via3's layer; GF180MCU's every
-// contact and via. A rule that states no figure.
-message RedundantCutRules {
-  repeated string cuts = 1;
-}
-
 // The metal around a matched device's cuts on every side (GF180MCU's
 // CO.6iii, Vn.3iii and Vn.4iii), which Ledare's check reads from the drawn
 // cell (ic/ledare/layout/signoff/matched_cuts.py) and the rows and the
@@ -944,7 +691,7 @@ message VoltageFigures {
     // A use that the PDK's source prefers, without saying why, within the
     // range where its models are valid: SKY130's "preferred use" of
     // res_high_po's current, which no voltage figure is
-    // (`Signoff.preferred_resistor_currents`).
+    // (`Signoff.preferred_resistor_currents` in signoff.proto).
     PREFERRED_USE = 3;
   }
   Kind kind = 1;
@@ -993,87 +740,6 @@ message VoltageFigure {
     Voltage at_most = 1;
     Unchecked unchecked = 2;
   }
-}
-
-// What the resistor current check holds a resistor's current per um of its
-// width to, at the use's supplies, in its DC states
-// (ic/ledare/layout/signoff/resistor_currents.py), which a figure's source
-// states for DC: neither PDK's says whether its figure is an average, an
-// RMS or a peak, so the check reports a transient's as unchecked. The
-// answer of two hazards, `resistor_currents` and
-// `preferred_resistor_currents`, a guideline, each of which the check
-// holds in an action of its own. Only that check and the tests read it, in
-// the PDK's sign-off file.
-message ResistorCurrents {
-  oneof answer {
-    ResistorCurrentFigures limits = 1;
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  bool guideline = 4;
-  // Where `limits` come from ("GF180MCU design manual, 10.4: HRES.11");
-  // required with them.
-  string source = 5;
-}
-
-// A figure for each resistor class of the descriptor, or why the source
-// gives none.
-message ResistorCurrentFigures {
-  // What the figures are, as the voltage figures' kinds.
-  VoltageFigures.Kind kind = 1;
-  // One for each `ResistorClass` of the descriptor, by its name, and for no
-  // other.
-  repeated ResistorCurrentFigure resistors = 2;
-}
-
-message ResistorCurrentFigure {
-  string device_class = 1;
-  oneof figure {
-    // The most current per um of a resistor's width, each strip's width
-    // times their number (`multiplier`), in mA.
-    double at_most_ma_per_um = 2;
-    Unchecked unchecked = 3;
-  }
-}
-
-// What the high-voltage wells' check holds a layout's wells to: a well on a
-// net above a voltage inside a marker (ic/ledare/layout/signoff/
-// high_voltage_wells.py), which reads each well's net's voltage at the DC
-// states and over the activities' periods, at the supply that the rule
-// states, and the drawn marker. Only that check and the tests read it, in
-// the PDK's sign-off file.
-message HighVoltageWells {
-  oneof answer {
-    HighVoltageWellRule limits = 1;
-    DeckRules deck = 2;
-    Unchecked unchecked = 3;
-  }
-  bool guideline = 4;
-  // Where `limits` come from ("SkyWater's periphery rules, ..."); required
-  // with them.
-  string source = 5;
-}
-
-// The rule: every shape of `well` whose net is above `above` at the
-// supply that `supply_scale` states is covered by `marker`'s shapes.
-message HighVoltageWellRule {
-  // A layer of the descriptor's layout, e.g. "nwell".
-  string well = 1;
-  // The voltage that the rule names: a well's net's above it at
-  // `supply_scale`, at its every corner, DC state and activity, needs the
-  // marker.
-  Voltage above = 2;
-  // The marker's layer, e.g. "hvi": where the descriptor's layout has no
-  // such layer, no cell draws it, and every well above `above` falls short.
-  string marker = 3;
-  // The supply, as a scale of the use's nominal supplies, at which the
-  // check reads a well's net, which the rule's source gives, as its
-  // voltage names: of the conditions that the use's lifetime states, those
-  // at this scale (`Condition.supply_scale`). Required; a use that states
-  // none fails the check. SKY130's is 1.0, its nominal supply: its 1.8 V
-  // names the core devices' domain, which the supplies' tolerance takes to
-  // 1.95 V at 1.083 of it (decided by the user, 2026-10-30).
-  double supply_scale = 4;
 }
 
 // What the electromigration check holds a layout's wires and cuts to, and

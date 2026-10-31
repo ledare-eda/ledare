@@ -30,7 +30,8 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.layout.signoff.testing import LoadedSpec, loaded_spec
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
 
@@ -38,12 +39,12 @@ GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
 
 
-def _answer(pdk: pdk_lib.Pdk) -> pdk_pb2.ResistorCurrents:
-    return pdk_lib.signoff(pdk).resistor_currents
+def _answer(pdk: pdk_lib.Pdk) -> signoff_pb2.ResistorCurrents:
+    return signoff_lib.load(pdk).resistor_currents
 
 
-def _preferred(pdk: pdk_lib.Pdk) -> pdk_pb2.ResistorCurrents:
-    return pdk_lib.signoff(pdk).preferred_resistor_currents
+def _preferred(pdk: pdk_lib.Pdk) -> signoff_pb2.ResistorCurrents:
+    return signoff_lib.load(pdk).preferred_resistor_currents
 
 
 def _resistor(width_nm: int = 350, multiplier: int = 2) -> circuit_pb2.Device:
@@ -130,7 +131,7 @@ class PartsTest(unittest.TestCase):
         """Within the operating point's reltol of itself, as holding_test.py
         holds a current per um; a figure that the source leaves out holds
         nothing."""
-        holding = pdk_pb2.ResistorCurrentFigure(
+        holding = signoff_pb2.ResistorCurrentFigure(
             device_class="poly_high", at_most_ma_per_um=0.5
         )
         for ma_per_um, over in ((0.5 * (1 + 5e-7), False), (0.501, True)):
@@ -141,7 +142,7 @@ class PartsTest(unittest.TestCase):
                 resistor_currents.held(found, holding)
                 self.assertEqual(found.over, over)
                 self.assertAlmostEqual(found.ratio, ma_per_um / 0.5)
-        unchecked = pdk_pb2.ResistorCurrentFigure(
+        unchecked = signoff_pb2.ResistorCurrentFigure(
             device_class="poly_high", unchecked=pdk_pb2.Unchecked(reason="none")
         )
         found = resistor_currents_report_pb2.ResistorCurrentFinding(ma_per_um=9)
@@ -238,7 +239,9 @@ class MeasureTargetTest(unittest.TestCase):
         ) -> Mapping[At, Measured]:
             raise AssertionError("read")
 
-        unanswered = pdk_pb2.ResistorCurrents(unchecked=pdk_pb2.Unchecked(reason="r"))
+        unanswered = signoff_pb2.ResistorCurrents(
+            unchecked=pdk_pb2.Unchecked(reason="r")
+        )
         report = resistor_currents.measure_target(
             "t",
             GF180,
@@ -294,13 +297,13 @@ class MeasureTargetTest(unittest.TestCase):
         """The same load against a guideline's figure, made up on gf180mcuD,
         whose own answer is unchecked: 0.3 mA in its 1 um, 3 of 0.1 mA per
         um, over it, and the report marked a guideline."""
-        guideline = pdk_pb2.ResistorCurrents(
+        guideline = signoff_pb2.ResistorCurrents(
             source="a guideline",
             guideline=True,
-            limits=pdk_pb2.ResistorCurrentFigures(
+            limits=signoff_pb2.ResistorCurrentFigures(
                 kind=pdk_pb2.VoltageFigures.RELIABILITY,
                 resistors=[
-                    pdk_pb2.ResistorCurrentFigure(
+                    signoff_pb2.ResistorCurrentFigure(
                         device_class="poly_high", at_most_ma_per_um=0.1
                     )
                 ],
@@ -322,7 +325,7 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertAlmostEqual(load.ratio, 3.0)
 
     def test_an_answer_by_a_deck_names_its_hazard(self) -> None:
-        decked = pdk_pb2.ResistorCurrents(deck=pdk_pb2.DeckRules())
+        decked = signoff_pb2.ResistorCurrents(deck=pdk_pb2.DeckRules())
         report = resistor_currents.measure_target(
             "t",
             GF180,

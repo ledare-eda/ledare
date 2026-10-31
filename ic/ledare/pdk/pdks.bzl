@@ -2,9 +2,10 @@
 parameters and requirements by (ledare_block checks the keys against them).
 
 Each has its targets in this package: `:<pdk>`, its descriptor
-`<pdk>.textproto`, its conformance test and the copies of its models that
-simulations include, `<pdk>_models` and `<pdk>_mismatch_models`. A new PDK
-is added here with them.
+`<pdk>.textproto` and its sign-off file `<pdk>_signoff.textproto`, each
+compiled to the binary proto that programs load, its conformance test and
+the copies of its models that simulations include, `<pdk>_models` and
+`<pdk>_mismatch_models`. A new PDK is added here with them.
 """
 
 PDKS = [

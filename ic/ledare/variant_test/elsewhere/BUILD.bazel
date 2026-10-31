@@ -55,7 +55,7 @@ layout_action_test(
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
     inputs = {
-        "--base": "ic/ledare/variant_test/parameters/gf180mcuD.textproto",
+        "--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.textproto",
         "--file": "ic/ledare/variant_test/elsewhere/wide.textproto",
     },
     mnemonic = "LedareParameters",
@@ -215,7 +215,7 @@ layout_action_test(
     ],
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ic/ledare/variant_test/parameters/gf180mcuD.textproto"},
+    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.textproto"},
     mnemonic = "LedareParameters",
     outputs = {"--out": "ic/ledare/variant_test/elsewhere/of_alias_parameters.textproto"},
     target_under_test = ":of_alias_parameters",

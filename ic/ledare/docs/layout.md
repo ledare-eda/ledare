@@ -987,13 +987,18 @@ diff -r scratch/before scratch/after
    alone, Magic's antenna check), by the figures that Ledare's check
    reads, with their `source`, or as unchecked with the reason
    (decisions/pdks_and_tools.md, "Every PDK answers every hazard of
-   `Signoff`: ..."). The descriptor's `signoff` section answers those
-   that a program which draws or simulates reads, `tap_distance`,
-   `voltages` and `electromigration` (`IN_DESCRIPTOR` in pdk.py), and the
-   PDK's sign-off file, `<pdk>_signoff.textproto` beside it, a `Signoff`
-   with a library of its own, `:<pdk>_signoff` in
-   `ic/ledare/pdk/BUILD.bazel`, every other (decisions/pdks_and_tools.md,
-   "A sign-off answer is in a file that only its readers load, ...").
+   `Signoff`: ..."). The descriptor's `signoff` section, a
+   `DescriptorSignoff`, answers those that a program which draws or
+   simulates reads, `tap_distance`, `voltages`, `electromigration` and
+   `matched_cuts` (`IN_DESCRIPTOR` in pdk.py), and the PDK's sign-off
+   file, `<pdk>_signoff.textproto` beside it, a `Signoff`
+   (`ic/ledare/pdk/signoff.proto`) with a library of its own,
+   `:<pdk>_signoff` in `ic/ledare/pdk/BUILD.bazel`, every other
+   (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
+   its readers load, ..."). Programs load both compiled, `<pdk>.binpb` and
+   `<pdk>_signoff.binpb` (`:<pdk>_descriptor_binpb` and
+   `:<pdk>_signoff_binpb`, for each PDK of `pdks.bzl`), so a file that
+   doesn't parse fails at its compile, naming the line.
    Its `tap_distance` gives each device class's latch-up distance, each
    rule a table of steps by the space from an n-well to n-diffusion, which
    the rows keep to and the sign-off test holds a layout to: as figures,

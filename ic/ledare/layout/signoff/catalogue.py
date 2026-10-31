@@ -1,4 +1,5 @@
-"""The hazards of a PDK's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto),
+"""The hazards of a PDK's catalogue (`Signoff` in
+ic/ledare/pdk/signoff.proto),
 found by reflection, not by a list of names, so that a hazard added to the
 catalogue reaches every reader at once: each hazard with the PDK's answer
 (`hazards`, hazards.py's); what a PDK leaves unanswered (`unanswered`),
@@ -6,12 +7,12 @@ which ic/ledare/layout/tech_test.py's `DescriptorTest` holds every PDK to;
 and the hazards that a deck answers, by which the DRC test and the
 conformance suite tell a hazard's rules from DRC's own (`decked`,
 `claims`). Each reads the whole catalogue, the descriptor's answers with
-the sign-off file's (`pdk.signoff`)."""
+the sign-off file's (`signoff.load`)."""
 
 from __future__ import annotations
 
 from ic.ledare.layout.signoff.hazards import hazards
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
 # The decks that a hazard's answer may name, by the field of `Verification`
 # that runs each.
@@ -32,7 +33,7 @@ WHOLE = frozenset({pdk_pb2.DeckRules.MAGIC_ANTENNA})
 UNNAMED = frozenset({pdk_pb2.DeckRules.MAGIC_DRC})
 
 
-def decked(answers: pdk_pb2.Signoff) -> dict[str, pdk_pb2.DeckRules]:
+def decked(answers: signoff_pb2.Signoff) -> dict[str, pdk_pb2.DeckRules]:
     """The hazards that `answers`, a PDK's whole catalogue, answers by a
     deck, by their fields' names, in the catalogue's order, with the deck
     and its rules."""
@@ -51,11 +52,11 @@ def claims(answer: pdk_pb2.DeckRules, kind: pdk_pb2.DeckRules.Deck, rule: str) -
     return kind == answer.deck and (kind in WHOLE or rule in answer.rules)
 
 
-def unanswered(descriptor: pdk_pb2.Pdk, answers: pdk_pb2.Signoff) -> list[str]:
+def unanswered(descriptor: pdk_pb2.Pdk, answers: signoff_pb2.Signoff) -> list[str]:
     """What `answers`, the whole catalogue of `descriptor`'s PDK
-    (`pdk.signoff`), leaves unanswered, a line per hazard: a hazard unset or
-    with an empty answer; figures that are empty or without their source; a
-    deck that the descriptor doesn't run, or without the rules that report
+    (`signoff.load`), leaves unanswered, a line per hazard: a hazard unset
+    or with an empty answer; figures that are empty or without their source;
+    a deck that the descriptor doesn't run, or without the rules that report
     the hazard, or with rules where the deck is the hazard's alone
     (`WHOLE`), or whose rules have no names to answer by (`UNNAMED`), or
     that claims a rule that another hazard's answer claims too (`claims`),

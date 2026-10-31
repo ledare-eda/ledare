@@ -15,12 +15,13 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import contact_coverage, main
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff as signoff_lib
+from ic.ledare.pdk import signoff_pb2
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
 PDKS = ("gf180mcuD", "sky130A")
 SKY130 = pdk_lib.load("sky130A")
-RULES = pdk_lib.signoff(SKY130).contact_coverage
+RULES = signoff_lib.load(SKY130).contact_coverage
 
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
@@ -37,9 +38,9 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     return block, layout.finish()
 
 
-def _answer(diffusion_nm: int, squares: float) -> pdk_pb2.ContactCoverage:
+def _answer(diffusion_nm: int, squares: float) -> signoff_pb2.ContactCoverage:
     """sky130A's answer, with figures `diffusion_nm` and `squares` of li."""
-    answer = pdk_pb2.ContactCoverage()
+    answer = signoff_pb2.ContactCoverage()
     answer.CopyFrom(RULES)
     answer.limits.diffusion_without_contact_nm = diffusion_nm
     del answer.limits.conductors[:]
@@ -174,7 +175,7 @@ class FindingsTest(unittest.TestCase):
 
     def test_a_pdk_that_doesn_t_answer_by_its_figures_finds_nothing(self) -> None:
         block, cell = _inverter(SKY130)
-        gf180 = pdk_lib.signoff(pdk_lib.load("gf180mcuD")).contact_coverage
+        gf180 = signoff_lib.load(pdk_lib.load("gf180mcuD")).contact_coverage
         self.assertEqual(
             contact_coverage.findings(cell, block.package, SKY130.descriptor, gf180),
             [],

@@ -43,13 +43,14 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
-RULE = pdk_lib.signoff(SKY130).high_voltage_wells.limits
+RULE = signoff_lib.load(SKY130).high_voltage_wells.limits
 
 
 def _inverter() -> tuple[Cell, circuit_pb2.Package]:
@@ -253,7 +254,7 @@ class MeasureTargetTest(unittest.TestCase):
             cell,
             package,
             GF180,
-            pdk_lib.signoff(GF180).high_voltage_wells,
+            signoff_lib.load(GF180).high_voltage_wells,
             inverter_spec(),
             "//t",
             _made_up(1.8),
@@ -267,7 +268,7 @@ class MeasureTargetTest(unittest.TestCase):
         nominal, 1.8 V, which the rule's 1.8 V doesn't hold; at 1.95 V, as
         at 1.083 of the supply, it would fall short."""
         cell, package = _inverter()
-        answer = pdk_lib.signoff(SKY130).high_voltage_wells
+        answer = signoff_lib.load(SKY130).high_voltage_wells
         report = high_voltage_wells.measure_target(
             cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.8)
         )
@@ -306,7 +307,7 @@ class MeasureTargetTest(unittest.TestCase):
             cell,
             package,
             SKY130,
-            pdk_lib.signoff(SKY130).high_voltage_wells,
+            signoff_lib.load(SKY130).high_voltage_wells,
             _sky130_spec(),
             "//t",
             read,
@@ -329,7 +330,7 @@ class MeasureTargetTest(unittest.TestCase):
             cell,
             package,
             SKY130,
-            pdk_lib.signoff(SKY130).high_voltage_wells,
+            signoff_lib.load(SKY130).high_voltage_wells,
             spec,
             "//t",
             _cycling,
@@ -359,7 +360,7 @@ class MeasureTargetTest(unittest.TestCase):
             cell,
             package,
             SKY130,
-            pdk_lib.signoff(SKY130).high_voltage_wells,
+            signoff_lib.load(SKY130).high_voltage_wells,
             spec,
             "//t",
             read,
@@ -377,7 +378,7 @@ class MeasureTargetTest(unittest.TestCase):
             cell,
             package,
             SKY130,
-            pdk_lib.signoff(SKY130).high_voltage_wells,
+            signoff_lib.load(SKY130).high_voltage_wells,
             spec,
             "//t",
             _made_up(1.8),
@@ -386,8 +387,8 @@ class MeasureTargetTest(unittest.TestCase):
 
     def test_a_rule_without_a_supply_is_an_error(self) -> None:
         cell, package = _inverter()
-        answer = pdk_pb2.HighVoltageWells()
-        answer.CopyFrom(pdk_lib.signoff(SKY130).high_voltage_wells)
+        answer = signoff_pb2.HighVoltageWells()
+        answer.CopyFrom(signoff_lib.load(SKY130).high_voltage_wells)
         answer.limits.ClearField("supply_scale")
         report = high_voltage_wells.measure_target(
             cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.8)
@@ -396,7 +397,7 @@ class MeasureTargetTest(unittest.TestCase):
 
     def test_an_answer_by_a_deck_is_an_error(self) -> None:
         cell, package = _inverter()
-        answer = pdk_pb2.HighVoltageWells(
+        answer = signoff_pb2.HighVoltageWells(
             deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_DRC)
         )
         report = high_voltage_wells.measure_target(

@@ -17,7 +17,8 @@ from ic.ledare.layout import inverter_case, reading
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, report_pb2, well_bias
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -31,7 +32,7 @@ from ic.ledare.schematic.schematic import (
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
-RULES = pdk_lib.signoff(GF180).well_bias
+RULES = signoff_lib.load(GF180).well_bias
 CORE = GF180.device_class("core")
 
 # The ports of an inverter, and of every block here but where a test says.
@@ -70,7 +71,7 @@ def _inverter(
     return netlist.build(name, ports)
 
 
-def _found(block: Block, hazard: pdk_pb2.WellBias = RULES) -> dict[str, str]:
+def _found(block: Block, hazard: signoff_pb2.WellBias = RULES) -> dict[str, str]:
     """Each finding of `block`'s circuit, its item's context."""
     found = well_bias.findings(block.package, hazard)
     return {f.item: f.context for f in found}
@@ -165,8 +166,8 @@ class FindingsTest(unittest.TestCase):
 
     def test_a_pdk_that_doesn_t_answer_by_its_rules_finds_nothing(self) -> None:
         block = _inverter(pmos=("tail", "tail"))
-        self.assertEqual(_found(block, pdk_lib.signoff(SKY130).well_bias), {})
-        unchecked = pdk_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
+        self.assertEqual(_found(block, signoff_lib.load(SKY130).well_bias), {})
+        unchecked = signoff_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
         self.assertEqual(_found(block, unchecked), {})
 
     def test_spice_text_hides_its_bodies(self) -> None:
@@ -232,9 +233,9 @@ class ReportTest(unittest.TestCase):
                 "matched_cuts",
             ],
         )
-        answers = pdk_pb2.Signoff()
-        answers.CopyFrom(pdk_lib.signoff(GF180))
-        answers.well_bias.CopyFrom(pdk_lib.signoff(SKY130).well_bias)
+        answers = signoff_pb2.Signoff()
+        answers.CopyFrom(signoff_lib.load(GF180))
+        answers.well_bias.CopyFrom(signoff_lib.load(SKY130).well_bias)
         found = main.measure(self.cells, self.block.package, GF180, answers)
         self.assertEqual(
             list(found.checked),

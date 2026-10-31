@@ -22,12 +22,13 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, tap_contacts, taps
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
 PDKS = ("gf180mcuD", "sky130A")
 GF180 = pdk_lib.load("gf180mcuD")
-LU7 = pdk_lib.signoff(GF180).tap_contacts
+LU7 = signoff_lib.load(GF180).tap_contacts
 
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
@@ -46,9 +47,9 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     return block, layout.finish()
 
 
-def _answer(fraction: float) -> pdk_pb2.TapContacts:
+def _answer(fraction: float) -> signoff_pb2.TapContacts:
     """gf180mcuD's answer, at `fraction` of the channels' area."""
-    answer = pdk_pb2.TapContacts()
+    answer = signoff_pb2.TapContacts()
     answer.CopyFrom(LU7)
     answer.limits.at_least_fraction = fraction
     return answer
@@ -124,9 +125,11 @@ class FindingsTest(unittest.TestCase):
 
     def test_a_pdk_that_doesn_t_answer_by_its_figure_finds_nothing(self) -> None:
         block, cell = _inverter(GF180)
-        unchecked = pdk_pb2.TapContacts(unchecked=pdk_pb2.Unchecked(reason="a test's"))
+        unchecked = signoff_pb2.TapContacts(
+            unchecked=pdk_pb2.Unchecked(reason="a test's")
+        )
         self.assertEqual(tap_contacts.findings(cell, block.package, unchecked), [])
-        sky130 = pdk_lib.signoff(pdk_lib.load("sky130A")).tap_contacts
+        sky130 = signoff_lib.load(pdk_lib.load("sky130A")).tap_contacts
         self.assertEqual(tap_contacts.findings(cell, block.package, sky130), [])
 
     def test_a_placed_block_s_well_is_named_by_its_path(self) -> None:
@@ -221,8 +224,8 @@ class SignoffTestTest(unittest.TestCase):
 
     def setUp(self) -> None:
         block, cell = _inverter(GF180)
-        answers = pdk_pb2.Signoff()
-        answers.CopyFrom(pdk_lib.signoff(GF180))
+        answers = signoff_pb2.Signoff()
+        answers.CopyFrom(signoff_lib.load(GF180))
         answers.tap_contacts.CopyFrom(_answer(0.99))
         found = main.measure(cell.library(GF180.name), block.package, GF180, answers)
         self.ratios = {

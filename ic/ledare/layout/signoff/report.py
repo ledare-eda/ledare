@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from ic.ledare.layout.signoff import report_pb2
 from ic.ledare.layout.signoff.hazards import hazards
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 
 
-def unchecked(answers: pdk_pb2.Signoff) -> list[report_pb2.UncheckedHazard]:
-    """Each hazard of `answers`, a PDK's whole catalogue (`pdk.signoff`),
+def unchecked(answers: signoff_pb2.Signoff) -> list[report_pb2.UncheckedHazard]:
+    """Each hazard of `answers`, a PDK's whole catalogue (`signoff.load`),
     that it answers as unchecked, with its reason, in the catalogue's order
     (`hazards`)."""
     return [
@@ -23,8 +23,10 @@ def unchecked(answers: pdk_pb2.Signoff) -> list[report_pb2.UncheckedHazard]:
     ]
 
 
-def report(cell: str, pdk: str, answers: pdk_pb2.Signoff) -> report_pb2.SignoffReport:
+def report(
+    cell: str, pdk: str, answers: signoff_pb2.Signoff
+) -> report_pb2.SignoffReport:
     """The report of `cell`, a layout's top cell, on `pdk`, whose whole
-    catalogue is `answers` (`pdk.signoff`), before any check adds its
+    catalogue is `answers` (`signoff.load`), before any check adds its
     findings: the hazards that it answers as unchecked."""
     return report_pb2.SignoffReport(cell=cell, pdk=pdk, unchecked=unchecked(answers))

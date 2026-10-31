@@ -1362,17 +1362,18 @@ history.
   voltages in a file of their own, which every simulating program loads
   with the models.
 - **The sign-off checks' program carries every PDK's descriptor**
-  (!283). `//ic/ledare/layout/signoff:report`, which every layout's
+  (!283, !313). `//ic/ledare/layout/signoff:report`, which every layout's
   `_signoff_report` action runs, is one program for every block, so it
   depends on both descriptors, as DRC's and LVS's tools carry both PDKs'
   decks, and since 6c (!290) on both PDKs' sign-off files too, whose
   unchecked hazards its report lists and whose well bias it reads: an edit
-  of either descriptor or either sign-off file reruns every layout's
-  sign-off action on both PDKs, about a second each. *Proposal:* the
-  program a target per PDK, or the PDK's files an input of the action
-  rather than of its program, so that an edit of one PDK's reruns its own
-  layouts' actions alone.
-- **Nothing says which of a run's actions ran, by mnemonic** (!282).
+  of a value in either descriptor or either sign-off file reruns every
+  layout's sign-off action on both PDKs, about a second each, and since
+  !313, which compiles them, an edit of a comment its compile alone.
+  *Proposal:* the program a target per PDK, or the PDK's files an input
+  of the action rather than of its program, so that an edit of one PDK's
+  reruns its own layouts' actions alone.
+- **Nothing says which of a run's actions ran, by mnemonic** (!282, !313).
   Showing that a change simulates nothing again, as the merge requests of
   proposals/done/signoff.md did, means telling the solver actions
   (`LedareSimulate`) that ran from the cache hits. Bazel's summary counts
@@ -1380,19 +1381,24 @@ history.
   zstd stream of `ExecLogEntry` messages (Bazel's
   src/main/protobuf/spawn.proto), which no tool here reads; 6a decoded it
   with a script outside git, which found 420 `LedareSimulate` that ran, in
-  the 21 sky130A pools whose supplies changed and none of gf180mcuD's.
-  An action that the local action cache satisfies isn't in the log at
-  all, so once a branch's own builds have run, its log says nothing of
-  what a merge reruns; and after the shared disk cache was deleted, what
-  ran in a branch's build was what the cache had lost as much as what the
-  branch changed. 6c (!290) built the 49 electromigration pools at the
-  base and at the head with `--nouse_action_cache`, each spawn then logged
-  with its digest, and compared the two sets: 1,175 of 1,225 solver
-  actions the same, the 50 others the resistor-load preamplifier's, and
-  every planning, merge and layout action new. *Proposal:* a binary in
-  tools/ that summarises a compact execution log by mnemonic and target,
-  what ran and what a cache satisfied, with their time, and compares two
-  logs' spawns by digest, which a merge request's "what reruns" cites.
+  the 21 sky130A pools whose supplies changed and none of gf180mcuD's. An
+  action that the local action cache satisfies isn't in the log at all, so
+  once a branch's own builds have run, its log says nothing of what a
+  merge reruns; and after the shared disk cache was deleted, what ran in a
+  branch's build was what the cache had lost as much as what the branch
+  changed. 6c (!290) built the 49 electromigration pools at the base and
+  at the head with `--nouse_action_cache`, each spawn then logged with its
+  digest, and compared the two sets: 1,175 of 1,225 solver actions the
+  same, the 50 others the resistor-load preamplifier's, and every
+  planning, merge and layout action new. !313 decoded it again, from the
+  wire format by hand, as no protobuf is installed on the host, for each
+  of ten builds of every sign-off table: five edits before and after.
+  `--execution_log_json_file` gives each spawn's mnemonic as JSON that
+  stock Python reads, which !313's review used instead. *Proposal:* a
+  binary in tools/ that summarises an execution log, the JSON one or the
+  compact, by mnemonic and target, what ran and what a cache satisfied,
+  with their time, and compares two logs' spawns by digest, which a merge
+  request's "what reruns" cites.
 - **Which requests a change makes new is in the pools' outputs, which no
   tool compares** (!285). A pool's results are named by their requests'
   hashes (`<pool>_simulations/results_<stage>/<hash>.binpb`), so the
@@ -1587,32 +1593,36 @@ history.
   report actions' commands in process and prints the test's log, each
   shard's time and the load average.
 - **An edit to a PDK's descriptor reruns every block's layout checks**
-  (!238). The descriptor's textproto is in the runfiles of each block's
-  layout generator (`name_layout_generator` depends on
-  `//ic/ledare/pdk:<pdk>_descriptor`) and of the spec runners, and LVS's
-  and the extraction's tools depend on both PDKs
-  (`//ic/ledare/layout:lvs` and `:extract`), so a change to any field,
-  or to a comment, draws every block's layout on the PDK again and reruns
-  its spec checks, and every block's LVS and extraction on both PDKs,
-  though nothing drawn changes. !238 changed both descriptors, and then
-  sky130A's comment that cites its MIM plate's resistance; !255 gave each
-  MOSFET corner its passive corners, and so drew every layout and reran
-  every DRC, LVS and extraction on both PDKs again, though no deck at
-  typical passives changed; !275 moved the tap distance and the
+  (!238, !313). The descriptor, since !313 its compiled binary, is in the
+  runfiles of each block's layout generator (`name_layout_generator`
+  depends on `//ic/ledare/pdk:<pdk>_descriptor`) and of the spec runners,
+  and LVS's and the extraction's tools depend on both PDKs
+  (`//ic/ledare/layout:lvs` and `:extract`), so a change to any field, or,
+  until !313, to a comment, draws every block's layout on the PDK again
+  and reruns its spec checks, and every block's LVS and extraction on both
+  PDKs, though nothing drawn changes. !238 changed both descriptors, and
+  then sky130A's comment that cites its MIM plate's resistance; !255 gave
+  each MOSFET corner its passive corners, and so drew every layout and
+  reran every DRC, LVS and extraction on both PDKs again, though no deck
+  at typical passives changed; !275 moved the tap distance and the
   electromigration limits into `signoff` and answered its other hazards;
   step 4 (!279) added Magic's antenna check to sky130A's `verification`
   and `MagicAntenna` to pdk.proto, and so drew all 49 layouts again and
   reran every check and pool's planning on both PDKs, though only DRC
-  reads it; and each later step that answers a hazard (5 to 8) edits
-  both descriptors again. *Proposal:* the descriptor's sections in files
-  of their own (`layout`, `simulation`, `signoff`), each tool depending
-  on those that it reads, and LVS's and the extraction's tools on their
+  reads it; and each later step that answers a hazard (5 to 8) edits both
+  descriptors again. *Proposal:* the descriptor's sections in files of
+  their own (`layout`, `simulation`, `signoff`), each tool depending on
+  those that it reads, and LVS's and the extraction's tools on their
   process's alone. `signoff` alone wouldn't spare the layouts: the rows
-  read its tap distance (`Tech.tap_distance`), so an edit to any hazard
-  in steps 4 to 8 would still draw every layout again, and rerun every
-  check that reads one, unless the tap distance, or each hazard, is a
-  file of its own. 6c (!290) moved the answers that only checks and
-  tests read into a sign-off file of each PDK's; the rest stands.
+  read its tap distance (`Tech.tap_distance`), so an edit to any hazard in
+  steps 4 to 8 would still draw every layout again, and rerun every check
+  that reads one, unless the tap distance, or each hazard, is a file of
+  its own. 6c (!290) moved the answers that only checks and tests read
+  into a sign-off file of each PDK's; since !313 programs load the
+  descriptor compiled to a binary proto (decisions/pdks_and_tools.md, "A
+  PDK's descriptor and sign-off file are compiled to binary protos, ..."),
+  so that an edit of a comment reruns its compile alone; the rest stands
+  for an edit of a value.
 - **Textprotos have no formatter** (!275). `//:format` formats Python,
   Starlark and Rust; the descriptors, parameters and requirements are
   formatted by hand. Moving the electromigration limits into `signoff`
@@ -1869,34 +1879,30 @@ history.
   readers load"). *Proposal:* the
   extracted netlist's marks, which extract.py writes and the runner
   reads, in a module of their own that eda.py imports.
-- **A sign-off answer's message in pdk.proto reruns every spec's
-  planning** (!303, !306). The sign-off answers are in a file that only their
-  readers load (decisions/pdks_and_tools.md, "A sign-off answer is in a
-  file that only its readers load, ..."), but their messages are in
-  pdk.proto, which every program that draws or simulates loads: 8b-2's
-  `RedundantCuts`, which only the sign-off checks read, reran 1,293
-  planning actions (1.30 h of action time), 678 merges (0.48 h), and every
-  layout, DRC, LVS, extraction and report, in a build of every table, of
-  which only the six layouts that `tap_row` moved simulated anything. 8b-3
-  (!306) paid it again for a field of `Signoff` of a message that it
-  already had, `ResistorCurrents`: in a build of every sign-off table,
-  1,293 `LedarePlan` actions (1.63 h of action time), 678 `LedareMerge`
-  (0.56 h), 120 spec reports and every layout, DRC, LVS, extraction and
-  check's report, 59 each, about 10 minutes on 32 cores, where its own
-  check's report actions, the new ones, are 59 of seconds each, and no
-  simulation of the 6,894 that the tables read reran. 8c, with a message
-  of its own, would pay it again.
-  *Proposal:* the messages of the answers that only checks read in a proto
-  of their own, beside the sign-off files, which the descriptor's
-  `Signoff` doesn't import, so that a new hazard's message reruns the
-  checks that read it alone.
-- **An action's CPU time is in no log** (!277). Measuring what making the
-  checks report actions cost took `--run_under=/usr/bin/time` for the
-  tests, and for the actions their command lines from `bazel aquery`,
-  rerun by hand under `/usr/bin/time` in the execution root, in scratch
-  code: the execution log gives a spawn's wall time and peak memory, not
-  its CPU, and a cached test's time is its first run's, at that run's
-  load. *Proposal:* a tool that runs a target's actions of the given
+- **Every test of a layout's checks imports the sign-off catalogue**
+  (!313). reading.py, the library of every check's verdict, loads a PDK's
+  whole catalogue for the DRC test's (`drc_problems`), which tells a
+  hazard's rules from DRC's own, and the sign-off test's
+  (`check_signoff`), so that the LVS, symmetry, matching,
+  electromigration, voltage, resistor current and high-voltage wells'
+  tests import signoff.proto's generated code too: a new hazard there
+  reruns 682 tests, 590 of them the ten of each layout's checks and 92
+  others, the 26 sign-off table checks among them, where one in pdk.proto
+  reran 1,139, though of a layout's checks' tests only the DRC and
+  sign-off tests' verdicts read the catalogue. *Proposal:* the DRC and
+  sign-off tests' verdicts in a library of their own, which the other
+  checks' tests don't load, with the next change that reruns those tests
+  anyway.
+- **An action's CPU time is in no log** (!277, !313). Measuring what
+  making the checks report actions cost took `--run_under=/usr/bin/time`
+  for the tests, and for the actions their command lines from `bazel
+  aquery`, rerun by hand under `/usr/bin/time` in the execution root, in
+  scratch code: the execution log gives a spawn's wall time and peak
+  memory, not its CPU, and a cached test's time is its first run's, at
+  that run's load. !313's 149 report actions that an edit of gf180mcuD's
+  sign-off file reruns took 425 s, 720 s and 310 s of wall time in three
+  builds, the same actions, beside other builds, at loads of 20 to 26 as
+  each began. *Proposal:* a tool that runs a target's actions of the given
   mnemonics again under `time`, outputs aside, and prints their wall and
   CPU times.
 - **A macro's checks when a BUILD file loads have no tests** (!278).

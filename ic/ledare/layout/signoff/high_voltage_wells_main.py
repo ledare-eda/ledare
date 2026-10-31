@@ -10,7 +10,7 @@ block's `:<block>_<pdk>_high_voltage_wells_report` action
 
 `report` reads the cells and the circuit that the block's layout action
 drew, the PDK's answer to the hazard, from its sign-off file
-(`pdk.signoff`), and the terminals' voltages of its DC states and over its
+(`signoff.load`), and the terminals' voltages of its DC states and over its
 activities' periods from the electromigration check's pool,
 `:<block>_<pdk>_electromigration_simulations`, which it plans none of, so
 that the check simulates nothing of its own (given no pool, as tests and
@@ -35,6 +35,7 @@ from ic.ledare.layout.electromigration.simulation import simulated_voltages, vol
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool
 from ic.ledare.layout.signoff.high_voltage_wells import measure_target
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec.spec import Spec
 
 
@@ -45,7 +46,7 @@ def measure(
     spec: Spec[Any, Any] | None,
 ) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The check's report of the block's wells' nets."""
-    answer = pdk_lib.signoff(pdk).high_voltage_wells
+    answer = signoff_lib.load(pdk).high_voltage_wells
     read = pool.reader(args, voltages, simulated_voltages)
     cell = pool.cells(args, package)
     return measure_target(cell, package, pdk, answer, spec, args.block, read)

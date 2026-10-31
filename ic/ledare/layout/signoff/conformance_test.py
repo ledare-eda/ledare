@@ -2,7 +2,7 @@
 (ic/ledare/docs/proposals/done/signoff.md, "Conformance").
 
 A descriptor answers each hazard of its catalogue (`Signoff` in
-ic/ledare/pdk/pdk.proto) by one of its decks and the rules of it that
+ic/ledare/pdk/signoff.proto) by one of its decks and the rules of it that
 report the hazard, by the figures that Ledare's check reads, or as
 unchecked. A deck's answer is a claim, which nothing else checks: that the
 rules it names catch the hazard. So each hazard that has a fixture
@@ -81,7 +81,8 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import signoff as signoff_lib
 
 PDK = ""
 MAGIC = ""
@@ -158,7 +159,7 @@ class ProblemsTest(unittest.TestCase):
     catch a deck's renamed rule, a stray violation, a hazard unreported."""
 
     def setUp(self) -> None:
-        self.klayout = pdk_pb2.Hazard(
+        self.klayout = signoff_pb2.Hazard(
             deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["A.1"])
         )
         self.drc = verification_pb2.DrcReport(
@@ -181,10 +182,10 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(problems("antenna", self.klayout, self.drc, self.signoff), [])
 
     def test_a_rule_renamed_or_of_another_deck_doesnt(self) -> None:
-        renamed = pdk_pb2.Hazard()
+        renamed = signoff_pb2.Hazard()
         renamed.CopyFrom(self.klayout)
         renamed.deck.rules[:] = ["ANT.1"]
-        magic = pdk_pb2.Hazard()
+        magic = signoff_pb2.Hazard()
         magic.CopyFrom(self.klayout)
         magic.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
         for answer, deck in ((renamed, "KLAYOUT_DRC"), (magic, "MAGIC_DRC")):
@@ -200,7 +201,7 @@ class ProblemsTest(unittest.TestCase):
     def test_every_named_rule_is_one_that_the_deck_checks(self) -> None:
         """A rule that the fixture doesn't break must still be one of the
         deck's, so that a rename of any rule that an answer names fails."""
-        both = pdk_pb2.Hazard()
+        both = signoff_pb2.Hazard()
         both.CopyFrom(self.klayout)
         both.deck.rules.append("A.2")
         self.assertEqual(
@@ -221,7 +222,7 @@ class ProblemsTest(unittest.TestCase):
         )
 
     def test_any_violation_of_a_deck_of_the_hazard_alone_catches_it(self) -> None:
-        alone = pdk_pb2.Hazard(
+        alone = signoff_pb2.Hazard(
             deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_ANTENNA)
         )
         self.drc.decks.add(
@@ -241,7 +242,7 @@ class ProblemsTest(unittest.TestCase):
         )
 
     def test_an_unchecked_hazard_is_reported_with_its_reason(self) -> None:
-        unchecked = pdk_pb2.Hazard(unchecked=pdk_pb2.Unchecked(reason="no rule"))
+        unchecked = signoff_pb2.Hazard(unchecked=pdk_pb2.Unchecked(reason="no rule"))
         self.assertEqual(
             problems("antenna", unchecked, self.drc, self.signoff),
             ["it isn't reported unchecked"],
@@ -269,7 +270,7 @@ class ConformanceTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
-        self.answers = pdk_lib.signoff(self.pdk)
+        self.answers = signoff_lib.load(self.pdk)
         self.directory = Path(tempfile.mkdtemp())
 
     def _reports(

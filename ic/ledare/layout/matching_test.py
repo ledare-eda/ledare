@@ -36,6 +36,7 @@ from ic.ledare.layout.routing.pictures import clear, draw, expand, parse
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
     ParasiticSymmetry,
@@ -635,7 +636,7 @@ class ShapesTest(unittest.TestCase):
         block = _shapes_pair(self.pdk, level="moderate")
         cell = _two(block)
         cell.freeze()
-        answer = pdk_lib.signoff(self.pdk).matching.sizes
+        answer = signoff_lib.load(self.pdk).matching.sizes
         sizes = matching.Sizes.of(self.pdk, answer)
         assert sizes is not None
         self.assertEqual(sizes.multiple, 2)
@@ -659,7 +660,7 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(rule(None), [])
         sky130 = pdk_lib.load("sky130A")
         self.assertIsNone(
-            matching.Sizes.of(sky130, pdk_lib.signoff(sky130).matching.sizes)
+            matching.Sizes.of(sky130, signoff_lib.load(sky130).matching.sizes)
         )
 
     def test_a_rule_that_the_pdk_doesn_t_measure_isn_t_asked(self) -> None:

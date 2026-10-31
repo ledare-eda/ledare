@@ -49,13 +49,10 @@ class BlockTest(unittest.TestCase):
 
     def test_the_files_that_it_reads(self) -> None:
         # The built files, which the block's targets read: here the
-        # block's own parameter file, which nothing merges over, and its
-        # requirements, built from its file.
+        # block's own parameter file, which nothing merges over, written
+        # again, and its requirements, built from its file.
         path = sized_parameters.parameters_file("gf180mcuD")
-        self.assertEqual(
-            path.parts[-4:],
-            ("ledare", "variant_test", "parameters", "gf180mcuD.textproto"),
-        )
+        self.assertEqual(path.name, "sized_gf180mcuD_parameters.textproto")
         self.assertEqual(
             parameters.parse(path.read_text(), SizedParameters),
             sized_parameters.parameters("gf180mcuD"),

@@ -10,10 +10,11 @@ package ledare;
 
 // What the checks of the hazards that sign-off checks found in a block's
 // layout and circuit on a PDK (ic/ledare/layout/signoff), the hazards of
-// the descriptor's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), and
-// each hazard that the descriptor answers as unchecked, with its reason;
-// see ic/ledare/docs/proposals/done/signoff.md, "The generic checks". A hazard
-// that a deck answers is DRC's (DrcReport, ic/ledare/layout/drc_report.proto).
+// the descriptor's catalogue (`Signoff` in ic/ledare/pdk/signoff.proto),
+// and each hazard that the descriptor answers as unchecked, with its
+// reason; see ic/ledare/docs/proposals/done/signoff.md, "The generic
+// checks". A hazard that a deck answers is DRC's (DrcReport,
+// ic/ledare/layout/drc_report.proto).
 message SignoffReport {
   string cell = 1;
   string pdk = 2;

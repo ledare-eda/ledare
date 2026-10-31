@@ -1,8 +1,9 @@
-"""The hazards of a PDK's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto),
+"""The hazards of a PDK's catalogue (`Signoff` in
+ic/ledare/pdk/signoff.proto),
 found by reflection, not by a list of names, so that a hazard added to the
 catalogue reaches every reader at once, each with the PDK's answer, from
 its whole catalogue, the descriptor's answers with the sign-off file's
-(`pdk.signoff`). A library of its own, so that the checks'
+(`signoff.load`). A library of its own, so that the checks'
 report (report.py), which an action's program loads, and the catalogue's
 judging (catalogue.py), which no action's program may contain, both read
 the hazards one way."""
@@ -12,17 +13,17 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import signoff_pb2
 
 
-def hazards(answers: pdk_pb2.Signoff) -> Iterator[tuple[str, Any]]:
+def hazards(answers: signoff_pb2.Signoff) -> Iterator[tuple[str, Any]]:
     """Each hazard of the catalogue, by its field's name, in the
     catalogue's order, with its answer in `answers`, a PDK's whole
-    catalogue (`pdk.signoff`), its message, or None where `answers` leaves
+    catalogue (`signoff.load`), its message, or None where `answers` leaves
     it unset. A hazard is a field whose message has an `answer`, so that
     `left_out`, what the checks leave out, and `matching`, the matching
     test's figures, which are none, aren't."""
-    catalogue = pdk_pb2.Signoff.DESCRIPTOR
+    catalogue = signoff_pb2.Signoff.DESCRIPTOR
     assert catalogue is not None
     for field in catalogue.fields:
         message = field.message_type

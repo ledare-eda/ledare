@@ -1,11 +1,11 @@
 """The conformance suite's fixtures (conformance_test.py): for a hazard of
-the catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), a layout that breaks
-it, drawn with Ledare's API from a PDK's rules, so that one fixture serves
-every PDK. Each is a function of the PDK that returns the finished cell
-with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a step of
-ic/ledare/docs/proposals/done/signoff.md that builds a check adds its hazard's.
-The voltage check, which reads no layout, has a fixture of its own
-(`voltage_fixture`): devices and their DC states' voltages, and their
+the catalogue (`Signoff` in ic/ledare/pdk/signoff.proto), a layout that
+breaks it, drawn with Ledare's API from a PDK's rules, so that one fixture
+serves every PDK. Each is a function of the PDK that returns the finished
+cell with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a
+step of ic/ledare/docs/proposals/done/signoff.md that builds a check adds
+its hazard's. The voltage check, which reads no layout, has a fixture of its
+own (`voltage_fixture`): devices and their DC states' voltages, and their
 activities' periods, beyond each figure that the descriptor gives; and so
 has the resistor current check (`resistor_fixture`), a resistor of each
 class and its DC states' currents beyond each figure; and the high-voltage
@@ -32,7 +32,7 @@ from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import resistor_currents, voltages
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.parts import Mosfet, Part
@@ -655,7 +655,7 @@ class ResistorFixture:
 
 
 def resistor_fixture(
-    pdk: Pdk, limits: pdk_pb2.ResistorCurrentFigures, hazard: str
+    pdk: Pdk, limits: signoff_pb2.ResistorCurrentFigures, hazard: str
 ) -> ResistorFixture:
     """A resistor of the least length of each resistor class of the PDK,
     each on ports of its own, and for each that `limits`, the PDK's answer
@@ -705,7 +705,7 @@ class HighVoltageWellFixture:
 
 
 def high_voltage_well(
-    pdk: Pdk, rule: pdk_pb2.HighVoltageWellRule
+    pdk: Pdk, rule: signoff_pb2.HighVoltageWellRule
 ) -> HighVoltageWellFixture:
     """A PMOS of the least size of the PDK's core devices over its well's
     tap, its source, drain and body `w`, which the tap ties the well to,

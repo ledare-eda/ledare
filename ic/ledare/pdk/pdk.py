@@ -1,7 +1,9 @@
 """PDK descriptors (ic/ledare/pdk/pdk.proto) and access to PDK files.
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation
-and verification code uses `root`, which locates the PDK's files.
+and verification code uses `root`, which locates the PDK's files. A PDK's
+answers to what sign-off checks beyond its descriptor's, which only checks
+and tests read, are signoff.py's.
 """
 
 from __future__ import annotations
@@ -10,7 +12,6 @@ import functools
 from dataclasses import dataclass
 from pathlib import Path
 
-from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare import parameters_pb2, units, units_pb2
@@ -240,80 +241,38 @@ def _runfile(path: str) -> Path:
 
 @functools.cache
 def load(name: str) -> Pdk:
-    """Loads the descriptor of PDK variant `name`, e.g. "sky130A"."""
-    path = _runfile(f"_main/ic/ledare/pdk/{name}.textproto")
-    descriptor = text_format.Parse(path.read_text(), pdk_pb2.Pdk())
-    return Pdk(descriptor)
+    """Loads the descriptor of PDK variant `name`, e.g. "sky130A":
+    ic/ledare/pdk/<name>.textproto, compiled to the binary proto
+    `<name>.binpb` (`<name>_descriptor_binpb` in BUILD.bazel), so that an
+    edit of the textproto that changes no answer, as a comment's, reruns no
+    program that loads it."""
+    path = _runfile(f"_main/ic/ledare/pdk/{name}.binpb")
+    return Pdk(pdk_pb2.Pdk.FromString(path.read_bytes()))
 
 
-# The hazards of the catalogue (`Signoff` in pdk.proto) that a PDK answers in
-# its descriptor, as programs that draw or simulate read them: the tap
-# distance and the metal around a matched device's cuts, by which the rows
-# draw (`Tech.tap_distance`, `Tech.matched_enclosure`); the voltage
-# figures, which cap every supply that a test states (`supply_cap` in
+def _in_descriptor() -> tuple[str, ...]:
+    message = pdk_pb2.DescriptorSignoff.DESCRIPTOR
+    assert message is not None
+    return tuple(field.name for field in message.fields)
+
+
+# The hazards of the catalogue (`Signoff` in signoff.proto) that a PDK
+# answers in its descriptor, the fields of `DescriptorSignoff` (pdk.proto),
+# as programs that draw or simulate read them: the tap distance and the
+# metal around a matched device's cuts, by which the rows draw
+# (`Tech.tap_distance`, `Tech.matched_enclosure`); the voltage figures,
+# which cap every supply that a test states (`supply_cap` in
 # ic/ledare/spec/conditions.py), in every program that resolves a condition;
 # and the electromigration limits, which the pool's planner reads
 # (`conditions_of` in ic/ledare/layout/electromigration/simulation.py), as
-# every check of the pool plans by it. It answers every other
-# hazard, which only checks and tests read, in its sign-off file,
-# `<name>_signoff.textproto`, which only they load (`signoff`), so that an
-# edit of one of those answers reruns them alone, no layout and no planning
-# (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
-# its readers load").
-IN_DESCRIPTOR = (
-    "tap_distance",
-    "voltages",
-    "electromigration",
-    "matched_cuts",
-)
-
-
-def whole(descriptor: pdk_pb2.Pdk, answers: pdk_pb2.Signoff) -> pdk_pb2.Signoff:
-    """The catalogue of `descriptor`'s PDK: its descriptor's answers
-    (`IN_DESCRIPTOR`) with `answers`, its sign-off file's. Raises PdkError
-    where the descriptor answers a hazard that isn't one of IN_DESCRIPTOR,
-    or the sign-off file one that is, as no other program would read it
-    there."""
-    found = pdk_pb2.Signoff()
-    found.CopyFrom(descriptor.signoff)
-    misplaced = [
-        f"{descriptor.name}.textproto answers {field.name}, which only checks "
-        f"read: answer it in {descriptor.name}_signoff.textproto"
-        for field, _ in descriptor.signoff.ListFields()
-        if field.name not in IN_DESCRIPTOR
-    ] + [
-        f"{descriptor.name}_signoff.textproto answers {field.name}, which "
-        f"programs that draw or simulate read: answer it in "
-        f"{descriptor.name}.textproto"
-        for field, _ in answers.ListFields()
-        if field.name in IN_DESCRIPTOR
-    ]
-    if misplaced:
-        raise PdkError("; ".join(misplaced))
-    found.MergeFrom(answers)
-    return found
-
-
-@functools.cache
-def _signoff_file(name: str) -> pdk_pb2.Signoff:
-    path = _runfile(f"_main/ic/ledare/pdk/{name}_signoff.textproto")
-    return text_format.Parse(path.read_text(), pdk_pb2.Signoff())
-
-
-def signoff(pdk: Pdk) -> pdk_pb2.Signoff:
-    """`pdk`'s answers to every hazard of the catalogue: its descriptor's,
-    which every program loads, and its sign-off file's, which only a target
-    that depends on `//ic/ledare/pdk:<name>_signoff` has (`whole`). For the
-    checks and tests that read them: a program that draws or simulates reads
-    only the descriptor's, `pdk.descriptor.signoff`."""
-    try:
-        answers = _signoff_file(pdk.name)
-    except FileNotFoundError as error:
-        raise FileNotFoundError(
-            f"{error}; {pdk.name}'s sign-off file is "
-            f"//ic/ledare/pdk:{pdk.name}_signoff's"
-        ) from error
-    return whole(pdk.descriptor, answers)
+# every check of the pool plans by it. It answers every other hazard, which
+# only checks and tests read, in its sign-off file,
+# `<name>_signoff.textproto`, which only they load (signoff.py), with the
+# messages of signoff.proto, which this module doesn't import, so that an
+# edit of one of those answers, or a new hazard, reruns them alone, no
+# layout and no planning (decisions/pdks_and_tools.md, "A sign-off answer is
+# in a file that only its readers load").
+IN_DESCRIPTOR = _in_descriptor()
 
 
 def root(pdk: Pdk) -> Path:

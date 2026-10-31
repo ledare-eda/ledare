@@ -1,9 +1,9 @@
-"""The voltage check (ic/ledare/docs/proposals/done/signoff.md, "Safe operating
-voltages"): the voltages across each device's terminals, at its use's
-supplies, against the figures of the PDK's answer to the hazard
-(`Signoff.voltages`, `VoltageFigures` in ic/ledare/pdk/pdk.proto), which are
-limits for a device's life (GF180MCU's) or the range where its models are
-valid (SKY130's), as their `kind` says. In two parts, the cheaper first:
+"""The voltage check (ic/ledare/docs/proposals/done/signoff.md, "Safe
+operating voltages"): the voltages across each device's terminals, at its
+use's supplies, against the figures of the PDK's answer to the hazard
+(`Pdk.signoff.voltages`, `VoltageFigures` in ic/ledare/pdk/pdk.proto), which
+are limits for a device's life (GF180MCU's) or the range where its models
+are valid (SKY130's), as their `kind` says. In two parts, the cheaper first:
 
 1. The use's highest supply against each class of the block's devices
    (`supply_findings`). At DC, no node of a circuit of MOSFETs, resistors and

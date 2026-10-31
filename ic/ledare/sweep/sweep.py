@@ -84,6 +84,7 @@ from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
 from ic.ledare.layout.signoff import report as signoff_report
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, preparation, runner, spec_report_pb2
@@ -489,7 +490,7 @@ def _check_variant(
             cell,
             schematic.package,
             pdk.name,
-            sizes=matching.Sizes.of(pdk, pdk_lib.signoff(pdk).matching.sizes),
+            sizes=matching.Sizes.of(pdk, signoff_lib.load(pdk).matching.sizes),
         )
     )
     with pool() as simulations:
@@ -715,7 +716,7 @@ def circuit_signoff(
     unchecked. What keeps it from measuring at all is an error of its own,
     not the variant's, as `signoff`'s is."""
     try:
-        answers = pdk_lib.signoff(pdk)
+        answers = signoff_lib.load(pdk)
         found = signoff_report.report(package.top, pdk.name, answers)
         try:
             found.findings.extend(well_bias.findings(package, answers.well_bias))

@@ -13,15 +13,15 @@ from ic.ledare.layout.electromigration.testing import (
     inverter_spec,
 )
 from ic.ledare.layout.signoff import pool_measuring, voltages_report_pb2
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
 
 class UncheckedTest(unittest.TestCase):
     def test_why(self) -> None:
         """A block without a spec, a spec that declares nothing, which the
         report records, and a PDK that answers the hazard unchecked."""
-        figures = pdk_pb2.ResistorCurrents(
-            limits=pdk_pb2.ResistorCurrentFigures(), source="a source"
+        figures = signoff_pb2.ResistorCurrents(
+            limits=signoff_pb2.ResistorCurrentFigures(), source="a source"
         )
         report = voltages_report_pb2.VoltagesReport()
         self.assertEqual(
@@ -46,7 +46,7 @@ class UncheckedTest(unittest.TestCase):
         self.assertEqual(
             pool_measuring.unchecked(report, spec, "sky130A", figures, "//t:a"), ""
         )
-        unanswered = pdk_pb2.HighVoltageWells(
+        unanswered = signoff_pb2.HighVoltageWells(
             unchecked=pdk_pb2.Unchecked(reason="it marks wells by their devices")
         )
         self.assertEqual(
