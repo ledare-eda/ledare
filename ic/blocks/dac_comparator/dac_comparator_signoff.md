@@ -21,7 +21,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches |  |
 | Tap contacts: OK | Worst 6.8 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
-| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `XC:M1: contact` | GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline |
+| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `XC:M1: contact` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: Unchecked | None: nothing judges the block, so no other block can use it |  |
 
 ## sky130A: 8 OK, 6 Unchecked, 1 Not OK

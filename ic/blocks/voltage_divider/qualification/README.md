@@ -116,14 +116,15 @@ and the worst wire or cut of the layout against its electromigration
 limit, at the use's temperature and supplies with every MOSFET and
 passive corner (over 1 fails). The base's and 2 + 2's GF180 ratio errors
 are their own targets' of 2026-10-31, after step 8c's metal around the
-matched contacts (proposals/done/signoff.md), which moved them by 0.0001 %;
-the other points' GF180 figures are the sweep's, before it, until the
-sweep runs again:
+matched contacts (proposals/done/signoff.md), which moved them by
+0.0001 %, and after !317's metal around the first vias on their heads,
+which moved the base's by 0.0001 % more; the other points' GF180 figures
+are the sweep's, before both, until the sweep runs again:
 
 | Variant | Ratio error GF180 / SKY130 | Area GF180 / SKY130 (um²) | Current GF180 / SKY130 (uA) | Electromigration GF180 / SKY130 |
 |---|---:|---:|---:|---:|
-| Base (2 + 1) | +0.0123 / +0.0122 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
-| 2 + 2 | +0.0006 / +0.0003 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
+| Base (2 + 1) | +0.0124 / +0.0122 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
+| 2 + 2 | +0.0007 / +0.0003 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
 | 2 um units | +0.0379 / **+0.1001** % | 26.8 / 23.5 | **540** / **210** | **2.62** / 0.94 |
 | 20 um units | +0.0030 / +0.0115 % | **126** / **82.9** | 57.0 / 27.1 | 0.28 / 0.11 |
 
@@ -171,14 +172,14 @@ construction's beside them, of 2026-10-29 on GF180 (6 um units) and
 2026-10-30 on SKY130 (19 um units; the authored construction's by
 `sky130A_authored.txtpb`, "Reproduce" above), but the picture's GF180
 ratio error, its target's of 2026-10-31, after step 8c's metal around the
-matched contacts; the authored construction's GF180 figures are before
-it:
+matched contacts and !317's around the first vias; the authored
+construction's GF180 figures are before both:
 
 | Metric | GF180 | SKY130 |
 |---|---:|---:|
 | Width × height (um), picture / authored | 5.53 / 4.92 × 8.84 | 3.30 / 2.64 × 24.135 |
 | Area (um²), picture / authored | 48.9 / 43.5 | 79.6 / 63.7 |
-| Worst post-layout ratio error, picture / authored | +0.0123 / +0.0034 % | +0.0122 / +0.0003 % |
+| Worst post-layout ratio error, picture / authored | +0.0124 / +0.0034 % | +0.0122 / +0.0003 % |
 | Post-layout total resistance vs schematic, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % |
 | Worst current from `vin`, before / after layout (uA) | 187.4 / 187.2 | 28.5 / 28.5 |
 

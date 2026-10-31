@@ -7,21 +7,25 @@
 
 # The ceiling is a regression limit of a picture, which states that it
 # keeps the clock from the outputs (strongarm_layout.TECHNIQUES), not an
-# allocation of the use's: the block's, 540 aF, is its own picture's,
+# allocation of the use's: the block's, 570 aF, is its own picture's,
 # halfway between the three levels with the technique and without it. The
 # four tracks are another picture, whose crossing faces the clock's column
 # on the axis with both outputs' steps, so they take a ceiling of their
 # own by the same rule: halfway between the four tracks after layout with
 # the clock kept from the outputs and without it, at the gaps that they
-# draw with it (160, 1100, 1200, 160, 765 and 160 nm, the cell 14.86 x
-# 18.81 um), 565.0 and 593.1 aF, halfway 579.05 aF, rounded down to 10 aF,
-# so 570 aF (measured on 2026-10-31 by a scratch probe that drew each with
-# the layout's code, the technique left out by patching TECHNIQUES, and
-# extracted it with lvs_check.extract_verified, which gave the three
-# levels' 531.3 and 559.4 aF, the figures that the block's ceiling was
-# derived from). The layout drawn couples 565.0 aF, 5.0 aF
-# (0.9 %) within it, less than the 8.7 aF (1.6 %) that the three levels
-# keep within theirs: a change that adds 5 aF of the clock to either
-# output fails it. The four tracks failed the block's ceiling of before
-# step 8c, 520 aF, at 542 aF, and fail its ceiling of now at 565.0 aF.
-max_clock_coupling { farads: 570e-18 }
+# draw with it, rounded down to 10 aF, re-derived when the drawing changes
+# as the block's is. Before !317, at 160, 1100, 1200, 160, 765 and 160 nm
+# (the cell 14.86 x 18.81 um), 565.0 and 593.1 aF, so 570 aF. Since !317,
+# as every first via1 on the metal of a matched device's net is enclosed
+# by 0.12 um of m1 and m2 on every side (Vn.3iii and Vn.4iii), the
+# outputs' own among them, and the clock's columns stand off the pair's
+# gates (strongarm_layout._CLOCK_COLUMNS), at 100, 1410, 1200, 160, 875 and
+# 160 nm (14.86 x 19.34 um), 596.5 and 621.9 aF, halfway 609.2 aF, so 600 aF
+# (measured on 2026-10-31 by scratch probes that drew each with the layout's
+# code, the technique left out by patching TECHNIQUES and the gaps pinned,
+# and extracted it, which the repository doesn't reproduce, as the three
+# levels' 562.8 and 588.2 aF, from which the block's ceiling was derived).
+# The layout drawn couples 596.5 aF, 3.5 aF (0.6 %) within it, less than the
+# 7.2 aF (1.3 %) that the three levels keep within theirs: the rule's
+# rounding.
+max_clock_coupling { farads: 600e-18 }

@@ -557,7 +557,7 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
 
 ### Critique
 
-The layout is 40.74 × 80.135 µm on gf180mcuD (3265 µm², against the rows
+The layout is 40.74 × 82.855 µm on gf180mcuD (3376 µm², against the rows
 engine's 40.74 × 85.16 µm, 3469 µm²), and passes DRC, LVS and the
 symmetry test. The picture draws the parameter file's finger counts only,
 so the closest sizes on sky130A (see sky130A), whose input pair has 20

@@ -46,7 +46,7 @@ without a finding."""
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
@@ -128,10 +128,14 @@ def singles(
     nets: Nets,
     tech: Tech,
     held: Sequence[str],
+    matched: Mapping[tuple[str, Rect], Mapping[str, int]] | None = None,
 ) -> list[Single]:
     """Each connection by one cut of a layer in `held` where a second fits,
     of `shapes`, a cell's flat, each with the path of the cell that holds
-    it, on the PDK of `tech`."""
+    it, on the PDK of `tech`. A cut of a matched device's, by its layer and
+    place in `matched`, holds a second to the PDK's figure that it gives by
+    each conductor too, as the cut itself is (matched_cuts.py)."""
+    matched = matched or {}
     by_layer: dict[str, list[tuple[str, Shape]]] = defaultdict(list)
     for path, shape in shapes:
         by_layer[shape.layer].append((path, shape))
@@ -171,7 +175,15 @@ def singles(
                 for j in index.near(area.grown(cut.space_nm + cut.size_nm))
                 if j != i
             ]
-            enclosures = Enclosures(below=_enclosure(tech, layer, name), above=above)
+            below = _enclosure(tech, layer, name)
+            over = above
+            figures = matched.get((name, rects[i]), {})
+            if figures:
+                least = figures.get(layer, 0)
+                below = (max(below[0], least), max(below[1], least))
+                least = figures.get(cut.above, 0)
+                over = (max(over[0], least), max(over[1], least))
+            enclosures = Enclosures(below=below, above=over)
             if fits(
                 landing_low,
                 landing_high,
@@ -231,15 +243,20 @@ def findings(
     package: circuit_pb2.Package,
     tech: Tech,
     hazard: signoff_pb2.RedundantCuts,
+    matched: Mapping[tuple[str, Rect], Mapping[str, int]] | None = None,
 ) -> list[report_pb2.SignoffFinding]:
     """The redundant cuts' findings of finished `cell`, whose modules
     `package` has, on the PDK of `tech`: an item for each net and cut layer
     with a connection by one cut where two fit, at its first from the bottom
     left, by item; none where the PDK doesn't answer the hazard by the cuts
-    that it holds."""
+    that it holds. Room for a second cut beside a matched device's, by its
+    layer and place in `matched`, is room for one held to the figures that
+    it gives by each conductor (`singles`)."""
     if hazard.WhichOneof("answer") != "limits":
         return []
-    found = singles(list(cell.flat()), Nets(cell, package), tech, hazard.limits.cuts)
+    found = singles(
+        list(cell.flat()), Nets(cell, package), tech, hazard.limits.cuts, matched
+    )
     by_item: dict[str, list[Single]] = defaultdict(list)
     for single in found:
         by_item[f"{single.net}: {single.layer}"].append(single)

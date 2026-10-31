@@ -78,6 +78,37 @@ class FitsTest(unittest.TestCase):
         self.assertEqual(_items(_pad(enough)), ["a: via1"])
         self.assertEqual(_items(_pad(enough - 5)), [])
 
+    def test_a_matched_device_s_cut_holds_a_second_to_its_figure(self) -> None:
+        """Beside a matched device's cut, by its layer and place, a second
+        fits where it would have the metal that the matched cuts' figure
+        asks of each conductor: a pad long enough for two at the layers'
+        enclosures but not at a figure 50 nm larger has no room for two
+        there, and one long enough at the figure has."""
+        enough = 2 * ENDS + 2 * SIZE + SPACE
+        cell = _pad(enough)
+        (cut,) = [s.rect for s in cell.shapes if s.layer == "via1"]
+        figure = ENDS + 50
+        matched = {("via1", cut): {"m1": figure, "m2": figure}}
+        found = redundant_cuts.findings(
+            cell, circuit_pb2.Package(), TECH, RULES, matched
+        )
+        self.assertEqual(found, [])
+        room = 2 * figure + 2 * SIZE + SPACE
+        cell = _pad(room)
+        (cut,) = [s.rect for s in cell.shapes if s.layer == "via1"]
+        tall = Cell("tall_pad")
+        for shape in cell.shapes:
+            rect = shape.rect
+            if shape.layer != "via1":
+                rect = Rect(rect.x0, rect.y0 - figure, rect.x1, rect.y1 + figure)
+            tall.add(shape.layer, rect, shape.net)
+        tall.freeze()
+        matched = {("via1", cut): {"m1": figure, "m2": figure}}
+        found = redundant_cuts.findings(
+            tall, circuit_pb2.Package(), TECH, RULES, matched
+        )
+        self.assertEqual([f.item for f in found], ["a: via1"])
+
     def test_a_pad_that_has_two_already(self) -> None:
         """A connection by two cuts is redundant already, however long."""
         self.assertEqual(_items(_pad(10_000, cuts=2)), [])

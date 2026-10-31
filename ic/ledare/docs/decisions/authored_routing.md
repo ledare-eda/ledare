@@ -953,27 +953,101 @@ cuts land on one shape below and one above, two accesses on one head under
 one track, share it: each fills its side of the line halfway between their
 one cuts, along the axis on which they stand further apart, less half the
 space; two vias whose cuts would still come within the space keep their
-one cut. The cuts need no metal and no area,
-and change extraction a little (!310 gives the figures). *Rejected:* one
-cut, its items listed under the redundant cuts, as !308 listed 14 (a
-shortfall that no block chose and no picture could remove, for cuts that
-need no area); filling only where the via is its connection's only cut
-among the cuts that the lowering draws (buildable, but it would leave
-single cuts where a connection already has others, as the folded cascode's
-axis `ibias` via has, which a designer may still prefer, for fewer cuts
-where a connection holds by several); a cap, two cuts (a number with no
-rule behind it: SKY130's x.18 and GF180MCU's notes ask for redundant cuts,
-and more need no area); the room of a shared head taken in the graph's
-order, as !310 first drew it (which via takes it would follow the order in
-which the design adds its objects, a picture's reading order, so moving
-one access past another would move cuts between them: the folded cascode's
-axis `ibias` took 39 of 41); the cuts as regions of the via before the
-solve, as a width's arrays are (where the via lands on the rows' metal,
-and how far its segment runs along it, are the solve's); a second cut
-beside the one where it stands (the check reads room with the single cut
-moved, so the two would disagree where the room is a pitch off the cut); a
-statement of the picture's asking for them (no picture would choose one
-cut where more fit).
+one cut. The cuts need no metal and no area, except at a matched device's
+first via (the next entry), and change extraction a little (!310 gives the
+figures). *Rejected:* one cut, its items listed under the redundant cuts,
+as !308 listed 14 (a shortfall that no block chose and no picture could
+remove, for cuts that need no area); filling only where the via is its
+connection's only cut among the cuts that the lowering draws (buildable,
+but it would leave single cuts where a connection already has others, as
+the folded cascode's axis `ibias` via has, which a designer may still
+prefer, for fewer cuts where a connection holds by several); a cap, two
+cuts (a number with no rule behind it: SKY130's x.18 and GF180MCU's notes
+ask for redundant cuts, and more need no area); the room of a shared head
+taken in the graph's order, as !310 first drew it (which via takes it
+would follow the order in which the design adds its objects, a picture's
+reading order, so moving one access past another would move cuts between
+them: the folded cascode's axis `ibias` took 39 of 41); the cuts as
+regions of the via before the solve, as a width's arrays are (where the
+via lands on the rows' metal, and how far its segment runs along it, are
+the solve's); a second cut beside the one where it stands (the check reads
+room with the single cut moved, so the two would disagree where the room
+is a pitch off the cut); a statement of the picture's asking for them (no
+picture would choose one cut where more fit).
+
+**A matched device's first vias, every via whose lowest metal the routing
+joins to the device's strap, head or terminal on its layer, are drawn as
+the PDK asks for a matched device's cuts before the solve: their pads
+enclose the cut by the figure on every side, the cuts that they fill too,
+with the metal around them where it keeps its layer's space (!317).** The
+user decided on 2026-10-31 that a matched device's first via1s are every
+via1 on the Metal1 that joins its contacts (verification.md, "The matched
+cuts hold each matched device's contacts ..."), since a via past a strap's
+end carries the device's current as one on it does. GF180MCU's Vn.3iii and
+Vn.4iii, 0.12 um of Metal1 and Metal2 around a Via1, are drawn where the
+PDK gives them (`Tech.matched_enclosure`), from the pins that the rows
+mark as a matched device's metal (`NativeRows.matched`):
+
+- the vias are found in the graph before the solve, with no second
+  lowering (`_joined_vias`): from those pins along the graph's segments on
+  their layer, the accesses' escapes, the vias at a pin or on a track and
+  the pins of one native metal, every via whose bottom is that layer, an
+  access's landing on the strap or past its end, a via on the routing's
+  metal that leaves it, and one on a tap row's rail that the routing joins
+  to it, which the rows draw tall enough for the pad (rows.md, "A matched
+  device's contacts are enclosed ...");
+- their pads on both layers are the cut and the figure each side, 0.50 um
+  square on gf180mcuD (`primitives.via`'s `around`), and the orders and
+  the proof keep them apart as any pad;
+- a via whose cuts make an array, where wires of a stated width meet it,
+  holds as many cuts as another via there: its region is wider by twice
+  the figure's excess over the layers' own enclosure, along the wires and
+  across a track, so that its pads reach past the wire by the excess, and
+  the width's check counts them as pads (`techniques._array_pad`), as it
+  counts a pad no bigger than its cuts and the figure for every via1, the
+  cell not saying which via is a matched device's; across a tap row's
+  rail, whose metal holds the pads, it is at most as tall as the rail,
+  which the rows draw as much taller on a matched net (rows.md): the
+  Miller OTA's rail vias keep their two rows of cuts, which its current
+  needs;
+- the cuts that it fills keep the figure from each conductor's shapes:
+  narrower across than the cut and the figure each side, a track or the
+  strap, they stand on the one cut's line (`_on_line`), and the metal that
+  encloses them by the figure is drawn on each layer, the least rectangle
+  around them and the one cut's pad, where it keeps its layer's space from
+  every other net's shape, drawn before the lowering or by it; where it
+  doesn't, the cuts furthest from the one cut go, as many as stand as far,
+  so that mirror images stay mirror images, until it does or one is left,
+  which stays; two nets' such metal nearer than the space keep their one
+  cut each; metal of its net nearer than the space is joined to it
+  (`_joined`), a notch that the proof doesn't cover;
+- a via at a matched resistor's terminal stands within the terminal's
+  metal by the figure, which encloses it there, so its pad below stays one
+  cut's, and the orders between two such vias stay as they were: the rows,
+  and `Layout.resistors`, draw the terminal wide enough for two, and the
+  lowering finds the terminals that `Layout.resistors` drew by their
+  shapes (`Layout._matched_terminals`), as the divider's authored
+  construction lands on them.
+
+Held so, every gf180mcuD layout draws, none of its first via1s short; what
+it cost each is proposals/done/signoff.md's step 8c. *Rejected:* the
+narrow reading, the landings that the solve stands on the strap or head
+alone, found after the solve and drawn by a lowering again (it held 634
+first via1s, and left 410 that the broad reading holds short, which its
+check passed: a via moved off a strap passed at less area, and the current
+mirror held none); the landings from a matched strap or head alone, the
+routing's metal and the rails left out (60 vias on tap rails that the
+routing joins to matched devices' sources stay short, and the check would
+need a carve-out for them that the PDK doesn't make); an array fitted
+within its wire by the figure (the folded cascode's `vss` vias kept one
+cut of two, and MB1's and MB2's drops on `vss` came 293 uV apart, past the
+symmetry test's 257 uV); the pads at Metal1's and Metal2's own enclosure,
+the fill alone at the figure (a single cut flush with a 0.46 um strap's
+side or a track's has 0.10 um and 10 nm); a first via's cuts filled at the
+layers' own enclosures (they would fall short of the figure, which the
+check holds every one of them to); the metal around the filled cuts before
+the solve (where the via lands along its strap and how far its track runs
+are the solve's).
 
 ## Routing pictures
 

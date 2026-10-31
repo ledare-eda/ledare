@@ -603,23 +603,31 @@ The rows fill a tap's strips with as many cuts as fit, so they leave
 none of their own, and the lowering draws as many cuts as fit at a
 contact's via, by this check's rule, on the shapes that it sees, which
 the finished cell may add to: a matched head's pad on gf180mcuD holds its
-gate access's via1s under the track that runs along it.
+gate access's via1s under the track that runs along it. Beside a matched
+device's cut, a second fits where the metal that the matched cuts ask for
+fits around it too, as the lowering holds the cuts that it fills there.
 
 The matched cuts hold each matched device's contacts, a transistor's on
-its sources, drains and gates and a resistor's on its heads, and the cuts
-of the straps over them up to `m1`, to the metal around them on every side
-that the PDK asks for: GF180MCU's CO.6iii, 0.12 um, a guideline (its Vn.3iii
-and Vn.4iii ask the same of a via, but no via is a matched device's cut
-there, as its straps are Metal1); sky130A answers it unchecked. It reads a
-device and the cut's layer, at least the figure:
+its sources, drains and gates and a resistor's on its heads, the cuts of
+the straps over them up to `m1`, and its first vias, every via on the
+`m1` of its net that joins the cuts below, its strap or head, the
+routing's `m1` that leaves it and a tap row's rail that the routing joins
+it to, to the metal around them on every side that the PDK asks for:
+GF180MCU's CO.6iii and its Vn.3iii and Vn.4iii at Via1, 0.12 um each,
+guidelines; sky130A answers it unchecked. It reads a device and the cut's
+layer, at least the figure:
 
 ```text
-  matched_cuts: M1: contact: 0.020 um, 0.17 of at least 0.12 um, the figure 6.00 of it, at (0.37, 0.50) um; m1 reaches 0.02 um past a contact on its narrowest side
-    (GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline)
+  matched_cuts: M1: via1: 0.010 um, 0.08 of at least 0.12 um, the figure 12.00 of it, at (-1.94, 1.25) um; m2 reaches 0.01 um past a via1 on its narrowest side
+    (GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline)
 ```
 
 The rows and the resistors draw the figure around a matched device's
-cuts (decisions/rows.md), so a block's layout has none short.
+contacts, and the lowering around every via whose `m1` the routing joins
+to a matched strap, head or terminal (decisions/rows.md,
+decisions/authored_routing.md), so a block's layout has none short. A via
+that you draw on that metal yourself, with `Layout.via`, has the layers'
+own pads, short of it.
 
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`

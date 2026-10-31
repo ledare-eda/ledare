@@ -30,7 +30,9 @@ straps and its head's pad, and so those of a region or a head that it
 shares with another group. No other group's cuts are drawn otherwise, but a
 row with a matched group keeps the heads and the groups that don't share
 diffusion as far apart as the matched straps need, its own unmatched ones
-too.
+too, and a matched group's top strap as far from its neighbours as the pad
+of the first via that the routing lands on it needs, which the lowering
+draws by the same figure (`Dimensions.room`).
 
 Implants and wells are drawn over the rows by `rows` (see
 ic/ledare/layout/rows/stacking.py).
@@ -113,11 +115,14 @@ def dummy(end: Group, net: str, fingers: int) -> Group:
 class Terminal:
     """The end of a strap on "m1" at a row's edge, for routing to extend:
     `strap` reaches the row's edge on the source and drain side ("sd") or
-    the gate side ("gate")."""
+    the gate side ("gate"). A `matched` terminal's metal is a matched
+    group's strap or head (`Group.matched`), whose first via above "m1" the
+    routing encloses as the PDK asks for a matched device's cuts."""
 
     net: str
     side: str
     strap: Rect
+    matched: bool = False
 
 
 @dataclass
@@ -165,6 +170,11 @@ class Dimensions:
     end: int
     # The space between diffusion that isn't shared.
     gap: int
+    # On each strap layer where it is wider than its strap, the room that a
+    # strap keeps its neighbours' straps away from: at a matched group's
+    # top strap, the pad of the first via that the routing lands on it,
+    # which encloses that via as the PDK asks for a matched device's cuts.
+    room: dict[str, int] = dataclasses.field(default_factory=dict)
 
 
 def _strap_width(tech: Tech, layer: str) -> int:
@@ -181,9 +191,11 @@ def _matched_dimensions(tech: Tech, d: Dimensions, length: int) -> Dimensions:
     """`d`, of rows of gates `length` long, for a row with a matched group:
     each strap layer as wide as encloses the cuts that the stack draws below
     it and above it by the PDK's figure for a matched transistor's cuts
-    (`Tech.matched_enclosure`), where wider than `d`'s, the regions between
-    gates long enough for those straps (`_apart` keeps the groups that
-    don't share diffusion apart by them)."""
+    (`Tech.matched_enclosure`), where wider than `d`'s; the top strap, "m1",
+    keeping room for the pad of the first via that the routing lands on it,
+    which the lowering draws by the same figure (`Dimensions.room`); and the
+    regions between gates long enough for those straps and that room
+    (`_apart` keeps the groups that don't share diffusion apart by them)."""
     widths = dict(d.strap_widths)
     for index, layer in enumerate(d.straps):
         cuts = [
@@ -196,18 +208,30 @@ def _matched_dimensions(tech: Tech, d: Dimensions, length: int) -> Dimensions:
         for cut in cuts:
             around = tech.cut(cut).size_nm + 2 * tech.matched_enclosure(layer, cut)
             widths[layer] = max(widths[layer], tech.snap_up(around))
+    room: dict[str, int] = {}
+    top = d.straps[-1]
+    above = tech.conductors.index(top) + 1
+    if above < len(tech.conductors):
+        via = tech.cut_between(top, tech.conductors[above])
+        figure = tech.snap_up(tech.matched_enclosure(top, via.name))
+        if figure and via.size_nm + 2 * figure > widths[top]:
+            room[top] = via.size_nm + 2 * figure
     shared = d.shared
     for layer in d.straps:
-        shared = max(shared, widths[layer] + tech.space(layer) - length)
+        wide = room.get(layer, widths[layer])
+        shared = max(shared, wide + tech.space(layer) - length)
     even = 2 * tech.grid
-    return dataclasses.replace(d, strap_widths=widths, shared=-(-shared // even) * even)
+    return dataclasses.replace(
+        d, strap_widths=widths, shared=-(-shared // even) * even, room=room
+    )
 
 
 def _past(d: Dimensions, layer: str) -> int:
     """How far the strap on `layer` of a region at the end of a diffusion
-    reaches past the diffusion's end, in `d`'s straps: below 0 where it ends
+    reaches past the diffusion's end, in `d`'s straps, or the room that it
+    keeps for its first via's pad (`Dimensions.room`): below 0 where it ends
     within it."""
-    width = d.strap_widths[layer]
+    width = d.room.get(layer, d.strap_widths[layer])
     return width - width // 2 - (d.diff_sides + d.contact // 2)
 
 
@@ -634,7 +658,7 @@ def mos_row(
         centre = tech.snap_down((x0 + x1) // 2)
         width = d.strap_widths["m1"]
         strap = Rect(centre - width // 2, bottom, centre - width // 2 + width, pad.y1)
-        terminals.append(Terminal(net, "gate", strap))
+        terminals.append(Terminal(net, "gate", strap, matched))
     if tech.has("npc"):
         # One cut over all the contacts on poly, which would otherwise be
         # too close together; in half a symmetric row, reaching the axis
@@ -647,9 +671,11 @@ def mos_row(
     # S/D straps start at their contacts; they reach the top later.
     top = max(g.width for g in groups) + endcap
     terminals = [
-        Terminal(t.net, t.side, Rect(t.strap.x0, t.strap.y0, t.strap.x1, top))
+        dataclasses.replace(t, strap=Rect(t.strap.x0, t.strap.y0, t.strap.x1, top))
         if t.side == "sd"
-        else Terminal(t.net, t.side, Rect(t.strap.x0, bottom, t.strap.x1, t.strap.y1))
+        else dataclasses.replace(
+            t, strap=Rect(t.strap.x0, bottom, t.strap.x1, t.strap.y1)
+        )
         for k, t in enumerate(terminals)
         if k not in dropped
     ]
@@ -770,7 +796,7 @@ def _sd(
     shapes.extend(contacts)
     stack, pad = _strap_stack(tech, contacts, d, net, vertical=True, matched=matched)
     shapes.extend(stack)
-    terminals.append(Terminal(net, "sd", pad))
+    terminals.append(Terminal(net, "sd", pad, matched))
 
 
 def _regions_diff(active: list[Rect], shapes: list[Shape]) -> list[Shape]:

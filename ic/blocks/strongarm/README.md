@@ -1265,17 +1265,21 @@ gf180mcuD, so 570 aF, and 664.3 and 753.5 aF on sky130A, so 700 aF,
 where the three levels couple 531.3 and 559.4 aF, and 630.7 and
 717.7 aF, by which the rule gives the block's 540 and 670 aF (a scratch
 probe of 2026-10-31, which drew each with the layout's code and
-extracted it).
-The four tracks keep 5.0 aF (0.9 %) within their ceiling on gf180mcuD
-and 35.7 aF (5.1 %) on sky130A, against the 8.7 aF (1.6 %) and 39.3 aF
-(5.9 %) that the three levels keep within the block's: a change that
-adds 5 aF of the clock to either output on gf180mcuD fails them, and on
-sky130A they keep 5.7 aF within the block's own 670 aF. Since two vias
-that one column joins have no order, and rows stand for their own
-layers (proposals/routing_pictures.md, gaps 4 and 5), the four tracks
-are each a pitch of `m2` apart, the middle two too. The cells are now
-14.86 × 18.81 and 11.16 × 14.895 µm (279.5 and 166.2 µm², the bounds in
-the variant's golden); the table's figures are from before.
+extracted it). Those are gf180mcuD's figures before !317: since its metal
+around the matched devices' first via1s, the four tracks couple 596.5 aF
+with the technique and 621.9 aF without, so 600 aF, 3.5 aF (0.6 %) within
+it, and the three levels 562.8 and 588.2 aF, so 570 aF, 7.2 aF (1.3 %)
+within it (see The metal around the matched first vias).
+Before !317, the four tracks kept 5.0 aF (0.9 %) within their ceiling on
+gf180mcuD and 35.7 aF (5.1 %) on sky130A, against the 8.7 aF (1.6 %) and
+39.3 aF (5.9 %) that the three levels kept within the block's: a change
+that adds 5 aF of the clock to either output on gf180mcuD fails them, and
+on sky130A they keep 5.7 aF within the block's own 670 aF. Since two vias
+that one column joins have no order, and rows stand for their own layers
+(proposals/routing_pictures.md, gaps 4 and 5), the four tracks are each a
+pitch of `m2` apart, the middle two too. The cells are now 14.86 × 19.34
+and 11.16 × 14.895 µm (287.4 and 166.2 µm², the bounds in the variant's
+golden); the table's figures are from before.
 
 ### Standing on the DAC
 
@@ -1371,31 +1375,34 @@ exercises one, though a spacing would buy it as little (its README, "The
 shield").
 
 The spec rewards it (`test_coupling`): a ceiling on the clock's coupling
-into each output, 540 aF on gf180mcuD and 670 aF on sky130A. The outputs
-are declared sensitive and are each other's images, and the clock is its
-own, so their difference is nothing; the spec bounds each output's alone
-(`Spec.coupling(net, difference=False)`), what the clock's swing of the
-supply at each edge kicks both by, in reset and as they regenerate. It is
-a regression ceiling that states the intent, as the double tail's are,
-not an allocation of a decision's time or energy: halfway between the
-layout's coupling and the picture's without the spacing, rounded down to
-10 aF. On sky130A that is 670 aF, from 621.7 and 726.7 aF when it was set,
-and from the 630.7 and 717.7 aF of 2026-10-31 too: the figures moved
-since, and the ceiling didn't. On gf180mcuD it was 520 aF, from 508.8 and
-534.5 aF, and was re-derived after step 8c, as the user asked on
-2026-10-31, as the matched rows' wider drain straps raised both: at the
-gaps stated before, the jog's channel 1200 nm and the gates' 1100 nm, the
-layout coupled 531.3 aF and the picture without the spacing 559.4 aF, each
-in 14.86 × 18.25 µm, so 540 aF (see The metal around the matched
-contacts). The picture without the spacing failed the first ceilings by
-14 and 57 aF, on that test alone of the spec, and fails gf180mcuD's by
-19.4 aF. The layout as drawn now, at its derived gaps, with the tap row
-between the latch and the pair, and on gf180mcuD the gates' and the jog's
-channels bounded since step 8c (see The rows' gaps, The metal around the
-matched contacts and The tap row between the latch and the pair), couples
-531.3 and 630.8 aF: it may drift by 8.7 aF (1.6 %) on gf180mcuD and
-39.2 aF (5.9 %) on sky130A before it fails, where before step 8c it could
-by 1.8 aF on gf180mcuD, and at the gaps stated before by 11 and 48 aF.
+into each output, 570 aF on gf180mcuD (540 aF before !317) and 670 aF on
+sky130A. The outputs are declared sensitive and are each other's images,
+and the clock is its own, so their difference is nothing; the spec bounds
+each output's alone (`Spec.coupling(net, difference=False)`), what the
+clock's swing of the supply at each edge kicks both by, in reset and as
+they regenerate. It is a regression ceiling that states the intent, as the
+double tail's are, not an allocation of a decision's time or energy:
+halfway between the layout's coupling and the picture's without the
+spacing, rounded down to 10 aF. On sky130A that is 670 aF, from 621.7 and
+726.7 aF when it was set, and from the 630.7 and 717.7 aF of 2026-10-31
+too: the figures moved since, and the ceiling didn't. On gf180mcuD it was
+520 aF, from 508.8 and 534.5 aF, and was re-derived after step 8c, as the
+user asked on 2026-10-31, as the matched rows' wider drain straps raised
+both: at the gaps stated before, the jog's channel 1200 nm and the gates'
+1100 nm, the layout coupled 531.3 aF and the picture without the spacing
+559.4 aF, each in 14.86 × 18.25 µm, so 540 aF (see The metal around the
+matched contacts). The picture without the spacing failed the first
+ceilings by 14 and 57 aF, on that test alone of the spec, and fails
+gf180mcuD's by 19.4 aF. The layout as drawn before !317, at its derived
+gaps, with the tap row between the latch and the pair, and on gf180mcuD
+the gates' and the jog's channels bounded since step 8c (see The rows'
+gaps, The metal around the matched contacts and The tap row between the
+latch and the pair), couples 531.3 and 630.8 aF: it may drift by 8.7 aF
+(1.6 %) on gf180mcuD and 39.2 aF (5.9 %) on sky130A before it fails, where
+before step 8c it could by 1.8 aF on gf180mcuD, and at the gaps stated
+before by 11 and 48 aF. Since !317 it couples 562.8 aF on gf180mcuD,
+7.2 aF (1.3 %) within its re-derived 570 aF (see The metal around the
+matched first vias).
 
 The four-track picture states the same spacing, on the same rows: at the
 gaps stated before (see The rows' gaps), it took
@@ -1490,24 +1497,26 @@ heads' pads, 0.46 µm tall. Two of its gaps on gf180mcuD are stated for them
 (`place_strongarm`; decisions/blocks.md, "The StrongARM's rows are as near
 as its routing lets them, ..."):
 
-- the gates' channel, between the PMOS row and the latch, at least
-  1100 nm: the latch's `outp` head, 0.46 µm wide at x -0.745, reaches 15 nm
-  under the PMOS row's `outp` gate access, whose landing stands in its
-  contact's lane at x -0.40, and with the gap `auto` it stood less than
-  m1's spacing below that landing's pad, a notch of one net 15 nm across
-  that no fill so narrow may close; at 1000 nm it remained, at 1100 nm the
-  latch stands m1's spacing below it. The landing can't move across, and
-  the one picture edit tried, a line inserted by the picture-edit tool,
-  which keeps what the picture says, didn't move it up;
+- the gates' channel, between the PMOS row and the latch, at least 1100 nm
+  (no longer bound since !317, whose first via1s' pads widen that channel
+  to 1410 nm): the latch's `outp` head, 0.46 µm wide at x -0.745, reaches
+  15 nm under the PMOS row's `outp` gate access, whose landing stands in
+  its contact's lane at x -0.40, and with the gap `auto` it stood less
+  than m1's spacing below that landing's pad, a notch of one net 15 nm
+  across that no fill so narrow may close; at 1000 nm it remained, at
+  1100 nm the latch stands m1's spacing below it. The landing can't move
+  across, and the one picture edit tried, a line inserted by the
+  picture-edit tool, which keeps what the picture says, didn't move it up;
 - the channel of the latch's drains and the clock's jog, between the latch
   and `vss2`, at least 1200 nm, as before: the outputs' wider drain straps
   couple more into the clock's jog, so the ceiling on that coupling was
   re-derived, 540 aF (see The clock kept from the outputs), and 1200 nm
   leaves 8.7 aF within it, at least the 1.8 aF that the block had before
-  step 8c, 100 nm clear of the step below.
+  step 8c, 100 nm clear of the step below; since !317, 570 aF and 7.2 aF
+  (see The metal around the matched first vias).
 
 The clock's coupling into each output after layout, on gf180mcuD, with the
-gates' channel at 1100 nm, against the ceiling of 540 aF:
+gates' channel at 1100 nm, against the ceiling of 540 aF, before !317:
 
 | Latch to `vss2` | Clock to each output | Left of the ceiling | Cell |
 |---|---|---|---|
@@ -1544,6 +1553,65 @@ drains alone, sparing the heads, which CO.6iii doesn't, coupled 528.5 aF
 at 1200 nm. The spacing at three times the least, with the channel at
 1200 nm, doesn't draw. On sky130A, which answers the hazard unchecked,
 nothing changes.
+
+### The metal around the matched first vias
+
+Since !317 every first via1 on the metal of a matched device's net is
+enclosed by 0.12 µm of `m1` and `m2` on every side, GF180MCU's Vn.3iii and
+Vn.4iii, as the user decided on 2026-10-31: those on the matched straps
+and heads, the gate accesses' and the outputs' collectors', those at the
+escapes' ends and those on the rails that the routing joins to the matched
+sources, their pads 0.5 µm square
+([decisions/authored_routing.md](../../ledare/docs/decisions/authored_routing.md)).
+The rows keep room for them beside the matched straps, and a tap row's
+rail on a matched net is 0.50 µm tall
+([decisions/rows.md](../../ledare/docs/decisions/rows.md)): the PMOS row's
+two `outp` collectors on neighbouring straps, 0.69 µm apart, didn't draw
+without it.
+
+The clock's columns C and D then stood 0.56 µm from the axis, over the
+input pair's gates, 9.33 % of each member's gate area under the clock's
+`m3`, past the matching test's 1 %: `draw` kept the jog's vias below the
+outputs' collectors' vias by line, as their pads now face, and no longer
+added the order between C's foot and the input's column E's top that had
+held C 1.12 µm from it. The clock's metal is kept three times each layer's
+least spacing from the tail's on gf180mcuD (`_CLOCK_COLUMNS` in
+strongarm_layout.py), which stands them at 1.12 µm again, over the drains,
+in both pictures.
+
+The outputs' own first vias' pads couple more of the clock into them: with
+the columns off the gates, 562.8 aF into each output at the jog's 1200 nm,
+and at 1350 nm 558.2 aF against 526.7 aF with the outputs' first vias at
+the layers' own enclosures, their latch gates' vias 16.1 aF of the
+difference, the latch's drains' 7.5 aF and the PMOS row's drains' 7.0 aF.
+So the ceiling was re-derived by its rule at the gaps drawn, 100, 1410,
+1200, 160, 875 and 160 nm, halfway between 562.8 and 588.2 aF without the
+spacing, 570 aF, and the four tracks' halfway between 596.5 and 621.9 aF,
+600 aF ([requirements/gf180mcuD.txtpb](requirements/gf180mcuD.txtpb),
+[requirements/four_tracks/gf180mcuD.txtpb](requirements/four_tracks/gf180mcuD.txtpb));
+the figures without the spacing are a scratch probe's, which drew the
+layout with `TECHNIQUES` left out and the gaps pinned. The jog's channel
+stays at least 1200 nm, the gap that it had before, which keeps the three
+levels 7.2 aF (1.3 %) within their ceiling, at least the 1.8 aF that the
+block had before step 8c, and the four tracks 3.5 aF (0.6 %), the rule's
+rounding; the gates' channel, which the first vias' pads widen to 1410 nm,
+needs no bound:
+
+| Latch to `vss2` | Three levels | Four tracks |
+|---|---|---|
+| 1110 nm (`auto`) | 566.2 aF | 599.9 aF |
+| 1200 nm (drawn) | 562.8 aF | 596.5 aF |
+| 1350 nm | 558.2 aF | 591.9 aF |
+| 1800 nm | 549.8 aF | 583.5 aF |
+| 2400 nm | 543.9 aF | 577.6 aF |
+| 3000 nm | 540.6 aF | 574.3 aF |
+
+The cell is 14.86 × 18.78 µm, 279.1 µm², 2.9 % more than before !317,
+within the 321 µm² limit; the four tracks' 14.86 × 19.34 µm, 287.4 µm²;
+the DAC comparator, which places the cell, 0.60 % larger. After layout its
+worst decision takes 691.2 ps, against 679.9 ps before, and its energy at
+most 1.505 pJ, against 1.49 pJ ([qualification table](qualification.md)).
+On sky130A nothing changes.
 
 ### The tap row between the latch and the pair
 

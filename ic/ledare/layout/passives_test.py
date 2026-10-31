@@ -340,5 +340,40 @@ class LayoutTest(unittest.TestCase):
             self.layout.wire("a", "m1", (0, 0), (1000, 1000))
 
 
+class MatchedHeadsTest(unittest.TestCase):
+    def test_a_matched_head_holds_two_first_vias(self) -> None:
+        """On gf180mcuD a matched resistor's head grows to hold two first
+        vias side by side, each within it by the figure, 1.02 x 0.50 um; an
+        unmatched one stays, but for `least`, which makes every head a via's
+        pad either way; the body isn't a head."""
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        head = Shape("m1", Rect(0, 0, 1000, 300), "a")
+        drawing = passives.Drawing(
+            [head],
+            [
+                passives.Terminal("R1", "a", head, matched=True),
+                passives.Terminal("R1", "b", Shape("m1", Rect(0, 900, 300, 1100), "b")),
+                passives.Terminal(
+                    "R1", "body", Shape("m1", Rect(0, 2000, 100, 2100), "s"), True
+                ),
+            ],
+            True,
+            0,
+        )
+        grown = {
+            t.name: t.shape.rect
+            for t in passives.matched_heads(tech, drawing).terminals
+        }
+        self.assertGreaterEqual(grown["a"].width, 1020)
+        self.assertGreaterEqual(grown["a"].height, 500)
+        self.assertEqual(grown["b"], Rect(0, 900, 300, 1100))
+        self.assertEqual(grown["body"], Rect(0, 2000, 100, 2100))
+        least = {
+            t.name: t.shape.rect
+            for t in passives.matched_heads(tech, drawing, least=True).terminals
+        }
+        self.assertGreaterEqual(min(least["b"].width, least["b"].height), 380)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -71,7 +71,7 @@ places it (see "Cells that abut their neighbours" in
   the seam is clean because DRC passes on the composed cell, not because
   the rule guarantees it on both sides.
 
-The cell is 76.12 × 62.105 µm on sky130A and 115.84 × 87.63 µm on
+The cell is 76.12 × 62.105 µm on sky130A and 115.84 × 88.16 µm on
 gf180mcuD, the StrongARM 0.44 and 0.54 µm taller for the tap row between
 its latch and its pair (and on gf180mcuD 0.155 µm more since step 8c's
 metal around the matched contacts), which holds every transistor of the cell within

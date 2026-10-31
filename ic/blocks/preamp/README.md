@@ -267,7 +267,7 @@ capacitance, five times the inputs'. The bandwidth after layout differed
 by 0.9 MHz (409.1 against 408.2 MHz), 0.2 %, against a margin of 40 %,
 before step 8c.
 
-The cell is 22.50 × 24.695 µm and passes DRC and LVS. The gaps between
+The cell is 22.50 × 25.415 µm and passes DRC and LVS. The gaps between
 the rows are `auto`, but the loads' and the quad's, at least 590 nm, so
 that the quad's upper row is held to DF.14's 20 µm from the ground's tap
 rather than LU.4's 15 µm ([decisions/blocks.md](../../ledare/docs/decisions/blocks.md),

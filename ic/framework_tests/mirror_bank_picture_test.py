@@ -124,10 +124,16 @@ class BankPictureTest(unittest.TestCase):
         # In r1 and r5 the output's collector, on the row's edge, stands
         # below the ground's, over the row, on the line above it, which the
         # row, on its own layers, doesn't keep a spacing apart: the
-        # expansion orders the two through their columns' vias, as it
-        # orders an item below every item that faces it on the nearest line
-        # above it. So draw completes none, with the array's mirror_y or
-        # without it, the middle rows' alone. When the expansion ordered
+        # expansion orders the two through their columns' vias, as it orders
+        # an item below every item that faces it on the nearest line above
+        # it. So draw completes none of those, with the array's mirror_y or
+        # without it, the middle rows' alone. On gf180mcuD it completes 12
+        # others, as the first via1s on the matched rows' metal enclose
+        # their cuts by 0.12 um since !317, and their 0.5 um pads face what
+        # the picture draws beside them: r0's and r4's outer collectors'
+        # vias below r1's and r5's, on m1 and m2, and the middle pair's
+        # outputs' accesses against the tracks and vias of W, X, Y and Z
+        # beside them, on m2; on sky130A none. When the expansion ordered
         # only the first item that it found there, draw completed 17
         # (gf180mcuD) and 15 (sky130A) without it, on m2, each of the
         # output's collector's vias and its bus against the ground's. Drawn
@@ -135,12 +141,13 @@ class BankPictureTest(unittest.TestCase):
         # auto gaps the middle rows' alone is refused
         # (test_a_declaration_over_part_of_the_array).
         middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
+        completing = {"gf180mcuD": 12, "sky130A": 0}
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
                 full = Layout(mirror_bank(p, pdk), pdk)
-                self.assertEqual(draw_bank(p, full).completed, ())
+                self.assertEqual(len(draw_bank(p, full).completed), completing[name])
                 derived = full.native_rows
                 assert derived is not None
                 gaps = [
@@ -166,7 +173,9 @@ class BankPictureTest(unittest.TestCase):
                     ("via.D.r5+1", "via.V.r5"),
                 ):
                     self.assertIn(("bottom_to_top", (output, ground)), orders)
-                self.assertEqual(draw(layout, expansion, native).completed, ())
+                self.assertEqual(
+                    len(draw(layout, expansion, native).completed), completing[name]
+                )
 
     def test_a_declaration_over_part_of_the_array(self) -> None:
         # The array's members stand in all six rows, in unequal shares, and
@@ -270,7 +279,7 @@ class BankPictureTest(unittest.TestCase):
         # nearer one tap row (350 against 280 nm), and the matching test's
         # common centroid failed.
         derived = {
-            "gf180mcuD": (250, 610, 250, 230, 510, 230, 250, 610, 250),
+            "gf180mcuD": (370, 730, 370, 230, 1070, 230, 370, 730, 370),
             "sky130A": (270, 710, 270, 270, 500, 270, 270, 710, 270),
         }
         for name, gaps in derived.items():
@@ -301,7 +310,7 @@ class BankPictureTest(unittest.TestCase):
         # every short one, the array's outer channels as its inner ones,
         # mirror images.
         rooms = {
-            "gf180mcuD": (250, 610, 250, 230, 510, 230, 250, 610, 250),
+            "gf180mcuD": (370, 620, 370, 230, 650, 230, 370, 620, 370),
             "sky130A": (510, 710, 510, 270, 500, 270, 510, 710, 510),
         }
         for pdk_name, room in rooms.items():

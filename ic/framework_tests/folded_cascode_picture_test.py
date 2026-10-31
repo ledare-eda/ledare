@@ -59,20 +59,20 @@ PDK = "gf180mcuD"
 # The gaps that the block's, auto, come to, top to bottom: the least that
 # the picture draws in, the first and the last what the rules ask.
 BLOCK_GAPS: tuple[Gap, ...] = (
-    410,
-    5985,
-    390,
+    460,
+    6445,
+    440,
+    480,
+    2860,
+    490,
+    1325,
+    370,
+    6220,
+    1845,
+    2985,
     540,
-    2680,
-    320,
+    460,
     1165,
-    250,
-    5810,
-    1665,
-    2765,
-    650,
-    410,
-    1105,
 )
 
 
@@ -207,30 +207,33 @@ class BDrawTest(unittest.TestCase):
             upper.envelope.y0 - lower.envelope.y1
             for upper, lower in zip(rows, rows[1:], strict=False)
         )
-        # Nineteen lowerings: on the rows as near as the rules let them,
-        # which the routing doesn't fit, and on the rows placed again twice,
+        # Forty-four lowerings: on the rows as near as the rules let them,
+        # which the routing doesn't fit, and on the rows placed again,
         # further apart each time, a lowering where the proof wants orders,
         # which draw adds, and those that contradict the rows' gaps, which
         # it turns, until the room that they need places the rows again;
-        # the last of them, where it draws. Forty, the rows placed again
-        # five times, when the expansion ordered an item only below the
-        # first item that it found on the nearest line above it, as the
-        # rows' first room counted the orders for the others only once
-        # draw had added them.
+        # the last of them, where it draws. Nineteen, the rows placed again
+        # twice, before the first via1s on the matched devices' metal, and
+        # on the rails that the routing joins to them, enclosed their cuts
+        # by 0.12 um (!317), whose pads need more orders and more room.
+        # Forty, the rows placed again five times, when the expansion
+        # ordered an item only below the first item that it found on the
+        # nearest line above it, as the rows' first room counted the orders
+        # for the others only once draw had added them.
         self.assertEqual(gaps, BLOCK_GAPS)
-        self.assertEqual(self.lowerings, 19)
+        self.assertEqual(self.lowerings, 44)
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that draw() completes from the lowering's proof on the
-        # rows where it draws, 40 of them, by a digest of the sorted list,
-        # which the failure lists to re-pin: most keep a track's vias, on
-        # m2, from a diagonal neighbour's run, which the picture draws on
-        # another line and in another column. It completed 106 when the
-        # expansion ordered an item only below the first item that it found
-        # on the nearest line above it.
+        # rows where it draws, 69 of them (40 before !317), by a digest of
+        # the sorted list, which the failure lists to re-pin: most keep a
+        # track's vias, on m2, from a diagonal neighbour's run, which the
+        # picture draws on another line and in another column. It completed
+        # 106 when the expansion ordered an item only below the first item
+        # that it found on the nearest line above it.
         digest, listed = completed_digest(self.result.completed)
-        self.assertEqual(len(self.result.completed), 40)
-        self.assertEqual(digest, "126fa579f2a0e0c1", listed)
+        self.assertEqual(len(self.result.completed), 69)
+        self.assertEqual(digest, "f4011c5611119d88", listed)
 
 
 class CRelabelTest(unittest.TestCase):

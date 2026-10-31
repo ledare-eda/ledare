@@ -22,7 +22,11 @@ proto_library(
 
 py_test(
     name = "current_dac_test",
-    size = "small",
+    # It draws the DAC three times on each PDK. Since the lowering holds the
+    # matched devices' first via1s (!317), that takes 35 s alone, against
+    # 22 s on main before it, and as small it timed out at 60 s beside every
+    # block's tests.
+    size = "medium",
     srcs = ["current_dac_test.py"],
     deps = [
         ":current_dac",

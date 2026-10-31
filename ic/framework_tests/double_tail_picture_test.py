@@ -178,8 +178,13 @@ class DoubleTailPictureTest(unittest.TestCase):
         # and K, so draw turns those orders by line, which contradict the
         # rows' gaps, to the order left to right that the picture draws them
         # in too, which holds; it needs the rows further apart for other
-        # constraints (place_double_tail).
-        beside = "left_to_right"
+        # constraints (place_double_tail). On gf180mcuD, since the first
+        # via1s on the latch_n gates' heads, and at their escapes' ends,
+        # enclose their cuts by 0.12 um (!317), their pads stand where the
+        # clkb access's orders against N's and P's lows were, and draw keeps
+        # the low tracks below the outputs' gate accesses and the fn and fp
+        # gate accesses below N's and P's lows instead, on m2, by line.
+        beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
         k, l = "wire.K.vdd_top+1-latch_p+4", "wire.L.vdd_top+1-latch_p+4"
@@ -189,12 +194,16 @@ class DoubleTailPictureTest(unittest.TestCase):
             "gf180mcuD": [
                 (beside, (access, "via.N.high")),
                 (beside, (access, "wire.high.N-N+3")),
-                (beside, (access, "via.N.low")),
                 (beside, (access, n)),
                 (beside, ("via.P.high", access2)),
                 (beside, ("wire.high.N+19-P", access2)),
-                (beside, ("via.P.low", access2)),
                 (beside, (p, access2)),
+                (above, ("wire.low+1.F-N+3", "latch_n.outn.gate.access.via")),
+                (above, ("wire.low+1.N+19-G", "latch_n.outp.gate.access.via")),
+                (above, ("latch_n.fn.gate.access.via", "via.N.low")),
+                (above, ("latch_n.fn.gate.access.via", "wire.low.K-N")),
+                (above, ("latch_n.fp.gate.access.via", "via.P.low")),
+                (above, ("latch_n.fp.gate.access.via", "wire.low.P-L")),
                 (beside, ("via.O.high", t)),
                 (beside, (k, "via.N.high")),
                 (beside, ("via.P.high", l)),

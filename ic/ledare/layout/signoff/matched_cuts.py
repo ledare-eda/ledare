@@ -6,15 +6,14 @@ figure", decision 15).
 GF180MCU's CO.6iii asks for a "Minimum Metal1 overlap of contact on all
 sides for minimum contact resistance variation", and the third items of its
 Vn.3 and Vn.4 the same of Metaln and Metal[n+1] over Vian, 0.12 um each,
-guidelines that its deck doesn't code. The user decided on 2026-10-30 to hold
-them on matched devices alone, where a cut's resistance varying matters, and
-to have the rows draw them there. On gf180mcuD a matched device's cuts are
-its contacts, under Metal1 straps, so its descriptor's answer holds CO.6iii
-alone (gf180mcuD.txtpb): the user left a strap's first via out of the
-device's cuts on 2026-10-31, and holding Vn.3iii and Vn.4iii there is a
-follow-up, to measure first. The check reads the cell flat, its
-children's shapes with its own, as the matching test reads a placed block's
-groups in its parent:
+guidelines that its deck doesn't code. The user decided on 2026-10-30 to
+hold them on matched devices alone, where a cut's resistance varying
+matters, and to have the rows draw them there, and asked on 2026-10-31 for
+the first via too. On gf180mcuD a matched device's cuts are its contacts,
+under Metal1 straps, and every Via1 on the Metal1 that joins them, so its
+descriptor's answer holds CO.6iii and Vn.3iii and Vn.4iii at Via1
+(gf180mcuD.txtpb). The check reads the cell flat, its children's shapes with
+its own, as the matching test reads a placed block's groups in its parent:
 
 - a matched device is a MOSFET or a PDK resistor in a matched group of its
   module, of any level (`intents.matched_members`): a transistor by its
@@ -26,22 +25,27 @@ groups in its parent:
 - its cuts are its contacts, the cuts that land on the diffusion of its
   sources and drains (the `diff` shapes with a net that touch its channels)
   or on the poly of its gates (the shapes of the gate's net that touch the
-  poly over its channels, its head), or on a resistor's heads, and the cuts
+  poly over its channels, its head), or on a resistor's heads; the cuts
   between the straps that the rows and the resistors draw over those up to
-  "m1" (ic/ledare/layout/mos.py, passives.py): on gf180mcuD, whose straps
-  are Metal1 alone, its contacts; not the routing's cuts beyond them;
+  "m1" (ic/ledare/layout/mos.py, passives.py), none on gf180mcuD, whose
+  straps are Metal1 alone; and its first vias, the cuts on every "m1"
+  shape of its net that the "m1" over those joins, touching, transitively:
+  its strap or head, the routing's "m1" that leaves it, and a tap's rail
+  that the routing joins it to; not one on "m1" that joins it through a
+  higher metal alone, nor those above the first;
 - a cut's enclosure by a conductor that the PDK's answer names for its
   layer is the least, over its four sides, of how far that conductor's
-  shapes of the cut's net reach past the side along its whole length, 0
+  shapes of the cut's net reach past the side along its whole length, none
   where they don't cover the cut, measured up to REACH_NM;
-- an item is a device and the cut's layer, "M1: contact", a placed block's
-  device by its path, "X1:M3: contact", as every check names a device, its
-  value the least enclosure of its cuts of that layer by any of the
-  conductors named for it, which must be at least the figure (`at_least`,
-  `may_equal`), so that its ratio is the figure's to the value, above 1
-  where it falls short, infinite where a conductor doesn't cover a cut.
-  Each item that falls short is a finding, worst first, or, where none
-  does, the one that comes nearest.
+- an item is a device and the cut's layer, "M1: contact", "M1: via1", a
+  placed block's device by its path, "X1:M3: contact", as every check
+  names a device, its value the least enclosure of its cuts of that layer
+  by any of the conductors named for it, which must be at least the figure
+  (`at_least`, `may_equal`), so that its ratio is the figure's to the
+  value, above 1 where it falls short, infinite where a conductor doesn't
+  cover a cut or reaches no further than its side. Each item that falls
+  short is a finding, worst first, or, where none does, the one that comes
+  nearest.
 
 The descriptor's answer says what it holds: each cut's conductors and their
 figure (`limits`); a hazard that a deck answers is DRC's, and one that is
@@ -120,6 +124,14 @@ def _flat(cell: Cell, package: circuit_pb2.Package) -> _ByLayer:
     return by_layer
 
 
+def figures(hazard: pdk_pb2.MatchedCuts) -> dict[tuple[str, str], int]:
+    """The figures of the PDK's answer to the matched cuts, by the cut's
+    layer and the conductor's; none where it doesn't answer it by them."""
+    if hazard.WhichOneof("answer") != "limits":
+        return {}
+    return {(e.cut, e.layer): e.enclosure_nm for e in hazard.limits.enclosures}
+
+
 def cuts(
     cell: Cell,
     package: circuit_pb2.Package,
@@ -128,9 +140,9 @@ def cuts(
 ) -> list[Cut]:
     """The cuts of the matched transistors and resistors of `cell`, whose
     modules `package` has and whose `fingers` are these, on the PDK of
-    `tech`: each once, by the first of the matched devices that it serves in
-    the order of their names, transistors first. Raises a StripError where a
-    matched resistor's strip isn't found (`_resistor_heads`)."""
+    `tech`: each once, by the first of the matched devices that it serves
+    in the order of their names, transistors first. Raises a StripError
+    where a matched resistor's strip isn't found (`_resistor_heads`)."""
     return _cuts(cell, _flat(cell, package), package, tech, fingers)
 
 
@@ -187,30 +199,53 @@ def _cuts(
     # The conductors below "m1" that the straps over a device's contacts are
     # on, as a cut's stack climbs to it.
     straps = set(tech.conductors[: tech.conductors.index(STRAPS_TOP)])
+    # The straps' top, "m1", each net's shapes by those that they join.
+    tops = _Joined(by_layer.get(STRAPS_TOP, []))
+    # Each cut layer's cuts of a net, to find those on a shape.
+    near: dict[tuple[str, str], _Near] = {}
+
+    def on(name: str, net: str, rect: Rect) -> list[Rect]:
+        key = (name, net)
+        if key not in near:
+            near[key] = _Near([r for r, n in by_layer.get(name, []) if n == net])
+        return [r for r in near[key].near(rect) if r.overlaps(rect)]
+
     found: dict[tuple[str, Rect], Cut] = {}
-    for device, landing in lands:
+    for device, start in lands:
+        # The shapes that the device's cuts land on, each with whether the
+        # cuts on it are its first vias above its straps, the last that it
+        # holds.
+        landing = [(layer, rect, net, False) for layer, rect, net in start]
         while landing:
-            climbing: list[tuple[str, Rect, str]] = []
-            for layer, rect, net in landing:
+            climbing: list[tuple[str, Rect, str, bool]] = []
+            for layer, rect, net, last in landing:
                 for name, layers in below.items():
                     if layer not in layers:
                         continue
-                    for cut, cut_net in by_layer.get(name, []):
-                        if cut_net != net or not cut.overlaps(rect):
-                            continue
+                    for cut in on(name, net, rect):
                         key = (name, cut)
                         if key in found:
                             continue
                         found[key] = Cut(device, name, cut, net)
+                        if last:
+                            continue
                         # The conductor over it, where it is one of the
                         # straps below "m1": the cuts on it are the
-                        # device's too.
+                        # device's too. On "m1", the straps' top, every
+                        # shape of the net that it joins there, the strap
+                        # or the head and the routing's metal that leaves
+                        # it: the vias that stand on them are the
+                        # device's first.
                         above = tech.cut(name).above
                         if above in straps:
                             climbing += [
-                                (above, r, n)
+                                (above, r, n, False)
                                 for r, n in by_layer.get(above, [])
                                 if n == net and r.overlaps(cut)
+                            ]
+                        elif above == STRAPS_TOP:
+                            climbing += [
+                                (above, r, net, True) for r in tops.joining(cut, net)
                             ]
             landing = climbing
     return list(found.values())
@@ -310,10 +345,10 @@ def _natural(item: str) -> list[tuple[int, str]]:
 def enclosure(cut: Rect, shapes: Sequence[Rect]) -> int:
     """How far `shapes`, one conductor's of the cut's net, enclose `cut` on
     every side, in nm: the least, over its four sides, of how far they
-    reach past the side along its whole length; 0 where they don't cover
+    reach past the side along its whole length; -1 where they don't cover
     the cut."""
     if not covered(cut, shapes):
-        return 0
+        return -1
     reaches = []
     for side in ("left", "right", "bottom", "top"):
         reaches.append(_reach(cut, shapes, side))
@@ -370,10 +405,65 @@ class _Near:
             for iy in range(r.y0 // size, r.y1 // size + 1):
                 yield ix, iy
 
+    def touching(self, r: Rect) -> list[int]:
+        """The shapes that touch or overlap `r`, by their places in
+        `rects`."""
+        found = {i for key in self._keys(r) for i in self._squares.get(key, [])}
+        return [i for i in sorted(found) if self.rects[i].touches(r)]
+
     def near(self, r: Rect) -> list[Rect]:
         """The shapes that touch or overlap `r`."""
-        found = {i for key in self._keys(r) for i in self._squares.get(key, [])}
-        return [self.rects[i] for i in sorted(found) if self.rects[i].touches(r)]
+        return [self.rects[i] for i in self.touching(r)]
+
+
+class _Joined:
+    """A layer's shapes, each net's by the conductor that they make,
+    touching or overlapping each other, transitively."""
+
+    def __init__(self, shapes: Sequence[tuple[Rect, str]]) -> None:
+        by_net: dict[str, list[Rect]] = defaultdict(list)
+        for rect, net in shapes:
+            if net:
+                by_net[net].append(rect)
+        self._rects = dict(by_net)
+        self._near = {net: _Near(rects) for net, rects in by_net.items()}
+        self._groups = {
+            net: _groups(rects, self._near[net]) for net, rects in by_net.items()
+        }
+        self._taken: set[tuple[str, int]] = set()
+
+    def joining(self, rect: Rect, net: str) -> list[Rect]:
+        """The shapes of `net` that make one conductor with those that
+        `rect` overlaps, but for those that an earlier call gave."""
+        near = self._near.get(net)
+        if near is None:
+            return []
+        rects = self._rects[net]
+        groups = self._groups[net]
+        new = {
+            groups[i]
+            for i in near.touching(rect)
+            if rects[i].overlaps(rect) and (net, groups[i]) not in self._taken
+        }
+        self._taken |= {(net, g) for g in new}
+        return [r for i, r in enumerate(rects) if groups[i] in new]
+
+
+def _groups(rects: Sequence[Rect], near: _Near) -> list[int]:
+    """Each of `rects`' conductor, by one of its shapes, of those that
+    touch or overlap each other, transitively, whose `near` they are."""
+    parent = list(range(len(rects)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, rect in enumerate(rects):
+        for j in near.touching(rect):
+            parent[root(j)] = root(i)
+    return [root(i) for i in range(len(rects))]
 
 
 def findings(
@@ -383,6 +473,7 @@ def findings(
     hazard: pdk_pb2.MatchedCuts,
     *,
     fingers: Sequence[fingers_lib.Finger] | None = None,
+    held: Sequence[Cut] | None = None,
 ) -> list[report_pb2.SignoffFinding]:
     """The matched cuts' findings of finished `cell`, whose modules
     `package` has, on the PDK of `tech`: each matched device's cut layer
@@ -391,14 +482,17 @@ def findings(
     comes nearest; none where the PDK doesn't answer the hazard by its
     figures, or the cell has no matched transistor or resistor. The cell's
     `fingers` are found where they aren't given, as the sign-off checks'
-    action gives those that the tap distance reads too. Raises a
-    FingerError where they can't be recognised, and a StripError where a
-    matched resistor's strip isn't found (`_resistor_heads`)."""
+    action gives those that the tap distance reads too, and its matched
+    devices' cuts where `held` doesn't give them (`cuts`), as the action
+    gives those that the redundant cuts read too. Raises a FingerError
+    where they can't be recognised, and a StripError where a matched
+    resistor's strip isn't found (`_resistor_heads`)."""
     if hazard.WhichOneof("answer") != "limits":
         return []
-    found = fingers_lib.fingers(cell, package) if fingers is None else fingers
     by_layer = _flat(cell, package)
-    held = _cuts(cell, by_layer, package, tech, found)
+    if held is None:
+        found = fingers_lib.fingers(cell, package) if fingers is None else fingers
+        held = _cuts(cell, by_layer, package, tech, found)
     rules: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for rule in hazard.limits.enclosures:
         rules[rule.cut].append((rule.layer, rule.enclosure_nm))
@@ -416,7 +510,7 @@ def findings(
     for cut in held:
         for layer, figure in rules.get(cut.layer, []):
             value = min(enclosure(cut.rect, shapes(layer, cut.net, cut.rect)), REACH_NM)
-            ratio = figure / value if value else math.inf
+            ratio = figure / value if value > 0 else math.inf
             item = f"{cut.device}: {cut.layer}"
             before = worst.get(item)
             # The worst, the first from the bottom left among the equally bad.
@@ -448,16 +542,17 @@ def _finding(
     """The finding of `item`, a device's cut layer, whose least enclosure,
     `value` nm by `layer` around `cut`, holds against `figure` nm."""
     context = (
-        f"{layer} reaches {value / 1000:g} um past a {cut.layer} on its narrowest side"
-        if value
-        else f"{layer} doesn't cover a {cut.layer}"
+        f"{layer} doesn't cover a {cut.layer}"
+        if value < 0
+        else f"{layer} reaches {value / 1000:g} um past a {cut.layer} on its "
+        "narrowest side"
     )
     return report_pb2.SignoffFinding(
         hazard=HAZARD,
         item=item,
         x_um=cut.rect.cx / 1000,
         y_um=cut.rect.cy / 1000,
-        value=value / 1000,
+        value=max(value, 0) / 1000,
         limit=figure / 1000,
         ratio=ratio,
         unit="um",

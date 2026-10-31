@@ -181,7 +181,7 @@ layout; the bank's ratio spec does not stand in for those checks.
 * **Area.** No use gives the bank room, so its area is at most a quarter
   more than it was when the limit was set, 1792 µm² on sky130A and
   2167 µm² on gf180mcuD: 2240 and 2709 µm². The layout takes 1500 and
-  1588 µm².
+  1692 µm².
 
 The outputs aren't cascoded. A long simple mirror meets the output
 range on both PDKs, and a cascode would need a gate-source voltage and a
@@ -266,7 +266,7 @@ persistent error that must never count as recovered.
 
 The schematic classifies all four outputs as `Aggressor` in `intents=`;
 `ibias` is sensitive by its bias-port role. `test_coupling` sums their
-extracted wiring capacitances to `ibias`: 7.39 fF on gf180mcuD and
+extracted wiring capacitances to `ibias`: 7.34 fF on gf180mcuD and
 10.53 fF on sky130A. Its fixed limits, 13.8 and 24.1 fF, are about a
 quarter more than the rows engine's layout of the bank, without a
 shield, took when they were set (11.05 and 19.28 fF). Before layout the
@@ -442,7 +442,7 @@ shows what each of its elements expands to:
 `outa`'s and `outb`'s pins are their crossing tracks, on `m2` across the
 middle of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are
 lengths of their columns, on `m3` at its right edge. The cell is
-71.94 × 22.08 µm (1588 µm²) on gf180mcuD and 70.14 × 21.39 µm
+71.94 × 23.52 µm (1692 µm²) on gf180mcuD and 70.14 × 21.39 µm
 (1500 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
 with the schematic and the dummies that its cell reports. The members'
 centroids are within 10 nm of each other. The symmetry test compares 266
@@ -464,8 +464,8 @@ Before and after layout, the range over each test's conditions:
 | `outb` | 2.30 % (2.61) | 2.27 % (2.58) | 2.96 % (3.35) | 2.97 % (3.36) | 3.5 % |
 | `outc` | 1.91 % (2.16) | 1.88 % (2.13) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
 | `outd` | 1.83 % (2.07) | 1.80 % (2.04) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
-| Coupling of the outputs to `ibias` | | 7.39 fF | | 10.53 fF | at most 13.8 fF, 24.1 fF |
-| Area | 1588 µm² | | 1500 µm² | | at most 2709 µm², 2240 µm² |
+| Coupling of the outputs to `ibias` | | 7.34 fF | | 10.53 fF | at most 13.8 fF, 24.1 fF |
+| Area | 1692 µm² | | 1500 µm² | | at most 2709 µm², 2240 µm² |
 
 The bank has no supply pin, so its currents don't depend on the supply,
 and at a given corner and temperature the band ends above half the supply

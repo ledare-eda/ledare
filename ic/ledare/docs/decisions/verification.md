@@ -3507,10 +3507,12 @@ far from one); the old KLayout deck's licon.12, every diffusion wider than
 contact, and isn't the deck that Ledare runs).
 
 **The redundant cuts hold each connection by one cut where the shapes
-that it lands on have room for two, the single one moved if need be,
-Ledare's reading of "a second cut fits": SKY130's x.18 and GF180MCU's
-notes on single cuts (proposals/done/signoff.md, step 8; gf180mcuD's decided by
-the user, 2026-10-30).** x.18, flagged RR, "Recommended rule at any IP
+that it lands on have room for two, the single one moved if need be, and
+beside a matched device's cut room for one that the matched cuts' figure
+holds too, Ledare's reading of "a second cut fits": SKY130's x.18 and
+GF180MCU's notes on single cuts (proposals/done/signoff.md, step 8;
+gf180mcuD's decided by the user, 2026-10-30; the matched devices' since
+!317).** x.18, flagged RR, "Recommended rule at any IP
 level", reads: "Use redundant mcon, via, via2, via3 and via4"; "Locations
 where additional vias/contacts can be added to existing single
 vias/contacts will be identified by this rule"; "Single via under
@@ -3533,7 +3535,12 @@ action, reads the cell flat:
   for the single cut and a second, by the descriptor's cut sizes, spaces
   and enclosures. That the single cut may move is Ledare's reading of "can
   be added to": a tap's strip one cut long centres its cut, leaving room
-  for two and none beside it;
+  for two and none beside it. Beside a cut that the matched cuts hold, a
+  matched device's contact or first via ("The matched cuts hold each
+  matched device's contacts ..."), each conductor encloses the two by the
+  larger of its enclosure and the PDK's figure there, as a second cut
+  there would be held to it too, so that the two guidelines agree: the
+  sign-off checks' action finds those cuts once, for both;
 - an item is a net and the cut's layer, "vdd: mcon", as the contact
   coverage names its items, at its first such connection from the bottom
   left, with how many it has; a finding has no value, as the rule states
@@ -3547,7 +3554,13 @@ access via1 under its m2 track with room for a second, and the lowering
 draws as many cuts as fit at a contact's via, by this check's rule, on the
 shapes that it sees (authored_routing.md, "A contact's via is as many cuts
 as fit ..."): !308 listed 14 such items, a net and via1 each, in five
-blocks, for 25 such cuts, until !310 drew them. *Rejected:* a second cut
+blocks, for 25 such cuts, until !310 drew them. Since !317 the lowering
+holds those cuts to 0.12 um of Metal2 too, and where the track ends beside
+the via, two such cuts don't fit where two at Metal2's own enclosure do:
+read by the layers' enclosures alone, 7 items, a net and via1 each, in
+the current DAC, the folded cascode and the preamplifier, would be single
+cuts with room for two, which no second cut at the figure would fill
+without Metal2 past the track's end. *Rejected:* a second cut
 beside the single one where it stands (the tap strips that the probe found
 would pass); a second cut anywhere in the two pieces' overlap (12 of the
 current DAC's `vss` via1s on sky130A join an m1 and an m2 that cross again
@@ -3558,28 +3571,39 @@ the check doesn't measure (it would merge shapes and measure corners);
 gf180mcuD unchecked, as the proposal first had it (its notes ask for what
 x.18 asks, without a rule ID; no gf180mcuD layout had a single cut with
 room for two when the check was built, but 8c's matched heads left 25 such
-cuts, of the 14 items, until the lowering drew them).
+cuts, of the 14 items, until the lowering drew them); beside a matched
+device's cut, room by the layers' enclosures alone (the second cut that it
+asks for would fall short of the matched cuts' figure, which a matched
+device's cut is held to: the two guidelines would ask for opposite cuts);
+the lowering drawing Metal2 past a track's end for a second cut (more
+metal where the picture ends the track, beside other nets' wires; a later
+improvement, proposals/framework_feedback.md).
 
-**The matched cuts hold each matched device's contacts, and the cuts of
-the straps over them up to "m1", to the metal that the PDK asks for on
-every side: a transistor's on its sources, drains and gates, a resistor's
-on its heads; not a group's capacitors or instances, nor the routing's cuts
-beyond the straps (decided by the user, 2026-10-30, proposals/done/signoff.md's
-decision 15 and its step 8c).** GF180MCU's CO.6iii, "Minimum Metal1 overlap
-of contact on all sides for minimum contact resistance variation
-(guideline)", and the third items of Vn.3 and Vn.4, the same of each via's
-metal below and above, 0.12 um, are guidelines that its deck doesn't code
-(drm_16). On gf180mcuD a matched device's cuts are its contacts, as the
-straps over them are Metal1 and the routing's vias aren't held, so the
-PDK's answer gives CO.6iii alone (pdks_and_tools.md, "A PDK's matched cuts
-are each cut's conductors and the least metal around it, ..."); the user
-left a strap's first via out of the device's cuts on 2026-10-31, and holding
-Vn.3iii and Vn.4iii there is a follow-up, to measure first. The
-user held them on matched devices, where a contact's resistance varying is
-mismatch, and had the rows draw them there (rows.md, "A matched device's
-contacts are enclosed by the PDK's figure on every side, ..."), so that the
-blocks comply. ic/ledare/layout/signoff/matched_cuts.py, in the sign-off checks'
-action, reads the cell flat:
+**The matched cuts hold each matched device's contacts, the cuts of the
+straps over them up to "m1", and its first vias, every cut on the "m1" of
+its net that joins those, to the metal that the PDK asks for on every
+side: a transistor's on its sources, drains and gates, a resistor's on its
+heads; not a group's capacitors or instances, nor the vias above the first
+(decided by the user, 2026-10-30, proposals/done/signoff.md's decision 15
+and its step 8c; the first vias asked for on 2026-10-31, "do the first via
+rule because I think it's valuable to have all of GF180's guidelines
+encoded", every via1 on the joined "m1" decided by the user on 2026-10-31,
+built in !317).** GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact
+on all sides for minimum contact resistance variation (guideline)", and
+the third items of 7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian
+on all sides for minimum Vian resistance variation (guideline)" and the
+same of Metal[n+1], 0.12 um each, are guidelines that its deck doesn't
+code (drm_16). On gf180mcuD a matched device's cuts are its contacts,
+under Metal1 straps, and every Via1 on the Metal1 that joins them, so the
+PDK's answer gives CO.6iii's figure and Vn.3iii's and Vn.4iii's for Via1,
+by Metal1 and by Metal2 (pdks_and_tools.md, "A PDK's matched cuts are each
+cut of a matched device's, ..."). The user held them on matched devices,
+where a cut's resistance varying is mismatch, and had the rows and the
+lowering draw them there (rows.md, "A matched device's contacts are
+enclosed by the PDK's figure on every side, ..."; authored_routing.md, "A
+matched device's first vias, ..."), so that the blocks comply.
+ic/ledare/layout/signoff/matched_cuts.py, in the sign-off checks' action,
+reads the cell flat:
 - a matched device is a member of a matched group of its module, of any
   level (`intents.matched_members`, which the rows read too): a MOSFET by
   its fingers (`fingers.fingers`), and a PDK resistor by its strips, each a
@@ -3593,38 +3617,60 @@ action, reads the cell flat:
   diffusion (the `diff` shapes with a net that touch its channels), on its
   gates' poly (the shapes of the gate's net joined to the poly over its
   channels, its head) and on a resistor's heads, a region or a head that it
-  shares with another device too, and the cuts between the straps over
-  those below "m1", where the rows' straps end (none on gf180mcuD, whose
-  straps are Metal1);
+  shares with another device too; the cuts between the straps over those
+  below "m1", where the rows' straps end (none on gf180mcuD, whose straps
+  are Metal1); and its first vias, the cuts on every "m1" shape of its net
+  that the "m1" over those joins, touching or overlapping, transitively
+  (`_Joined`): its strap or head, the routing's "m1" that leaves it, and a
+  tap row's rail that the routing joins it to, which other devices' metal
+  may join too, as a via there carries the device's current as one on its
+  strap does; a cut that several devices' metal joins is held once, for
+  the first matched device by name, transistors first, and one on "m1"
+  that joins it only through a higher metal isn't;
 - a cut's enclosure by a conductor that the answer names for its layer is
   the least, over its four sides, of how far that conductor's shapes of its
-  net reach past the side along its whole length, 0 where they don't cover
-  it, as DRC measures an enclosure by its edges;
-- an item is a device and the cut's layer, "M1: contact", "X1:R2:
-  contact", its value its cuts' least enclosure, which must be at least the
-  figure and may equal it (`at_least`, `may_equal`), each item that falls
-  short a finding, or the nearest; a listed one is a trade-off, as the
-  guideline is no rule.
+  net reach past the side along its whole length, as DRC measures an
+  enclosure by its edges, and a cut that they don't cover is enclosed by
+  none;
+- an item is a device and the cut's layer, "M1: contact", "M1: via1",
+  "X1:R2: contact", its value its cuts' least enclosure by any conductor
+  named for the layer, which must be at least the figure and may equal it
+  (`at_least`, `may_equal`), each item that falls short a finding, or the
+  nearest; a listed one is a trade-off, as the guideline is no rule.
 
-The gates' contacts carry no current at DC, but CO.6iii holds every contact,
-and the user decided for compliance over the area (step 8c): sources and
-drains alone, measured before, drew every layout but the preamplifier at
-less area, at most 1.6 % where the gates cost up to 5.8 %, and the
-StrongARM's spec after layout then fell short of its ceiling on the clock's
-coupling, 528 aF against 520.
-*Rejected:* every cut of every device, drawn so by the descriptor's
-enclosures (the user's decision 15: 8 of 25 layouts needed a picture edit,
-for what is resistance variation); every gf180mcuD target listing it (one
-reason for every block, which is Ledare's); sources and drains alone (above:
-not compliant, CO.6iii holds every contact); transistors alone (a matched
-resistor's head contacts are in series with it, the guideline's case); a
-group's capacitors (a capacitance doesn't depend on its plates' cuts'
-resistance) and instances (a child draws its devices whatever its parent's
-groups say, "A child's layout never depends on its parent"), as the
-matching test holds none of their rules yet; the routing's vias that land on
-a device's straps (the rows don't draw them, and the lowering draws a
-contact's via in its lane at the layer's enclosure, which a guideline of the
-device's cuts doesn't make the routing's).
+The gates' contacts carry no current at DC, but CO.6iii holds every
+contact, and the user decided for compliance over the area (step 8c):
+sources and drains alone, measured before, drew every layout but the
+preamplifier at less area, at most 1.6 % where the gates cost up to 5.8 %,
+and the StrongARM's spec after layout then fell short of its ceiling on
+the clock's coupling, 528 aF against 520. The first vias, measured before
+(!317): on the layouts of !310, all 616 that stand within the figure of a
+matched device's cut below, in 13 gf180mcuD layouts, fell short, at worst
+none of Metal1 past a side, a cut flush with a strap's or a head's edge,
+and 10 nm of Metal2, a track's or a pad's. Held as this entry reads them,
+every gf180mcuD layout draws, at most 6.6 % larger (the current DAC, and
+the mirror bank 6.5 %), none of its first via1s short
+(proposals/done/signoff.md, step 8c, gives each layout's cost and how many
+it holds). *Rejected:* every cut of every device, drawn so by the
+descriptor's enclosures (the user's decision 15: 8 of 25 layouts needed a
+picture edit, for what is resistance variation); every gf180mcuD target
+listing it (one reason for every block, which is Ledare's); sources and
+drains alone (above: not compliant, CO.6iii holds every contact);
+transistors alone (a matched resistor's head contacts are in series with
+it, the guideline's case); a group's capacitors (a capacitance doesn't
+depend on its plates' cuts' resistance) and instances (a child draws its
+devices whatever its parent's groups say, "A child's layout never depends
+on its parent"), as the matching test holds none of their rules yet; the
+narrow reading, the via1s within the PDK's figure of a cut below, where
+the rows draw the strap or head, as !317 first held them (634 first via1s,
+which left 410 that this reading holds short and passed: a via that the
+routing moves off a strap passed at less area, and the current mirror's,
+which stand past its straps, held none); the landings of the accesses from
+a matched strap or head alone, the routing's "m1" and the rails left out
+(60 vias on tap rails that the routing joins to matched devices' sources
+were short, and the check would need a carve-out for them that the PDK
+doesn't make); the vias above the first, Via2 to Via4 (the routing's,
+whatever their device: the user asked for the first).
 
 ## Deferred
 

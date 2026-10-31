@@ -15,7 +15,9 @@ support isn't listed or counted, as the user decided on 2026-10-31
 StrongARM's ceiling on its clock's coupling on gf180mcuD re-derived, as the
 user asked (2026-10-31, [Steps](#steps), step 8); and after 8c the
 lowering step that draws as many cuts as fit at a contact's via, which
-removed 8c's 14 listings of redundant cuts (!310). The four
+removed 8c's 14 listings of redundant cuts (!310); and after it GF180MCU's
+Vn.3iii and Vn.4iii on the matched devices' first via1s, as the user asked
+on 2026-10-31 (!317). The four
 questions that step 1's probe raised are answered in decisions 3, 4, 7
 and 11, and the decisions are recorded in decisions.md,
 decisions/verification.md, decisions/pdks_and_tools.md,
@@ -26,12 +28,13 @@ decisions/schematics.md. 8b-3's guideline is a hazard of its own,
 (2026-10-31). Left over, as the user answered on 2026-10-31
 ([Steps](#steps), step 8):
 
-- a matched strap's first via1 is left out of the device's cuts, and
-  holding Vn.3iii and Vn.4iii there is a follow-up, to measure first: the
-  via1s that the lowering fills along a matched head stand as near its
-  ends as m1's least enclosure lets them, so holding 0.12 µm there would
-  pull them in;
-- the qualification records' gf180mcuD sweeps are still to rerun after 8c.
+- the qualification records' gf180mcuD sweeps are still to rerun, after
+  8c and !317.
+
+A matched strap's first via1, left out of the device's cuts with 8c and a
+follow-up to measure first, is built (!317): Vn.3iii and Vn.4iii hold
+every via1 on the Metal1 that joins a matched device's contacts, as the
+user decided on 2026-10-31, measured first ([Steps](#steps), step 8).
 
 What a `schematic_only` sweep costs for `volts` (step 9, decision 8),
 which was put to the user as a question, the user approved with !307
@@ -150,7 +153,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
 | Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
 | Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/layout/signoff/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
-| Metal over a matched device's cuts | The rows and the resistors, and the sign-off test since step 8c, from the cell (ic/ledare/layout/signoff/matched_cuts.py): each matched transistor's and resistor's contacts, against the metal around them on every side | CO.6iii, a guideline that no deck codes: 0.12 µm (decision 15); Vn.3iii and Vn.4iii, the same of a via, hold no matched device's cut, as its straps are Metal1 | Unchecked: SkyWater recommends no enclosure beyond what its decks check |
+| Metal over a matched device's cuts | The rows, the resistors and the lowering, and the sign-off test since step 8c, from the cell (ic/ledare/layout/signoff/matched_cuts.py): each matched transistor's and resistor's contacts, and since !317 the first via1s on the Metal1 that joins them, against the metal around them on every side | CO.6iii, a guideline that no deck codes: 0.12 µm (decision 15); Vn.3iii and Vn.4iii, the same of a via, on the first via1s since !317 | Unchecked: SkyWater recommends no enclosure beyond what its decks check |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
@@ -1257,7 +1260,7 @@ Some uncoded entries are guidelines whose figure a block can meet:
 | SKY130 li.2 (NC) | li1 without licon or mcon, its length at most 10 times its width | `contact_coverage` |
 | SKY130 x.18 (RR, "recommended at any IP level") | Redundant mcon, via, via2 to via4 | `redundant_cuts`: a connection by one cut where two fit |
 | GF180MCU 7.12 note 2, 7.14 note 3 | Avoid single contacts and vias "on any layer" | `redundant_cuts`, as x.18 (decision 19) |
-| GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | `matched_cuts`, a hazard of its own, held on the matched devices' cuts, which the rows and the resistors draw at 0.12 µm there (decision 15, step 8c): their contacts, CO.6iii, as the straps over them are Metal1, so that no via is one and Vn.3iii and Vn.4iii hold none |
+| GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | `matched_cuts`, a hazard of its own, held on the matched devices' cuts, which the rows, the resistors and the lowering draw at 0.12 µm there (decision 15, step 8c): their contacts, CO.6iii, under Metal1 straps, and since !317 every via1 on the Metal1 that joins those, Vn.3iii and Vn.4iii |
 | SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline; built in step 8b-3 as `preferred_resistor_currents`, a hazard of its own beside it, whose code holds it, as !306 proposed and the user approved with it (below) |
 | GF180MCU G.MIM, G.MIMTM | No sensitive matched circuitry under a MIM | A rule of the matching test, "no MIM above", of a geometric intent of its own that the moderate and precise presets include (step 8b-1, decision 18) |
 | GF180MCU MP.9 | Matched devices' L and W "2 or 3X" the least | A rule of the matching test, "non-minimum size", of a geometric intent of its own that the moderate and precise presets include, at twice each class's least on gf180mcuD (step 8b-4, decision 20) |
@@ -1312,15 +1315,18 @@ up asks for non-minimum sizes, ..."); the sign-off table's matching line
 names its source on gf180mcuD, a guideline, and on sky130A why it isn't
 checked.
 
-**Built** in step 8c (!308): the matched cuts, a hazard of its own with its
-conformance fixture, GF180MCU's CO.6iii held on every contact of a matched
-transistor, on its sources, drains and gates, and of a matched resistor, on
-its heads, which the rows and the resistors draw at 0.12 µm there
-(decision 15; decisions/verification.md, "The matched cuts hold each
+**Built** in step 8c (!308): the matched cuts, a hazard of its own with
+its conformance fixture, GF180MCU's CO.6iii held on every contact of a
+matched transistor, on its sources, drains and gates, and of a matched
+resistor, on its heads, which the rows and the resistors draw at 0.12 µm
+there (decision 15; decisions/verification.md, "The matched cuts hold each
 matched device's contacts ..."; decisions/rows.md, "A matched device's
-contacts are enclosed by the PDK's figure on every side, ..."). Its Vn.3iii
-and Vn.4iii, the same of a via, hold no cut there, as the straps over a
-contact are Metal1. Step 8 gives what it cost.
+contacts are enclosed by the PDK's figure on every side, ..."). Its
+Vn.3iii and Vn.4iii, the same of a via, held no cut there with 8c, as the
+straps over a contact are Metal1; since !317 they hold every via1 on the
+Metal1 that joins a matched device's contacts, which the lowering draws at
+0.12 µm (decisions/authored_routing.md, "A matched device's first vias,
+..."). Step 8 gives what each cost.
 
 ## What the PDKs don't publish enough to check
 
@@ -2303,12 +2309,13 @@ order in which they're built, below the list.
    device's cut there, its straps Metal1, so that Vn.3iii and Vn.4iii hold
    none: the user left a matched strap's first via out of the device's cuts
    on 2026-10-31, holding Vn.3iii and Vn.4iii there a follow-up to measure
-   first; sky130A unchecked, as SkyWater recommends no enclosure beyond
-   what its decks check), in the descriptor,
-   as the rows read it (`IN_DESCRIPTOR`); the rows draw a matched
-   transistor's straps and heads' pads around their contacts by it, and the
-   resistors a matched resistor's heads' (decisions/rows.md); the check in
-   the sign-off checks' action, ic/ledare/layout/signoff/matched_cuts.py,
+   first, built since (!317, below); sky130A unchecked, as SkyWater
+   recommends no enclosure beyond what its decks check), in the
+   descriptor, as the rows read it (`IN_DESCRIPTOR`); the rows draw a
+   matched transistor's straps and heads' pads around their contacts by
+   it, and the resistors a matched resistor's heads' (decisions/rows.md);
+   the check in the sign-off checks' action,
+   ic/ledare/layout/signoff/matched_cuts.py,
    each matched device's cut layer against the least metal around its cuts,
    an item a device and a cut's layer, "M1: contact", a least that may equal
    its figure (`SignoffFinding.may_equal`), a listed one a trade-off
@@ -2380,6 +2387,84 @@ order in which they're built, below the list.
    the heads, which drew 24 of 25 layouts at most 1.6 % larger and listed
    no redundant cut, but left the matched gates' contacts short of
    CO.6iii, and the StrongARM's clock coupled 528.5 aF.
+
+   The first vias are **built** (!317), their cost measured first, as the
+   user asked on 2026-10-31 ("do the first via rule because I think it's
+   valuable to have all of GF180's guidelines encoded"): gf180mcuD's
+   answer gives Vn.3iii's and Vn.4iii's figures for Via1 again, Metal1 and
+   Metal2 by 0.12 µm (7.14); the check holds every via1 on the Metal1 that
+   joins a matched device's contacts, its straps and heads, the routing's
+   Metal1 that leaves them and the tap rails that the routing joins them
+   to, as the user decided on 2026-10-31 over the narrow reading, the
+   via1s on the straps and heads alone (decisions/verification.md); the
+   lowering draws those vias' pads, and the cuts that it fills there, by
+   the figure, finding them in its graph before it solves
+   (decisions/authored_routing.md, "A matched device's first vias, ...");
+   the rows keep room for their pads beside a matched strap and at a
+   mirrored row's axis, draw a matched resistor's head for two of them and
+   a tap row's rail on a matched net 0.50 µm tall (decisions/rows.md); and
+   the redundant cuts read the room for a second cut beside a matched
+   device's cut at the figure, so that the 7 single cuts beside a track's
+   end that the figure leaves no room to double, of the current DAC's `b`,
+   the folded cascode's `bp`, `ibias`, `inn` and `inp` and the
+   preamplifier's `inn` and `inp`, pass its rule, room within the drawn
+   conductors; the queued redundant vias' stricter reading, every
+   connection at least two cuts with a net's opt-out, is where they would
+   be found (decisions/verification.md). Measured first, on the layouts of
+   !310, every one of the 616 via1s of 13 layouts that stand within
+   0.12 µm of a matched device's contact fell short, at worst none of
+   Metal1 past a side, a cut flush with a strap's or a head's edge, and
+   10 nm of Metal2, a track's or a pad's side; the narrow reading held 634
+   on its own layouts, and left 410 that the broad reading holds short,
+   which its check passed. Held so, every gf180mcuD layout draws, and its
+   checks hold 1,188 first via1s in 29 layouts and variants, 23 of which
+   hold any, none short:
+
+   | Layout, gf180mcuD | Area, µm² | Change |
+   |---|---|---|
+   | current_dac | 3183.2 → 3393.9 | +6.62 % |
+   | mirror_bank | 1588.3 → 1691.9 | +6.52 % |
+   | current_mirror and its five variants | 40.2 → 42.0, and alike | +4.34 to +4.56 % |
+   | ota_low_offset | 948.2 → 983.5 | +3.73 % |
+   | folded_cascode | 3264.7 → 3375.5 | +3.39 % |
+   | preamp | 555.6 → 571.8 | +2.92 % |
+   | strongarm | 271.2 → 279.1 | +2.91 % |
+   | strongarm_four_tracks | 279.5 → 287.4 | +2.82 % |
+   | miller_ota | 2079.7 → 2134.3 | +2.63 % |
+   | double_tail_authored | 216.2 → 221.6 | +2.47 % |
+   | ota_fast | 223.8 → 229.0 | +2.32 % |
+   | double_tail | 210.4 → 214.0 | +1.71 % |
+   | ota | 339.8 → 343.5 | +1.11 % |
+   | dac_comparator | 10151.1 → 10212.5 | +0.60 % |
+   | voltage_divider, its units2_2 and their authored variants | unchanged area, though all four draw otherwise | 0 |
+
+   Each is within its use's `max_area`; the current DAC and the mirror
+   bank grow more than 8c's largest, the OTA's +5.8 %, as do no others. No
+   sky130A layout moves. The StrongARM's clock columns stood over its
+   input pair's gates, which its matching test failed, so the clock keeps
+   three spacings from the tail's metal on gf180mcuD, which stands them
+   over the drains; the outputs' own first vias' pads couple more of the
+   clock into them, so its ceilings were re-derived by their rule, 570 aF
+   for the three levels and 600 aF for the four tracks, which couple 562.8
+   and 596.5 aF at the jog's channel's 1200 nm, as before, 7.2 and 3.5 aF
+   within them; its gates' channel, which the first vias' pads widen to
+   1410 nm, needs no bound (decisions/blocks.md). The folded cascode's
+   `vss` first vias, on the tracks from its sinks' straps, kept two cuts
+   each at the figure once a matched via's array may reach past its wire
+   by the figure, where with one MB1's and MB2's drops had come 293 µV
+   apart, past the symmetry test's 257 µV (decisions/authored_routing.md).
+   The Miller OTA's rails on matched nets are 1.02 µm tall where it states
+   0.9 µm, so that its rail vias keep the two rows of cuts that its
+   current needs (decisions/rows.md). The divider's authored construction
+   lands on heads that `Layout.resistors` draws wide enough for two first
+   vias. The double tail draws at main's placement. Of the size variants,
+   the StrongARM's and its four tracks' `reset fingers+1` and `reset
+   fingers*2` on gf180mcuD, which draw on main, no longer draw, four
+   regressions, 5 nm short: the rows' room widened their PMOS row past the
+   column that the pair's `M10` drain holds. *Rejected,* measured: the
+   narrow reading, above; the landings from a matched strap or head held,
+   the routing's Metal1 and the rails not, which left 60 vias on tap rails
+   short.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8). **Built** (!307):
    - `signoff` runs the sign-off checks' action's code on each variant's
@@ -2760,8 +2845,12 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
     PDK's guideline of another quantity). On gf180mcuD a matched device's
     cuts are its contacts, under Metal1 straps, so 8c holds CO.6iii alone;
     the user left a strap's first via out of a matched device's cuts on
-    2026-10-31, holding Vn.3iii and Vn.4iii there a follow-up to measure
-    first.
+    2026-10-31, a follow-up to measure first, and asked for it the same
+    day ("do the first via rule because I think it's valuable to have all
+    of GF180's guidelines encoded"): since !317, Vn.3iii and Vn.4iii hold
+    every via1 on the Metal1 that joins a matched device's contacts, the
+    broad reading, which the user chose over the narrow one, the via1s on
+    the strap or head alone, on 2026-10-31.
 16. **The voltage dividers are lengthened for SKY130's preferred
     100 µA per µm: `unit_length` 5 → 19 µm (voltage_divider) and 14 µm
     (voltage_divider_units2_2), and their use's `max_area` raised to
