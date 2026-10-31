@@ -44,10 +44,11 @@ targets, calls the functions that the actions call,
 `drc_check.drc_report`, `lvs_check.extract_verified` (LVS and the
 extraction), `check.symmetry_report`, given the spec's class,
 `matching.report`, `measure_layout` and the sign-off checks' `measure`
-(layout/signoff/main.py), and runs the programs of the checks that read
-the electromigration check's pool beside it by their `main`, given the
-variant's pool, without what the block lists, as before (specs.md, "A
-sweep has two sign-off columns, ..."). *Rejected:* the checks in their tests,
+(layout/signoff/main.py), and the `measure` of each program of the checks
+that read the electromigration check's pool beside it, which its `main`
+calls, given the variant's pool, without what the block lists, as before
+(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the
+checks in their tests,
 writing to the undeclared outputs (no other target can read a test's
 outputs, so the table could be checked only by hand, from
 `bazel-testlogs`, which keeps the last report that passed); a test that
@@ -227,7 +228,8 @@ its package's main.py, the voltage check's voltages_main.py, the
 resistor current check's resistor_currents_main.py, which its guideline's
 runs, and the high-voltage wells' high_voltage_wells_main.py, and each
 imports its own report's module; the last three share pool.py, which
-holds their command line and the pool's binding and no check's code. The
+holds their command line, what they measure from and the pool's binding,
+and no check's code. The
 voltage check reads the electromigration check's pool, through the pool's
 library alone, the electromigration package's `:simulation`
 (simulation.py, with the modules that it imports, entering.py and
@@ -268,9 +270,12 @@ tests are one pair of rules, `_pool_report` and `_pool_arguments`, by the
 check's key, and `_POOL_CHECKS` (ledare.bzl) holds what differs: each
 one's program, whether it plans the pool, and what it reads beside the
 circuit, the block's spec and the pool. The four that read the pool
-beside the electromigration check run pool.py's `main` with their own
-`measure`, share pool_measuring.py's steps of measuring and holding.py's
-rule of tolerance; the five tests share pool_reading.py's verdict on an
+beside the electromigration check each define `measure`, their function
+of what they measure from (pool.py's `Given`), which their command line,
+pool.py's `main`, calls with what it loads from the action's files and a
+sweep with its variant's, and share pool_measuring.py's steps of measuring
+and holding.py's rule of tolerance; the five tests share pool_reading.py's
+verdict on an
 opt-out, which names the check by its key. So another check that reads
 the pool adds its key to `CHECKS` and `_POOL_CHECKS` and writes its
 report, its measuring and its `measure`, its verdict with a command of
@@ -281,10 +286,10 @@ column, which runs and counts every check of `_POOL_CHECKS` but the
 electromigration check without naming one, names there the function that
 gives its report's shortfalls as `known_violations` keys them
 (`shortfalls`, signoff/shortfalls.py), and gives its report a field of the
-sweep's record by its key (VariantReport in ic/ledare/sweep/sweep.proto);
-one that reads the parent's children, whose arguments the sweep doesn't
-give, ledare.bzl refuses (specs.md, "A sweep has two sign-off columns,
-..."). *Rejected:* each check its own copy, as 6c left the voltage check's
+sweep's record by its key (VariantReport in ic/ledare/sweep/sweep.proto),
+and the sweep calls its `measure` (specs.md, "A sweep has two sign-off
+columns, ..."). *Rejected:* each check its own copy, as 6c left the
+voltage check's
 (four copies of the opt-out's verdict, two of the program and two pairs of
 rules, which differed only in their names); the electromigration check's
 program on pool.py (it plans the pool too, and the planning action runs
@@ -2442,9 +2447,9 @@ unless the target's `known_violations` lists for `voltages` the node that
 puts it over its figure and the cause, or, where no node does, its item,
 with the worst ratio that it accepts ("A finding keeps every node that may
 put it where it is worst, ..."; `CHECKS` marks it a check of a layout, as
-only `_layout_checks` makes it; a `schematic_only` sweep runs its program
-without a layout, which reads no listing: specs.md, "A sweep has two
-sign-off columns, ..."); a parent's
+only `_layout_checks` makes it; a `schematic_only` sweep runs its check,
+its program's `measure`, without a layout, and reads no listing: specs.md,
+"A sweep has two sign-off columns, ..."); a parent's
 devices are measured flat, a child's among them, and the parent lists what
 falls short of them, as its states are its own. A target whose spec
 declares no DC state and no activity, or that has no spec, states no

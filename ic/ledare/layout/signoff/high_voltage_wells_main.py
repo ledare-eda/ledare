@@ -17,39 +17,37 @@ that the check simulates nothing of its own (given no pool, as tests and
 scratch code run it, it simulates them itself), and writes its
 HighVoltageWellsReport, binary, whether or not the block passes, without
 what the target lists, as every program of a check that only reads the
-pool does (pool.py's `main`). Its test, `:<block>_<pdk>_high_voltage_wells`, is
-ic/ledare/layout/reading.py's `high_voltage_wells`, with
-high_voltage_wells_reading.py's verdict, which this program doesn't
-contain.
+pool does (pool.py's `main`): the report of `measure`, the check's function
+of what it measures from, which a sweep calls too. Its test,
+`:<block>_<pdk>_high_voltage_wells`, is ic/ledare/layout/reading.py's
+`high_voltage_wells`, with high_voltage_wells_reading.py's verdict, which
+this program doesn't contain.
 """
 
 from __future__ import annotations
 
-import argparse
 import sys
 from collections.abc import Sequence
-from typing import Any
 
-from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.electromigration.simulation import simulated_voltages, voltages
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool
 from ic.ledare.layout.signoff.high_voltage_wells import measure_target
-from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
-from ic.ledare.spec.spec import Spec
 
 
-def measure(
-    args: argparse.Namespace,
-    pdk: pdk_lib.Pdk,
-    package: circuit_pb2.Package,
-    spec: Spec[Any, Any] | None,
-) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
+def measure(given: pool.Given) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The check's report of the block's wells' nets."""
-    answer = signoff_lib.load(pdk).high_voltage_wells
-    read = pool.reader(args, voltages, simulated_voltages)
-    cell = pool.cells(args, package)
-    return measure_target(cell, package, pdk, answer, spec, args.block, read)
+    answer = signoff_lib.load(given.pdk).high_voltage_wells
+    read = pool.reader(given.simulations, voltages, simulated_voltages)
+    return measure_target(
+        given.drawn(),
+        given.package,
+        given.pdk,
+        answer,
+        given.spec,
+        given.target,
+        read,
+    )
 
 
 def main(argv: Sequence[str]) -> int:

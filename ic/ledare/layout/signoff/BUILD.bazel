@@ -173,10 +173,7 @@ py_library(
         ":pool",
         ":voltages",
         ":voltages_report_py_pb2",
-        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
-        "//ic/ledare/pdk",
-        "//ic/ledare/spec",
     ],
 )
 
@@ -198,8 +195,9 @@ py_library(
 )
 
 # What the programs of the checks that read the electromigration check's
-# pool share: their command line, the cells and the circuit that the layout
-# action drew, the block's spec, and what a check reads of the pool, its
+# pool share: what a check measures from, the cells and the circuit that the
+# layout action drew, the block's spec and the pool, which their command
+# line loads and a sweep gives, and what a check reads of the pool, its
 # benches bound to its results. No check's code.
 py_library(
     name = "pool",
@@ -219,6 +217,15 @@ py_library(
         "//ic/ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
     ],
+)
+
+# That what the checks measure from has no field with a default, which is
+# what makes both their command line and a sweep give every field.
+py_test(
+    name = "pool_test",
+    size = "small",
+    srcs = ["pool_test.py"],
+    deps = [":pool"],
 )
 
 # The resistor current check's report, in a file of its own, which only the
@@ -268,11 +275,8 @@ py_library(
         ":pool",
         ":resistor_currents",
         ":resistor_currents_report_py_pb2",
-        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
-        "//ic/ledare/pdk",
         "//ic/ledare/pdk:signoff",
-        "//ic/ledare/spec",
     ],
 )
 
@@ -283,7 +287,10 @@ py_library(
 py_library(
     name = "preferred_resistor_currents_main",
     srcs = ["preferred_resistor_currents_main.py"],
-    deps = [":resistor_currents_main"],
+    deps = [
+        ":pool",
+        ":resistor_currents_main",
+    ],
 )
 
 # What the tests of the checks that read the electromigration check's pool,
@@ -356,11 +363,8 @@ py_library(
         ":high_voltage_wells",
         ":high_voltage_wells_report_py_pb2",
         ":pool",
-        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
-        "//ic/ledare/pdk",
         "//ic/ledare/pdk:signoff",
-        "//ic/ledare/spec",
     ],
 )
 

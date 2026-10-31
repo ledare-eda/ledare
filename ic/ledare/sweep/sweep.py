@@ -82,6 +82,7 @@ from ic.ledare.layout.electromigration.simulation import (
 from ic.ledare.layout.signoff import main as signoff_main
 from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
 from ic.ledare.layout.signoff import report as signoff_report
+from ic.ledare.layout.signoff.pool import Given, Simulations
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
@@ -183,11 +184,13 @@ class PoolCheck:
     sweep runs it (`--pool-check`, which ledare.bzl writes of each such check
     of `_POOL_CHECKS`, "<check>|<program>|<shortfalls>|cells"): its key,
     which names its field of the variant's record; its program's main
-    module, whose `main` the sweep runs as the check's action does, given
-    the variant's pool (`Pool`); the function, "module:function", that gives
-    the shortfalls in its report as the target's `known_violations` keys
-    them, which the `volts` column counts; and whether it reads the cells
-    that the layout draws, which a schematic_only sweep doesn't draw."""
+    module, whose `measure`, the check's function of what it measures from,
+    which the program's command line calls with what it loads, the sweep
+    calls with what the variant has (`measure`), and refuses to start
+    without (`run`); the function, "module:function", that gives the
+    shortfalls in its report as the target's `known_violations` keys them,
+    which the `volts` column counts; and whether it reads the cells that the
+    layout draws, which a schematic_only sweep doesn't draw."""
 
     check: str
     program: str
@@ -210,6 +213,11 @@ class PoolCheck:
             )
         check, program, shortfalls, cells = parts
         return PoolCheck(check, program, shortfalls, cells == "cells")
+
+    def measure(self, given: Given) -> Message:
+        """The check's report of `given`, as its program's command line
+        writes it of what it loads (pool.py's `main`)."""
+        return importlib.import_module(self.program).measure(given)
 
     def count(self, report: Message) -> int:
         """How many shortfalls `report`, of this check, has, as the target's
@@ -310,15 +318,15 @@ class Pool:
     block's pool action simulates them, by the check (`simulate`), or, in a
     schematic_only sweep, which runs no electromigration check, for the
     checks that read it beside it (`plan`); each of which then reads them
-    as its action does, by the plan and the results that its program is
-    given (`arguments`), simulating nothing again; or, where it couldn't be
-    simulated, reports why as its error (`failure`). A variant's lasts while
-    those checks read it (`pool`)."""
+    as its action does, their plan and their results (`simulations`),
+    simulating nothing again; or, where it couldn't be simulated, reports
+    why as its error (`failure`). A variant's lasts while those checks read
+    it (`pool`)."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
-        self.manifest: Path | None = None
-        self.results: preparation.Results | None = None
+        # The plan and the results; None where nothing simulated them.
+        self.simulations: Simulations | None = None
         # Why the pool couldn't be simulated, a traceback; "" where it was,
         # or nothing tried.
         self.failure = ""
@@ -341,9 +349,7 @@ class Pool:
         except Exception:
             self.failure = traceback.format_exc()
             raise
-        manifest = self.directory / "manifest.binpb"
-        manifest.write_bytes(planned.SerializeToString(deterministic=True))
-        self.manifest, self.results = manifest, results
+        self.simulations = Simulations(planned, results)
         return prepared(spec, found.bind(("bench", 0), planned, results))
 
     def plan(self, spec: spec_lib.Spec[Any, Any], tech: Tech, target: str) -> None:
@@ -355,7 +361,7 @@ class Pool:
         before it would simulate; a failure of the simulation is kept
         (`failure`), which each check reports. Anything else is the
         variant's error."""
-        if self.manifest is not None or self.failure:
+        if self.simulations is not None or self.failure:
             return
         try:
             conditions = conditions_of(spec, tech, target)
@@ -366,21 +372,6 @@ class Pool:
         except Exception:
             if not self.failure:
                 raise
-
-    def arguments(self) -> list[str]:
-        """The arguments that give a check's program the pool, as its
-        action's are, its plan and its results; none where it wasn't
-        simulated."""
-        if self.manifest is None or self.results is None:
-            return []
-        return [
-            f"--simulation-manifest={self.manifest}",
-            *(f"--simulation-results={found}" for found in self.results.directories),
-            *(
-                f"--simulation-mismatch-results={found}"
-                for found in self.results.mismatch_directories
-            ),
-        ]
 
 
 @contextmanager
@@ -471,7 +462,7 @@ def _check_variant(
             with pool() as simulations:
                 simulations.plan(instance, Tech(pdk), block.label)
                 pool_reports(
-                    block, pdk, schematic.package, None, directory, simulations, report
+                    block, pdk, schematic.package, None, instance, simulations, report
                 )
         return
     assert block.magic and block.netgen and block.klayout
@@ -505,9 +496,7 @@ def _check_variant(
             )
         )
         # After it, as they read what it simulated.
-        pool_reports(
-            block, pdk, schematic.package, cell, directory, simulations, report
-        )
+        pool_reports(block, pdk, schematic.package, cell, instance, simulations, report)
     report.signoff.CopyFrom(signoff(cell, schematic.package, pdk))
     report.drc.CopyFrom(
         drc_check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
@@ -625,66 +614,53 @@ def pool_reports(
     pdk: pdk_lib.Pdk,
     package: circuit_pb2.Package,
     cell: Cell | None,
-    directory: Path,
-    simulations: Pool,
+    instance: spec_lib.Spec[Any, Any],
+    variant_pool: Pool,
     report: sweep_pb2.VariantReport,
 ) -> None:
     """The reports of the checks that read the electromigration check's pool
     beside it (`block.pool_checks`), of `package`, the variant's circuit,
-    whose parameters are in `directory`, each in `report`'s field named by
-    its key, as its program writes it (`main`), given what its action is:
-    the variant's pool, `simulations`, which it reads as it reads its
-    action's, or, where nothing simulated it, as the spec declares nothing
-    or the conditions couldn't be known, none, so that it finds that
-    itself; and without what the block lists, which a sweep doesn't read.
-    Where the pool couldn't be simulated, each check's report is that
-    failure, as its error, and no program runs, so that none simulates it
-    again. Without `cell`, as a schematic_only sweep draws none, those that
-    read the cells don't run (`reading_pool`). A program that fails is its
-    report's `error`, not the variant's: its other checks stand."""
+    whose spec is `instance`, each in `report`'s field named by its key: the
+    report of the check's function of what it measures from
+    (`PoolCheck.measure`), which its program's command line calls with what
+    it loads from its action's files, given what the variant has: its pool,
+    `variant_pool`, which the check reads as it reads its action's, or,
+    where nothing simulated it, as the spec declares nothing or the
+    conditions couldn't be known, none, so that it finds that itself; and
+    `cell` where the check reads the cells, as its action is given them.
+    Without what the block lists, which a sweep doesn't read. Where the pool
+    couldn't be simulated, each check's report is that failure, as its
+    error, and no check runs, so that none simulates it again. Without
+    `cell`, as a schematic_only sweep draws none, those that read the cells
+    don't run (`reading_pool`). A check that fails is its report's `error`,
+    not the variant's: its other checks stand."""
     checks = reading_pool(block, cells=cell is not None)
     if not checks:
         return
-    if simulations.failure:
+    if variant_pool.failure:
         for pooled in checks:
             _failed(
                 getattr(report, pooled.check),
                 package,
                 pdk,
                 "the variant's DC states and activities, which the check reads, "
-                f"couldn't be simulated:\n{simulations.failure}",
+                f"couldn't be simulated:\n{variant_pool.failure}",
             )
         return
-    requirements = block.requirements_files.get(pdk.name)
-    with tempfile.TemporaryDirectory(prefix="ledare-sweep-") as files:
-        circuit = Path(files, "circuit.binpb")
-        circuit.write_bytes(package.SerializeToString(deterministic=True))
-        cells = Path(files, "cells.binpb")
-        if cell is not None:
-            cells.write_bytes(
-                cell.library(pdk.name).SerializeToString(deterministic=True)
-            )
-        for pooled in checks:
-            found = getattr(report, pooled.check)
-            written = Path(files, f"{pooled.check}.binpb")
-            argv = [
-                "report",
-                *([f"--cells={cells}"] if pooled.cells else []),
-                f"--circuit={circuit}",
-                f"--pdk={pdk.name}",
-                f"--block={block.label}",
-                f"--generator={block.generator}",
-                f"--spec={block.spec}",
-                f"--parameters-file={directory / 'parameters.textproto'}",
-                *([f"--requirements-file={requirements}"] if requirements else []),
-                *simulations.arguments(),
-                f"--report={written}",
-            ]
-            try:
-                importlib.import_module(pooled.program).main(argv)
-                found.CopyFrom(type(found).FromString(written.read_bytes()))
-            except (Exception, SystemExit):  # noqa: BLE001 - reported per check.
-                _failed(found, package, pdk, traceback.format_exc())
+    for pooled in checks:
+        found = getattr(report, pooled.check)
+        given = Given(
+            target=block.label,
+            pdk=pdk,
+            package=package,
+            cell=cell if pooled.cells else None,
+            spec=instance,
+            simulations=variant_pool.simulations,
+        )
+        try:
+            found.CopyFrom(pooled.measure(given))
+        except Exception:  # noqa: BLE001 - reported per check.
+            _failed(found, package, pdk, traceback.format_exc())
 
 
 def signoff(
@@ -858,6 +834,16 @@ def run(
                 f"{found.message_type.full_name}, which has no "
                 f"{', '.join(missing)}, which the sweep reads of every report "
                 "of a check that reads the pool"
+            )
+        if not callable(
+            getattr(importlib.import_module(pooled.program), "measure", None)
+        ):
+            raise SweepError(
+                f"the sweep runs {pooled.check}, whose program, "
+                f"{pooled.program}, has no function `measure` of what the "
+                "check measures from (Given in "
+                "ic/ledare/layout/signoff/pool.py), which the sweep calls "
+                "as the program's command line does"
             )
     # Every variant reads the same requirements: a broken file is the
     # sweep's error, not each variant's.

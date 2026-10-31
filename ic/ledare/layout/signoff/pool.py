@@ -1,24 +1,28 @@
 """What the programs of the checks that read the electromigration check's
 pool beside it share, the voltage check's, the resistor currents' and the
-high-voltage wells' (their `*_main.py`): one command line (`main`), whose
-`report` reads the circuit that the layout action drew and the block's
-spec, built from its generator, parameters and requirements; the cells that
-it drew, where the check reads them (`cells`); and what the check reads of
-the pool (`reader`): the pool's benches bound to its results, which must be
-its plan's, or, given no pool, as tests and scratch code run a check,
-simulated in process, so that no check simulates anything of its own. It
-holds no check's code, so that each program holds its own check's alone
-(decisions/verification.md, "A report is in a file that only its readers
-load"). The electromigration check's program, which plans the pool, isn't
-one of them (decisions/verification.md, "The checks that read the
-electromigration check's pool, that check among them, share one pair of
-rules, ...")."""
+high-voltage wells' (their `*_main.py`): what a check measures from, the
+objects (`Given`): the block's target, the circuit that the layout action
+drew, the cells that it drew, where the check reads them, the block's spec
+and the pool (`Simulations`); what the check reads of the pool (`reader`),
+the pool's benches bound to its results, which must be its plan's, or,
+given no pool, as tests and scratch code run a check, simulated in process,
+so that no check simulates anything of its own; and one command line
+(`main`), which loads those objects from the files that the action names,
+the spec built from its generator, parameters and requirements, and calls
+the check's function of them, its program's `measure`, which a sweep calls
+too, with the objects that its variant has. It holds no check's code, so
+that each program holds its own check's alone (decisions/verification.md,
+"A report is in a file that only its readers load"). The electromigration
+check's program, which plans the pool, isn't one of them
+(decisions/verification.md, "The checks that read the electromigration
+check's pool, that check among them, share one pair of rules, ...")."""
 
 from __future__ import annotations
 
 import argparse
 import importlib
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -39,6 +43,85 @@ from ic.ledare.spec.spec import Spec
 # What a check reads of the pool: its own readings of the DC states and the
 # activities.
 T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class Simulations:
+    """The pool: the plan of the simulations of a block's DC states and
+    activities at the conditions of its use, which the electromigration
+    check plans, and their results, as a block's pool action wrote them or
+    a sweep's variant simulated them."""
+
+    planned: preparation_pb2.Preparation
+    results: preparation.Results
+
+    def bind(
+        self, spec: Spec[Any, Any], conditions: Sequence[Condition]
+    ) -> Sequence[object]:
+        """The pool's benches of `spec`'s DC states and activities at
+        `conditions`, bound to its results, which must be its plan's."""
+        found = catalog(spec, conditions)
+        found.validate(self.planned, complete=True)
+        return found.bind(("bench", 0), self.planned, self.results)
+
+
+@dataclass(frozen=True)
+class Given:
+    """What a check that reads the pool measures from, of a block on a
+    process: its `target`, as errors name it; `pdk`; `package`, the circuit
+    that the block's layout action drew; `cell`, the cells that it drew of
+    `package`, given only to a check that reads them, None to the others;
+    `spec`, the block's spec, with its schematic under test and its use's
+    requirements, None for a block without one; and `simulations`, the
+    pool, None where there is none, so that the check simulates in process,
+    as tests and scratch code run it, or finds why it can't measure.
+
+    No field has a default, so that both that make one, `main` and a sweep
+    (ic/ledare/sweep/sweep.py, `pool_reports`), give every field: ty
+    refuses a call that leaves one out. A field that a check comes to read,
+    such as the parent's children, then reaches it from both, with nothing
+    else to guard it; pool_test.py holds that none has a default."""
+
+    target: str
+    pdk: pdk_lib.Pdk
+    package: circuit_pb2.Package
+    cell: Cell | None
+    spec: Spec[Any, Any] | None
+    simulations: Simulations | None
+
+    def drawn(self) -> Cell:
+        """The cells, for a check that reads them."""
+        if self.cell is None:
+            raise ValueError(
+                f"the check of {self.target} reads the cells that its layout "
+                "drew, which it wasn't given"
+            )
+        return self.cell
+
+
+# A check's function of what it measures from: its report, whether or not
+# the block passes, without what the target lists, which its test reads.
+Measure = Callable[[Given], Message]
+
+
+def reader(
+    simulations: Simulations | None,
+    readings: Callable[[Spec[Any, Any], Sequence[object]], T],
+    simulated: Callable[[Spec[Any, Any], Sequence[Condition]], T],
+) -> Callable[[Spec[Any, Any], Sequence[Condition]], T]:
+    """What a check reads of the pool at the conditions that it gives:
+    `readings` of the pool's benches, bound to its results
+    (`Simulations.bind`), or, given no pool (`simulations` None), as tests
+    and scratch code run it, `simulated` in process
+    (electromigration/simulation.py's `prepared` and `simulated`, or
+    `voltages` and `simulated_voltages`)."""
+
+    def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> T:
+        if simulations is None:
+            return simulated(spec, conditions)
+        return readings(spec, simulations.bind(spec, conditions))
+
+    return read
 
 
 def _add_arguments(parser: argparse.ArgumentParser, reads_cells: bool) -> None:
@@ -73,7 +156,7 @@ def _circuit(args: argparse.Namespace) -> circuit_pb2.Package:
     return circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
 
 
-def cells(args: argparse.Namespace, package: circuit_pb2.Package) -> Cell:
+def _cells(args: argparse.Namespace, package: circuit_pb2.Package) -> Cell:
     """The cells that the block's layout action drew of `package`, its
     circuit."""
     library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
@@ -117,15 +200,11 @@ def _spec_of(
     return spec_class(schematic, pdk, params, requirements=requirements)
 
 
-def _bound(
-    args: argparse.Namespace, spec: Spec[Any, Any], conditions: Sequence[Condition]
-) -> Sequence[object] | None:
-    """The pool's benches of `spec`'s DC states and activities at
-    `conditions`, bound to the pool's results, which must be its plan's;
-    None where the action is given no pool."""
+def _simulations(args: argparse.Namespace) -> Simulations | None:
+    """The pool that the action names, its plan and its results; None where
+    it names none."""
     if not args.simulation_manifest:
         return None
-    found = catalog(spec, conditions)
     planned = preparation_pb2.Preparation.FromString(
         Path(args.simulation_manifest).read_bytes()
     )
@@ -134,52 +213,36 @@ def _bound(
         [Path(path) for path in args.simulation_mismatch_results],
         planned.combined,
     )
-    found.validate(planned, complete=True)
-    return found.bind(("bench", 0), planned, results)
-
-
-def reader(
-    args: argparse.Namespace,
-    readings: Callable[[Spec[Any, Any], Sequence[object]], T],
-    simulated: Callable[[Spec[Any, Any], Sequence[Condition]], T],
-) -> Callable[[Spec[Any, Any], Sequence[Condition]], T]:
-    """What a check reads of the pool at the conditions that it gives:
-    `readings` of the pool's benches, bound to its results (`_bound`), or,
-    where the action is given no pool, as tests and scratch code run it,
-    `simulated` in process (electromigration/simulation.py's `prepared` and
-    `simulated`, or `voltages` and `simulated_voltages`)."""
-
-    def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> T:
-        benches = _bound(args, spec, conditions)
-        if benches is None:
-            return simulated(spec, conditions)
-        return readings(spec, benches)
-
-    return read
+    return Simulations(planned, results)
 
 
 def main(
     argv: Sequence[str],
     description: str,
-    measure: Callable[
-        [argparse.Namespace, pdk_lib.Pdk, circuit_pb2.Package, Spec[Any, Any] | None],
-        Message,
-    ],
+    measure: Measure,
     reads_cells: bool = False,
 ) -> int:
     """A check's command line, whose `report` command is its action: it
-    reads the circuit that the layout action drew and the block's spec, and
-    writes the report that `measure` gives of them, binary, whether or not
-    the block passes, without what the target lists, which its test reads;
-    with `reads_cells`, it takes the cells that the layout action drew too,
-    which `measure` reads (`cells`). The action names its files by their paths,
-    as Bazel's actions do."""
+    loads what the check measures from, the circuit that the layout action
+    drew, the block's spec and the pool, and with `reads_cells` the cells
+    that the layout action drew too, from the files that the action names
+    by their paths, as Bazel's actions do, and writes the report that
+    `measure`, its program's, gives of them, binary."""
     parser = argparse.ArgumentParser(description=description)
     commands = parser.add_subparsers(dest="command", required=True)
     _add_arguments(commands.add_parser("report"), reads_cells)
     args = arguments.parse(parser, argv)
     pdk = pdk_lib.load(args.pdk)
     package = _circuit(args)
-    report = measure(args, pdk, package, _spec_of(args, pdk, package))
+    spec = _spec_of(args, pdk, package)
+    given = Given(
+        target=args.block,
+        pdk=pdk,
+        package=package,
+        cell=_cells(args, package) if reads_cells else None,
+        spec=spec,
+        simulations=_simulations(args),
+    )
+    report = measure(given)
     Path(args.report).write_bytes(report.SerializeToString(deterministic=True))
     return 0

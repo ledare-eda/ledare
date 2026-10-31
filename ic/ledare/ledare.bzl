@@ -2572,17 +2572,21 @@ def layout_matching_test(name, block, pdk, layout, known_violations = {}, parame
 # - `children`: the parent's children, by which the action names the child
 #   whose cell holds a shortfall, and what their own targets list, which the
 #   test reads (decisions/verification.md, "A block of blocks is measured
-#   flat, ...");
+#   flat, ..."): the electromigration check's alone, as what the others
+#   measure from has no children (`Given` in
+#   ic/ledare/layout/signoff/pool.py), nor their command line;
 # - `memory`: what its action reserves, in MB (`single_cpu_action`);
 # - its action's mnemonic and progress message;
 # - `shortfalls`: the library and the function of it that give the
 #   shortfalls in its report as the target's `known_violations` keys them,
 #   nothing listed, which a sweep counts in its `volts` column, as a sweep
 #   runs each check here but the one that plans the pool, whose column,
-#   `em`, it counts itself (the sweep's `--pool-check`;
-#   ic/ledare/sweep/sweep.py), and records each report in its field of the
-#   sweep's record named by the check's key (VariantReport in
-#   ic/ledare/sweep/sweep.proto); None for that one.
+#   `em`, it counts itself: it calls the check's function of what it
+#   measures from, its program's `measure`, which the program's command
+#   line calls too (the sweep's `--pool-check`; ic/ledare/sweep/sweep.py),
+#   and records each report in its field of the sweep's record named by the
+#   check's key (VariantReport in ic/ledare/sweep/sweep.proto); None for
+#   that one.
 _POOL_CHECKS = {
     "electromigration": struct(
         program = "//ic/ledare/layout/electromigration:main",
@@ -2645,27 +2649,10 @@ _POOL_CHECKS = {
     ),
 }
 
-def _swept(checks):
-    """The checks of `_POOL_CHECKS` that a sweep runs, by their keys.
-
-    Those that it counts in its `volts` column: every one of `checks`,
-    `_POOL_CHECKS`, but that which plans the pool, the electromigration
-    check, whose column, `em`, the sweep measures itself. Fails for one that
-    reads the parent's children, whose arguments the sweep doesn't give a
-    check's program (ic/ledare/sweep/sweep.py, `pool_reports`).
-
-    Args:
-      checks: `_POOL_CHECKS`.
-
-    Returns:
-      The checks that a sweep runs, by their keys.
-    """
-    for check, traits in checks.items():
-        if not traits.plans and traits.children:
-            fail("_POOL_CHECKS: a sweep runs %s, which reads the parent's children, whose arguments it doesn't give the check's program: give them in ic/ledare/sweep/sweep.py's pool_reports first" % check)
-    return {check: traits for check, traits in checks.items() if not traits.plans}
-
-_SWEPT_POOL_CHECKS = _swept(_POOL_CHECKS)
+# The checks of `_POOL_CHECKS` that a sweep runs, by their keys, which it
+# counts in its `volts` column: every one but that which plans the pool, the
+# electromigration check, whose column, `em`, the sweep measures itself.
+_SWEPT_POOL_CHECKS = {check: traits for check, traits in _POOL_CHECKS.items() if not traits.plans}
 
 def _library_module(label):
     """The Python module of `label`, a library of one module, by its name."""
@@ -3367,8 +3354,9 @@ def _sweep_arguments_impl(ctx):
         files += executables
 
         # The checks that read the electromigration check's pool beside it,
-        # which the sweep runs as their actions do and counts in its `volts`
-        # column (`_SWEPT_POOL_CHECKS`).
+        # whose function of what they measure from the sweep calls, as their
+        # actions' command lines do, and counts in its `volts` column
+        # (`_SWEPT_POOL_CHECKS`).
         args += [
             "--pool-check=%s|%s|%s:%s|%s" % (
                 check,

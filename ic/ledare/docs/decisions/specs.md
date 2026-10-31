@@ -490,26 +490,31 @@ block lists; a `schematic_only` sweep runs those that need no layout,
 simulating the pool for `volts` (decided by the user:
 proposals/done/signoff.md, decision 8).** `signoff` runs the sign-off checks'
 action's code (layout/signoff/main.py) on the variant's cell and circuit.
-`volts` runs each check's program in process as its action runs it (`main`),
-given the variant's pool: the variant simulates its DC states and activities
-once, as a block's pool action does, and the electromigration check and each
-program read that plan and its results, so that no check simulates again
-and each measures as the block's test's action does; a pool that fails to
-simulate is each check's error, which none simulates again. ledare.bzl
-gives the sweep each check of `_POOL_CHECKS` but the one that plans the
-pool (`--pool-check`), with the function that gives its report's
-shortfalls (`shortfalls`, layout/signoff/shortfalls.py), and refuses one
-that reads the parent's children, whose arguments the sweep doesn't give;
-the sweep's record has a field of each report, named by the check's key,
-with the report's cell, process, error and why it had nothing to measure,
-which the sweep refuses to start without; so a check that joins
-`_POOL_CHECKS` joins `volts` with no change to the sweep's code
-(verification.md, "The checks that read the electromigration check's
-pool, ..."). Each column counts as `em` does: a hazard's item for
-`signoff`; for `volts` a resistor, a net, and the voltages by the node and
-the cause that put items over their figures, as a block lists them
-(verification.md, "A switching block lists each node that its activities
-kick past a rail, ..."), a small set that covers them, as
+`volts` calls each check's function of what it measures from, its
+program's `measure`, which the program's command line (pool.py's `main`)
+calls with what it loads from its action's files: the sweep gives it the
+variant's circuit, its cells where the check reads them, its spec and its
+pool (pool.py's `Given`), so that the sweep builds no command line;
+ledare.bzl alone writes the action's. `Given`'s fields have no defaults,
+which is what makes both the command line and the sweep give every field,
+as ty refuses a call that leaves one out (pool_test.py). The variant
+simulates its DC states and activities once, as a block's pool action
+does, and the electromigration check and each check read that plan and its
+results, so that no check simulates again and each measures as the block's
+test's action does; a pool that fails to simulate is each check's error,
+which none simulates again. ledare.bzl gives the
+sweep each check of `_POOL_CHECKS` but the one that plans the pool
+(`--pool-check`), with the function that gives its report's shortfalls
+(`shortfalls`, layout/signoff/shortfalls.py); the sweep's record has a
+field of each report, named by the check's key, with the report's cell,
+process, error and why it had nothing to measure, which the sweep refuses
+to start without; so a check that joins `_POOL_CHECKS` joins `volts` with
+no change to the sweep's code (verification.md, "The checks that read the
+electromigration check's pool, ..."). Each column counts as `em` does: a
+hazard's item for `signoff`; for `volts` a resistor, a net, and the
+voltages by the node and the cause that put items over their figures, as a
+block lists them (verification.md, "A switching block lists each node that
+its activities kick past a rail, ..."), a small set that covers them, as
 voltages_reading.py's `cover` chooses it, and by its item an item that no
 node puts there. A column reads `-` where nothing was measured: no check of
 it ran, as the PDK answers each unchecked, or, for `volts`, the spec
@@ -536,13 +541,19 @@ figures met only after layout, which decision 8 rejects); counting the
 items over their figures, as each test names them with nothing listed (8
 for the inverter on gf180mcuD, where it lists 2 nodes: as counting `em`'s
 wires, above); the sweep's own code of each check (it would drift from
-what the actions run); each program simulating its pool in process through
-the run's shared sessions (it planned and read the pool again for each
-check: 0.85 s a variant of the inverter on gf180mcuD, where reading the
-variant's plan took 0.11 s); each check simulating the pool again where it
-failed (each of them would wait out a hung session's timeout, an hour); a
-list of the checks in the sweep (a check that joins `_POOL_CHECKS` would
-have to join it too).
+what the actions run); each check's program run in process, as !307 ran
+it, of files that the sweep wrote of the variant's circuit and cells and a
+command line that it built as ledare.bzl builds the action's, the program
+building the variant's spec again (two places knew the command line,
+which a build check guarded for the parent's children alone; the checks
+took 0.10 s a variant of the inverter on gf180mcuD and 0.16 s on sky130A
+either way); each check simulating its pool in process through the run's
+shared sessions (it planned and read the pool again for each check:
+0.85 s a variant of the inverter on gf180mcuD, where reading the variant's
+plan took 0.11 s); each check simulating the pool again where it failed
+(each of them would wait out a hung session's timeout, an hour); a list of
+the checks in the sweep (a check that joins `_POOL_CHECKS` would have to
+join it too).
 
 **A sweep's variants share their sessions' results within a run, and its
 spec after layout simulates alone.** A sweep that varies the layout keeps

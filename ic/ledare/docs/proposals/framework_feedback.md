@@ -1314,24 +1314,6 @@ history.
   drawing at 1000 and 1100. *Proposal:* the message names the gap between
   the two rows that would clear it, or the lowering widens an `auto` gap to
   clear a notch of one net as it widens one for spacing.
-- **A sweep runs a check as its action does only through its command
-  line** (!307). The programs of the checks that read the electromigration
-  check's pool beside it share one function, pool.py's `main`, which takes
-  paths: the circuit, the cells, the parameters and requirements files,
-  the pool's plan and results. The functions that each passes it
-  (`measure`) take an argparse namespace, and 8b-3's guideline (!306) has
-  none of its own beside `main`. So the sweep's `volts` writes each
-  variant's circuit and cells to files and runs each program's `main` in
-  process with a command line that it builds as ledare.bzl builds the
-  action's, and each program builds the variant's spec again from its
-  generator and parameters file and compares the circuit, which the sweep
-  has already built: 0.1 to 0.2 s a variant of the inverter, little, but
-  two places know the action's command line. *Proposal:* pool.py's `main`
-  parses its command line into a call of one function of the objects,
-  the block, the circuit, the cells, the spec and the pool, which each
-  program defines and the sweep calls with what it has; with the next
-  change that reruns every block's pool checks' actions anyway, as this
-  one does.
 - **What the voltage test's library knows of a listing, the sweep's count
   repeats** (!307). How a target lists an excursion, by node and cause,
   as few entries as cover the items (`cover`), and which items no entry
@@ -2114,9 +2096,19 @@ history.
   packages named every test of theirs, their checks' too, as depending on
   the sweep's proto, where `deps(<test>) intersect //ic/ledare/sweep:*`
   found it in four tools' tests and the qualification tables' checks
-  alone. *Proposal:* a script in tools/
-  that lists the targets of named packages that depend on a label, by
-  that intersection a package at a time, which a merge request's "what
+  alone. !314 met it again, 7,530 targets over the blocks' packages,
+  `//ic/ledare/...` and `//ic/framework_tests/...`, the host platform and
+  `@klayout` among them. What named the actions that read the changed
+  sources, over all of them at once, was two `aquery` steps:
+  `inputs('<the changed sources>', deps(<universe>))`, whose RunfilesTree
+  and PythonZipper actions name the binaries that hold them, and
+  `inputs('<those binaries>(\.runfiles)?(/.*)?', ...)`, which names the
+  actions that run them (236 report actions and 8 tests), as an action's
+  inputs hold a tool's runfiles tree, not its files; with the reports
+  byte-identical, nothing that reads them reran. *Proposal:* a script in
+  tools/ that lists the targets of named packages that depend on a label,
+  by that intersection a package at a time, or the actions that read a
+  changed source, by those two steps, which a merge request's "what
   reruns" cites.
 - **No tool says what a change to the rows costs every layout** (!308). 8c's
   cost table, every gf180mcuD layout's area and its matched cuts before and
