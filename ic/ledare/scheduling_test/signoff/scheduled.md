@@ -2,20 +2,11 @@
 
 # Sign-off of //ic/ledare/scheduling_test:scheduled
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 1 OK, 1 Unchecked; 9 Unsupported
+## gf180mcuD: 1 OK, 1 Unchecked
 
 | Check | Result | What checked it |
 |---|---|---|
 | Layout: Unchecked | None, so DRC, LVS and every check of a layout don't apply |  |
-| Preferred resistor currents: Unsupported | GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds |  |
-| High-voltage wells: Unsupported | GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
-| Contact coverage: Unsupported | GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Aging: Unsupported | GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
-| Stress migration: Unsupported | GF180MCU publishes no rules for stress migration |  |
-| Density gradients: Unsupported | GF180MCU has no rule for density gradients |  |
-| Self-heating: Unsupported | GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C |  |
-| Substrate injection: Unsupported | GF180MCU publishes no data on injection into the substrate |  |
 | Spec: OK | All 7 expectations met | Its requirements, before layout, at their conditions: it has no layout |
-| The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |

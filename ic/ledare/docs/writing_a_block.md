@@ -1806,11 +1806,12 @@ needs its source golden in `_AREA_GOLDENS` in `ic/blocks/BUILD.bazel`.
 
 Every block and variant has a generated sign-off table, `<name>_signoff.md`
 beside its BUILD.bazel, which says, on each of its PDKs, what a foundry's
-sign-off asks of it, a line per check, for a reader who doesn't know
-Ledare's checks: the check rated OK, Not OK, Unchecked or Unsupported,
-what came of it and what checked it. A package with more than one table,
-as a block with variants beside it, names each one's path in `signoff/`
-(`signoff_table`):
+sign-off asks of it, a line per check but those that the PDK can't
+support in it, for a reader who doesn't know Ledare's checks: the check
+rated OK, Not OK, Unchecked or Unsupported, what came of it and what
+checked it. A package with more
+than one table, as a block with variants beside it, names each one's path
+in `signoff/` (`signoff_table`):
 
 ```starlark
 ledare_variant(
@@ -1842,40 +1843,43 @@ what it accepts and why, or why a check has nothing to read in it
 ("Unchecked, as its BUILD.bazel lists: ..."):
 
 ```markdown
-## sky130A: 14 OK; 8 Unsupported
+## sky130A: 14 OK, 1 Not OK
 ...
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
-| Well bias: Unsupported | SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 ```
 
 A check is OK where it identified no issue; Not OK where it identified
 one, also one that the block's BUILD.bazel accepts, or that leaves the
 block unfinished; Unchecked where the block leaves it unchecked, as it
 could change: its BUILD.bazel's `unchecked` names it, or it has no spec
-or no layout; and Unsupported where the PDK or Ledare doesn't support
-checking it in what the block has: the PDK answers it unchecked, Ledare
-has no rules for it yet (a matched group of resistors, say), no source
-gives a figure for what it measured, or it is the chip's. A device that
-the block chose is no opt-out: its line is Unsupported. Such a line's
-result is the reason alone. A check of part of what its line names is
-rated on that part. Each PDK's heading counts the block's three ratings,
-which judge it, then, after a semicolon, the Unsupported lines, each
-only where a line is of it.
+or no layout; and Unsupported where Ledare can't check it yet in what
+the block has: a matched group of resistors, capacitors or instances,
+which it has no rules for yet, say, as
+[layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't
+support checking in what the block has isn't listed: a hazard that the
+PDK answers unchecked, a check where no source gives a figure for
+anything that it measured. What is the chip's has no line; the table's
+introduction names it. A device that the block
+chose is no opt-out: its line is Unsupported, or not listed. A check of
+part of what its line names is rated on that part. Each PDK's heading
+counts the block's three ratings, then, after a semicolon, the
+Unsupported lines, each only where a line is of it.
 
 A check that passed says so in a few words; one that holds a figure gives
 its worst ratio to it, to two significant figures, and names every item at
 it, those over their figures first; what the block lists comes with why
 and the bound that it accepts, a node and its cause where it lists the
 voltages' excursions so, and says so where listing it marks the block
-unfinished; what a check left
-out comes with why (a layer that no source limits, a quantity that the PDK
-gives no figure for, a DC state or an activity that the spec refuses); and
-a hazard that nothing checks has its line, with the PDK's reason. A check
-that fails says what fails it, as its test does. A block without a layout
-has a line that its layout's checks don't apply. A passing line gives no
-worst item's value, place, state or condition, so a change that moves a
-ratio by less than its second figure leaves the table as it was, unless
-the ratio sits at a rounding boundary.
+unfinished; what a check left out comes with why (a layer that no source
+limits, a quantity that the PDK gives no figure for, a DC state or an
+activity that the spec refuses); and a hazard that the PDK answers
+unchecked has no line unless its test fails, as where the block lists it
+in `known_violations`: then it is Not OK. A check that fails says what
+fails it, as its test does. A block without a layout has a line that its
+layout's checks don't apply. A passing line gives no worst item's value,
+place, state or condition, so a change that moves a ratio by less than its
+second figure leaves the table as it was, unless the ratio sits at a
+rounding boundary.
 
 After a change to Ledare that changes what the tables say, update every
 block's and variant's, Ledare's fixtures' among them:

@@ -312,23 +312,19 @@ class LinesTest(unittest.TestCase):
                 # The catalogue's hazards, in its order.
                 "Antenna",
                 "Tap distance",
-                "Well bias",
                 "Voltages",
                 "Resistor currents",
                 "Preferred resistor currents",
                 "High-voltage wells",
                 "Electromigration",
-                "Tap contacts",
                 "Contact coverage",
                 "Redundant cuts",
-                "Matched cuts",
-                "Aging",
-                "Stress migration",
-                "Density gradients",
-                "Self-heating",
-                "Substrate injection",
                 "Spec",
-                "The chip's",
+                # Not the well bias, the tap contacts, the matched cuts, the
+                # aging, the stress migration, the density gradients, the
+                # self-heating or the substrate injection, which sky130A
+                # answers unchecked: Unlisted. Nor the chip's, which the
+                # introduction names.
             ],
         )
         # The decks, but the antenna's alone, with their options.
@@ -360,17 +356,6 @@ class LinesTest(unittest.TestCase):
             found["Contact coverage"].by,
             "SkyWater's periphery rules, licon.12 and li.2, a guideline",
         )
-        # The PDK's reason alone, for what nothing checks.
-        self.assertEqual(
-            found["Well bias"],
-            table.Line(
-                "Well bias",
-                "",
-                "SkyWater's latch-up rules are under NDA (known_issues, "
-                '"Latchup and soft design rules")',
-                table.UNSUPPORTED,
-            ),
-        )
         # Every item at the worst ratio, to two significant figures, by
         # name; the quantities that no figure holds, with the PDK's reason;
         # and what the spec refuses, with its reason.
@@ -395,20 +380,18 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(
             found["Spec"].result, "Its expectation met, before and after layout"
         )
-        self.assertEqual(found["The chip's"].result, table.CHIPS)
 
     def test_each_line_is_rated(self) -> None:
         """OK where its check identified no issue, also where it checked part
         of what the line names (the voltages without `V_GB`, the matching
         without the resistors' group); Not OK where it identified one, also
         one that the block accepts; Unchecked where the block leaves it
-        unchecked; Unsupported where nothing could check it in the block
-        (decided by the user, 2026-10-30)."""
+        unchecked (decided by the user, 2026-10-30); and Unlisted where the
+        PDK doesn't support checking it in the block, which the table
+        doesn't list (decided by the user, 2026-10-31); and no line of the
+        chip's."""
         statuses = {check: line.status for check, line in _results(_reports()).items()}
-        self.assertEqual(
-            {status for check, status in statuses.items()},
-            {table.OK, table.UNSUPPORTED},
-        )
+        self.assertEqual({status for check, status in statuses.items()}, {table.OK})
         for check in (
             "DRC",
             "LVS",
@@ -420,7 +403,7 @@ class LinesTest(unittest.TestCase):
         ):
             self.assertEqual(statuses[check], table.OK, check)
         for check in ("Well bias", "Aging", "Matched cuts", "The chip's"):
-            self.assertEqual(statuses[check], table.UNSUPPORTED, check)
+            self.assertNotIn(check, statuses)
         reports = _reports()
         reports.drc = _drc(
             verification_pb2.DrcRule(name="M1.1", description="M1.1", violations=1)
@@ -576,8 +559,9 @@ class LinesTest(unittest.TestCase):
 
     def test_a_heading_counts_each_rating(self) -> None:
         """The block's three ratings, in the user's order, then, after a
-        semicolon, what isn't about the block, each only where a line is of
-        it (decided by the user, 2026-10-30)."""
+        semicolon, what Ledare can't check yet, each only where a line is of
+        it (decided by the user, 2026-10-30), and no count of what isn't
+        listed (2026-10-31)."""
 
         def heading(*statuses: str) -> str:
             return table.heading(
@@ -598,11 +582,11 @@ class LinesTest(unittest.TestCase):
             # A count of 0 isn't listed.
             ((ok, not_ok, unsupported), "1 OK, 1 Not OK; 1 Unsupported"),
             ((unchecked, unsupported), "1 Unchecked; 1 Unsupported"),
-            # None of the block's: no semicolon.
-            ((unsupported, unsupported), "2 Unsupported"),
-            # None Unsupported, which the chip's line rules out today: no
-            # semicolon either.
+            # None Unsupported: no semicolon.
             ((not_ok, ok), "1 OK, 1 Not OK"),
+            ((unchecked, unchecked), "2 Unchecked"),
+            # What the table doesn't list isn't counted.
+            ((ok, table.UNLISTED), "1 OK"),
         ):
             with self.subTest(text=text):
                 self.assertEqual(heading(*statuses), f"## gf180mcuD: {text}")
@@ -807,13 +791,15 @@ class LinesTest(unittest.TestCase):
             ),
         )
 
-    def test_what_nothing_could_check_in_the_block_is_unsupported(self) -> None:
-        """Unsupported, its reason alone, where the PDK or Ledare doesn't
-        support checking it in what the block has: a hazard that the PDK
-        answers unchecked, or doesn't answer; what Ledare has no rules for
-        yet, a matched group of resistors, which neither the
-        matching nor the symmetry test checks; and a line checked in part,
-        where no source gives a figure for anything that it measured."""
+    def test_what_nothing_could_check_in_the_block(self) -> None:
+        """Unsupported, listed, where Ledare can't check it yet in what the
+        block has: a matched group of resistors, which neither the matching
+        nor the symmetry test checks, nor the drops; and a hazard that the
+        PDK's descriptor, Ledare's, doesn't answer. Unlisted where the PDK
+        doesn't support checking it: a hazard that the PDK answers
+        unchecked; a line checked in part, where no source gives a figure
+        for anything that it measured. DRC's, LVS's and the spec's lines are
+        never Unlisted, so no process is left without a line."""
         answers = pdk_lib.signoff(pdk_lib.load("sky130A"))
         answers.ClearField("aging")
         reports = _reports()
@@ -837,9 +823,7 @@ class LinesTest(unittest.TestCase):
         )
         electromigration = reports.electromigration
         voltages = reports.voltages
-        resistor_currents = reports.resistor_currents
         assert electromigration is not None and voltages is not None
-        assert resistor_currents is not None
         for net in electromigration.nets:
             del net.layers[1:]
         for finding in voltages.supplies:
@@ -847,15 +831,20 @@ class LinesTest(unittest.TestCase):
         for finding in [*voltages.supplies, *voltages.terminals]:
             finding.limit_v, finding.ratio = 0, 0
             finding.unchecked = "SkyWater's ranges give none"
-        resistor_currents.resistors.add(
-            item="R1",
-            device_class="poly_high",
-            width_um=1,
-            ma=0.01,
-            ma_per_um=0.01,
-            state="midway",
-            unchecked="no figure",
-        )
+        for resistor_currents in (
+            reports.resistor_currents,
+            reports.preferred_resistor_currents,
+        ):
+            assert resistor_currents is not None
+            resistor_currents.resistors.add(
+                item="R1",
+                device_class="poly_high",
+                width_um=1,
+                ma=0.01,
+                ma_per_um=0.01,
+                state="midway",
+                unchecked="no figure",
+            )
         found = {
             line.check: line
             for line in table.lines(
@@ -868,9 +857,30 @@ class LinesTest(unittest.TestCase):
                 spec=True,
             )
         }
+        # Not the well bias, the electromigration, the voltages, the
+        # resistor currents or the preferred ones.
+        self.assertEqual(
+            list(found),
+            [
+                "DRC",
+                "LVS",
+                "Matching",
+                "Symmetry",
+                "Drops",
+                "Antenna",
+                "Tap distance",
+                "High-voltage wells",
+                "Contact coverage",
+                "Redundant cuts",
+                "Aging",
+                "Spec",
+            ],
+        )
         self.assertEqual(
             found["Aging"],
-            table.Line("Aging", "", "Unanswered by the PDK", table.UNSUPPORTED),
+            table.Line(
+                "Aging", "", "Unanswered by the PDK's descriptor", table.UNSUPPORTED
+            ),
         )
         self.assertEqual(
             found["Matching"].result,
@@ -888,30 +898,7 @@ class LinesTest(unittest.TestCase):
             "No compared group asks for the same drops. `R1/R2` not compared: "
             "groups of resistors aren't compared yet",
         )
-        self.assertEqual(
-            found["Electromigration"].result,
-            "No current in a wire or a cut that a source limits. `li` unchecked: "
-            'no source limits it. No activity: "biased at DC", as the spec says',
-        )
-        self.assertTrue(
-            found["Voltages"].result.startswith(
-                "`supply`, `reverse V_DB`, `V_GB` and `V_GS` unchecked: SkyWater's "
-                "ranges give none"
-            ),
-            found["Voltages"].result,
-        )
-        self.assertEqual(found["Resistor currents"].result, "`R1` unchecked: no figure")
-        for check in (
-            "Well bias",
-            "Aging",
-            "Matching",
-            "Symmetry",
-            "Drops",
-            "Electromigration",
-            "Voltages",
-            "Resistor currents",
-            "The chip's",
-        ):
+        for check in ("Matching", "Symmetry", "Drops", "Aging"):
             self.assertEqual(found[check].status, table.UNSUPPORTED, check)
 
     def test_a_group_that_the_symmetry_check_doesn_t_compare(self) -> None:
@@ -961,7 +948,7 @@ class LinesTest(unittest.TestCase):
     def test_a_report_s_own_reason_is_the_pdk_s(self) -> None:
         """A check's report that says why it had nothing to read, which the
         block's BUILD.bazel doesn't list, and its test passes: the PDK's
-        reason, that it answers the hazard unchecked, alone, Unsupported."""
+        reason, that it answers the hazard unchecked, alone, Unlisted."""
         reports = _reports()
         voltages = reports.voltages
         assert voltages is not None
@@ -972,7 +959,7 @@ class LinesTest(unittest.TestCase):
                 "Voltages",
                 "",
                 "sky130A answers it unchecked: no figures",
-                table.UNSUPPORTED,
+                table.UNLISTED,
             ),
         )
 
@@ -981,7 +968,7 @@ class LinesTest(unittest.TestCase):
         of a spec that refuses DC states, whose activities no figure holds,
         Unchecked, as a DC state would hold them; a hazard that the PDK
         answers unchecked, which the block's BUILD.bazel lists too,
-        Unsupported, as nothing the block did would check it."""
+        Unlisted, as nothing the block or Ledare did would check it."""
         reports = _reports()
         resistor_currents = reports.resistor_currents
         assert resistor_currents is not None
@@ -1013,16 +1000,12 @@ class LinesTest(unittest.TestCase):
             layout=True,
             spec=True,
         )
-        (hazard,) = [line for line in found if line.check == "High-voltage wells"]
-        self.assertEqual(hazard.status, table.UNSUPPORTED)
-        self.assertTrue(hazard.result.startswith("GF180MCU marks 5/6 V wells"))
+        self.assertNotIn("High-voltage wells", [line.check for line in found])
 
     def test_a_block_without_a_layout(self) -> None:
         found = _results(table.Reports(spec=_reports().spec), layout=False)
-        self.assertEqual(
-            list(found)[:2], ["Layout", "Well bias"], "then what nothing checks"
-        )
-        self.assertNotIn("Tap distance", found)
+        # Not the hazards that nothing checks, which aren't listed.
+        self.assertEqual(list(found), ["Layout", "Spec"])
         self.assertEqual(
             found["Spec"],
             table.Line(
@@ -1041,9 +1024,9 @@ class LinesTest(unittest.TestCase):
             "None: nothing judges the block, so no other block can use it",
         )
 
-    def test_a_hazard_that_the_pdk_leaves_unchecked_has_its_reason(self) -> None:
-        """Though a check of Ledare's reports on it, gf180mcuD's reason, as
-        its sign-off file gives it."""
+    def test_a_hazard_that_the_pdk_leaves_unchecked_isn_t_listed(self) -> None:
+        """Though a check of Ledare's reports on it, as gf180mcuD's sign-off
+        file answers it unchecked, nor counted in the heading."""
         found = table.lines(
             _BLOCK,
             "gf180mcuD",
@@ -1053,10 +1036,8 @@ class LinesTest(unittest.TestCase):
             layout=True,
             spec=True,
         )
-        (wells,) = [line for line in found if line.check == "High-voltage wells"]
-        self.assertEqual(wells.by, "")
-        self.assertTrue(wells.result.startswith("GF180MCU marks 5/6 V wells by their"))
-        self.assertEqual(wells.status, table.UNSUPPORTED)
+        self.assertNotIn("High-voltage wells", [line.check for line in found])
+        self.assertNotIn(";", table.heading("gf180mcuD", found))
 
     def test_the_drc_tests_verdict_by_key(self) -> None:
         """A count of the decks' violations that doesn't add up fails DRC's
@@ -1283,10 +1264,11 @@ class MainTest(unittest.TestCase):
         )
         self.assertRegex(
             text,
-            r"## sky130A: \d+ OK; \d+ Unsupported\n\n"
+            r"## sky130A: \d+ OK\n\n"
             r"\| Check \| Result \| What checked it \|\n\|---\|---\|---\|\n",
         )
         self.assertIn("| Tap distance: OK | Worst 0.32 of 15 µm, `M3` | ", text)
+        self.assertNotIn(table.UNLISTED, text)
         self.assertEqual(self._main(), (0, ""))
 
     def test_a_stale_table_fails_the_check(self) -> None:

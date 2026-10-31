@@ -2,9 +2,9 @@
 
 # Sign-off of //ic/ledare/known_failure_test:mismatched_parent_kept
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 11 OK, 3 Unchecked, 1 Not OK; 9 Unsupported
+## gf180mcuD: 11 OK, 3 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -18,17 +18,8 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
-| Preferred resistor currents: Unsupported | GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds |  |
-| High-voltage wells: Unsupported | GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Tap contacts: OK | Worst 10 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
-| Contact coverage: Unsupported | GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `X1:M1: contact` | GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline |
-| Aging: Unsupported | GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
-| Stress migration: Unsupported | GF180MCU publishes no rules for stress migration |  |
-| Density gradients: Unsupported | GF180MCU has no rule for density gradients |  |
-| Self-heating: Unsupported | GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C |  |
-| Substrate injection: Unsupported | GF180MCU publishes no data on injection into the substrate |  |
 | Spec: OK | Its expectation met, before and after layout | Its requirements, before and after layout, at their conditions |
-| The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |

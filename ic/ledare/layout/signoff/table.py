@@ -1,8 +1,9 @@
 """The sign-off table of a block or a variant, `<name>_signoff.md`: for each
 of its processes, a line per check that a foundry's sign-off asks of it,
-what checked the block and what came of it, in words for a reader who
-doesn't know Ledare's checks (proposals/done/signoff.md, "The sign-off table",
-decision 9); checked against the committed table, or written.
+but those that the PDK can't support in what it has, what checked the
+block and what came of it, in words for a reader who doesn't know Ledare's
+checks (proposals/done/signoff.md, "The sign-off table", decision 9);
+checked against the committed table, or written.
 
     bazel test //ic/blocks/inverter:inverter_signoff_table_check
     bazel run //ic/blocks/inverter:inverter_signoff_table -- --update
@@ -95,13 +96,6 @@ from ic.ledare.spec import reading as spec_reading
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.reports import summarize
 
-# What the table says of the chip's, which no block's check settles
-# (proposals/done/signoff.md, "What is the chip's"), on every process.
-CHIPS = (
-    "Pads, ESD, I/O latch-up, the seal ring, fill and density, and die "
-    "corners: no block's check settles them"
-)
-
 # The keys of the checks that `known_violations` lists, which aren't
 # hazards of the catalogue (`CHECKS` in ic/ledare/listing.bzl).
 _MATCHING = matching_reading.CHECK
@@ -114,7 +108,8 @@ _TOOLS = {
     pdk_pb2.DeckRules.MAGIC_ANTENNA: "Magic's",
 }
 
-# What the table says first.
+# What the table says first; it names what is the chip's
+# (proposals/done/signoff.md, "What is the chip's"), which has no line.
 _INTRO = (
     "What a foundry's sign-off asks of the block, on each of its processes, "
     "a line per check: what came of it and what checked it, from the checks' "
@@ -123,12 +118,14 @@ _INTRO = (
     "no issue; Not OK where it identified one, also one that the BUILD.bazel "
     "accepts; Unchecked where the block leaves it unchecked, as its "
     "BUILD.bazel lists, or as it has no layout or no spec; and Unsupported "
-    "where the PDK or Ledare doesn't support checking it in what the block "
-    "has: the PDK publishes nothing to check it by, Ledare has no rules for "
-    "it yet, or it is the chip's. A check of part of what its line names is "
-    "rated on that part. A process's heading counts the block's three "
-    "ratings, then, after a semicolon, the Unsupported lines, which aren't "
-    "about the block, each where a line is of it. A ratio is the worst "
+    "where Ledare can't check it yet in what the block has, as "
+    "ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't "
+    "support in what the block has aren't listed, nor what is the chip's: "
+    "pads, ESD, I/O latch-up, the seal ring, fill and density, and die "
+    "corners, which no block's check settles. A check of part of what its "
+    "line names is rated on that part. A process's heading "
+    "counts the block's three ratings, then, after a semicolon, the "
+    "Unsupported lines, each where a line is of it. A ratio is the worst "
     "value's to the figure that holds it, to two significant figures, and "
     "names every item at it: the most that the value may be, or, where it "
     "says at least, the least, below 1 where it falls short."
@@ -266,36 +263,55 @@ class Reports:
 
 
 # How a line rates its check, as its first column says it after the check
-# (OK, Not OK and Unchecked decided by the user, 2026-10-30,
-# proposals/done/signoff.md, decision 9): OK where the check identified no
-# issue; Not OK where it identified one, also one that the block's BUILD.bazel
-# accepts, or that leaves the block unfinished; Unchecked where the block
-# leaves it unchecked, as it could change: what its BUILD.bazel's
-# `unchecked` lists (which a block without a spec, or whose spec declares no
-# DC state and no activity, must, as its tests fail it until then), and a
-# block without a spec or a layout; and Unsupported where the PDK or Ledare
+# (decided by the user, 2026-10-30, proposals/done/signoff.md, decision 9):
+# OK where the check identified no issue; Not OK where it identified one,
+# also one that the block's BUILD.bazel accepts, or that leaves the block
+# unfinished; Unchecked where the block leaves it unchecked, as it could
+# change: what its BUILD.bazel's `unchecked` lists (which a block without a
+# spec, or whose spec declares no DC state and no activity, must, as its
+# tests fail it until then), and a block without a spec or a layout; and
+# Unsupported where Ledare can't check it yet in what the block has, what it
+# has no rules for yet: a matched group of capacitors, resistors or
+# instances, which neither the matching test nor the symmetry check holds,
+# nor the drops; a group whose members are in parallel, which the extracted
+# netlist can't tell apart; and a hazard that the PDK's descriptor, which is
+# Ledare's, doesn't answer, which `DescriptorTest` refuses. Unlisted, which
+# the table neither lists nor counts (`lines` drops it), where the PDK
 # doesn't support checking it in what the block has: a hazard that the PDK
-# answers unchecked or doesn't answer, what Ledare has no rules for yet,
-# what no source gives a figure for, and what is the chip's. A device that
-# the block chose, a resistor that the PDK gives no figure, a group of
-# capacitors, isn't an opt-out. Unsupported apart from Unchecked, counted
-# after the block's three, is as the user asked the same day, so that a
-# reader judges the block by its three ratings; the word, the chip's line
-# counted under it and the devices that a block chose were proposed with
-# !305, and the user approved it with them. A check of part of what its line
-# names is rated on that part; a line that is unchecked through the block
-# and through the PDK or Ledare too is Unchecked where the block could
-# change it.
+# answers unchecked, or what no source gives a figure for. A hazard answered
+# unchecked until the step of signoff.md that builds its check, as the PDKs'
+# sign-off files allow, would be Ledare's gap, but its line would be hidden
+# with the PDK's, as an answer doesn't say whose reason it is: the first
+# such hazard needs that said (framework_feedback.md, "A report's
+# `unchecked` doesn't say whose reason it is"). What is the chip's has no
+# line; the introduction names it.
+# The user decided on 2026-10-31 not to list what the PDK doesn't support:
+# "there is very little value in seeing that a check was not done because it
+# can't be done because the PDK doesn't support it"; and to list Ledare's
+# gaps, which layout_coverage.md records too: "maybe it would be useful to
+# list Ledare functionality gaps in the signoff docs too. That could be
+# something that a block author wants to know about. Showing them as
+# unsupported could be helpful". The chip's line left out, and the
+# Unsupported lines counted after a semicolon, as !305 counted them, were
+# proposed with !309. A device that the block chose, a resistor that the PDK
+# gives no figure, a group of capacitors, isn't an opt-out. A check of part
+# of what its line names is rated on that part; a line that is unchecked
+# through the block and through the PDK or Ledare too is Unchecked where the
+# block could change it; and one that the PDK and Ledare both leave
+# unchecked is rated by which of them would have to change for it to be
+# checked, Unsupported where Ledare would, whether or not the PDK would too.
 OK = "OK"
 NOT_OK = "Not OK"
 UNCHECKED = "Unchecked"
 UNSUPPORTED = "Unsupported"
+UNLISTED = "Unlisted"
 
 
 @dataclass(frozen=True)
 class Line:
     """A line of the table: the check, what checked the block, what came of
-    it, and its rating (`OK`, `NOT_OK`, `UNCHECKED` or `UNSUPPORTED`)."""
+    it, and its rating (`OK`, `NOT_OK`, `UNCHECKED`, `UNSUPPORTED` or
+    `UNLISTED`, which the table doesn't list)."""
 
     check: str
     by: str
@@ -441,7 +457,7 @@ def _listing(
 def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
     """The line `name` of `check`, which has nothing to read: the block's
     reason, as its BUILD.bazel lists it in `unchecked`, said so, Unchecked;
-    else the report's own, `unchecked`, alone, Unsupported. Each test fails
+    else the report's own, `unchecked`, alone, Unlisted. Each test fails
     a block with nothing to read of its own (no spec, a spec that declares
     no DC state and no activity) that its BUILD.bazel doesn't list, so the
     report's own reason here is the PDK's, that it answers the hazard
@@ -451,7 +467,7 @@ def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
     why = listed.why_unchecked(check)
     if why:
         return Line(name, "", f"Unchecked, as its BUILD.bazel lists: {why}", UNCHECKED)
-    return Line(name, "", unchecked, UNSUPPORTED)
+    return Line(name, "", unchecked, UNLISTED)
 
 
 def _unfinished(
@@ -920,10 +936,11 @@ def electromigration_line(
             f"limits {them}"
         )
     parts += _refusals(report.no_operating_point, report.no_activity)
-    # Rated on what a limit holds: unsupported where no wire or cut that a
-    # source limits carries current, but others do.
+    # Rated on what a limit holds: unlisted where no wire or cut that a
+    # source limits carries current, but others do, as the PDK's sources
+    # limit none of them.
     over = any(over for _, _, over in held)
-    status = NOT_OK if over else OK if held or not unlimited else UNSUPPORTED
+    status = NOT_OK if over else OK if held or not unlimited else UNLISTED
     return Line(name, by, _join(parts), status)
 
 
@@ -1026,8 +1043,9 @@ def voltages_line(
         f"{_and(quantities)} unchecked: {why}" for why, quantities in unchecked.items()
     ]
     parts += _refusals(report.no_operating_point, report.no_activity)
-    # Rated on what a figure holds: unsupported where none does.
-    status = NOT_OK if any(f.over for f in held) else OK if held else UNSUPPORTED
+    # Rated on what a figure holds: unlisted where none does, as the PDK
+    # gives none.
+    status = NOT_OK if any(f.over for f in held) else OK if held else UNLISTED
     return Line(name, by, _join(parts), status)
 
 
@@ -1085,8 +1103,9 @@ def resistor_currents_line(
             f"{report.transients_unchecked}"
         )
     parts += _refusals(report.no_operating_point, "")
-    # Rated on what a figure holds, at the DC states: unsupported where none
-    # does. Where no DC state was read, as the spec refuses them, no figure
+    # Rated on what a figure holds, at the DC states: unlisted where none
+    # does, as the PDK gives none. Where no DC state was read, as the spec
+    # refuses them, no figure
     # holds the activities' currents either (`transients_unchecked`), but
     # the block could declare one: unchecked, as the block's.
     status = UNCHECKED
@@ -1095,7 +1114,7 @@ def resistor_currents_line(
     elif held:
         status = OK
     elif report.resistors:
-        status = UNSUPPORTED
+        status = UNLISTED
     return Line(name, by, _join(parts), status)
 
 
@@ -1219,7 +1238,7 @@ def _unanswered_line(
     pdk: str,
 ) -> Line:
     """A hazard that the PDK answers as unchecked: its reason alone,
-    Unsupported, whatever the block lists in `unchecked`, unless the test
+    Unlisted, whatever the block lists in `unchecked`, unless the test
     that reads the hazard fails, so that a listing can't hide behind it: the
     line of its report's own, `own`, where it has one, by its test's
     verdict; else an entry that the block lists for it, which every test
@@ -1237,7 +1256,7 @@ def _unanswered_line(
                 f"{answer.unchecked.reason}"
             ],
         )
-    return Line(_title(hazard), "", answer.unchecked.reason, UNSUPPORTED)
+    return Line(_title(hazard), "", answer.unchecked.reason, UNLISTED)
 
 
 def lines(
@@ -1252,10 +1271,11 @@ def lines(
     """The table's lines on `pdk`, whose whole catalogue is `answers`
     (`pdk.signoff`), from its `reports`, by what `block` lists there: DRC,
     LVS, the matching and symmetry tests and the drops, each hazard of the
-    catalogue in its order, the spec, and what is the chip's. Of a block
-    without a layout, a line says that its layout's checks don't apply, and
-    of the hazards, those that nothing checks. Raises ValueError where a
-    check that the block has has no report."""
+    catalogue in its order, and the spec, each rated, but those rated
+    Unlisted, which the table doesn't list (`OK`). Of a
+    block without a layout, a line says that its layout's checks don't
+    apply. Raises ValueError where a check that the block has has no
+    report."""
 
     def need(found: Any, check: str) -> Any:
         if found is None:
@@ -1310,7 +1330,14 @@ def lines(
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None
         if how is None:
-            found.append(Line(_title(hazard), "", "Unanswered by the PDK", UNSUPPORTED))
+            found.append(
+                Line(
+                    _title(hazard),
+                    "",
+                    "Unanswered by the PDK's descriptor",
+                    UNSUPPORTED,
+                )
+            )
         elif how == "unchecked":
             mine = own[hazard]() if layout and hazard in own else None
             found.append(_unanswered_line(hazard, answer, mine, listed, pdk))
@@ -1339,17 +1366,17 @@ def lines(
                 UNCHECKED,
             )
         )
-    found.append(Line("The chip's", "", CHIPS, UNSUPPORTED))
-    return found
+    # What the PDK can't support in the block isn't listed (`OK`).
+    return [line for line in found if line.status != UNLISTED]
 
 
 def heading(pdk: str, found: Sequence[Line]) -> str:
-    """A process's section's heading, with how many of its lines are of each
-    of the block's ratings, in the user's order, then, after a semicolon,
-    how many are Unsupported, each only where it has a line: "gf180mcuD: 13
-    OK, 1 Not OK; 8 Unsupported", "gf180mcuD: 8 Unsupported". The counts
-    after the block's three, and without a count of 0, are as the user
-    asked (2026-10-30)."""
+    """A process's section's heading, with how many of its lines, `found` as
+    `lines` gives them, are of each of the block's ratings, in the user's
+    order, then, after a semicolon, how many are Unsupported, each only
+    where it has a line: "gf180mcuD: 13 OK, 1 Not OK", "sky130A: 12 OK; 3
+    Unsupported". Without a count of 0, as the user asked (2026-10-30), and
+    of Unlisted, which the table doesn't list (`OK`)."""
 
     def counted(statuses: Sequence[str]) -> str:
         counts = [(sum(line.status == s for line in found), s) for s in statuses]

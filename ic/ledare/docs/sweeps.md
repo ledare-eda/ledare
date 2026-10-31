@@ -126,7 +126,7 @@ own: a hazard's item, `tap_distance: M3`; a node and the cause that put
 the voltages of devices on it over their figures, `y: overshoot`, as a
 block lists them, or an item that no node puts there, `core: supply`; a
 resistor; a net. It is `-` if nothing was measured: no check ran, as the
-PDK answers each unchecked (which the sign-off table rates Unsupported),
+PDK answers each unchecked (which the sign-off table doesn't list),
 or, for `volts`, a spec that declares no DC state and no activity, which
 the sign-off table rates Unchecked; and `error` if a check couldn't
 measure, which `report.textproto` explains (a use that states no lifetime,
