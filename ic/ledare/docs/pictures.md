@@ -1174,8 +1174,14 @@ width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wid
   [routing.md](routing.md#wire-widths)), which sizes the nets' segments,
   and where two of them meet at a via, the via's cuts between their
   layers are an array that fills the narrowest of them (a 4 x 4 array or
-  more keeps GF180MCU's larger space between its cuts, V*.2b); a
-  contact's via stays one cut, in its lane. Orders and the separation
+  more keeps GF180MCU's larger space between its cuts, V*.2b). A
+  contact's via, at the end of its escape, is as many cuts as fit within
+  the rows' metal that it lands on and the segment that it joins, beyond
+  its lane along them, as the redundant cuts' check reads room for them,
+  with or without a width, and one cut where two don't fit (routing.md,
+  "Authoring and lowering"): a gate's access under a track that runs along
+  a matched head on gf180mcuD, 0.46 um tall, holds two or more. Orders and
+  the separation
   proof keep the wide metal's spacing from a wire at least the layer's
   wide width (3.005 um on sky130A, 10.005 um on gf180mcuD). The picture
   has no widths, so `expand` checks only that each net is drawn from

@@ -5,10 +5,11 @@ from __future__ import annotations
 import unittest
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import Literal, assert_type, cast
 
-from ic.ledare.layout import primitives
+from ic.ledare.layout import cut_room, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
@@ -26,6 +27,7 @@ from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk import pdk_pb2
 
 
 class NativeAccessTest(unittest.TestCase):
@@ -414,6 +416,214 @@ def _notch(
         accesses=(core.NativeAccess("access", "native", "landing", side),),
     )
     return m1.moved(0, y), strap, lower(layout, graph, pins)
+
+
+class ContactCutsTest(unittest.TestCase):
+    """A contact's via, an access's landing, is as many cuts as fit within
+    the native metal that it lands on and the segment that it joins, as the
+    redundant cuts' check reads room for them (`lowering._contact_cuts`,
+    `cut_room.places`): a gate's head of the tests' own, as tall as a track
+    of m2 along it and m1's enclosure of a via1's ends either side, on
+    sky130A over the li and mcons under it that the rows draw, its accesses
+    up to the track."""
+
+    def test_a_head_with_room_for_two_under_a_track_along_it_holds_two(
+        self,
+    ) -> None:
+        for name in PDKS:
+            with self.subTest(name):
+                tech = Tech(pdks.load(name))
+                drawn = _head(pdks.load(name), _room(tech, 2), [0])
+                (cuts,) = drawn.cuts.values()
+                self.assertEqual(len(cuts), 2)
+                within = cut_room.ranges(
+                    [drawn.head], [drawn.track], drawn.via1.size_nm, drawn.enclosures
+                )
+                for cut in cuts:
+                    self.assertEqual(cut.width, drawn.via1.size_nm)
+                    self.assertTrue(
+                        any(
+                            x0 <= cut.x0 <= x1 and y0 <= cut.y0 <= y1
+                            for x0, y0, x1, y1 in within
+                        ),
+                        (cut, drawn.head, drawn.track),
+                    )
+                first, second = sorted(cuts, key=lambda r: r.x0)
+                self.assertGreaterEqual(second.x0 - first.x1, drawn.via1.space_nm)
+                # The rows' mcons under the head stay as they were drawn.
+                self.assertEqual(drawn.native_cuts, drawn.native_cuts_drawn)
+
+    def test_a_head_a_grid_step_short_of_two_keeps_one_cut(self) -> None:
+        for name in PDKS:
+            with self.subTest(name):
+                tech = Tech(pdks.load(name))
+                drawn = _head(pdks.load(name), _room(tech, 2) - tech.grid, [0])
+                ((cut,),) = drawn.cuts.values()
+                self.assertEqual((cut.cx, cut.cy), (0, drawn.track.cy))
+
+    def test_two_gates_accesses_on_one_head_share_it_by_no_order(self) -> None:
+        """Two accesses on one head under one track fill it each to its side
+        of the line halfway between them, less half the space, whichever
+        the graph names first; and another via1 drawn on the head before
+        the lowering keeps the space from their cuts."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdks.load(name)
+                tech = Tech(pdk)
+                via1 = tech.cut_between("m1", "m2")
+                pitch = via1.size_nm + via1.space_nm
+                at = 2 * pitch
+                drawn = _head(pdk, 14 * pitch, [-at, at], other=at + 3 * pitch)
+                left, right = drawn.cuts["landing0"], drawn.cuts["landing1"]
+                self.assertGreaterEqual(min(len(left), len(right)), 2)
+                self.assertLessEqual(
+                    max(c.x1 for c in left), -tech.snap_up(via1.space_nm // 2)
+                )
+                self.assertGreaterEqual(
+                    min(c.x0 for c in right), tech.snap_up(via1.space_nm // 2)
+                )
+                assert drawn.other is not None
+                for cut in [*left, *right]:
+                    self.assertTrue(
+                        cut_room.clear(
+                            (cut.x0, cut.y0),
+                            [drawn.other],
+                            via1.size_nm,
+                            via1.space_nm,
+                        ),
+                        (cut, drawn.other),
+                    )
+                reversed_ = _head(
+                    pdk, 14 * pitch, [-at, at], other=at + 3 * pitch, reverse=True
+                )
+                self.assertEqual(reversed_.cuts, drawn.cuts)
+
+
+PDKS = ("gf180mcuD", "sky130A")
+
+
+def _sides_and_ends(tech: Tech, layer: str, cut: str) -> tuple[int, int]:
+    enclosure = tech.enclosure(layer, cut)
+    return enclosure.sides, enclosure.ends
+
+
+def _room(tech: Tech, count: int) -> int:
+    """How long a head holds `count` via1s in a row, their spaces and m1's
+    enclosure of their sides at its ends."""
+    via1 = tech.cut_between("m1", "m2")
+    sides = tech.enclosure("m1", via1.name).sides
+    return count * via1.size_nm + (count - 1) * via1.space_nm + 2 * sides
+
+
+@dataclass(frozen=True)
+class _Drawn:
+    """A head's lowering: the via1 and its enclosures, the head, the track
+    as drawn, the landings' via1s by landing, the other via1 drawn before
+    the lowering, and the cuts under the head as drawn and after it."""
+
+    via1: pdk_pb2.Cut
+    enclosures: cut_room.Enclosures
+    head: Rect
+    track: Rect
+    cuts: dict[str, list[Rect]]
+    other: Rect | None
+    native_cuts_drawn: list[Rect]
+    native_cuts: list[Rect]
+
+
+def _head(
+    pdk: pdks.Pdk,
+    length: int,
+    xs: Sequence[int],
+    *,
+    other: int | None = None,
+    reverse: bool = False,
+) -> _Drawn:
+    """A gate's head of m1 `length` long, centred on x = 0, and as tall as
+    a track of m2 along it that encloses a via1 across and m1's enclosure of
+    a via1's ends either side, on sky130A over li and a row of mcons, as the
+    rows draw a head; an access up from it at each of `xs` to a landing on
+    the track, which runs through the landings to either side, beyond the
+    head; with another via1 of the net on the head at `other`, drawn before
+    the lowering; and the graph's nodes, segments and accesses in reverse
+    order if `reverse`."""
+    fixture = segment_cases.prepare(pdk, "bend")
+    tech = fixture.layout.tech
+    grid = tech.grid
+    via1 = tech.cut_between("m1", "m2")
+    m1 = tech.enclosure("m1", via1.name)
+    m2 = tech.enclosure("m2", via1.name)
+    half = -(-tech.width("m1") // (2 * grid)) * grid
+    wide = -(-max(tech.width("m2"), via1.size_nm + 2 * m2.sides) // (2 * grid)) * (
+        2 * grid
+    )
+    height = -(-(wide + 2 * m1.ends) // (2 * grid)) * (2 * grid)
+    x0 = -(length // (2 * grid)) * grid
+    head = Rect(x0, 0, x0 + length, height)
+    y = height // 2
+    layout = Layout(fixture.block, pdk)
+    native_cuts: list[Rect] = []
+    if tech.conductors[0] == "li":
+        mcon = tech.cut_between("li", "m1")
+        inset = tech.enclosure("m1", mcon.name).ends
+        layout.add("li", head, "link")
+        for c in primitives.cuts(tech, mcon.name, head.grown(-inset), "link"):
+            layout.add(c.layer, c.rect, c.net)
+            native_cuts.append(c.rect)
+    layout.add("m1", head, "link")
+    placed = None
+    if other is not None:
+        placed = Rect.centered(other, y, via1.size_nm, via1.size_nm)
+        layout.add(via1.name, placed, "link")
+    far = max(abs(x) for x in xs) + length
+    pins = {
+        "west": Shape("m2", Rect.centered(-far, y, wide, wide), "link"),
+        "east": Shape("m2", Rect.centered(far, y, wide, wide), "link"),
+    }
+    nodes: list[core.Node] = [core.Pin("west", "west"), core.Pin("east", "east")]
+    segments: list[core.Segment] = []
+    accesses: list[core.NativeAccess] = []
+    for i, x in enumerate(xs):
+        pins[f"native{i}"] = Shape("m1", Rect(x - half, 0, x + half, height), "link")
+        nodes += [
+            core.Pin(f"native{i}", f"native{i}", native_area=True),
+            core.Via(f"landing{i}", "m1", "m2"),
+        ]
+        segments.append(
+            core.Segment(f"escape{i}", "m1", f"native{i}", f"landing{i}", "up")
+        )
+        accesses.append(
+            core.NativeAccess(f"access{i}", f"native{i}", f"landing{i}", "up")
+        )
+    ends = ["west", *(f"landing{i}" for i in range(len(xs))), "east"]
+    for a, b in pairwise(ends):
+        segments.append(core.Segment(f"{a}-{b}", "m2", b, a, "left", width=wide))
+    if reverse:
+        nodes, segments, accesses = nodes[::-1], segments[::-1], accesses[::-1]
+    graph = core.Graph(tuple(nodes), tuple(segments), accesses=tuple(accesses))
+    drawn = lower(layout, graph, pins)
+    track = Rect.bounding(
+        s.rect
+        for n, s in drawn.shapes
+        if s.layer == "m2" and not n.startswith("landing")
+    )
+    cuts: dict[str, list[Rect]] = {}
+    for n, s in sorted(drawn.shapes, key=lambda item: (item[0], item[1].rect.x0)):
+        if s.layer == via1.name and n.startswith("landing"):
+            cuts.setdefault(n, []).append(s.rect)
+    return _Drawn(
+        via1,
+        cut_room.Enclosures(
+            below=_sides_and_ends(tech, "m1", via1.name),
+            above=_sides_and_ends(tech, "m2", via1.name),
+        ),
+        head,
+        track,
+        cuts,
+        placed,
+        native_cuts,
+        [s.rect for s in layout._drawn_shapes() if s.layer in ("mcon",)],
+    )
 
 
 if __name__ == "__main__":

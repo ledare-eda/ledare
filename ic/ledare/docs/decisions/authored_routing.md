@@ -889,8 +889,9 @@ current, so a picture states a width of nets beside its other techniques
 (`Design.width` in the IR), rather than of a layer for every net: their
 routed wires from `m2` up are that wide, `m1`'s, in the contacts' lanes,
 their least. The width is an exact nm, from the block's parameters, and
-the lowering never chooses one; a via that no stated width meets is drawn
-as before, so what draws without widths draws the same. A net's images
+the lowering never chooses one; a via that no stated width meets has no
+array, as before widths, so a width changes no other via (a contact's via
+is the next entry's). A net's images
 under the picture's declarations are stated as wide, and `finish` checks
 the drawn cell. How the lowering draws it is routing.md's ("Wire widths").
 With `layers=`, it sizes the nets' wires on those metals only ("A
@@ -907,7 +908,72 @@ stated width to the limits instead, verification.md, "A layout's wires and
 cuts are held to the PDK's electromigration limits ..."); "at least" a
 width (the lowering would choose); arrays wherever a via's pads have room,
 without a stated width (every layout would change, and the routing
-wouldn't say it).
+wouldn't say it; a contact's via, whose room the rows' metal makes, is the
+next entry's).
+
+**A contact's via is as many cuts as fit within the native metal that it
+lands on and the segment that it joins, placed by the redundant cuts'
+check's rule and by no order of the graph's.** An access's landing is as
+many cuts between the native layer and the next as fit within the shapes
+that its one cut lands on, where the solve put them: below, the rows'
+metal, which it must land on, with the via's pad and escape; above, the
+segment that it joins, with the via's pad; each cut the layer's space from
+every cut drawn before the lowering and every one cut that it drew
+(`lowering._contact_cuts`). Where two don't fit, the one cut stays where
+it was. The rows' metal makes the room, not the routing, whose least-width
+wires hold one cut where they cross. The places follow the rule by which
+the redundant cuts' check reads room for a second cut, in a library that
+both use (`layout/cut_room.py`; verification.md, "The redundant cuts hold
+each connection by one cut ..."): the more of the largest array that fits
+in one pair of shapes, centred, half a grid step towards the via's one cut
+where the slack is odd, and cuts placed from that cut outward; and where
+neither holds two, the two free places furthest apart, which `fits` finds
+wherever it finds room for two. So the lowering leaves no single cut that
+the check finds room beside, where the two see the same shapes: the check
+reads the finished cell, which may add cuts and metal. Mirror images of
+the shapes give mirror images of the cuts, as the correspondences mirror
+the one cuts, but for one exception: every choice between places ranks
+them by what a mirror image keeps, their distances to the via's one cut
+and to the ranges' middle, then to each other cut and to each corner of
+the shapes, sorted; the places are found in whichever of the one cut's
+frame and its mirror images about its centre sees the least serialisation
+of the shapes and the other cuts, which a mirror image's frame sees too,
+so that ties that nothing a mirror keeps breaks, between places that are
+images under a symmetry about a diagonal or a quarter turn, go by the
+bottom left of that frame; and a via whose shapes are their own mirror
+image takes cuts that are their own mirror image too, where two such cuts
+fit on the grid: a centred array of a range symmetric about the one cut,
+or pairs about an axis at half a grid step. The exception is such a via
+where no two such cuts fit, as where the axis would cut each cut of a row
+across two shapes: as the check's guideline matters more than exact
+symmetry, it takes cuts that aren't, up to a pitch from their images,
+rather than keep its one cut, how often depending on how tight the
+configuration is (!310 gives the figures). Contacts' vias of one net whose
+cuts land on one shape below and one above, two accesses on one head under
+one track, share it: each fills its side of the line halfway between their
+one cuts, along the axis on which they stand further apart, less half the
+space; two vias whose cuts would still come within the space keep their
+one cut. The cuts need no metal and no area,
+and change extraction a little (!310 gives the figures). *Rejected:* one
+cut, its items listed under the redundant cuts, as !308 listed 14 (a
+shortfall that no block chose and no picture could remove, for cuts that
+need no area); filling only where the via is its connection's only cut
+among the cuts that the lowering draws (buildable, but it would leave
+single cuts where a connection already has others, as the folded cascode's
+axis `ibias` via has, which a designer may still prefer, for fewer cuts
+where a connection holds by several); a cap, two cuts (a number with no
+rule behind it: SKY130's x.18 and GF180MCU's notes ask for redundant cuts,
+and more need no area); the room of a shared head taken in the graph's
+order, as !310 first drew it (which via takes it would follow the order in
+which the design adds its objects, a picture's reading order, so moving
+one access past another would move cuts between them: the folded cascode's
+axis `ibias` took 39 of 41); the cuts as regions of the via before the
+solve, as a width's arrays are (where the via lands on the rows' metal,
+and how far its segment runs along it, are the solve's); a second cut
+beside the one where it stands (the check reads room with the single cut
+moved, so the two would disagree where the room is a pitch off the cut); a
+statement of the picture's asking for them (no picture would choose one
+cut where more fit).
 
 ## Routing pictures
 

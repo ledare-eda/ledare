@@ -144,6 +144,21 @@ right. Native access expects a fixed-x landing window covered by real same-net
 metal; `native_ports.vertical_window` can derive that window from a native strap
 and its supporting shapes. It does not obtain or place rows.
 
+An access's landing, a collector's contacts' included, is a contact's via:
+the lowering draws as many cuts between the native layer and the next as fit
+within the shapes that its one cut lands on, where the solve put them, the
+rows' metal and the via's pad and escape below, the segment that it joins
+and the via's pad above, each cut the layer's space from every other cut
+drawn before the lowering or by it (`cut_room.places`, by the rule by which
+the redundant cuts' check reads room for a second cut, see
+[layout.md](layout.md#checks)). A gate's access under a track that runs
+along a matched head on gf180mcuD, 0.46 um tall, holds two or more; a track
+of the least width crossing a strap holds one, which stays where it was, as
+does a cut that lands on no native metal. Two accesses of one net on one
+head under one track share it, each filling its side of the line halfway
+between them, whatever their order in the graph. The cuts add no metal, so
+the orders and the proof are unchanged.
+
 ## Native transistor rows
 
 Use the existing named row declarations, with explicit source/drain orientation:
@@ -824,11 +839,12 @@ or the track that a landing stands on, bounds it across. An array as long
 both ways as a cut's `array_cuts` keeps its cuts the cut's
 `array_space_nm` apart (GF180MCU's V*.2b, 0.36 um in a 4 x 4 array or
 more). A via that a segment of its layer's least width meets there, such
-as a contact's escape, stays one cut at that layer: the rows' metal sets
-it. So does a cut to a metal that `layers=` leaves out, the via's own pad
-there included, which stays one cut's, as the net stays narrow there. A
-via that no segment of a stated width meets is one cut throughout, as
-before widths, so a graph without widths draws as it did.
+as a contact's escape, has no array at that layer: the rows' metal sets
+it, as many cuts as fit within it and the segment that the via joins (see
+[Authoring and lowering](#authoring-and-lowering)). Nor has a cut to a
+metal that `layers=` leaves out, the via's own pad there one cut's, as the
+net stays narrow there. A via that no segment of a stated width meets
+has no array, as before widths, so a width changes no other via.
 
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any

@@ -16,9 +16,9 @@ from collections.abc import (
 )
 from dataclasses import dataclass, replace
 from functools import partial
-from itertools import pairwise
+from itertools import combinations, pairwise
 
-from ic.ledare.layout import abutment, primitives
+from ic.ledare.layout import abutment, cut_room, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError
@@ -57,6 +57,7 @@ from ic.ledare.layout.techniques import (
     widened,
     width_problem,
 )
+from ic.ledare.pdk import pdk_pb2
 
 
 @dataclass(frozen=True)
@@ -1611,6 +1612,10 @@ def _lower(
             else ""
         )
         raise Unproven(lacks[0][1] + more, [lack for lack, _ in lacks])
+    # A contact's via is as many cuts as fit within the native metal that
+    # it lands on and the segment that it joins, as the redundant cuts'
+    # check reads room for them, now that both are where they are drawn.
+    footprints = _contact_cuts(tech, graph, nodes, nets, footprints, base_shapes, at)
     segment_names = {s.name for s in graph.segments}
     ports = {p.name for p in layout.schematic.module.ports}
     for export in graph.exports:
@@ -3159,10 +3164,12 @@ def _arrays(
     of them, or with none there, of the narrowest of the via's others; a
     tap row's rail that it lands on, or the track that a landing stands on,
     bounds it across too, but a contact's window, whose metal is the rows',
-    keeps it one cut, as does a segment of its layer's least width there.
-    A wire that continues a rail is as wide as the rail is tall, which it
+    has no array, nor does a segment of its layer's least width there: a
+    contact's via is one cut here, which ``_contact_cuts`` fills after the
+    solve with as many as fit within the rows' metal and its segment. A
+    wire that continues a rail is as wide as the rail is tall, which it
     states as a segment's width does. A via that no segment of a stated
-    width meets is one cut at every layer, as before widths. ``left`` are
+    width meets is one cut at every layer here. ``left`` are
     the metals that the via's net's width leaves out (``layers=``): a cut
     to one of them is one cut, even where the via's pad is its only metal
     there, so that the pad on that layer is one cut's, as narrow as the net
@@ -3198,6 +3205,199 @@ def _arrays(
             across = min(across, track.run[0].width)
         regions[cut.name] = Rect(-side // 2, -across // 2, side // 2, across // 2)
     return regions
+
+
+@dataclass(frozen=True)
+class _Contact:
+    """A contact's via, as `_contact_cuts` fills it: its one cut, of the
+    cut layer `cut`, on its net, and the shapes that the cut lands on, of
+    the conductor below and the conductor above."""
+
+    single: Footprint
+    cut: pdk_pb2.Cut
+    rect: Rect
+    net: str
+    lows: tuple[Rect, ...]
+    highs: tuple[Rect, ...]
+    enclosures: cut_room.Enclosures
+
+
+def _contact_cuts(
+    tech: Tech,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    nets: Mapping[str, str],
+    footprints: Sequence[Footprint],
+    base_shapes: Sequence[Shape],
+    at: Callable[[Footprint], Shape],
+) -> list[Footprint]:
+    """``footprints`` with each contact's via, an access's landing, as many
+    cuts between its native layer and the next as fit (``cut_room.places``)
+    within the shapes that its one cut lands on, as the solve placed them,
+    of each layer: below, the native metal that the rows drew, which the
+    cut must land on, and the via's pad and escape; above, the segment that
+    it joins and the via's pad. Each keeps the layer's space from every cut
+    drawn before the lowering and every one cut that the lowering drew,
+    contacts' vias' included. Where fewer than two fit, or the cut lands on
+    no native metal, its one cut stays where it was.
+
+    Nothing reads the graph's order. Contacts' vias of one net whose cuts
+    land on one shape below and one above, two gates' accesses on one head
+    under one track, share it: each fills its side of the line halfway
+    between their cuts, along the axis on which they stand further apart,
+    less half the layer's space, so that their cuts keep it across the
+    line; and two vias whose cuts would still come nearer than the space,
+    as nothing here foresees, both keep their one cut. The cuts add no
+    metal, so what the separation proof keeps apart stays apart; their
+    space from other cuts is held here, where they are drawn, as a place
+    that the solve chose may leave no room that a proof would find."""
+    base: dict[str, list[Shape]] = {}
+    for shape in base_shapes:
+        base.setdefault(shape.layer, []).append(shape)
+    routed: dict[str, list[Footprint]] = {}
+    for f in footprints:
+        routed.setdefault(f.layer, []).append(f)
+    contacts: list[_Contact] = []
+    for via in dict.fromkeys(nodes[a.landing] for a in graph.accesses):
+        if not isinstance(via, Via):
+            continue
+        cut = tech.stack(via.bottom, via.top)[0]
+        net = nets[via.name]
+        own = [f for f in routed.get(cut.name, ()) if f.owner == via.name]
+        if len(own) != 1:
+            continue
+        (single,) = own
+        r = at(single).rect
+        if not any(
+            s.net == net and s.rect.overlaps(r) for s in base.get(via.bottom, ())
+        ):
+            continue
+
+        def landed(layer: str) -> tuple[Rect, ...]:
+            routes = [at(f).rect for f in routed.get(layer, ()) if f.net == net]
+            native = [s.rect for s in base.get(layer, ()) if s.net == net]
+            return tuple(sorted({d for d in [*routes, *native] if d.overlaps(r)}))
+
+        contacts.append(
+            _Contact(
+                single,
+                cut,
+                r,
+                net,
+                landed(via.bottom),
+                landed(cut.above),
+                cut_room.Enclosures(
+                    below=_sides_and_ends(tech, via.bottom, cut.name),
+                    above=_sides_and_ends(tech, cut.above, cut.name),
+                ),
+            )
+        )
+    filled: dict[int, list[Rect]] = {}
+    for i, c in enumerate(contacts):
+        size, space = c.cut.size_nm, c.cut.space_nm
+        near = Rect.bounding([*c.lows, *c.highs]).grown(size + space)
+        others = [
+            d
+            for d in [
+                *(s.rect for s in base.get(c.cut.name, ())),
+                *(at(f).rect for f in routed.get(c.cut.name, ()) if f is not c.single),
+            ]
+            if d.overlaps(near)
+        ]
+        sharing = [
+            o.rect
+            for o in contacts
+            if o is not c
+            and o.net == c.net
+            and o.cut.name == c.cut.name
+            and set(o.lows) & set(c.lows)
+            and set(o.highs) & set(c.highs)
+        ]
+        found = cut_room.places(
+            c.lows,
+            c.highs,
+            others,
+            size,
+            space,
+            c.enclosures,
+            tech.grid,
+            c.rect,
+            _halfway(tech, c.rect, sharing, size, space),
+            c.cut.array_space_nm,
+            c.cut.array_cuts,
+        )
+        if len(found) >= 2:
+            filled[i] = [Rect(x, y, x + size, y + size) for x, y in found]
+    # Two vias' cuts nearer than the space, which the line halfway between
+    # vias that share their shapes, and metal's space between vias of two
+    # nets, keep apart: both keep their one cut, as neither comes first.
+    clashing = {
+        n
+        for i, j in combinations(sorted(filled), 2)
+        if contacts[i].cut.name == contacts[j].cut.name
+        and any(
+            not cut_room.clear(
+                (a.x0, a.y0), [b], contacts[i].cut.size_nm, contacts[i].cut.space_nm
+            )
+            for a in filled[i]
+            for b in filled[j]
+        )
+        for n in (i, j)
+    }
+    placed = {
+        id(contacts[i].single): [
+            replace(
+                contacts[i].single,
+                x0=Expr("$zero", r.x0),
+                y0=Expr("$zero", r.y0),
+                x1=Expr("$zero", r.x1),
+                y1=Expr("$zero", r.y1),
+            )
+            for r in cuts
+        ]
+        for i, cuts in filled.items()
+        if i not in clashing
+    }
+    return [g for f in footprints for g in placed.get(id(f), [f])]
+
+
+def _halfway(
+    tech: Tech, rect: Rect, sharing: Sequence[Rect], size: int, space: int
+) -> cut_room.Range | None:
+    """Where the corners of the cuts of a contact's via whose one cut is
+    `rect` may stand, on its side of the line halfway between it and each
+    of `sharing`, the one cuts of the contacts' vias that share its shapes,
+    along the axis on which they stand further apart (x where equal), less
+    half the layer's `space`, so that two vias' cuts keep it across the
+    line; rounded away from the line to the grid. None without `sharing`."""
+    if not sharing:
+        return None
+    # Far beyond any layout, on the grid, as `cut_room.places` asks.
+    big = tech.snap_down(1 << 60)
+    x0, y0, x1, y1 = -big, -big, big, big
+    for o in sharing:
+        dx = abs(o.x0 + o.x1 - rect.x0 - rect.x1)
+        dy = abs(o.y0 + o.y1 - rect.y0 - rect.y1)
+        if dx >= dy:
+            # Four times the line, from the two cuts' edges.
+            line = rect.x0 + rect.x1 + o.x0 + o.x1
+            if o.x0 > rect.x0:
+                x1 = min(x1, tech.snap_down((line - 2 * space) // 4) - size)
+            else:
+                x0 = max(x0, tech.snap_up(-((-line - 2 * space) // 4)))
+        else:
+            line = rect.y0 + rect.y1 + o.y0 + o.y1
+            if o.y0 > rect.y0:
+                y1 = min(y1, tech.snap_down((line - 2 * space) // 4) - size)
+            else:
+                y0 = max(y0, tech.snap_up(-((-line - 2 * space) // 4)))
+    return x0, y0, x1, y1
+
+
+def _sides_and_ends(tech: Tech, layer: str, cut: str) -> tuple[int, int]:
+    """How far ``layer`` must enclose ``cut``, on its sides and its ends."""
+    enclosure = tech.enclosure(layer, cut)
+    return enclosure.sides, enclosure.ends
 
 
 def _static_width(f: Footprint) -> int:

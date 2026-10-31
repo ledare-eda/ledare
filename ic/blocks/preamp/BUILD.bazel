@@ -1,7 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks:cuts.bzl", "second_via1")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -51,10 +50,6 @@ ledare_block(
             "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
             "M3/M4: non-minimum size": {"why": _MP9},
         },
-        "redundant_cuts": second_via1([
-            "inn",
-            "inp",
-        ]),
     }},
     layout = "preamp_layout:preamp_layout",
     parameters_files = _PARAMETERS_FILES,

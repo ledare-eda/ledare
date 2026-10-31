@@ -3537,20 +3537,22 @@ What the probe found and the check found when it was built is
 proposals/done/signoff.md's step 8b-2. A matched transistor's head pad on
 gf180mcuD, 0.46 um tall to enclose its contacts by 0.12 um ("The matched
 cuts hold each matched device's contacts ..."), can hold a picture's gate
-access via1 under its m2 track with room for a second, which the lowering
-doesn't draw, as it draws a contact's via as one cut: the blocks list
-those items (ic/blocks/cuts.bzl) until it does, which a follow-up after
-!308 builds, as the user asked on 2026-10-31, removing the listings.
-*Rejected:* a second cut beside the single one where it stands (the tap
-strips that the probe found would pass); a second cut anywhere in the two
-pieces' overlap (12 of the current DAC's `vss` via1s on sky130A join an m1
-and an m2 that cross again elsewhere, with room for one cut there: another
-path, not a second cut beside the single one); a place across two shapes
-of a conductor, or nearer another cut on a diagonal than along x or y,
-which DRC may pass and the check doesn't measure (it would merge shapes
-and measure corners); gf180mcuD unchecked, as the proposal first had it
-(its notes ask for what x.18 asks, without a rule ID, and no gf180mcuD
-layout has a single cut with room for two).
+access via1 under its m2 track with room for a second, and the lowering
+draws as many cuts as fit at a contact's via, by this check's rule, on the
+shapes that it sees (authored_routing.md, "A contact's via is as many cuts
+as fit ..."): !308 listed 14 such items, a net and via1 each, in five
+blocks, for 25 such cuts, until !310 drew them. *Rejected:* a second cut
+beside the single one where it stands (the tap strips that the probe found
+would pass); a second cut anywhere in the two pieces' overlap (12 of the
+current DAC's `vss` via1s on sky130A join an m1 and an m2 that cross again
+elsewhere, with room for one cut there: another path, not a second cut
+beside the single one); a place across two shapes of a conductor, or
+nearer another cut on a diagonal than along x or y, which DRC may pass and
+the check doesn't measure (it would merge shapes and measure corners);
+gf180mcuD unchecked, as the proposal first had it (its notes ask for what
+x.18 asks, without a rule ID; no gf180mcuD layout had a single cut with
+room for two when the check was built, but 8c's matched heads left 25 such
+cuts, of the 14 items, until the lowering drew them).
 
 **The matched cuts hold each matched device's contacts, and the cuts of
 the straps over them up to "m1", to the metal that the PDK asks for on
