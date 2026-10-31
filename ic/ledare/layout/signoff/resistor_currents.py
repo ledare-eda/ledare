@@ -4,7 +4,11 @@ at its use's supplies, against the figure of the PDK's answer to the hazard
 (`Signoff.resistor_currents`, `ResistorCurrentFigures` in
 ic/ledare/pdk/pdk.proto), which its sign-off file gives (`pdk.signoff`):
 a limit for a resistor's life (GF180MCU's HRES.11) or the range where its
-models are valid (SKY130's res_high_po), as their `kind` says.
+models are valid (SKY130's res_high_po), as their `kind` says. The same
+code holds the current that the PDK prefers, a guideline with a figure of
+the same message (`Signoff.preferred_resistor_currents`, SKY130's
+"preferred use" of res_high_po), a check of its own with its own action
+and test, which `measure_target` is given the hazard of.
 
 It reads the electromigration check's pool, which simulates the block's
 schematic under test at the use's temperature and supplies, every MOSFET
@@ -86,18 +90,20 @@ def current_a(terminals: Mapping[str, float]) -> float:
 
 
 def figure(
-    limits: pdk_pb2.ResistorCurrentFigures, device_class: str
+    limits: pdk_pb2.ResistorCurrentFigures, device_class: str, hazard: str
 ) -> pdk_pb2.ResistorCurrentFigure:
-    """The figure of resistor class `device_class`. Raises
-    ResistorCurrentsError where the descriptor gives none, nor why."""
+    """The figure of resistor class `device_class` in `limits`, the PDK's
+    answer to `hazard`, the field of `Signoff` that the check holds. Raises
+    ResistorCurrentsError where the answer gives none, nor why, naming the
+    hazard."""
     for found in limits.resistors:
         if found.device_class == device_class:
             if found.WhichOneof("figure") is None:
                 break
             return found
     raise ResistorCurrentsError(
-        f"the PDK gives no resistor current figure of class {device_class}, "
-        "nor why (signoff.resistor_currents)"
+        f"the PDK gives no figure of resistor class {device_class}, nor why "
+        f"(signoff.{hazard})"
     )
 
 
@@ -154,15 +160,17 @@ def state_findings(
     limits: pdk_pb2.ResistorCurrentFigures,
     devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
     states: Mapping[At, Mapping[str, Mapping[str, float]]],
+    hazard: str,
 ) -> list[resistor_currents_report_pb2.ResistorCurrentFinding]:
     """Each resistor of `devices` (`operating_point.flat_devices`), its worst
     current per um at `states`, the current into each terminal of each
     device at each DC state and condition, by the device's name in the
     block's flat netlist, in their order, the earliest where several are as
-    bad, against its class's figure; in the order of `devices`."""
+    bad, against its class's figure in `limits`, the PDK's answer to
+    `hazard`; in the order of `devices`."""
     found: list[resistor_currents_report_pb2.ResistorCurrentFinding] = []
     for flat, item, placed in resistors(devices):
-        class_figure = figure(limits, placed.pdk_resistor.device_class)
+        class_figure = figure(limits, placed.pdk_resistor.device_class, hazard)
         worst: tuple[float, At] | None = None
         for at, currents in states.items():
             terminals = currents.get(flat)
@@ -211,6 +219,7 @@ def transient_findings(
 def measure_target(
     cell: str,
     pdk: Pdk,
+    hazard: str,
     answer: pdk_pb2.ResistorCurrents,
     spec: Spec[Any, Any] | None,
     target: str,
@@ -218,7 +227,9 @@ def measure_target(
 ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
     """The report that `target`'s action writes of `cell`, its block's top
     module, whose spec is `spec` (None for a block without one), on `pdk`,
-    which answers the hazard by `answer` (`pdk.signoff`): each resistor's
+    which answers `hazard`, the field of `Signoff` that the action holds,
+    `resistor_currents` or `preferred_resistor_currents`, by `answer`
+    (`pdk.signoff`), and whether it is a guideline: each resistor's
     worst current per um at the DC states that the spec declares, and its
     peak over the activities' periods, which `read` gives at each condition
     (`conditions_of`); without what the target lists, which its test reads.
@@ -240,6 +251,7 @@ def measure_target(
     limits = answer.limits
     report.kind = limits.kind
     report.source = answer.source
+    report.guideline = answer.guideline
     report.states.extend(state.name for state in dc_states(spec_class))
     report.activities.extend(found.name for found in activities(spec_class))
     if report.activities:
@@ -248,10 +260,10 @@ def measure_target(
         if answer.WhichOneof("answer") != "limits":
             # An answer by a deck, which no deck could give, or none.
             raise ResistorCurrentsError(
-                f"{pdk.name} answers the resistor currents by "
+                f"{pdk.name} answers {hazard} by "
                 f"{answer.WhichOneof('answer') or 'nothing'}, which the check "
                 "can't read: give their figures, or why there are none "
-                "(signoff.resistor_currents)"
+                f"(signoff.{hazard})"
             )
         devices = operating_point.flat_devices(spec.dut)
         if not resistors(devices):
@@ -278,6 +290,7 @@ def measure_target(
                         for at, found in states.items()
                         if not isinstance(found, Waveforms)
                     },
+                    hazard,
                 )
             )
         if report.activities:

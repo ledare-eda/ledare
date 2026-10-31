@@ -1,6 +1,8 @@
 // The resistor current check's report of a block's layout on a PDK
 // (ic/ledare/layout/signoff/resistor_currents.py): each resistor's current
-// per um of its width against the PDK's figures. In a file of its own, as
+// per um of its width against the PDK's figures, those of the hazard that
+// its action holds, `resistor_currents` or `preferred_resistor_currents`,
+// a guideline, each in an action of its own. In a file of its own, as
 // each check's readers load only theirs (decisions/verification.md, "A
 // report is in a file that only its readers load").
 
@@ -35,9 +37,11 @@ message ResistorCurrentsReport {
   // simulating nothing (a PDK without its limits, a use that they don't
   // cover). It fails the test.
   string error = 7;
-  // The figures' kind and source, as the PDK answers the hazard.
+  // The figures' kind and source, and whether the source states them as a
+  // guideline, not a rule, as the PDK answers the hazard.
   VoltageFigures.Kind kind = 8;
   string source = 9;
+  bool guideline = 16;
   // The conditions at which the pool simulates the DC states and the
   // activities, for people ("tt, ff, ss, fs and sf, passives tt, ll, hh, hl
   // and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V").

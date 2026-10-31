@@ -7,10 +7,13 @@ measuring (`error`); and a resistor over its figure that the target's
 entry accepts, and an entry that no longer falls short or names no
 resistor that the check holds to a figure (`known_problems`), each item as
 `known_violations` names it, "R1" or "X1:R1" (ic/ledare/listing.py); and
-the report for people (`summary`).
-Apart from the action's program, resistor_currents_main.py, so that an
-edit of how the test judges reruns no action (decisions/verification.md,
-"No action's program contains a test's judging code")."""
+the report for people (`summary`). It judges the guideline beside it, the
+current that the PDK prefers (`PREFERRED`), alike, by its own key, whose
+report its own action writes.
+Apart from the actions' programs, resistor_currents_main.py and
+preferred_resistor_currents_main.py, so that an edit of how the test
+judges reruns no action (decisions/verification.md, "No action's program
+contains a test's judging code")."""
 
 from __future__ import annotations
 
@@ -21,8 +24,14 @@ from ic.ledare.layout.signoff import pool_reading, resistor_currents_report_pb2
 from ic.ledare.pdk import pdk_pb2
 
 # The key that names the check in `known_violations` and `unchecked`
-# (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
+# (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`; and
+# the guideline's beside it, the current that the PDK prefers, which the
+# same code holds in an action and a test of their own.
 CHECK = "resistor_currents"
+PREFERRED = "preferred_resistor_currents"
+
+# Each check, for people, as its test and its failures name it.
+NAMES = {CHECK: "resistor current", PREFERRED: "preferred resistor current"}
 
 # What the check reads at the DC states and the activities that the spec
 # declares, as its opt-out's problem says.
@@ -34,6 +43,10 @@ KINDS = {
     pdk_pb2.VoltageFigures.RELIABILITY: "a limit for a resistor's life",
     pdk_pb2.VoltageFigures.MODEL_VALIDITY: (
         "model validity, not a limit for a resistor's life"
+    ),
+    pdk_pb2.VoltageFigures.PREFERRED_USE: (
+        "a preference that the source states without a reason, within the "
+        "range where its models are valid"
     ),
 }
 
@@ -63,19 +76,21 @@ def describe(finding: _Finding) -> str:
 def known_problems(
     report: resistor_currents_report_pb2.ResistorCurrentsReport,
     known: Mapping[str, listing.Entry],
+    check: str = CHECK,
 ) -> list[str]:
-    """What fails `report` by what `known` lists, by item: a resistor over
-    its figure that it doesn't list, or more over it than the entry
-    accepts; and an entry of a resistor that is within its figure, that no
-    figure holds, or that the report doesn't have. Marks each listed
-    resistor in `report` with its entry."""
+    """What fails `report`, of `check` (`CHECK` or `PREFERRED`), by what
+    `known` lists, by item: a resistor over its figure that it doesn't
+    list, or more over it than the entry accepts; and an entry of a
+    resistor that is within its figure, that no figure holds, or that the
+    report doesn't have. Marks each listed resistor in `report` with its
+    entry."""
     problems: list[str] = []
     found = {f.item: f for f in report.resistors}
     for listed, entry in sorted(known.items()):
         finding = found.get(listed)
         if finding is None:
             problems.append(
-                f"known_violations lists {listed}, which the resistor current "
+                f"known_violations lists {listed}, which the {NAMES[check]} "
                 f"check doesn't measure at a DC state in {report.cell} on "
                 f"{report.pdk}"
             )
@@ -112,36 +127,42 @@ def judge(
     target: str,
     no_check: str,
     known: Mapping[str, listing.Entry],
+    check: str = CHECK,
 ) -> list[str]:
-    """What fails `report`, which `target`'s action wrote, from the report
-    alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check) must say what the spec declares, failing it whatever was
-    measured, and a listed resistor is stale where the check measures
-    nothing (`pool_reading.opt_out_verdict`); what kept the check from
-    measuring (`error`); and a shortfall must be what `known` lists, the
-    target's entries of `known_violations` for the check (`known_problems`).
-    It marks `report` as the target sees it: unchecked for the opt-out's
+    """What fails `report`, which `target`'s action of `check` (`CHECK` or
+    `PREFERRED`) wrote, from the report alone: its target's opt-out
+    (`no_check`, why its `unchecked` names the check) must say what the
+    spec declares, failing it whatever was measured, and a listed resistor
+    is stale where the check measures nothing
+    (`pool_reading.opt_out_verdict`); what kept the check from measuring
+    (`error`); and a shortfall must be what `known` lists, the target's
+    entries of `known_violations` for the check (`known_problems`). It
+    marks `report` as the target sees it: unchecked for the opt-out's
     reason, and each listed resistor with its entry."""
     verdict = pool_reading.opt_out_verdict(
-        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+        report, check, READS, target=target, no_check=no_check, listed=sorted(known)
     )
     if verdict is not None:
         return verdict
     if report.error:
         return [report.error]
-    return known_problems(report, known)
+    return known_problems(report, known, check)
 
 
-def summary(report: resistor_currents_report_pb2.ResistorCurrentsReport) -> str:
-    """What `report` says, for people: each resistor's worst current per
-    um at the DC states against its figure, every one over it, and its peak
-    over the activities, unchecked."""
-    head = f"Resistor currents of {report.cell} on {report.pdk}"
+def summary(
+    report: resistor_currents_report_pb2.ResistorCurrentsReport, check: str = CHECK
+) -> str:
+    """What `report`, of `check`, says, for people: each resistor's worst
+    current per um at the DC states against its figure, a guideline's where
+    the PDK states it so, every one over it, and its peak over the
+    activities, unchecked."""
+    head = f"{NAMES[check].capitalize()}s of {report.cell} on {report.pdk}"
     if report.unchecked:
         return f"{head}: unchecked: {report.unchecked}"
     if report.error:
         return f"{head}: not measured: {report.error}"
-    lines = [f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})"]
+    source = report.source + (", a guideline" if report.guideline else "")
+    lines = [f"{head}, held to {source} ({KINDS.get(report.kind, 'figures')})"]
     if not report.resistors and not report.transients:
         lines.append("  No resistors")
         return "\n".join(lines)

@@ -534,7 +534,7 @@ Sign-off of inverter_319030bd2adb on gf180mcuD:
     (GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4))
   well_bias: none falls short
     (GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline)
-  resistor_currents: unchecked: not built (signoff.md, step 6)
+  preferred_resistor_currents: unchecked: GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds
 ```
 
 A block that can't fix a device further than that yet lists it for the
@@ -734,7 +734,9 @@ from the electromigration check's simulations, and the use's highest
 supply against each class of its devices, held to the PDK's figures.
 So does the resistor current check, `:<block>_<pdk>_resistor_currents_report`
 (`ic/ledare/layout/signoff/resistor_currents.py`): each resistor's current
-per µm of its width at the DC states. The high-voltage wells' check,
+per µm of its width at the DC states; and its guideline's,
+`:<block>_<pdk>_preferred_resistor_currents_report`, the same currents
+against the current that the PDK prefers. The high-voltage wells' check,
 `:<block>_<pdk>_high_voltage_wells_report`
 (`ic/ledare/layout/signoff/high_voltage_wells.py`), reads the cells too:
 each well's net, from the taps in it, its voltage at the DC states and

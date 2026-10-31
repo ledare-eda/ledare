@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 12 OK, 2 Not OK; 8 Unsupported
+## gf180mcuD: 12 OK, 2 Not OK; 9 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -18,6 +18,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: OK | Worst 1.0 of 3.63 V, `core: supply`. `supply` and `V_AB` unchecked: GF180MCU's electrical specifications give its 1 kOhm/sq poly resistor no voltage. `forward V_SB`, `forward V_DB`, `reverse V_SB` and `reverse V_DB` unchecked: GF180MCU's design manual gives no figure for a junction's bias | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Resistor currents: OK | Worst 0.00000000000069 of 1 mA per µm, `RZ`. Over the activity slewing, unchecked: no figure holds them: the PDK's source doesn't say whether its figure is an average, an RMS or a peak, so each resistor's peak is given, the highest of the three | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life): each resistor's current per µm of its width at the DC state idle, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
+| Preferred resistor currents: Unsupported | GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds |  |
 | High-voltage wells: Unsupported | GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage |  |
 | Electromigration: OK | Worst 0.86 of its limit, `vdd: m3` | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 1.1 of at least 3 %, `n-well of M1` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
@@ -31,7 +32,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: OK | All 17 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 | The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 12 OK, 2 Not OK; 8 Unsupported
+## sky130A: 13 OK, 2 Not OK; 8 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -45,6 +46,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Well bias: Unsupported | SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Voltages: OK | Worst 1.0 of 1.95 V, `core: supply`. `V_GB` unchecked: SkyWater's ranges give none | SkyWater's device details: the operating voltages where the SPICE models are valid (model validity, not limits for a device's life): the use's highest supply, 1.949 V, against each class, and each device at the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Resistor currents: OK | Worst 0.0000000000000033 of 0.5 mA per µm, `RZ`. Over the activity slewing, unchecked: no figure holds them: the PDK's source doesn't say whether its figure is an average, an RMS or a peak, so each resistor's peak is given, the highest of the three | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life): each resistor's current per µm of its width at the DC state idle, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
+| Preferred resistor currents: OK | Worst 0.000000000000017 of 0.1 mA per µm, `RZ`. Over the activity slewing, unchecked: no figure holds them: the PDK's source doesn't say whether its figure is an average, an RMS or a peak, so each resistor's peak is given, the highest of the three | SkyWater's device details, res_high_po: its preferred use, a guideline (a preference that the source states without a reason, within the range where its models are valid): each resistor's current per µm of its width at the DC state idle, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | High-voltage wells: OK | No `nwell` on a net above 1.8 V | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi`; at the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V |
 | Electromigration: OK | Worst 0.60 of its limit, `vss: via1`. `contact` and `li` unchecked: no source limits them | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Tap contacts: Unsupported | SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |

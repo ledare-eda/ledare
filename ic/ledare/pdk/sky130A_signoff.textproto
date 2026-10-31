@@ -35,9 +35,10 @@ well_bias {
 # to 500 uA/um of width (preferred use <= 100 uA/um)", so of the kind of
 # the voltage figures. A DC current, as they don't say whether it is an
 # average, an RMS or a peak, so the check reports a transient's as
-# unchecked. The preferred 100 uA is a guideline, signoff.md's step 8.
-# SkyWater's generic resistors (diffusion, well, li, metal), which have no
-# figure, don't apply: the descriptor has no class of them.
+# unchecked. The preferred 100 uA is a guideline, a hazard of its own
+# (preferred_resistor_currents, below). SkyWater's generic resistors
+# (diffusion, well, li, metal), which have no figure, don't apply: the
+# descriptor has no class of them.
 resistor_currents {
   source:
     "SkyWater's device details, res_high_po: the currents where the SPICE "
@@ -48,6 +49,25 @@ resistor_currents {
     resistors {
       device_class: "poly_high"
       at_most_ma_per_um: 0.5
+    }
+  }
+}
+# The same sentence's "(preferred use <= 100 uA/um)", a guideline by its
+# word, a preference that SkyWater states without a reason, within the
+# 500 uA where its models are valid, so of a kind of its own: a resistor
+# over it fails as over a rule unless its block lists it (signoff.md,
+# decision 5). DC, as resistor_currents' figure. A hazard of its own, as
+# !306 proposed for the user's answer (decisions/verification.md, "The
+# current that a PDK prefers in a resistor is a hazard of its own, ...").
+preferred_resistor_currents {
+  source: "SkyWater's device details, res_high_po: its preferred use"
+  guideline: true
+  limits {
+    kind: PREFERRED_USE
+    # res_high_po: preferred use up to 100 uA per um of width.
+    resistors {
+      device_class: "poly_high"
+      at_most_ma_per_um: 0.1
     }
   }
 }

@@ -547,6 +547,12 @@ message Signoff {
   WellBias well_bias = 3;
   Voltages voltages = 4;
   ResistorCurrents resistor_currents = 5;
+  // Beside it, a guideline with a figure (signoff.md, "Guidelines with a
+  // figure"): the current per um of a resistor's width that the PDK
+  // prefers, SKY130's "preferred use" of res_high_po, below the figure
+  // that `resistor_currents` holds, which the resistor current check's
+  // code holds in a check of its own.
+  ResistorCurrents preferred_resistor_currents = 18;
   HighVoltageWells high_voltage_wells = 6;
   Electromigration electromigration = 7;
 
@@ -892,6 +898,11 @@ message VoltageFigures {
     // outside what its models were fitted to, and a spec's result there
     // means nothing.
     MODEL_VALIDITY = 2;
+    // A use that the PDK's source prefers, without saying why, within the
+    // range where its models are valid: SKY130's "preferred use" of
+    // res_high_po's current, which no voltage figure is
+    // (`Signoff.preferred_resistor_currents`).
+    PREFERRED_USE = 3;
   }
   Kind kind = 1;
   // One for each `DeviceClass`, `ResistorClass` and `CapacitorClass` of the
@@ -945,8 +956,11 @@ message VoltageFigure {
 // width to, at the use's supplies, in its DC states
 // (ic/ledare/layout/signoff/resistor_currents.py), which a figure's source
 // states for DC: neither PDK's says whether its figure is an average, an
-// RMS or a peak, so the check reports a transient's as unchecked. Only that
-// check and the tests read it, in the PDK's sign-off file.
+// RMS or a peak, so the check reports a transient's as unchecked. The
+// answer of two hazards, `resistor_currents` and
+// `preferred_resistor_currents`, a guideline, each of which the check
+// holds in an action of its own. Only that check and the tests read it, in
+// the PDK's sign-off file.
 message ResistorCurrents {
   oneof answer {
     ResistorCurrentFigures limits = 1;

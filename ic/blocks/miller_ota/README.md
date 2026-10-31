@@ -1019,6 +1019,22 @@ sums 0.222 and 0.233, 0.78 of the tolerance apart (0.81); the symmetry
 test the pair's drains 0.3145 and 0.2753 fF per finger to `tail` (0.316
 and 0.279), its known shortfall.
 
+### Resistor current
+
+The resistor current tests (`:miller_ota_<pdk>_resistor_currents`, and
+`:miller_ota_sky130A_preferred_resistor_currents` for SKY130's preferred
+100 µA per µm, a guideline) hold RZ's current per µm of its three strips'
+1.05 µm (1 µm on gf180mcuD) at the DC states, where it carries none, as
+CC blocks DC. While the stage slews, RZ carries CC's charging current:
+its peak is 121.5 µA per µm on sky130A (at ff, passives hh, 90 °C and
+1.949 V), 1.2 of the preferred 100 µA and 0.24 of the 500 µA where the
+models are valid, and 199.4 µA per µm on gf180mcuD (sf, passives lh,
+125 °C, 3.63 V), 0.20 of HRES.11's 1 mA. Neither check holds a peak: the
+tests report it unchecked, as neither PDK's source says whether its
+figure is an average, an RMS or a peak
+(`ic/ledare/docs/decisions/verification.md`, "A block's resistors are
+held to the PDK's current figure per µm of their width ...").
+
 ### The bottom rails on one line
 
 !262's widths left the core's ground rail setting the cell's bottom on

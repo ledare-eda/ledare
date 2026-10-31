@@ -266,6 +266,16 @@ py_library(
     ],
 )
 
+# The command line of the check of the current that the PDK prefers, a
+# guideline, the main module of blocks'
+# `<block>_<pdk>_preferred_resistor_currents_report` actions: the resistor
+# current check's, given its hazard.
+py_library(
+    name = "preferred_resistor_currents_main",
+    srcs = ["preferred_resistor_currents_main.py"],
+    deps = [":resistor_currents_main"],
+)
+
 # What the tests of the checks that read the electromigration check's pool,
 # that check's own among them, share of their verdicts, apart from the
 # actions' programs: what the target lists for a check, and the verdict on
@@ -672,6 +682,7 @@ py_test(
     srcs = ["resistor_currents_test.py"],
     deps = [
         ":items",
+        ":preferred_resistor_currents_main",
         ":resistor_currents",
         ":resistor_currents_main",
         ":resistor_currents_report_py_pb2",

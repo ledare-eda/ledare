@@ -27,6 +27,9 @@ program contains a test's judging code").
     reading resistor_currents --report=<rlocation> --block=<label>
         [--unchecked=resistor_currents|<why>]
         [--known=resistor_currents|<resistor>|<at_most>|<why> ...]
+    reading preferred_resistor_currents --report=<rlocation> --block=<label>
+        [--unchecked=preferred_resistor_currents|<why>]
+        [--known=preferred_resistor_currents|<resistor>|<at_most>|<why> ...]
     reading high_voltage_wells --report=<rlocation> --block=<label>
         [--unchecked=high_voltage_wells|<why>]
         [--known=high_voltage_wells|<net>||<why> ...]
@@ -60,7 +63,9 @@ of the block placed as XC: `tap_distance` with the worst ratio to the PDK's
 figure that it accepts, `well_bias`, a rule that states none, without
 (`signoff_problems`). `resistor_currents` judges the resistor current
 check's report (ic/ledare/layout/signoff/resistor_currents_reading.py) by
-what the target lists for it, a resistor, "R1", and `high_voltage_wells`
+what the target lists for it, a resistor, "R1", and
+`preferred_resistor_currents` its guideline's, the current that the PDK
+prefers, alike, and `high_voltage_wells`
 the high-voltage wells' check's
 (ic/ledare/layout/signoff/high_voltage_wells_reading.py), a net, "vdd".
 Each prints what its report says, and writes it as textproto to Bazel's
@@ -1102,19 +1107,23 @@ def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
 
 
 def check_resistor_currents(args: argparse.Namespace, outputs: Path) -> bool:
-    """The resistor current test: the report that its action wrote, by the
-    target's opt-out and the shortfalls that it lists."""
+    """The resistor current test, or its guideline's, the current that the
+    PDK prefers, by the command's name, the check's key: the report that its
+    action wrote, by the target's opt-out and the shortfalls that it
+    lists."""
+    check = args.command
     report = _read(resistor_currents_report_pb2.ResistorCurrentsReport, args.report)
     problems = resistor_currents_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, resistor_currents_reading.CHECK),
-        pool_reading.known(args.known, resistor_currents_reading.CHECK),
+        pool_reading.opted_out(args.unchecked, check),
+        pool_reading.known(args.known, check),
+        check,
     )
-    _write(report, outputs / "resistor_currents_report.textproto")
-    print(resistor_currents_reading.summary(report))
+    _write(report, outputs / f"{check}_report.textproto")
+    print(resistor_currents_reading.summary(report, check))
     if problems:
-        print("\nThe resistor current check fails:")
+        print(f"\nThe {resistor_currents_reading.NAMES[check]} check fails:")
         for problem in problems:
             print(f"  {problem}")
     return not problems
@@ -1152,6 +1161,7 @@ def main(argv: Sequence[str]) -> int:
     voltages = commands.add_parser("voltages")
     signoff = commands.add_parser("signoff")
     resistor_currents = commands.add_parser("resistor_currents")
+    preferred_resistor_currents = commands.add_parser("preferred_resistor_currents")
     high_voltage_wells = commands.add_parser("high_voltage_wells")
     for command in (
         drc,
@@ -1162,6 +1172,7 @@ def main(argv: Sequence[str]) -> int:
         voltages,
         signoff,
         resistor_currents,
+        preferred_resistor_currents,
         high_voltage_wells,
     ):
         command.add_argument("--report", required=True)
@@ -1226,6 +1237,11 @@ def main(argv: Sequence[str]) -> int:
     )
     for command, key, item in (
         (resistor_currents, "resistor_currents", "<resistor>|<at_most>"),
+        (
+            preferred_resistor_currents,
+            "preferred_resistor_currents",
+            "<resistor>|<at_most>",
+        ),
         (high_voltage_wells, "high_voltage_wells", "<net>|"),
     ):
         command.add_argument("--block", required=True)
@@ -1246,6 +1262,7 @@ def main(argv: Sequence[str]) -> int:
         "voltages": check_voltages,
         "signoff": check_signoff,
         "resistor_currents": check_resistor_currents,
+        "preferred_resistor_currents": check_resistor_currents,
         "high_voltage_wells": check_high_voltage_wells,
     }
     return 0 if check[args.command](args, _outputs()) else 1

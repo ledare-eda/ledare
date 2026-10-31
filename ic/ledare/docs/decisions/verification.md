@@ -1,10 +1,11 @@
 # Ledare design decisions: verification
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
-electromigration tests, the voltage, resistor current and high-voltage
-wells' checks, floating conductors, the report of the checks of what
-sign-off checks, the sign-off table, the tap distance, the well bias, the
-tap contacts, the contact coverage and the redundant cuts.
+electromigration tests, the voltage, resistor current (with its
+guideline) and high-voltage wells' checks, floating conductors, the report
+of the checks of what sign-off checks, the sign-off table, the tap
+distance, the well bias, the tap contacts, the contact coverage and the
+redundant cuts.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -23,7 +24,8 @@ the circuit (`_signoff_report`), the symmetry check
 (`_symmetry_report`), the matching check (`_matching_report`), the
 electromigration check (`_electromigration_report`), the voltage check
 (`_voltages_report`), the resistor current check
-(`_resistor_currents_report`) and the high-voltage wells'
+(`_resistor_currents_report`) and its guideline's
+(`_preferred_resistor_currents_report`) and the high-voltage wells'
 (`_high_voltage_wells_report`) are each an action, as LVS (`_lvs_report`)
 and the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
@@ -93,9 +95,10 @@ depends on: DRC's action runs drc_check.py, LVS's lvs.py, the sign-off
 checks' signoff/main.py, the symmetry check's check.py, the matching
 check's matching.py, the electromigration check's main.py, the voltage
 check's voltages_main.py, the resistor current check's
-resistor_currents_main.py and the high-voltage wells'
-high_voltage_wells_main.py, which hold what measures and none of what
-judges, and the action's report records what a verdict needs of the
+resistor_currents_main.py, its guideline's
+preferred_resistor_currents_main.py, which runs it, and the high-voltage
+wells' high_voltage_wells_main.py, which hold what measures and none of
+what judges, and the action's report records what a verdict needs of the
 check's code. So an edit of how a test judges, or of how it reads a
 listing, reruns its tests alone, as an edit of what the block lists does
 ("A check's action measures, and its test judges by what the block
@@ -116,7 +119,8 @@ readers load, ..."). cquery finds no path from
 `//ic/ledare/layout:drc`, `:lvs`, `:extract`,
 `//ic/ledare/layout/signoff:report`, a block's `_symmetry_plan_tool`,
 `_matching_tool`, `_electromigration_plan_tool`, `_voltages_tool`,
-`_resistor_currents_tool` or `_high_voltage_wells_tool`, a layout
+`_resistor_currents_tool`, `_preferred_resistor_currents_tool` or
+`_high_voltage_wells_tool`, a layout
 generator or a spec check's planner to `:reading`, `:matching_reading`,
 the electromigration package's `:report`,
 `//ic/ledare/layout/signoff:catalogue`, `:voltages_reading`,
@@ -207,8 +211,8 @@ imports, for the spec checks after layout), symmetry_report.proto,
 matching_report.proto and electromigration_report.proto; the sign-off
 report is ic/ledare/layout/signoff/report.proto's, and the voltage
 check's its voltages_report.proto, the resistor current check's
-resistor_currents_report.proto and the high-voltage wells'
-high_voltage_wells_report.proto, which reading.py imports beside
+resistor_currents_report.proto, its guideline's too, and the high-voltage
+wells' high_voltage_wells_report.proto, which reading.py imports beside
 verification.proto. verification.proto
 imports them all publicly, so that code that reads every check's report,
 the tests' program (reading.py) and the sweep, finds each as before,
@@ -217,20 +221,20 @@ report alone and holds no other check's code: DRC's action runs
 drc_check.py, LVS's lvs.py, through lvs_check.py, the symmetry check's
 check.py, the matching check's matching.py, the electromigration check's
 its package's main.py, the voltage check's voltages_main.py, the
-resistor current check's resistor_currents_main.py and the high-voltage
-wells' high_voltage_wells_main.py, and each imports its own report's
-module; the last three share pool.py, which holds their command line and
-the pool's binding and no check's code. The voltage check reads the
-electromigration check's pool, through the pool's library alone, the
-electromigration package's `:simulation` (simulation.py, with the
-modules that it imports, entering.py and shapes.py), apart from the rest
-of that check, whose report it doesn't load ("The voltage check reads
-the electromigration check's simulations, ..."). So an
-edit of a check's report or its code reruns its own check's actions, its
-pool's planning and the tests and sweep that read reports, no other
-check's action, no layout and no spec check: with a field added to the
-symmetry report, the current mirror's report actions reran its symmetry
-pools' planning and reports alone, its DRC, LVS, matching and
+resistor current check's resistor_currents_main.py, which its guideline's
+runs, and the high-voltage wells' high_voltage_wells_main.py, and each
+imports its own report's module; the last three share pool.py, which
+holds their command line and the pool's binding and no check's code. The
+voltage check reads the electromigration check's pool, through the pool's
+library alone, the electromigration package's `:simulation`
+(simulation.py, with the modules that it imports, entering.py and
+shapes.py), apart from the rest of that check, whose report it doesn't
+load ("The voltage check reads the electromigration check's simulations,
+..."). So an edit of a check's report or its code reruns its own check's
+actions, its pool's planning and the tests and sweep that read reports, no
+other check's action, no layout and no spec check: with a field added to
+the symmetry report, the current mirror's report actions reran its
+symmetry pools' planning and reports alone, its DRC, LVS, matching and
 electromigration actions cache hits (!280). When every report was in
 verification.proto, which every check's program loaded, !280's two fields
 of the symmetry report reran every layout's DRC, LVS, matching and
@@ -252,30 +256,32 @@ anyway).
 
 **The checks that read the electromigration check's pool, that check
 among them, share one pair of rules and their tests one verdict on an
-opt-out, and the three that read it beside it one program's shape; what
-each reads, measures and judges is its own.** The four are the
-electromigration check, the voltage check, the resistor currents' and
-the high-voltage wells'. Their actions and tests are one pair of rules,
-`_pool_report` and `_pool_arguments`, by the check's key, and
-`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's program,
-whether it plans the pool, and what it reads beside the circuit, the
-block's spec and the pool. The three that read the pool beside the
-electromigration check run pool.py's `main` with their own `measure`,
-share pool_measuring.py's steps of measuring and holding.py's rule of
-tolerance; the four tests share pool_reading.py's verdict on an opt-out,
-which names the check by its key. So a fifth check that reads the pool,
-as 8b's guideline of a resistor's current, adds its key to `CHECKS` and
-`_POOL_CHECKS` and writes its report, its measuring and its `measure`,
-its verdict with a command of reading.py and its line of the sign-off
-table (`_TABLE_CHECKS`). *Rejected:* each check its own copy, as 6c left
-the voltage check's (four copies of the opt-out's verdict, two of the
-program and two pairs of rules, which differed only in their names); the
-electromigration check's program on pool.py (it plans the pool too, and
-the planning action runs it, so an edit of how a reader reads the pool
-would rerun every block's planning); its measuring on pool_measuring.py
-(its `declare` records the steered states too, every PDK gives its
-limits, its errors include `FingerError`, and its figures hold no
-tolerance); one skeleton of `measure_target` (the checks differ in what
+opt-out, and those that read it beside it one program's shape; what
+each reads, measures and judges is its own.** The five are the
+electromigration check, the voltage check, the resistor currents', their
+guideline's (since 8b-3: "The current that a PDK prefers in a resistor is
+a hazard of its own, ...") and the high-voltage wells'. Their actions and
+tests are one pair of rules, `_pool_report` and `_pool_arguments`, by the
+check's key, and `_POOL_CHECKS` (ledare.bzl) holds what differs: each
+one's program, whether it plans the pool, and what it reads beside the
+circuit, the block's spec and the pool. The four that read the pool
+beside the electromigration check run pool.py's `main` with their own
+`measure`, share pool_measuring.py's steps of measuring and holding.py's
+rule of tolerance; the five tests share pool_reading.py's verdict on an
+opt-out, which names the check by its key. So another check that reads
+the pool adds its key to `CHECKS` and `_POOL_CHECKS` and writes its
+report, its measuring and its `measure`, its verdict with a command of
+reading.py and its line of the sign-off table (`_TABLE_CHECKS`), as the
+guideline of a resistor's current did, with the resistor current check's
+report, measuring and verdict, given its key. *Rejected:* each check its
+own copy, as 6c left the voltage check's (four copies of the opt-out's
+verdict, two of the program and two pairs of rules, which differed only in
+their names); the electromigration check's program on pool.py (it plans
+the pool too, and the planning action runs it, so an edit of how a reader
+reads the pool would rerun every block's planning); its measuring on
+pool_measuring.py (its `declare` records the steered states too, every PDK
+gives its limits, its errors include `FingerError`, and its figures hold
+no tolerance); one skeleton of `measure_target` (the checks differ in what
 they read before the pool and in what stops them early: a skeleton would
 take a hook for each); one skeleton of the tests' verdicts beyond the
 opt-out (the electromigration test's steered states, a report that
@@ -2669,6 +2675,53 @@ rerunning both, and a report with another check's items: "A check that
 reads the electromigration check's simulations writes a report of its
 own, ...").
 
+**The current that a PDK prefers in a resistor is a hazard of its own,
+`preferred_resistor_currents`, a guideline beside `resistor_currents`'
+figure, which the resistor current check's code holds in an action and a
+test of their own (proposed with !306 for the user's answer; step 8b-3 of
+proposals/signoff.md, SKY130's "preferred use ≤ 100 µA/µm" of
+res_high_po, which the proposal's catalogue holds in `resistor_currents`,
+marked a guideline; its decision 5).** The user hasn't answered yet; the
+form is built so that the step's figures and listings can be reviewed,
+and the alternative, if the user prefers it, costs what follows. The
+reasons: the catalogue marks a guideline by its answer (`guideline`), so
+the preferred figure as a second figure of `resistor_currents` would need
+a guideline mark of its own beside each figure; the table's one line of
+the check would be rated on two figures of two kinds, a resistor over the
+model's range reading as one over the guideline; and the listing would
+need a second `at_most` in an entry, or a second item form, `R1:
+preferred`, which `CHECKS` and the test would tell from `R1`. As a hazard
+of its own, gf180mcuD's absent guideline is its unchecked answer, the
+table rates the guideline on a line of its own, and a resistor is listed
+as `R1`. Its answer is a `ResistorCurrents` of its own, marked
+`guideline`, of a kind of its own (pdks_and_tools.md, "A PDK's resistor
+current figures are each resistor class's, ..."). Its action,
+`:<block>_<pdk>_preferred_resistor_currents_report`, runs
+resistor_currents_main.py given its hazard
+(preferred_resistor_currents_main.py), so it measures as the figure's
+does, at the same DC states and conditions, with the peaks over the
+activities unchecked, and writes a `ResistorCurrentsReport` marked a
+guideline (`guideline`); its test,
+`:<block>_<pdk>_preferred_resistor_currents`, judges it by
+resistor_currents_reading.py's verdict under its own key. A resistor over
+it fails as over a rule unless the block lists it, `R1` with `at_most` of
+the guideline's figure, a trade-off, as no foundry rejects a guideline;
+the sign-off table's line, "Preferred resistor currents", after the
+figure's, says that it is one. Its opt-out is a key of its own, which a
+target that opts out of `resistor_currents` names too, as each check of
+the pool has its own. gf180mcuD answers it unchecked. It costs each
+layout an action and a test more, each reading the pool in seconds.
+*Rejected* (by !306, for the user to confirm): a second figure of each
+class in `ResistorCurrentFigure`, held by the same check (above); the
+guideline's findings in the resistor current check's report and test,
+two keys of one action, as the symmetry test's drops (that report would
+hold two answers' sources, kinds and findings, where every other check of
+the pool reports one hazard's, to save an action of seconds per layout);
+a message of its own in pdk.proto (the same quantity in the same form;
+either change reruns every program, which all load pdk.proto:
+proposals/framework_feedback.md, "A sign-off answer's message in
+pdk.proto reruns every spec's planning").
+
 ## The high-voltage wells' check
 
 **A well on a net above the PDK's voltage, at the DC states and over the
@@ -2809,9 +2862,9 @@ rule's check (a ratio that no figure gives).
 
 **A check that reads the electromigration check's simulations writes a
 report of its own, with every item that it measured: the voltage check's,
-the resistor currents' and the high-voltage wells', and so 8b's guideline
-of a resistor's current.** `VoltagesReport` (ic/ledare/layout/signoff/
-voltages_report.proto) holds its findings, `VoltageFinding`, of
+the resistor currents', their guideline's and the high-voltage wells'.**
+`VoltagesReport` (ic/ledare/layout/signoff/voltages_report.proto) holds
+its findings, `VoltageFinding`, of
 `SignoffFinding`'s shape for its quantities (the item as a block lists
 it, the worst value, the figure and their ratio, where: the state or the
 activity, the condition and, in an activity, how far into its period; and
@@ -2828,7 +2881,8 @@ the spec declares and refuses, by which the test holds the target's
 opt-out. `ResistorCurrentsReport` and `HighVoltageWellsReport`
 (resistor_currents_report.proto, high_voltage_wells_report.proto) are of
 its form, each with every resistor or every net that a well is on, within
-its figure or rule too. *Rejected:* its findings in `SignoffReport` (an
+its figure or rule too, the first the guideline's report too, which says
+that it is one (`guideline`). *Rejected:* its findings in `SignoffReport` (an
 edit of that report by a step that builds another check, 5a's or 8's, would rerun
 every voltage action, and what the voltage test reads beside its
 findings is this check's alone: "A report is in a file that only its

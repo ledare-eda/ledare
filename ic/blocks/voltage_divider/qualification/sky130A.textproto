@@ -9,6 +9,11 @@
 # chains is in README.md.
 pdk: "sky130A"
 variants { name: "base" }
-variants { name: "units2_2" parameters: "top_units: 2 bottom_units: 2" }
+# The even chain at its target's 14 um (voltage_divider_units2_2 in
+# BUILD.bazel), where the base's units are 19 um.
+variants {
+  name: "units2_2"
+  parameters: "top_units: 2 bottom_units: 2 unit_length { um: 14 }"
+}
 variants { name: "length2" parameters: "unit_length { um: 2 }" }
 variants { name: "length20" parameters: "unit_length { um: 20 }" }

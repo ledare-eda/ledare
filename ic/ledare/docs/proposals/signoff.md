@@ -34,12 +34,16 @@ step 8b's probe of the guidelines, whose figures the user decided on
 (decisions 14 to 18), 6b-2, the sweep tables and READMEs that quoted
 sky130A at 1.1 of the supply (!302), 8b-2, the redundant cuts on both
 PDKs, with as many mcons as fit along a tap row's strips (!303, decision
-19), 8b-4, GF180MCU's MP.9 as the matching test's non-minimum size
-(!304, decision 20); and, beside the steps, the sign-off table's fourth
-rating, Unsupported, for what the PDK or Ledare doesn't support checking,
-apart from Unchecked, which stays for what the block leaves unchecked, as
-the user asked, its word and what it covers as !305 proposed them and the
-user approved (!305, decision 9).
+19), 8b-3, SKY130's preferred 100 µA per µm in a resistor, a
+guideline, with the voltage dividers lengthened and the resistor-load
+preamplifier listed (!306, decisions 16 and 17), its check a hazard of
+its own, which !306 proposed for the user's answer, 8b-4, GF180MCU's
+MP.9 as the matching test's non-minimum size (!304, decision 20); and,
+beside the steps, the sign-off table's fourth rating, Unsupported, for
+what the PDK or Ledare doesn't support checking, apart from Unchecked,
+which stays for what the block leaves unchecked, as the user asked, its
+word and what it covers as !305 proposed them and the user approved
+(!305, decision 9).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -156,7 +160,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
 | Voltages across devices, at DC | `:<block>_<pdk>_voltages`, since step 6a: the use's highest supply against each class, then the DC states, from the electromigration test's pool | The design manual's 14.1, for a device's life | Its models' validity ranges |
 | Voltages in transients | `:<block>_<pdk>_voltages`, since step 7a: every time of the activities' periods, from the same pool, judged since step 7b, the switching blocks listing their excursions | As at DC | As at DC |
-| Current in resistors | `:<block>_<pdk>_resistor_currents`, since step 6c: each resistor's current per µm of its width at the DC states, from the electromigration test's pool | HRES.11's 1 mA per µm, a limit for its life | `res_high_po`'s 500 µA per µm, where its models are valid |
+| Current in resistors | `:<block>_<pdk>_resistor_currents`, since step 6c: each resistor's current per µm of its width at the DC states, from the electromigration test's pool; and `:<block>_<pdk>_preferred_resistor_currents`, since step 8b-3, against the current that a PDK prefers | HRES.11's 1 mA per µm, a limit for its life; it prefers none | `res_high_po`'s 500 µA per µm, where its models are valid, and its preferred 100 µA per µm, a guideline |
 | Wells on a net above a voltage, and their marker | `:<block>_<pdk>_high_voltage_wells`, since step 6c: each well's net at the DC states and over the activities' periods, at the supply that the PDK's rule states, and the drawn marker | Unchecked: it marks 5/6 V wells by their devices, which its deck checks | The note on hvnwell: an n-well above 1.8 V under hvi |
 
 ## How the checks are built
@@ -395,9 +399,10 @@ simulation to sign-off.
     (`LedareLayoutInfo`), in seconds.
   - `:<block>_<pdk>_voltages`, and since step 6c
     `:<block>_<pdk>_resistor_currents` and
-    `:<block>_<pdk>_high_voltage_wells`, each a test of its own, run the
-    checks that read simulations,
-    from the electromigration check's pool.
+    `:<block>_<pdk>_high_voltage_wells`, and since step 8b-3
+    `:<block>_<pdk>_preferred_resistor_currents`, each a test of its own,
+    run the checks that read simulations, from the electromigration
+    check's pool.
   - A hazard that a deck answers runs in DRC's action,
     `:<block>_<pdk>_drc_report`, which runs every deck that the
     descriptor names, and whose report `:<block>_<pdk>_drc` reads;
@@ -486,7 +491,8 @@ ledare_block(
     figure and the cause, `fn: overshoot` (decided by the user on
     2026-10-30, step 7c); a device
     by its path, for `tap_distance` and
-    `well_bias`; a resistor, `R1`, for `resistor_currents`; a net,
+    `well_bias`; a resistor, `R1`, for `resistor_currents` and
+    `preferred_resistor_currents`; a net,
     `vdd`, for `high_voltage_wells`; a net and a layer, for
     `redundant_cuts`;
   - for `postlayout`, a test of the spec and an expectation, `delay:
@@ -1151,6 +1157,16 @@ strips of 5.38 µm each, the same resistance: 386 µA per µm, 0.77 of the
 figure, with every expectation of its spec met. The voltage divider's
 are 0.69 of it at the use's 1.083 of the supply.
 
+**Built** in step 8b-3 (!306): SKY130's preferred 100 µA per µm, a
+hazard of its own, `preferred_resistor_currents`, as !306 proposed for
+the user's answer, of the same message, marked a guideline and of a kind
+of its own, a preferred use, which the resistor current check's code
+holds in an action and a test of their own, gf180mcuD answering it
+unchecked (decisions/verification.md, "The current that a PDK prefers in
+a resistor is a hazard of its own, ..."). The voltage dividers' sky130A
+units are 19 µm, and the even chain's 14 µm, at 0.98 of it (decision 16);
+the preamplifier lists its loads at 3.9 of it (decision 17).
+
 ### Floating conductors
 
 SKY130's x.22, flagged RC ("Recommended rule at the chip level,
@@ -1225,7 +1241,7 @@ Some uncoded entries are guidelines whose figure a block can meet:
 | SKY130 x.18 (RR, "recommended at any IP level") | Redundant mcon, via, via2 to via4 | `redundant_cuts`: a connection by one cut where two fit |
 | GF180MCU 7.12 note 2, 7.14 note 3 | Avoid single contacts and vias "on any layer" | `redundant_cuts`, as x.18 (decision 19) |
 | GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | A hazard of its own, held on the matched devices' cuts, which the rows draw at 0.12 µm there (decision 15, step 8c) |
-| SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline |
+| SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline; built in step 8b-3 as `preferred_resistor_currents`, a hazard of its own beside it, whose code holds it, for the user's answer (below) |
 | GF180MCU G.MIM, G.MIMTM | No sensitive matched circuitry under a MIM | A rule of the matching test, "no MIM above", of a geometric intent of its own that the moderate and precise presets include (step 8b-1, decision 18) |
 | GF180MCU MP.9 | Matched devices' L and W "2 or 3X" the least | A rule of the matching test, "non-minimum size", of a geometric intent of its own that the moderate and precise presets include, at twice each class's least on gf180mcuD (step 8b-4, decision 20) |
 
@@ -1258,6 +1274,17 @@ if need be, Ledare's reading (decisions/verification.md, "The redundant
 cuts hold each connection by one cut ..."); and the rows' tap strips,
 which hold as many mcons as fit (decisions/rows.md, "A tap row's strips
 carry as many cuts between them as fit, ...").
+
+**Built** in step 8b-3 (!306): SKY130's preferred 100 µA per µm, a hazard
+of its own, `preferred_resistor_currents`, rather than a second figure of
+`resistor_currents`, as the table above has it, which !306 proposed for
+the user's answer: the catalogue marks a guideline by its answer, so a
+second figure would need a guideline mark of its own, one line of the
+table would be rated on two figures, and the listing would need a second
+`at_most` or a second item form (`R1: preferred`). The resistor current
+check's code holds it, in an action and a test of their own, and the
+sign-off table gives it a line after the figure's. Step 8 gives what it
+moved.
 
 **Built** in step 8b-4 (!304): MP.9 as the matching test's "non-minimum
 size", the rule of a geometric intent of its own, `NonMinimumSize`, that
@@ -2168,13 +2195,41 @@ order in which they're built, below the list.
      their strips had room, with their post-layout simulations. Its probe
      of MP.9 found 24 matched groups on gf180mcuD shorter than twice the
      least, all of them on L, which 8b-4 takes up.
-   - 8b-3: SKY130's preferred 100 µA per µm in the resistor current check,
-     marked a guideline; the voltage dividers lengthened (decision 16) and
-     the preamplifier listed (decision 17); and, as the longer units move
-     them anyway, the divider's sky130A sweep table and its README's
-     figures at the capped supply, which 6b-2 left to it (its README's
-     123 µA "at 1.1 of the supply" among them). After !299's
-     restructuring of the check.
+   - 8b-3 is **built** (!306): `Signoff.preferred_resistor_currents`, a
+     hazard of its own of the message that answers `resistor_currents`,
+     `ResistorCurrents`, as !306 proposed for the user's answer rather than
+     a second figure of `resistor_currents` (decisions/verification.md,
+     "The current that a PDK prefers in a resistor is a hazard of its own,
+     ..."): sky130A's 100 µA per µm, res_high_po's "preferred use",
+     `guideline` set, of a kind of its own, `PREFERRED_USE`, a preference
+     that SkyWater states without a reason, within the range where its
+     models are valid; and gf180mcuD's unchecked, as its manual states
+     HRES.11's limit alone. Its check,
+     `:<block>_<pdk>_preferred_resistor_currents`, is the resistor current
+     check's program given its hazard (preferred_resistor_currents_main.py),
+     whose report, `ResistorCurrentsReport`, says that it is a guideline,
+     judged by that check's verdict under its own key, a listed shortfall a
+     trade-off, with its line of the sign-off table after the figure's,
+     which the targets that opt out of `resistor_currents` opt out of too;
+     its conformance case is the resistor fixture at 1.2 of the guideline,
+     120 µA per µm on sky130A, which its 500 µA holds. The voltage
+     dividers' sky130A units are 19 µm and the even chain's 14 µm (decision
+     16): 97.7 and 98.3 µA per µm, 0.98 of the guideline, at 1.083 of the
+     supply, 90 °C and `ll`, their cells 79.65 and 73.86 µm² under their
+     use's 80 µm², 0.35 µm² (0.4 %) above the first, every test of both
+     passing, with their sweep record and README refreshed at the capped
+     supply. With 5 µm units the divider carried 123 µA at 1.1 of the
+     supply, 1.98 V; with 19 µm units it carries 34.2 µA at 1.083 of it.
+     The resistor-load preamplifier's loads are listed at 3.9 of the
+     guideline, with decision 17's reason. No other block has a resistor
+     over the guideline at a DC state: the Miller OTA's RZ, which carries
+     none, peaks at 121.5 µA per µm while it slews (ff, passives hh,
+     1.949 V), which neither check holds, as neither source says whether its
+     figure is an average, an RMS or a peak (its README, "Resistor
+     current"). The new hazard is a field of `Signoff` in pdk.proto, which
+     every program loads, so it reran every layout, check and planning,
+     and no simulation but the dividers' sky130A ones, as their units
+     moved.
    - 8b-4 is **built** (!304), split from 8b-2: GF180MCU's MP.9 as the
      matching test's "non-minimum size", a geometric intent of its own,
      `NonMinimumSize`, in the moderate and precise presets, every finger's
@@ -2253,7 +2308,7 @@ it reads, and what else is in flight:
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b-1 (!301, built) | 8 | After a probe of the guidelines (step 8), decided by the user (decisions 14 to 18): the tap contacts (LU.7, per region) and the contact coverage (licon.12, li.2), each a hazard with its fixture; G.MIM in the matching test, a geometric intent of its own, which renames every module with a moderate or precise group (decision 18); the Miller OTA's third well tap on gf180mcuD; and the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table read stated them: the DRC line's reason that density isn't checked, and the matching line's matched-pair guidelines that its rules hold to tolerances of Ledare's own, in part or not at all, GF180MCU's MP.3, MP.7 and MP.8, MP.6 and MP.10, and MP.9, not yet, both in the PDKs' sign-off files (`left_out`); and the goldens, qualification and sign-off tables that they move | 5a, 6c |
 | 8b-2 (!303, built) | 8 | The redundant cuts (SKY130's x.18, "a second cut fits", and GF180MCU's notes on single cuts, decision 19) with its fixture; `tap_row` putting as many mcons as fit, which moved six sky130A layouts, the inverter's, inverter_x3's, the buffer's, current_mirror_ratio1's, ota_fast's and resistor_preamp's, with their goldens and the tables that they move; MP.9 went to 8b-4 | 8b-1 |
-| 8b-3 | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
+| 8b-3 (!306, built) | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
 | 8b-4 (!304, built) | 8 | GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, a geometric intent of its own from moderate up, gf180mcuD's alone (decision 20): the Miller OTA's and the folded cascode's short groups lengthened, the folded cascode's tail group listing its same metal, the StrongARM's, the double tail's, the preamplifier's and the fast OTA's short groups listed; the renamed modules' goldens and every table that they move | 8b-2 |
 | 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-4 |

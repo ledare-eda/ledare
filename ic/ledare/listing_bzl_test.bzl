@@ -68,7 +68,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, drc, drops, electromigration, high_voltage_wells, matching, postlayout, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, drc, drops, electromigration, high_voltage_wells, matching, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -195,15 +195,19 @@ def _voltages_impl(ctx):
 _voltages_test = unittest.make(_voltages_impl)
 
 def _resistor_currents_impl(ctx):
-    """The resistor current check's items, devices with at_most; its opt-out."""
+    """The resistor current check's items, devices with at_most; its opt-out.
+
+    Its guideline's beside it, the current that the PDK prefers, alike.
+    """
     env = unittest.begin(ctx)
-    for item in ("R1", "X1:R1", "X1/X3:R1"):
-        asserts.equals(env, [], _problems(known_violations = {"sky130A": {"resistor_currents": {item: {"at_most": 1.2, "why": _WHY}}}}))
-    for item in ("R1: V_AB", "R 1", "XX1.R1", "X1/R1", "X1:", "/X1:R1", "X1//X3:R1", "X1:X3:R1"):
-        _one(env, _problems(known_violations = {"sky130A": {"resistor_currents": {item: {"at_most": 1.2, "why": _WHY}}}}), "isn't a device as the check names it", "\"X1:M3\"")
-    _one(env, _problems(known_violations = {"sky130A": {"resistor_currents": {"R1": {"why": _WHY}}}}), "has no at_most", "which resistor_currents holds")
-    asserts.equals(env, [], _problems(unchecked = {"resistor_currents": _WHY}))
-    _one(env, _problems(unchecked = {"resistor_currents": _WHY}, layout = False), "unchecked: t's resistor_currents can't be unchecked: t has no layout")
+    for check in ("resistor_currents", "preferred_resistor_currents"):
+        for item in ("R1", "X1:R1", "X1/X3:R1"):
+            asserts.equals(env, [], _problems(known_violations = {"sky130A": {check: {item: {"at_most": 1.2, "why": _WHY}}}}))
+        for item in ("R1: V_AB", "R 1", "XX1.R1", "X1/R1", "X1:", "/X1:R1", "X1//X3:R1", "X1:X3:R1"):
+            _one(env, _problems(known_violations = {"sky130A": {check: {item: {"at_most": 1.2, "why": _WHY}}}}), "isn't a device as the check names it", "\"X1:M3\"")
+        _one(env, _problems(known_violations = {"sky130A": {check: {"R1": {"why": _WHY}}}}), "has no at_most", "which %s holds" % check)
+        asserts.equals(env, [], _problems(unchecked = {check: _WHY}))
+        _one(env, _problems(unchecked = {check: _WHY}, layout = False), "unchecked: t's %s can't be unchecked: t has no layout" % check)
     return unittest.end(env)
 
 _resistor_currents_test = unittest.make(_resistor_currents_impl)

@@ -90,6 +90,7 @@ ledare_block(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "preferred_resistor_currents": _NOTHING_TO_READ,
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
@@ -162,6 +163,7 @@ ledare_block(
         "drops": _NO_DROPS,
         "electromigration": _NO_ELECTROMIGRATION,
         "high_voltage_wells": _NO_VOLTAGES,
+        "preferred_resistor_currents": _NO_VOLTAGES,
         "resistor_currents": _NO_VOLTAGES,
         "voltages": _NO_VOLTAGES,
     },
@@ -190,6 +192,7 @@ py_test(
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
         "--voltages=$(rlocationpath :mismatched_gf180mcuD_voltages_report)",
         "--resistor_currents=$(rlocationpath :mismatched_gf180mcuD_resistor_currents_report)",
+        "--preferred_resistor_currents=$(rlocationpath :mismatched_gf180mcuD_preferred_resistor_currents_report)",
         "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
         "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binarypb)",
         "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binarypb)",
@@ -202,6 +205,7 @@ py_test(
         ":mismatched_gf180mcuD_electromigration_report",
         ":mismatched_gf180mcuD_high_voltage_wells_report",
         ":mismatched_gf180mcuD_matching_report",
+        ":mismatched_gf180mcuD_preferred_resistor_currents_report",
         ":mismatched_gf180mcuD_resistor_currents_report",
         ":mismatched_gf180mcuD_symmetry_report",
         ":mismatched_gf180mcuD_voltages_report",
@@ -284,6 +288,7 @@ ledare_block(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "preferred_resistor_currents": _NOTHING_TO_READ,
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
@@ -318,6 +323,7 @@ block_info_test(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "preferred_resistor_currents": _NOTHING_TO_READ,
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
@@ -352,6 +358,7 @@ block_info_test(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "preferred_resistor_currents": _NOTHING_TO_READ,
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
@@ -674,6 +681,7 @@ _TABLE_REPORTS = [
     ("electromigration", "electromigration_report.binarypb"),
     ("voltages", "voltages_report.binarypb"),
     ("resistor_currents", "resistor_currents_report.binarypb"),
+    ("preferred_resistor_currents", "preferred_resistor_currents_report.binarypb"),
     ("high_voltage_wells", "high_voltage_wells_report.binarypb"),
     ("postlayout", "postlayout_report_0.textproto"),
 ]
@@ -690,7 +698,7 @@ check_arguments_test(
         "--unfinishing=tap_distance",
     ] + [
         "--unchecked=%s|%s" % (check, _NOTHING_TO_READ)
-        for check in ("electromigration", "high_voltage_wells", "resistor_currents", "voltages")
+        for check in ("electromigration", "high_voltage_wells", "preferred_resistor_currents", "resistor_currents", "voltages")
     ] + ["--process=gf180mcuD"] + [
         "--report=%s|_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_%s" % (check, file)
         for check, file in _TABLE_REPORTS
@@ -1806,6 +1814,7 @@ ledare_variant(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "preferred_resistor_currents": _NOTHING_TO_READ,
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },

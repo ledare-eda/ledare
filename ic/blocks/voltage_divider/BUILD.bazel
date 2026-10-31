@@ -53,17 +53,25 @@ ledare_block(
 # files' chain of three doesn't: the other side of the one choice of both
 # layouts that depends on the parameters, which units `flipped` turns over,
 # and a picture of its own on each PDK (UNITS2_2_*), as each picture draws
-# one chain. Its whole suite has 17 tests; the qualification sweep reruns
-# the other points on demand (qualification/README.md).
+# one chain. On sky130A its units are 14 um, where the parameter files' are
+# 19 um, so that each carries at most SKY130's preferred 100 uA per um, a
+# guideline, as four units of a length carry less current than three
+# (README.md, "Resistor current"). Its whole suite has 28 tests; the
+# qualification sweep reruns the other points on demand
+# (qualification/README.md).
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
     parameters = {
-        pdk: {
+        "gf180mcuD": {
             "bottom_units": 2,
             "top_units": 2,
-        }
-        for pdk in _PARAMETERS_FILES
+        },
+        "sky130A": {
+            "bottom_units": 2,
+            "top_units": 2,
+            "unit_length": {"um": 14},
+        },
     },
     signoff_table = "signoff/voltage_divider_units2_2.md",
 )

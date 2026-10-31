@@ -1238,16 +1238,17 @@ history.
   conditions.
 
 - **Every check that reads the pool adds its key to every opt-out**
-  (!290). A check's opt-out is a key of `unchecked` (decision 1), and the
-  checks that read the electromigration check's pool have nothing to read
-  where the voltage check hasn't, so 6c's two checks, the resistor
-  currents and the high-voltage wells, added their keys beside
+  (!290, !306). A check's opt-out is a key of `unchecked` (decision 1),
+  and the checks that read the electromigration check's pool have nothing
+  to read where the voltage check hasn't, so 6c's two checks, the
+  resistor currents and the high-voltage wells, added their keys beside
   `voltages` to the three blocks that name it and to Ledare's fixtures in
-  thirteen places, with the same reason twice more, and step 8b's guideline of a
-  resistor's current will add a fourth. *Proposal:* `CHECKS` says which
-  check's opt-out another follows (`opt_out = "voltages"`), so that a
-  target names the pool's checks once, which changes decision 1 and so
-  is the user's.
+  thirteen places, with the same reason twice more, and 8b-3's guideline
+  of a resistor's current added a fourth in sixteen more, the same reason
+  again, and a key in a fixture test's list of the table's arguments.
+  *Proposal:* `CHECKS` says which check's opt-out another follows
+  (`opt_out = "voltages"`), so that a target names the pool's checks
+  once, which changes decision 1 and so is the user's.
 - **A block's picture tests pin positions by column number** (!294).
   Three columns inserted at each side of the StrongARM's pictures, for its
   tap row's columns of `vss` beyond the rows' brackets, moved every
@@ -1807,7 +1808,7 @@ history.
   extracted netlist's marks, which extract.py writes and the runner
   reads, in a module of their own that eda.py imports.
 - **A sign-off answer's message in pdk.proto reruns every spec's
-  planning** (!303). The sign-off answers are in a file that only their
+  planning** (!303, !306). The sign-off answers are in a file that only their
   readers load (decisions/pdks_and_tools.md, "A sign-off answer is in a
   file that only its readers load, ..."), but their messages are in
   pdk.proto, which every program that draws or simulates loads: 8b-2's
@@ -1815,7 +1816,14 @@ history.
   planning actions (1.30 h of action time), 678 merges (0.48 h), and every
   layout, DRC, LVS, extraction and report, in a build of every table, of
   which only the six layouts that `tap_row` moved simulated anything. 8b-3
-  and 8c, each with a sign-off message of its own, would pay it again.
+  (!306) paid it again for a field of `Signoff` of a message that it
+  already had, `ResistorCurrents`: in a build of every sign-off table,
+  1,293 `LedarePlan` actions (1.63 h of action time), 678 `LedareMerge`
+  (0.56 h), 120 spec reports and every layout, DRC, LVS, extraction and
+  check's report, 59 each, about 10 minutes on 32 cores, where its own
+  check's report actions, the new ones, are 59 of seconds each, and no
+  simulation of the 6,894 that the tables read reran. 8c, with a message
+  of its own, would pay it again.
   *Proposal:* the messages of the answers that only checks read in a proto
   of their own, beside the sign-off files, which the descriptor's
   `Signoff` doesn't import, so that a new hazard's message reruns the
@@ -1974,7 +1982,8 @@ history.
   *Proposal:* a sweep's report and table name the commit that they ran
   at, and the record quotes it, so that a change to the simulator or a
   solver's options can list the records whose runs it predates.
-- **A README's figure doesn't name the report that it quotes** (!302).
+- **A README's figure doesn't name the report that it quotes** (!302,
+  !306).
   Refreshing the sky130A figures that the cap moved meant reading every
   README for figures of the tests that state a supply, most of which
   don't name it ("worst over PVT", a table of results), and matching each
@@ -1988,12 +1997,19 @@ history.
   Carlo figures of the Miller OTA's "Matching" and of the double tail's
   and the mirror bank's records, since the samples were dealt by device
   (!191); the mirror bank's smallest margin, of the wrong output; the
-  power switch's worst drop's condition. A qualification table is checked
-  against its reports; a README's table of the same results isn't.
-  *Proposal:* `datasheet --label`, each evaluation of an expectation with
-  its condition; and a README's table of current results generated and
-  checked as the qualification table is, or each figure naming its test,
-  label and condition, so that a check can compare it with the report.
+  power switch's worst drop's condition. 8b-3's refresh of the voltage
+  divider's record and README, whose units moved, took another scratch
+  parser of its sweep's report, for the ratio errors and resistances that
+  the sweep's table prints to three figures and the record to four
+  decimals of a percent, and a scratch reader of its GDS for its pins'
+  sizes, which no report, golden or test's output gives. A qualification
+  table is checked against its reports; a README's table of the same
+  results isn't. *Proposal:* `datasheet --label`, each evaluation of an
+  expectation with its condition; a README's table of current results
+  generated and checked as the qualification table is, or each figure
+  naming its test, label and condition, so that a check can compare it
+  with the report; and a golden's entry naming each pin's layer and
+  rectangle.
 - **A sweep of one variant simulates four conditions at a time** (!304).
   `--workers` defaults to 4, each variant's, whatever the machine: 8b-4's
   sweeps of the Miller OTA's and the folded cascode's lengthened pairs, one

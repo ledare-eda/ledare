@@ -608,10 +608,11 @@ class ResistorFixture:
 
 
 def resistor_fixture(
-    pdk: Pdk, limits: pdk_pb2.ResistorCurrentFigures
+    pdk: Pdk, limits: pdk_pb2.ResistorCurrentFigures, hazard: str
 ) -> ResistorFixture:
     """A resistor of the least length of each resistor class of the PDK,
-    each on ports of its own, and for each that `limits` give a figure of,
+    each on ports of its own, and for each that `limits`, the PDK's answer
+    to `hazard`, give a figure of,
     a DC state that puts its current beyond it, `_BEYOND`, every other's at
     0. Drawn from the figures, as the other fixtures from the PDK's rules, so
     that it serves every PDK whose answer gives them, and Ledare's check
@@ -630,7 +631,9 @@ def resistor_fixture(
     rest = {flat: {"a": 0.0, "b": 0.0, "body": 0.0} for flat, _, _ in devices}
     states: dict[At, Currents] = {}
     for flat, item, device in devices:
-        held = resistor_currents.figure(limits, device.pdk_resistor.device_class)
+        held = resistor_currents.figure(
+            limits, device.pdk_resistor.device_class, hazard
+        )
         if held.WhichOneof("figure") != "at_most_ma_per_um":
             continue
         width = resistor_currents.width_um(device.pdk_resistor)

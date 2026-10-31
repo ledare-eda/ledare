@@ -236,12 +236,13 @@ class ReportsTest(unittest.TestCase):
         )
 
     def test_the_checks_beside_the_voltage_check(self) -> None:
-        """The resistor current and high-voltage wells' tests, which read the
-        pool as the voltage test does: the block's spec declares no DC state
-        and no activity, so each requires its opt-out, which every entry then
-        names nothing of."""
+        """The resistor current test, its guideline's and the high-voltage
+        wells', which read the pool as the voltage test does: the block's
+        spec declares no DC state and no activity, so each requires its
+        opt-out, which every entry then names nothing of."""
         for check, item in (
             ("resistor_currents", "R1|1.2"),
+            ("preferred_resistor_currents", "R1|1.2"),
             ("high_voltage_wells", "vdd|"),
         ):
             with self.subTest(check=check):
@@ -463,6 +464,7 @@ if __name__ == "__main__":
         "electromigration",
         "voltages",
         "resistor_currents",
+        "preferred_resistor_currents",
         "high_voltage_wells",
     ):
         parser.add_argument("--" + flag, required=True)
