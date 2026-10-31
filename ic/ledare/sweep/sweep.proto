@@ -109,15 +109,16 @@ message VariantReport {
 
   // The checks that read the electromigration check's pool beside it, each
   // in the field named by its key (`_POOL_CHECKS` in ic/ledare/ledare.bzl;
-  // the sweep's `--pool-check`), as its program writes it given the
-  // variant's pool (`Pool` in sweep.py), which the electromigration check
-  // simulated, or a schematic_only sweep, which runs all but those that read
-  // the cells, simulated for them; without what the block lists. Where the
-  // pool couldn't be simulated, or the program failed, the report holds its
-  // cell, its process and why, in its `error`. A check that the sweep runs
-  // needs a field here, of its report's message, which has the strings
-  // `cell`, `pdk`, `error` and `unchecked`, why it had nothing to measure,
-  // as every such report has: the sweep checks it as it starts.
+  // the sweep's `--pool-check`), as its program's function of what it
+  // measures from (`measure`), which its command line calls too, gives it
+  // of the variant's pool (`Pool` in sweep.py), which the electromigration
+  // check simulated, or a schematic_only sweep, which runs all but those
+  // that read the cells, simulated for them; without what the block lists.
+  // Where the pool couldn't be simulated, or the check failed, the report
+  // holds its cell, its process and why, in its `error`. A check that the
+  // sweep runs needs a field here, of its report's message, which has the
+  // strings `cell`, `pdk`, `error` and `unchecked`, why it had nothing to
+  // measure, as every such report has: the sweep checks it as it starts.
   VoltagesReport voltages = 16;
   ResistorCurrentsReport resistor_currents = 17;
   HighVoltageWellsReport high_voltage_wells = 18;

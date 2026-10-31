@@ -15,35 +15,26 @@ that the check simulates nothing of its own (given no pool, as tests and
 scratch code run it, it simulates them itself), and writes its
 VoltagesReport, binary, whether or not the block passes, without what the
 target lists, as every program of a check that only reads the pool does
-(pool.py's `main`). Its test, `:<block>_<pdk>_voltages`, is
-ic/ledare/layout/reading.py's `voltages`, with voltages_reading.py's
-verdict, which this program doesn't contain.
+(pool.py's `main`): the report of `measure`, the check's function of what
+it measures from, which a sweep calls too. Its test,
+`:<block>_<pdk>_voltages`, is ic/ledare/layout/reading.py's `voltages`,
+with voltages_reading.py's verdict, which this program doesn't contain.
 """
 
 from __future__ import annotations
 
-import argparse
 import sys
 from collections.abc import Sequence
-from typing import Any
 
-from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.electromigration.simulation import simulated_voltages, voltages
 from ic.ledare.layout.signoff import pool, voltages_report_pb2
 from ic.ledare.layout.signoff.voltages import measure_target
-from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.spec.spec import Spec
 
 
-def measure(
-    args: argparse.Namespace,
-    pdk: pdk_lib.Pdk,
-    package: circuit_pb2.Package,
-    spec: Spec[Any, Any] | None,
-) -> voltages_report_pb2.VoltagesReport:
+def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
     """The check's report of the block's voltages."""
-    read = pool.reader(args, voltages, simulated_voltages)
-    return measure_target(package.top, pdk, spec, args.block, read)
+    read = pool.reader(given.simulations, voltages, simulated_voltages)
+    return measure_target(given.package.top, given.pdk, given.spec, given.target, read)
 
 
 def main(argv: Sequence[str]) -> int:

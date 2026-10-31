@@ -2383,8 +2383,10 @@ order in which they're built, below the list.
    - `signoff` runs the sign-off checks' action's code on each variant's
      cell and circuit; `volts` runs the programs of the checks that read
      the electromigration check's pool beside it, as their actions run
-     them, given the variant's pool, which the variant simulates once and
-     the electromigration check reads too. Each counts as
+     them (since !314 by each one's function of what it measures from,
+     which its command line calls too, rather than by its command line),
+     given the variant's pool, which the variant simulates once and the
+     electromigration check reads too. Each counts as
      `known_violations` keys the shortfalls, with those that the block
      lists: the voltages by the node and the cause, as a block lists them
      since step 7c, so the inverter's `volts` is 2 on gf180mcuD and 3 on
