@@ -703,27 +703,32 @@ signoff {
     }
   }
   # CO.6iii (7.12), "Minimum Metal1 overlap of contact on all sides for
-  # minimum contact resistance variation (guideline)", 0.12 um, which the
-  # deck doesn't code (drm_16, "Rules not coded"). Ledare holds it on the
-  # contacts of matched devices alone, transistors and resistors, and the
-  # rows and the resistors draw it there (decided by the user, 2026-10-30;
+  # minimum contact resistance variation (guideline)", 0.12 um, and the
+  # third items of Vn.3 and Vn.4 (7.14, "Vian (where n = 1 to 5)"), "Minimum
+  # Metaln overlap of Vian on all sides for minimum Vian resistance
+  # variation (guideline)" and "Minimum Metal[n+1] overlap of Vian on all
+  # sides for minimum Vian resistance variation (guideline)", 0.12 um each,
+  # which the deck doesn't code (drm_16, "Rules not coded"). Ledare holds
+  # them on the cuts of matched devices alone, transistors and resistors:
+  # their contacts, under the Metal1 straps and heads that the rows and the
+  # resistors draw at 0.12 um, and every Via1 on the Metal1 that joins them,
+  # whose Metal1 and Metal2 the lowering draws at 0.12 um (decided by the
+  # user, 2026-10-30 and 2026-10-31;
   # ic/ledare/layout/signoff/matched_cuts.py), so the answer is the
-  # descriptor's, as they read it. The third items of Vn.3 and Vn.4 (7.14)
-  # ask the same of Metaln and of Metal[n+1] over Vian, "for minimum Vian
-  # resistance variation (guideline)", but no via is a matched device's cut
-  # here: the straps that the rows and the resistors draw over its contacts
-  # are Metal1 alone, and the routing's vias beyond them aren't held. So the
-  # answer gives the contact's figure alone: the user left a matched strap's
-  # first via out of the device's cuts on 2026-10-31, and holding Vn.3iii and
-  # Vn.4iii there is a follow-up, to measure first
-  # (proposals/done/signoff.md, step 8c).
+  # descriptor's, as they read it. The vias beyond that Metal2 are the
+  # routing's, which a device's guideline doesn't hold, so Via2 to Via4 have
+  # no figure here.
   matched_cuts {
     source:
-      "GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched "
-      "device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii)"
+      "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, "
+      "of Via1, the first via above a matched device's Metal1)"
     guideline: true
     limits {
       enclosures { cut: "contact" layer: "m1" enclosure_nm: 120 }
+      # Vn.3iii, n = 1: Metal1 over Via1.
+      enclosures { cut: "via1" layer: "m1" enclosure_nm: 120 }
+      # Vn.4iii, n = 1: Metal2 over Via1.
+      enclosures { cut: "via1" layer: "m2" enclosure_nm: 120 }
     }
   }
   # The design manual's 14.1 gives the MOSFETs' figures, for their life: the

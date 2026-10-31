@@ -61,6 +61,7 @@ py_library(
             "//ic/ledare/pdk:gf180mcuD",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/pdk:sky130A",
+            "//ic/ledare/schematic",
             "@pypi//scipy",
         ],
     )
@@ -68,6 +69,7 @@ py_library(
         "authoring",
         "conflict",
         "constraints",
+        "matched_vias",
         "metric",
         "native_access",
         "orders",

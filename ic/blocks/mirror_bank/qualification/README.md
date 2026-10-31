@@ -42,14 +42,16 @@ symmetry, and every edit that the edit tools accept.
 
 ## Construction and support boundary
 
-Six native rows of the common-centroid array, each with a native dummy finger
-at each end, stand between four `vss` tap rows. Their gaps are `auto`,
-which the lowering widens to the room that the picture needs: at the
-base, 250 nm between an outer row and its tap row and 610 nm between the
-rows of an outer pair on GF180 (the middle pair's 230 and 510 nm; 355 and
-280 nm before step 8c's metal around the matched contacts), and
-510 and 710 nm on SKY130 (270 and 500 nm); each size derives its own.
-The layout stated 840 and 2060 nm, and 600 and 1520 nm, before.
+Six native rows of the common-centroid array, each with a native dummy
+finger at each end, stand between four `vss` tap rows. Their gaps are
+`auto`, which the lowering widens to the room that the picture needs: at
+the base, 370 nm between an outer row and its tap row and 730 nm between
+the rows of an outer pair on GF180 (the middle pair's 230 and 1070 nm;
+250, 610, 230 and 510 nm before !317's metal around the matched devices'
+first via1s, and the middle pair's 355 and 280 nm before step 8c's around
+their contacts), and 510 and 710 nm on SKY130 (270 and 500 nm); each size
+derives its own. The layout stated 840 and 2060 nm, and 600 and 1520 nm,
+before.
 
 The picture is drawn for four reference fingers (`unit.fingers *
 unit.multiplier * reference_units == 4`), one a place, so that each unit
@@ -77,21 +79,22 @@ geometric rules, unequal diffusion lengths, unequal second moments and
 unequal gate-metal coverage, and of equal per-finger coupling, as
 `known_violations` lists ([README](../README.md#matching)).
 
-Nominal wiring capacitances, from the LVS-verified extractions, measured on
-2026-10-25 with the repository's pinned tools, at the derived gaps (at the
-gaps stated before, on 2026-10-24, in parentheses), but GF180's outside the
-parentheses, the block's extraction's of 2026-10-31, after step 8c's metal
-around the matched contacts (proposals/done/signoff.md):
+Nominal wiring capacitances, from the LVS-verified extractions, measured
+on 2026-10-25 with the repository's pinned tools, at the derived gaps (at
+the gaps stated before, on 2026-10-24, in parentheses), but GF180's
+outside the parentheses, the block's extraction's of 2026-10-31, after
+step 8c's metal around the matched contacts (proposals/done/signoff.md)
+and !317's around their first via1s:
 
 | Wiring | GF180 | SKY130 |
 |---|---:|---:|
-| C(ibias, outa / outb), fF | 1.507 / 1.499 (1.067 / 1.057) | 2.038 / 2.022 (1.647 / 1.634) |
-| C(vss, outa / outb), fF | 0.653 / 0.661 (1.008 / 1.021) | 1.497 / 1.510 (1.906 / 1.920) |
-| C(outa, outb), fF | 1.647 (1.623) | 1.562 (1.549) |
-| Sum C(outputs, ibias), fF | 7.394 (5.467) | 10.530 (8.760) |
-| C(ibias, vss), fF | 112.900 (91.566) | 107.337 (109.180) |
-| C(outc, vss), fF | 6.248 (7.600) | 7.349 (8.255) |
-| C(outd, vss), fF | 6.575 (8.211) | 8.235 (9.262) |
+| C(ibias, outa / outb), fF | 1.423 / 1.415 (1.067 / 1.057) | 2.038 / 2.022 (1.647 / 1.634) |
+| C(vss, outa / outb), fF | 0.741 / 0.755 (1.008 / 1.021) | 1.497 / 1.510 (1.906 / 1.920) |
+| C(outa, outb), fF | 1.643 (1.623) | 1.562 (1.549) |
+| Sum C(outputs, ibias), fF | 7.342 (5.467) | 10.530 (8.760) |
+| C(ibias, vss), fF | 111.821 (91.566) | 107.337 (109.180) |
+| C(outc, vss), fF | 6.472 (7.600) | 7.349 (8.255) |
+| C(outd, vss), fF | 6.846 (8.211) | 8.235 (9.262) |
 
 These sum the extracted SPICE `C` elements between two nets, grouping
 resistive subnodes such as `outb.n2` back into `outb`, and exclude intrinsic
@@ -107,7 +110,8 @@ checked by `bazel test //...`, so the others are sweep points, not qualified
 variants, and their results below are those of the last run, on 2026-10-26,
 with the gaps `auto` and the array's symmetry top to bottom stated (the
 base's from its own tests; on GF180, the other points' are before step
-8c's metal around the matched contacts, until the sweep runs again). On
+8c's metal around the matched contacts and !317's around their first
+via1s, until the sweep runs again). On
 SKY130 the two tests that state the supply, the ratios and the output
 range, which `pvt` takes to 1.1 of it, ran again at every point on
 2026-10-30, at 1.95 V, 1.083 of it, where the spec now caps that supply,
@@ -135,7 +139,7 @@ them. No limit or sample population changes to accept the point.
 
 | Point | GF180 area (µm²) | SKY130 area (µm²) | Last sweep |
 |---|---:|---:|---|
-| Base | 1588.32 | 1500.29 | Passes on both PDKs |
+| Base | 1691.91 | 1500.29 | Passes on both PDKs |
 | Unit width 3.6 µm | 1522.14 | 1348.79 | Passes on both PDKs |
 | Unit width 4.4 µm | 1619.26 | 1517.13 | Passes on both PDKs |
 | Unit length 7.2 µm | 1416.21 | 1363.40 | Passes on GF180; on SKY130 its schematic Monte Carlo and, after layout, `outc`'s highest output fail |

@@ -45,7 +45,7 @@ layout (the worst case over each test's conditions):
 |---|---|---|---|---|
 | Current ratio (target 2) | 2.060 | 2.059 | 2.081 | 2.081 |
 | Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 40.6 µA | 40.9 µA | 40.9 µA |
-| Area (at most 45.8 µm², 65.5 µm²) | 28.4 µm² | | 40.2 µm² | |
+| Area (at most 45.8 µm², 65.5 µm²) | 28.4 µm² | | 42.0 µm² | |
 | 3-sigma ratio spread, 40 samples (its 95 % bound; at most 15 %) | 10.9 % (13.4) | 10.9 % (13.4) | 9.2 % (11.4) | 9.1 % (11.2) |
 
 The spread before and after layout is of the same samples: each

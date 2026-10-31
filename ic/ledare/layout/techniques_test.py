@@ -245,5 +245,20 @@ class ColumnsTest(unittest.TestCase):
         self.assertEqual(techniques._columns(tech, [strip, *other], "m3"), [])
 
 
+class ArrayPadTest(unittest.TestCase):
+    def test_a_pad_at_the_matched_figure_is_a_pad(self) -> None:
+        """A width's check counts metal no bigger than an array's cuts and
+        the PDK's figure for a matched device's cuts, 0.12 um, as their
+        pad, not a wire; metal past it is a wire."""
+        tech = testing.tech("gf180mcuD")
+        cuts = [
+            Shape("via1", Rect(0, 0, 260, 260), "n"),
+            Shape("via1", Rect(520, 0, 780, 260), "n"),
+        ]
+        box = Rect(0, 0, 780, 260)
+        self.assertTrue(techniques._array_pad(tech, "m2", box.grown(120), cuts))
+        self.assertFalse(techniques._array_pad(tech, "m2", box.grown(130), cuts))
+
+
 if __name__ == "__main__":
     unittest.main()

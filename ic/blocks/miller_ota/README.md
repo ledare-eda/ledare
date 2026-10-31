@@ -604,7 +604,7 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **64.95 × 32.02 µm (2080 µm²) on gf180mcuD**, its
+section 3 and step 7): **65.13 × 32.77 µm (2134 µm²) on gf180mcuD**, its
 supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
 electromigration limits (see [Electromigration](#electromigration)), its
 frames aligned at their bottom rails (see [The bottom rails on one

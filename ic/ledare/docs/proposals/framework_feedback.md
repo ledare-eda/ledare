@@ -521,6 +521,40 @@ history.
   to it. *Proposal:* the lowering re-reads the rule as it widens
   the gaps, which only grows the space and never lowers what the rules
   allow, or reports that a placement bound would raise it.
+- **Two joins of a matched device's Metal1 that the lowering doesn't see**
+  (!317). The lowering holds at the figure every via whose Metal1 its
+  graph joins to a matched device's strap, head or terminal, as the
+  matched cuts' check reads the cell's Metal1 by connectivity; two joins
+  are the check's alone. A parent's Metal1 joined to a child's matched
+  device: the parent's lowering knows its own rows' matched pins, not a
+  child's, so a via that it stands on Metal1 joined to a child's matched
+  strap keeps the layers' own pads (the DAC comparator, which places the
+  StrongARM, has none short). A frame's tap rail whose matched devices
+  stand in another frame: the rows draw a rail on a matched net tall
+  enough for a first via's pad only where a matched group of its own frame
+  is on that net (`native._rail_width`), so a rail that the routing joins
+  to another frame's matched devices stays at the least (the Miller OTA,
+  whose rows stand in frames, has none short). *Proposal:* a child's
+  layout marks the pins of its matched devices' metal for its parent, as
+  the rows mark their own (`NativeRows.matched`), and the frames read
+  every frame's matched nets before they draw their rails.
+- **A filled cut's metal stops where the track ends** (!317). At a matched
+  device's first via, two cuts held to 0.12 µm of Metal2 need Metal2
+  0.12 µm past the second, where the picture's track ends beside the via:
+  at 7 items of the current DAC's, the folded cascode's and the
+  preamplifier's gates the fill keeps one cut, and the redundant cuts read
+  the room for a second at the matched figure, so that the two guidelines
+  agree. *Proposal:* the fill draws Metal2 past a track's end where it
+  keeps its space from other nets' metal, as it already draws the metal
+  across the track (`_contact_cuts`).
+- **A filled via thins its cuts by its own surroundings, so mirror images
+  may keep unlike counts** (!317). `_contact_cuts` drops a matched via's
+  cuts, furthest from its one cut first, until its metal keeps its space
+  from what stands beside it; where two vias that the picture draws as
+  mirror images have unlike neighbours, they keep unlike counts, which
+  only the symmetry test would catch, through their resistances. None does
+  in today's layouts. *Proposal:* thin the vias of a correspondence
+  together, to the count that both keep.
 
 ## Footguns
 
@@ -1029,6 +1063,19 @@ history.
   *Proposal:* the reports say whose reason it is, the block's or the
   PDK's, in a field of its own, so that the table rates by it rather than
   by the path that brought it.
+- **A free column moves over a matched row's gates when the orders that
+  `draw` adds change** (!317). The StrongARM's clock columns, which
+  nothing but the orders places, stood 1.12 µm from the axis between the
+  input pair's gates under step 8c's rows, held there by an order that
+  `draw` added against the input's column; once the outputs' first via1s
+  had 0.5 µm pads, `draw` added others instead, and the columns stood
+  0.56 µm from it, over the gates, 9.33 % of each member's gate area under
+  the clock's m3. Only the matching test said so, after layout; a spacing
+  from the tail's metal that happens to land the columns over the drains
+  put them back (`_CLOCK_COLUMNS`). *Proposal:* a statement that keeps a
+  net's metal off a row's gates, which a picture can't state as `clear`
+  where the net's columns cross the row, and explain listing the free
+  columns that stand over a matched row's gates.
 
 ## Usability and ergonomics
 
@@ -2171,6 +2218,14 @@ history.
   it simulated and how many it read from the run's shared results
   (session_cache.py's `execute` can count both), which the progress line
   prints.
+- **A size variant that a change stops drawing is an entry of its golden,
+  which passes** (!317). The StrongARM's and its four tracks' `reset
+  fingers+1` and `reset fingers*2` on gf180mcuD, which drew before !317,
+  record a 5 nm conflict in their goldens: the rows' room for the first
+  vias' pads widened their PMOS row a grid step past the column that the
+  pair's `M10` drain holds. Only the goldens' diffs showed them.
+  *Proposal:* the size variants' golden test prints the entries that drew
+  before and don't now, as a summary line beside its diff.
 
 ## Deferred
 

@@ -888,6 +888,17 @@ class Layout:
         in any of its matched groups."""
         return circuit_intents.matched_members(self.schematic.module)
 
+    def _matched_terminals(self) -> frozenset[Shape]:
+        """The terminals of the matched resistors that `resistors` drew,
+        where they are: their heads, whose first via above the lowering
+        encloses by the PDK's figure (`passives.Terminal.matched`)."""
+        return frozenset(
+            t.shape.transformed(placed.transform)
+            for placed in self._devices
+            for t in placed.drawing.terminals
+            if t.matched
+        )
+
     def _resistors(self) -> dict[str, circuit_pb2.PdkResistor]:
         """The schematic's PDK resistors, by name."""
         return {
@@ -1198,11 +1209,14 @@ class Layout:
             )
         found = [(name, self._device(name, "pdk_resistor")) for name in names]
         try:
-            drawing = passives.resistors(
+            drawing = passives.matched_heads(
                 self.tech,
-                [(name, device.pdk_resistor) for name, device in found],
-                flipped,
-                self._matched(),
+                passives.resistors(
+                    self.tech,
+                    [(name, device.pdk_resistor) for name, device in found],
+                    flipped,
+                    self._matched(),
+                ),
             )
         except passives.PassivesError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error

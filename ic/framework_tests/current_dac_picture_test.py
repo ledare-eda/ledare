@@ -117,9 +117,12 @@ COVERED = (
 # By PDK: the lowerings that draw() makes, how many orders it completes,
 # and their digest, which the failure lists to re-pin. On gf180mcuD, vss's
 # wires 0.5 um wide ask the proof for orders that its least width didn't
-# (3 lowerings and 7 orders, as on sky130A), a pass of them a lowering.
+# (3 lowerings and 7 orders, as on sky130A), a pass of them a lowering;
+# and since !317, the first via1s on the matched rows' metal, and on the
+# tap rails that the routing joins to it, enclose their cuts by 0.12 um,
+# whose pads ask for more (27 lowerings and 37 orders before).
 DRAWS = {
-    "gf180mcuD": (27, 37, "12a01eb0605e77ad"),
+    "gf180mcuD": (37, 66, "c3da90a2b07419d6"),
     "sky130A": (3, 7, "3aeb9dda31805027"),
 }
 
@@ -127,21 +130,21 @@ DRAWS = {
 # them; the array's are their own images top to bottom (SYMMETRY).
 GAPS = {
     "gf180mcuD": (
-        1765,
-        910,
-        1765,
-        910,
-        2425,
-        1580,
-        265,
-        610,
-        265,
-        265,
-        1270,
-        265,
-        265,
-        610,
-        265,
+        2065,
+        1040,
+        2065,
+        1040,
+        2735,
+        1710,
+        385,
+        620,
+        385,
+        385,
+        1290,
+        385,
+        385,
+        620,
+        385,
     ),
     "sky130A": (
         1760,

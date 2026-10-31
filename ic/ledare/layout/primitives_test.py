@@ -256,5 +256,46 @@ class ViaTest(unittest.TestCase):
                 )
 
 
+class MatchedViaTest(unittest.TestCase):
+    """A first via above a matched device's metal, whose pads enclose its
+    cuts by gf180mcuD's figure, 0.12 um by m1 and by m2 (`around`)."""
+
+    tech = Tech(pdk_lib.load("gf180mcuD"))
+    around = {"via1": {"m1": 120, "m2": 120}}
+
+    def test_each_pad_encloses_the_cut_by_the_figure(self) -> None:
+        shapes = primitives.via(self.tech, "m1", "m2", 0, 0, "n", around=self.around)
+        pads = {s.layer: s.rect for s in shapes if s.layer in ("m1", "m2")}
+        square = Rect(-250, -250, 250, 250)
+        for layer, pad in pads.items():
+            with self.subTest(layer):
+                self.assertTrue(pad.contains(square), pad)
+
+    def test_an_array_stands_within_its_region_by_the_figure(self) -> None:
+        """At the layers' own enclosure an array stands 60 nm within its
+        region, at the figure 120 nm: a 1.02 um region holds two by two
+        cuts at the figure, a 0.9 um one a single cut."""
+        self.assertEqual(primitives.array_inset(self.tech, "via1", ["m1", "m2"]), 60)
+        self.assertEqual(
+            primitives.array_inset(
+                self.tech, "via1", ["m1", "m2"], self.around["via1"]
+            ),
+            120,
+        )
+        for side, count in ((1020, 4), (900, 1)):
+            with self.subTest(side=side):
+                shapes = primitives.via(
+                    self.tech,
+                    "m1",
+                    "m2",
+                    0,
+                    0,
+                    "n",
+                    regions={"via1": Rect.centered(0, 0, side, side)},
+                    around=self.around,
+                )
+                self.assertEqual(sum(s.layer == "via1" for s in shapes), count)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -660,6 +660,7 @@ py_test(
         ":main",
         ":signoff",
         ":tap_distance_testing",
+        "//ic/ledare:units_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",

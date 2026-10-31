@@ -155,20 +155,24 @@ cuts (the strips are one cut tall).
 side: the rows draw a matched transistor's sources' and drains' straps and
 its heads' pads around their contacts by it, and the resistors a matched
 resistor's heads'; a row with a matched transistor keeps its heads and its
-groups that don't share diffusion as far apart as those need; no other
-device's cuts are drawn otherwise (decided by the user, 2026-10-30,
-proposals/done/signoff.md's decision 15 and its step 8c).** GF180MCU's CO.6iii
+groups that don't share diffusion as far apart as those need, and as the
+pads of the first vias on its straps need, which the lowering draws by the
+figure, at a mirrored row's axis too; a matched resistor's head holds two
+such vias side by side; a tap row's rail on a matched group's net is as
+tall as such a via's pad; no other device's cuts are drawn otherwise
+(decided by the user, 2026-10-30, proposals/done/signoff.md's decision 15
+and its step 8c; the first vias' room since !317).** GF180MCU's CO.6iii
 asks for 0.12 um of metal around a contact "for minimum contact resistance
-variation", a guideline that the sign-off check holds on matched devices'
-cuts (verification.md, "The matched cuts hold each matched device's
-contacts ..."; its Vn.3iii and Vn.4iii ask the same of a via, which no
-matched device's cut is there), and the user had the rows draw it there,
-so that the blocks comply. The figure is the descriptor's
+variation", and its Vn.3iii and Vn.4iii the same of a via, guidelines that
+the sign-off check holds on matched devices' cuts, their contacts and
+every Via1 on the Metal1 that joins them (verification.md, "The matched
+cuts hold each matched device's contacts ..."), and the user had the rows
+draw them there, so that the blocks comply. The figure is the descriptor's
 (`Signoff.matched_cuts`, `Tech.matched_enclosure`; pdks_and_tools.md, "A
-PDK's matched cuts are each cut's conductors and the least metal around it,
-..."), as the tap distance is, so that the rows and the check hold to one
-rule; a matched device is a member of any of its module's matched groups
-(`intents.matched_members`), which `Layout` gives `place_rows`,
+PDK's matched cuts are each cut's conductors and the least metal around
+it, ..."), as the tap distance is, so that the rows and the check hold to
+one rule; a matched device is a member of any of its module's matched
+groups (`intents.matched_members`), which `Layout` gives `place_rows`,
 `place_frames` and `resistors` (`mos.Group.matched`). In `mos_row`:
 - a matched group's straps over its contacts, up to "m1", enclose the cuts
   below and above them by the figure on every side (`_strap_stack`), on
@@ -183,21 +187,60 @@ rule; a matched device is a member of any of its module's matched groups
   that don't share diffusion stand as far apart as their end regions'
   straps need (`_apart`), 50 nm more between two matched ones, and a
   mirrored row's halves likewise at the axis;
+- a matched group's top strap, "m1", keeps its neighbours' straps away as
+  if it were as wide as the pad of the first via that the routing lands on
+  it, the via1 and the figure each side, 0.50 um on gf180mcuD
+  (`Dimensions.room`, which `_apart` and a mirrored row's axis read), as
+  the lowering draws that pad by the figure, wider than the 0.46 um strap
+  (authored_routing.md, "A contact's via is as many cuts as fit ..."): the
+  StrongARM's two `outp` collectors on neighbouring PMOS straps, 0.69 um
+  apart, were 0.04 um short of their pads and Metal1's space; and a
+  mirrored row's halves keep the Metal2 pads of those vias, 0.50 um, their
+  space across the axis (`building.axis_clearance`), where a variant of
+  the double tail's latch fell 0.05 um short;
+- a tap row's rail on the net of a matched group's strap is no less tall
+  than holds as many rows of a first via's cuts at the PDK's figure as of
+  another via's at the layers' own enclosure (`native._rail_width`,
+  `primitives.array_inset`), and no taller: 0.50 um on gf180mcuD where
+  0.38 um is the least that holds a via's pad, one row, and 1.02 um where
+  a block states 0.9 um (`rail_widths`, the Miller OTA's), two rows, where
+  a stated height that holds them already stays, as the lowering draws by
+  the figure every via that the routing stands on a rail that it joins to
+  a matched device's sources (authored_routing.md, "A matched device's
+  first vias, ..."): at 0.38 um their pads, which the rail's window holds,
+  didn't fit, and seven layouts didn't draw; at 0.9 um the Miller OTA's
+  rail vias held one row of cuts where they had two, 0.206 mA a cut
+  against the electromigration limit's 0.18 mA;
 - a PDK that answers the hazard unchecked, as sky130A, draws a matched
   group as any other (`Tech.holds_matched_cuts`), and one that doesn't
   answer it, or answers it by a deck, is an error, as the rows draw by the
   figure.
 
 The resistors (passives.py) enclose a matched resistor's head contacts
-likewise, which costs the voltage divider no area. What the rows' change
+likewise, which costs the voltage divider no area, and a row of resistors,
+or `Layout.resistors`, draws a matched resistor's terminal's Metal1 as
+wide as two first vias side by side, each within it by the figure,
+1.02 um on gf180mcuD, wider than the 1 um strip (native.py,
+`_resistor_row`; passives.py, `matched_heads`), as the divider leaves
+each head by two vias for its electromigration limits, which 0.93 um held
+only at Metal1's own enclosure; at no area. What the rows' change
 cost each gf180mcuD layout, and the placements that two blocks state for
 it, are proposals/done/signoff.md's step 8c and blocks.md's entries of the
 preamplifier and the StrongARM. *Rejected:* every cut by the descriptor's
 own enclosures (decision 15: 8 of 25 layouts needed a picture edit, for
 every device's cuts, where only matched ones' resistance varying is
-mismatch); sources and drains alone, sparing the heads (cheaper, but CO.6iii
-holds every contact; verification.md's entry gives its figures); the gate
-terminal's strap as wide as a matched head's pad (tried for the
+mismatch); a matched strap drawn as wide as its first via's pad (more
+Metal1 along every strap, where the room is needed beside the via alone,
+and the pad encloses a via past the strap's ends, which a wider strap
+doesn't); one via per matched resistor's head (its electromigration limits
+need two) and wider strips (another resistance, which the divider's sweep
+chose); a rail as tall only where a via that the routing joins to a
+matched device lands on it (the rows don't know where the routing lands,
+and the rails that a matched net's routing doesn't land on cost a grid
+step or two of height, which the blocks' `rail_widths` can't lower past
+the pad); sources and drains alone, sparing the heads (cheaper, but
+CO.6iii holds every contact; verification.md's entry gives its figures);
+the gate terminal's strap as wide as a matched head's pad (tried for the
 StrongARM's notch: the notch was another pad's); each head at a height of
 its own (heads of one row stand on one line, which the row's routing and
 its neighbours' heads read); the head's contacts inset so that its pad

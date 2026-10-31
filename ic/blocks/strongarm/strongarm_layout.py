@@ -273,34 +273,33 @@ TECHNIQUES = (spacing("clk", ("outp", "outn"), times=2),)
 # test_coupling; README.md, "The clock kept from the outputs"). It is the
 # channel of the internal nodes, the latch's drains and the clock's jog,
 # where the jog runs under the outputs' drain tracks at twice m2's least
-# spacing, the least that TECHNIQUES keeps. Since the matched transistors'
-# contacts are enclosed by 0.12 um of m1 on every side (CO.6iii, step 8c of
-# proposals/done/signoff.md), the outputs' drain straps 0.46 um wide, the
-# ceiling is 540 aF, re-derived as the user asked on 2026-10-31
-# (requirements/gf180mcuD.txtpb). The coupling into each output, with
-# the gates' channel at 1100 nm: 549.7 aF at the 1000 nm that auto derives,
-# 546.8 at 1050 nm, 545.5 at 1075, 545.0 at 1085 and 544.5 at 1095, over the
-# ceiling; 534.8 at 1100 nm, where it drops by 9.7 aF from 1095, a step that
-# a small change near the jog may move; then smoothly, 533.0 at 1150 nm,
-# 531.5 at 1195 and 531.3 at 1200. The gap is 1200 nm, as on main, 100 nm
-# clear of the step, which keeps 8.7 aF (1.6 %) within the ceiling, at
-# least the 1.8 aF that the block had before step 8c (decisions/blocks.md,
-# "The StrongARM's rows are as near as its routing lets them, ..."). A
-# change near the jog measures it again. On sky130A, auto keeps the
-# coupling within its ceiling.
+# spacing, the least that TECHNIQUES keeps. It is 1200 nm, the gap that it
+# had before, clear by 100 nm of the step below it, where a small change
+# near the jog may move the coupling by 10 aF, and leaving at least the
+# 1.8 aF within the ceiling that the block had before step 8c
+# (decisions/blocks.md, "The StrongARM's rows are as near as its routing
+# lets them, ..."). Since every first via1 on the metal of a matched
+# device's net is enclosed by 0.12 um of m1 and m2 on every side (Vn.3iii
+# and Vn.4iii, !317), the outputs' own among them, and the clock's columns
+# stand off the pair's gates (_CLOCK_COLUMNS), the ceiling is 570 aF,
+# re-derived at 1200 nm (requirements/gf180mcuD.txtpb), and the four tracks'
+# 600 aF (requirements/four_tracks/): the clock couples 562.8 aF into each
+# output, 7.2 aF (1.3 %) within it, and the four tracks 596.5 aF, 3.5 aF
+# (0.6 %) within theirs. A change near the jog measures it again. On
+# sky130A, auto keeps the coupling within its ceiling.
 _LATCH_TO_TAP = {"gf180mcuD": at_least(1200)}
 
-# The gates' channel between the PMOS row and the latch, on gf180mcuD, at
-# least 1100 nm rather than auto, since the latch's matched transistors' head
-# pads enclose their contacts by 0.12 um on every side (CO.6iii,
-# decisions/rows.md): the latch's outp gate head, 0.46 um wide at x -0.745,
-# reaches under the PMOS row's outp gate access, whose landing stands in its
-# contact's lane at x -0.40, by 15 nm across, and below it by less than m1's
-# spacing, a notch of one net that no fill as narrow as 15 nm may close (the
-# lowering's `_native_notches`): at 1000 nm it was still there. The landing
-# can't move across, as its x is its contact's. At 1100 nm the latch stands
-# m1's spacing below it. On sky130A the heads draw as before.
-_GATES = {"gf180mcuD": at_least(1100)}
+# The clock's metal kept three times each layer's least spacing from the
+# tail's, on gf180mcuD, so that the clock's columns C and D, which rise
+# from the tail's gate past the pair to the jog, stand 1.12 um either side
+# of the axis, over the pair's drains, rather than 0.56 um, against the
+# tail's column, over the pair's gates: there 9.33 % of each member's gate
+# area was under the clock's m3, past the matching test's 1 % of no
+# unrelated metal. Nothing but the orders fixes the columns' x (README.md,
+# "The clock kept from the outputs"); twice the spacing would leave them
+# over the gates' edges. On sky130A they run over the gates, a shortfall
+# that known_violations lists (BUILD.bazel).
+_CLOCK_COLUMNS = {"gf180mcuD": (spacing("clk", "tail", times=3),)}
 
 
 def place_strongarm(layout: Layout) -> NativeRows:
@@ -310,11 +309,11 @@ def place_strongarm(layout: Layout) -> NativeRows:
     which each lowering widens to the room that its routing needs, top to
     bottom none above the PMOS row, whose tracks are over it; the gates'
     channel, as tall as the clock's spacing from the outputs (TECHNIQUES)
-    needs, and at least _GATES; the internal nodes', the latch's drains'
-    and the clock's jog, at least _LATCH_TO_TAP; none between vss2 and the
-    pair, whose tracks are over it; the tail's clock and, below it, the
-    inputs' jogs; and none for the tail's straps (`Layout.native_rows`
-    gives the rows as drawn)."""
+    and the matched heads' first vias need; the internal nodes', the
+    latch's drains' and the clock's jog, at least _LATCH_TO_TAP; none
+    between vss2 and the pair, whose tracks are over it; the tail's clock
+    and, below it, the inputs' jogs; and none for the tail's straps
+    (`Layout.native_rows` gives the rows as drawn)."""
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row("M9 M7 M5 | M6 M8 M10", name="pmos", sd="up"),
@@ -325,7 +324,7 @@ def place_strongarm(layout: Layout) -> NativeRows:
         tap("vss", name="vss"),
         gaps=[
             auto,
-            _GATES.get(layout.pdk.name, auto),
+            auto,
             _LATCH_TO_TAP.get(layout.pdk.name, auto),
             auto,
             auto,
@@ -345,12 +344,17 @@ def draw_from_picture(
     neighbours, its inputs' pins where the parameters state (`pins`), if
     they do. Both pictures, the three levels' and the four tracks', state
     the clock kept from the outputs (TECHNIQUES), which the spec's ceiling
-    on its coupling asks (strongarm_spec.py)."""
+    on its coupling asks (strongarm_spec.py), and on gf180mcuD its columns
+    off the pair's gates (_CLOCK_COLUMNS)."""
     native = place_strongarm(layout)
     layout.abut("top", "bottom", "left", "right")
     layout.pins_at(p.pins)
     expansion = expand(
-        picture, native, name="strongarm", symmetry=symmetry, techniques=TECHNIQUES
+        picture,
+        native,
+        name="strongarm",
+        symmetry=symmetry,
+        techniques=(*TECHNIQUES, *_CLOCK_COLUMNS.get(layout.pdk.name, ())),
     )
     return draw(layout, expansion, native)
 
@@ -365,8 +369,8 @@ def draw_strongarm(p: StrongArmParameters, layout: Layout) -> Drawn:
     # expand refuses it, naming the two columns' cells
     # (ic/framework_tests/strongarm_picture_test.py). On sky130A they run
     # over the pair's gates, its shortfall of "no unrelated metal" in its
-    # matching test (BUILD.bazel); on gf180mcuD, at the gaps that the rows
-    # take, they stand between them.
+    # matching test (BUILD.bazel); on gf180mcuD the clock's spacing from the
+    # tail's metal stands them between them (_CLOCK_COLUMNS).
     return draw_from_picture(p, layout, routing(), [SYMMETRY])
 
 

@@ -34,34 +34,35 @@ parameter files' sizes from the block's own tests, the rest from the
 block's sweep (`double_tail_sweep`, its `--layout` the authored
 construction's for its columns), on 2026-10-25, but GF180's pictures'
 column, of 2026-10-31, after step 8c's metal around the matched contacts
-(proposals/done/signoff.md), from the block's own tests, its offsets of the
-spec's 176 samples rather than 30; GF180's authored construction's column
-is the sweep's, before step 8c, until the sweep runs again. SKY130's
-decisions, which the spec states at up to 1.1 of the supply, and the
-delayed `clkb` are of 2026-10-30, at 1.95 V, 1.083 of it, where the spec
-now caps that supply, the highest at which SKY130's models are valid
-(proposals/done/signoff.md, decision 3): the pictures' from the block's own
-tests at main, the rest from the sweep with `--tests` (below). Of their
-figures only the energy moved, 0.029 pJ less in each column, at sf, 125 °C
-and the cap, where it is most:
+and !317's around their first via1s (proposals/done/signoff.md), from the
+block's own tests, its offsets of the spec's 176 samples rather than 30;
+GF180's authored construction's column is the sweep's, before step 8c and
+!317, until the sweep runs again. SKY130's decisions, which the spec
+states at up to 1.1 of the supply, and the delayed `clkb` are of
+2026-10-30, at 1.95 V, 1.083 of it, where the spec now caps that supply,
+the highest at which SKY130's models are valid (proposals/done/signoff.md,
+decision 3): the pictures' from the block's own tests at main, the rest
+from the sweep with `--tests` (below). Of their figures only the energy
+moved, 0.029 pJ less in each column, at sf, 125 °C and the cap, where it
+is most:
 
 | Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, pictures, one switch finger | SKY130, authored, one switch finger |
 |---|---:|---:|---:|---:|---:|
-| Width x height (µm) | 14.41 x 14.60 | 14.81 x 14.21 | 9.16 x 15.135 | 9.16 x 16.635 | 9.16 x 16.57 |
-| Area (µm², limit 339 / 279) | 210.4 | 210.4 | 138.6 | 152.4 | 151.8 |
-| Worst decision (ps, limit 1500 / 500) | 595.5 | 585.9 | 471.6 | 494.1 | 493.5 |
-| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.794 | 2.759 | 1.151 | 1.186 | 1.185 |
-| Kickback (µV, limit 1000) | 168.2 | 166.5 | 408.9 | 409.7 | 409.6 |
-| Residual (µV, limit 1000) | 2.6 | 1.2 | 76.8 | 73.4 | 74.1 |
+| Width x height (µm) | 14.41 x 14.85 | 14.81 x 14.21 | 9.16 x 15.135 | 9.16 x 16.635 | 9.16 x 16.57 |
+| Area (µm², limit 339 / 279) | 214.0 | 210.4 | 138.6 | 152.4 | 151.8 |
+| Worst decision (ps, limit 1500 / 500) | 598.6 | 585.9 | 471.6 | 494.1 | 493.5 |
+| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.804 | 2.759 | 1.151 | 1.186 | 1.185 |
+| Kickback (µV, limit 1000) | 168.8 | 166.5 | 408.9 | 409.7 | 409.6 |
+| Residual (µV, limit 1000) | 2.0 | 1.2 | 76.8 | 73.4 | 74.1 |
 | `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.967 | 2.966 | 1.589 | 1.588 | 1.589 |
 | Offset without mismatch (mV, limit 1) | 0.577 | 0.582 | 0.087 | 0.074 | 0.074 |
-| Offset, 3 sigma (mV, limit 30) | 19.8 | 15.5 | 22.3 | 24.8 | 23.6 |
-| Mean offset magnitude (mV, limit 5) | 0.37 | 2.61 | 2.60 | 1.04 | 1.00 |
+| Offset, 3 sigma (mV, limit 30) | 19.9 | 15.5 | 22.3 | 24.8 | 23.6 |
+| Mean offset magnitude (mV, limit 5) | 0.36 | 2.61 | 2.60 | 1.04 | 1.00 |
 | Threshold-gradient sensitivity (µm, limit 300) | 6.93 | 6.93 | 4.02 | 4.06 | 4.06 |
-| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.74 | 9.49 | 0.92 | 1.17 | 1.17 |
-| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0252 | 0.0227 | 0.0163 | 0.0151 | 0.0152 |
-| `clkb` to `outn` / `outp` (fF) | 0.2439 / 0.2388 | 0.2335 / 0.2232 | 0.3461 / 0.3413 | 0.3280 / 0.3232 | 0.3353 / 0.3274 |
-| `outp` to `outn` (fF) | 0.597 | 0.503 | 0.689 | 0.705 | 0.700 |
+| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.80 | 9.49 | 0.92 | 1.17 | 1.17 |
+| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0251 | 0.0227 | 0.0163 | 0.0151 | 0.0152 |
+| `clkb` to `outn` / `outp` (fF) | 0.2540 / 0.2499 | 0.2335 / 0.2232 | 0.3461 / 0.3413 | 0.3280 / 0.3232 | 0.3353 / 0.3274 |
+| `outp` to `outn` (fF) | 0.626 | 0.503 | 0.689 | 0.705 | 0.700 |
 
 At the gaps that the rows stated before, 1450, 2060, 840, 1450, 840 and
 840 nm on GF180 and 1060, 1520, 600, 1060, 600 and 600 nm on SKY130, the

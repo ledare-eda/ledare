@@ -14,12 +14,12 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: Not OK | Every other rule met. Accepts `M2/M1: same coupling`: side by side, the halves' drains couple unalike to the source they share | The same coupling of `M1/M2` |
 | Drops: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states, with $ and \| and ' in its reason too |  |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
-| Tap distance: OK | Worst 0.10 of 20 µm, `M1` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
+| Tap distance: OK | Worst 0.11 of 20 µm, `M1` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states and activities, with $ and \| and ' in its reason as well |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states and activities, with $ and \| and ' in its reason as well |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states, with $ and \| and ' in its reason |  |
 | Tap contacts: OK | Worst 10 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
-| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M1: contact` | GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline |
+| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M1: contact` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | Its expectation met, before and after layout | Its requirements, before and after layout, at their conditions |

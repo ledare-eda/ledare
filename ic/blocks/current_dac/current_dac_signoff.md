@@ -14,14 +14,14 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: Not OK | Every other rule met. Accepts `M0/M1/M2/M3/M4: same coupling`: the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.809 fF on GF180MCU and 0.788 fF on SKY130), while their DC wiring drops meet their limits | The same coupling of `M0/M1/M2/M3/M4` |
 | Drops: OK | Within their limits | The same drops of `M0/M1/M2/M3/M4` across their wiring, at the DC state midcode |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
-| Tap distance: OK | Worst 0.18 of 20 µm, `MAn` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
+| Tap distance: OK | Worst 0.19 of 20 µm, `MAn` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: OK | Worst 1.0 of 3.63 V, 8 items, `MAn: V_GB`, `MAp: V_GB`, `MBn: V_GB` and 5 more. `forward V_SB`, `forward V_DB`, `reverse V_SB` and `reverse V_DB` unchecked: GF180MCU's design manual gives no figure for a junction's bias. No activity: "steered DC: nothing in it switches between code updates, and its DC states carry each code's currents", as the spec says | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC states full_scale_outn, full_scale_outp and midcode, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Resistor currents: OK | No resistors | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life) |
 | Electromigration: OK | Worst 0.21 of its limit, `outn: m3`. No activity: "steered DC: nothing in it switches between code updates, and its DC states carry each code's currents", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC states full_scale_outn, full_scale_outp and midcode, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 2.1 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
-| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M0: contact` | GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline |
+| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M0: contact` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | All 76 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
 ## sky130A: 13 OK, 2 Not OK

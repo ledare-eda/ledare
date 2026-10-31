@@ -33,7 +33,7 @@ from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.rows.native import Capacitors, Native, Resistors, own_nets
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.tech import Tech, TechError
 
 # The rows' active layers, whose bands are the rows.
 _ACTIVE = ("diff", "tap")
@@ -723,11 +723,26 @@ def _array_pad(tech: Tech, layer: str, rect: Rect, cuts: Collection[Shape]) -> b
         near = [g for g in groups if any(_apart(cut.rect, c.rect) <= reach for c in g)]
         merged = [cut, *(c for g in near for c in g)]
         groups = [g for g in groups if all(g is not n for n in near)] + [merged]
-    ends = max(tech.enclosure(layer, c.layer).ends for c in held)
+    # A matched device's first via's pads enclose its cuts by the PDK's
+    # figure (`Tech.matched_enclosure`), and are pads too.
+    ends = max(
+        max(tech.enclosure(layer, c.layer).ends, _figure(tech, layer, c.layer))
+        for c in held
+    )
     return any(
         Rect.bounding(c.rect for c in group).grown(ends).contains(rect)
         for group in groups
     )
+
+
+def _figure(tech: Tech, layer: str, cut: str) -> int:
+    """How far `layer` encloses `cut` around a matched device's first via,
+    on the grid (`Tech.matched_enclosure`), or 0 where the PDK holds no
+    matched device's cuts by figures."""
+    try:
+        return tech.snap_up(tech.matched_enclosure(layer, cut))
+    except TechError:
+        return 0
 
 
 def _pad_length(tech: Tech, layer: str) -> int:

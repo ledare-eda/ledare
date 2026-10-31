@@ -130,8 +130,12 @@ ASYMMETRIC = {
 # lacks what it completes. On gf180mcuD, its supplies' and out's wires
 # 0.9 um wide (wire_width) and its rails as tall (rail_width), and out's
 # lane to CC (K) on m4, and the second stage's middle well tap (well_mid):
-# 3, completing 4, where without the tap it made 5, completing 5, as with
-# the lane 0.9 um wide on m2 and m3. One of them keeps two pieces of one
+# 7, completing 14, since every first via1 on its matched devices' metal,
+# and on the tap rails that its routing joins to them, encloses its cuts by
+# 0.12 um (!317): its pads and the rails' arrays of cuts, which fit along
+# them by the figure, ask for more room and more orders. 3, completing 4,
+# before, where without the tap it made 5, completing 5, as with the lane
+# 0.9 um wide on m2 and m3. One of them keeps two pieces of one
 # conductor apart:
 # via.Q+13.well left of wire.K.tail-well (on m4), the via up to the lane
 # from M6's drains' track and K's column, which the lane's m4 feed and its
@@ -140,7 +144,7 @@ ASYMMETRIC = {
 # while the frames aligned at their tops, the core's gaps growing to the
 # second stage's height step by step.
 DRAWS = {
-    "gf180mcuD": (3, 4, "2c29f4caaaf2c044"),
+    "gf180mcuD": (7, 14, "6694e15902505a78"),
     "sky130A": (3, 1, "d0274ddbdc5612b7"),
 }
 
@@ -159,7 +163,7 @@ DRAWS = {
 GAPS = {
     "gf180mcuD": (
         (5860, 1580),
-        (625, 610, 1945, 460, 1285, 230, 915, 610, 390, 915, 460, 915, 345, 1200),
+        (685, 730, 2135, 340, 1285, 230, 965, 730, 510, 965, 460, 915, 345, 1200),
     ),
     "sky130A": ((5000,), (340, 975, 310, 310, 1760, 870, 1135, 370, 500, 1200)),
 }

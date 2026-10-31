@@ -111,7 +111,7 @@ parameter that the sweep varied, `routing_gaps_nm`, went with it (see
 "The OTA and the fast OTA draw one picture" in
 [decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
 
-The cell is 31.46 × 10.80 µm (340 µm²) on gf180mcuD and 27.97 × 9.885 µm
+The cell is 31.46 × 10.92 µm (344 µm²) on gf180mcuD and 27.97 × 9.885 µm
 (276 µm²) on sky130A. It passes DRC and LVS, the matching test with the
 shortfalls that [Matching](#matching) lists, and the symmetry test, whose
 70 parasitics all match their mirror images'. `x` has 8.64 fF of wiring
@@ -140,7 +140,7 @@ Before and after layout, the worst case over each test's conditions:
 | Offset without mismatch | 3.31 mV | 3.34 mV | -1.70 mV | -1.69 mV | ±5 mV |
 | Output range | 0.553 to 1.390 V | 0.551 to 1.387 V | 1.140 to 2.687 V | 1.137 to 2.683 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples; its 95 % bound) | 6.62 mV (7.95) | 6.62 mV (7.96) | 4.99 mV (6.00) | 4.91 mV (5.91) | 10 mV |
-| Area | 276 µm² | | 340 µm² | | 415 µm², 538 µm² |
+| Area | 276 µm² | | 344 µm² | | 415 µm², 538 µm² |
 
 The samples before and after layout are the same: each device's random
 values depend on the sample and the device alone, a finger's on which of
@@ -273,7 +273,7 @@ sets the phase margin. `x`'s column runs only between the load's and the
 pair's drains, and each port's pin is a short piece of the routing, not
 a column over the cell's height. Its rows' gaps, which it derives at
 its own sizes, are 160, 625, 295 and 160 nm on gf180mcuD and 65, 695,
-370 and 65 nm on sky130A. The cell is 21.62 × 10.35 µm (224 µm²) on
+370 and 65 nm on sky130A. The cell is 21.62 × 10.59 µm (229 µm²) on
 gf180mcuD and 16.21 × 9.245 µm (150 µm²) on sky130A, and passes DRC,
 LVS, the matching test, with the shortfalls that [Matching](#matching)
 lists, and the symmetry test.
@@ -550,7 +550,7 @@ The gaps between the rows are `auto`: the lowering derives them, 1105,
 1130, 135, 135, 1130, 305, 1785, 1600, 690, 1760 and 65 nm on sky130A, top
 to bottom. The widest are the channels of the inputs' crossing and of the
 pair's rows' drains, the lower row's with the tail's track.
-The cell is 27.99 × 33.875 µm (948 µm²) on gf180mcuD and 85.09 × 40.235 µm
+The cell is 28.08 × 35.025 µm (984 µm²) on gf180mcuD and 85.09 × 40.235 µm
 (3424 µm²) on sky130A, and passes DRC, LVS, the matching test, where both
 quads fall short of precise by their dummies alone, and the symmetry
 test, whose 106 and 444 parasitics all match their mirror images'.

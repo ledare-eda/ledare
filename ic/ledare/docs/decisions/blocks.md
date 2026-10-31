@@ -976,64 +976,100 @@ as the use's); a crossing that keeps more from the clock (another picture
 than the one kept).
 
 **The StrongARM's rows are as near as its routing lets them, but for its
-clock's jog and its gates' channel on GF180MCU.** Both pictures place the
-rows with their gaps `auto`, but for two on GF180MCU. The channel of the
-latch's drains and the clock's jog, between the latch and the tap row below
-it (`vss2`; "The StrongARM's picture has a tap row between the latch and
-the pair, ..."), is `at_least(1200)`: at the gap that `auto` derives there,
-the clock's jog runs under the outputs' drain tracks at twice `m2`'s least
-spacing, the least that the picture's `spacing` keeps, and the clock
-couples more into each output than the spec's ceiling allows; the ceiling,
-not the routing, sets this gap, so it is stated: 1200 nm, the gap that it
-had before, clear by 100 nm of the step below, where a small change near
-the jog may move the coupling by 10 aF, and leaving at least the 1.8 aF
-within the ceiling that the block had before step 8c, so that the step
-leaves it no nearer its ceiling than it was and changes the ceiling alone.
-The matched transistors' contacts, enclosed by 0.12 um of m1 since step 8c
-(rows.md, "A matched device's contacts are enclosed by the PDK's figure on
-every side, ..."), widen the drain straps, which couple more, so the
-ceiling, a regression limit halfway between the layout's coupling and the
-picture's without the spacing, was re-derived as the user asked on
-2026-10-31 (proposals/done/signoff.md, step 8c): at the gaps stated
-before, 531.3 and 559.4 aF, so 540 aF, where it was 520 from 508.8 and
-534.5 aF. With the gates' channel at 1100 nm, the clock
-couples 549.7 aF at the 1000 nm that `auto` derives and 544.5 at 1095 nm,
-over the ceiling, then drops by 9.7 aF to 534.8 at 1100 nm, a step, and
-falls smoothly, 533.0 at 1150 nm, 531.5 at 1195 and 531.3 at 1200, 8.7 aF
-(1.6 %) within the ceiling, in a cell of 271.2 µm², within the 321 µm²
-limit; a change near the jog measures this gap again. The gates' channel,
-between the PMOS row and the latch, is `at_least(1100)`: the latch's matched `outp` head reaches under the PMOS
-row's `outp` gate access, whose landing's x is its contact's, and at the
-gap that `auto` derives it stood less than m1's spacing below that
-landing's pad, a notch that no fill 15 nm wide may close, which 1100 nm
-clears. On SKY130 `auto` keeps the coupling within its ceiling, 670 aF,
-which step 8c doesn't move, and the heads draw as before. Measurements:
-the block's README, "The clock kept from the outputs", "The rows' gaps"
-and "The metal around the matched contacts".
+clock's jog on GF180MCU.** Both pictures place the rows with their gaps
+`auto`, but for one on GF180MCU. The channel of the latch's drains and the
+clock's jog, between the latch and the tap row below it (`vss2`; "The
+StrongARM's picture has a tap row between the latch and the pair, ..."),
+is `at_least(1200)`: there the clock's jog runs under the outputs' drain
+tracks at twice `m2`'s least spacing, the least that the picture's
+`spacing` keeps, and the ceiling on the clock's coupling, not the routing,
+sets this gap, so it is stated: 1200 nm, the gap that it had before, clear
+by 100 nm of the step below, where a small change near the jog may move
+the coupling by 10 aF, and leaving at least the 1.8 aF within the ceiling
+that the block had before step 8c, so that a change leaves it no nearer
+its ceiling than it was and changes the ceiling alone. The ceiling is a
+regression limit halfway between the layout's coupling and the picture's
+without the spacing, at the gaps that the layout draws, re-derived when
+the drawing changes, as the user asked on 2026-10-31
+(proposals/done/signoff.md, step 8c). The matched transistors' contacts,
+enclosed by 0.12 um of m1 since step 8c (rows.md, "A matched device's
+contacts are enclosed by the PDK's figure on every side, ..."), widened
+the drain straps, which couple more: at the gaps stated before, 531.3 and
+559.4 aF, so 540 aF, where it was 520 from 508.8 and 534.5 aF. Every first
+via1 on the metal of a matched device's net, enclosed by 0.12 um of m1 and
+m2 since !317 (authored_routing.md, "A matched device's first vias, ..."),
+the outputs' own among them, and the clock's columns off the pair's gates
+(below) couple more again: at 1200 nm, 562.8 and 588.2 aF, so 570 aF,
+7.2 aF (1.3 %) within it, in a cell of 279.1 µm², within the 321 µm²
+limit, and the four tracks' 596.5 and 621.9 aF, so 600 aF ("The four
+tracks keep a ceiling ..."). With the gates' channel at 1100 nm before
+!317, the clock coupled 549.7 aF at the 1000 nm that `auto` derived and
+544.5 at 1095 nm, over the ceiling of then, then dropped by 9.7 aF to
+534.8 at 1100 nm, a step, and fell smoothly to 531.3 at 1200 nm; a change
+near the jog measures this gap again. The gates' channel, between the PMOS
+row and the latch, was `at_least(1100)` from step 8c, as the latch's
+matched `outp` head left a notch under the PMOS row's `outp` gate access
+at the 1000 nm that `auto` derived; the first via1s' pads widen that
+channel to 1410 nm, which `auto` derives, so it has no bound since !317.
+On SKY130 `auto` keeps the coupling within its ceiling, 670 aF, which
+neither step moves, and the heads draw as before. Measurements: the
+block's README, "The clock kept from the outputs", "The rows' gaps", "The
+metal around the matched contacts" and "The metal around the matched first
+vias".
 *Rejected* (cell and what is left of the 520 aF ceiling on GF180MCU,
 measured before `vss2`, when the pair stood below the channel): `auto`
-throughout with a higher ceiling (the ceiling states the intent, the
-clock kept from the outputs, and the spec stays unchanged); the channel
-at least 1600 nm (266.8 µm², 11.4 aF, the margin that the gaps stated
-before had), and it and the pair's and the tail's channel at 1200 nm
-(268.1 µm², 12.2 aF), against 260.9 µm² and 3.5 aF: nothing that the
-spec states asks for the margin, and a gap that the ceiling doesn't need
-is one that the routing should set; the spacing at three times the
-least, with every gap `auto` (263.1 µm², 3.6 aF), which says why rather
-than where, but adds 38 aF between the outputs, puts the clock's columns
-over the pair's gates and fits no gaps on SKY130, so it would be a
-technique per PDK (with the matched contacts' metal, at 1200 nm, it doesn't
-draw). Since step 8c: the old ceiling, 520 aF, kept under conditions that
-no longer hold (the jog's channel at 1900 nm, 281.6 µm², kept main's
-1.8 aF under it, 10 µm² of area for a limit set before the drain straps
-widened); 1100 nm under the new ceiling (269.7 µm², 5.2 aF, but on the
-step: 5 nm less fails by 4.5 aF, more fragile than the smooth 1.8 aF that
-the block had); 1150 nm (270.5 µm², 7.0 aF, clear of the step too, 50 nm
-from it, where 1200 nm keeps the gap as it was); a picture edit near the
-jog (the picture-edit tool's
-edits keep what the picture says, which places the jog by orders, not
-lines); the coupling listed (it would mark the StrongARM unfinished, and
-the DAC comparator couldn't use it).
+throughout with a higher ceiling (the ceiling states the intent, the clock
+kept from the outputs, and the spec stays unchanged); the channel at least
+1600 nm (266.8 µm², 11.4 aF, the margin that the gaps stated before had),
+and it and the pair's and the tail's channel at 1200 nm (268.1 µm²,
+12.2 aF), against 260.9 µm² and 3.5 aF: nothing that the spec states asks
+for the margin, and a gap that the ceiling doesn't need is one that the
+routing should set; the spacing at three times the least, with every gap
+`auto` (263.1 µm², 3.6 aF), which says why rather than where, but adds
+38 aF between the outputs, puts the clock's columns over the pair's gates
+and fits no gaps on SKY130, so it would be a technique per PDK (with the
+matched contacts' metal, at 1200 nm, it doesn't draw). Since step 8c: the
+old ceiling, 520 aF, kept under conditions that no longer hold (the jog's
+channel at 1900 nm, 281.6 µm², kept main's 1.8 aF under it, 10 µm² of area
+for a limit set before the drain straps widened); 1100 nm under the new
+ceiling (269.7 µm², 5.2 aF, but on the step: 5 nm less fails by 4.5 aF,
+more fragile than the smooth 1.8 aF that the block had); 1150 nm
+(270.5 µm², 7.0 aF, clear of the step too, 50 nm from it, where 1200 nm
+keeps the gap as it was). Since !317: 1350 nm, for the four tracks' margin
+(558.2 and 591.9 aF, 11.8 and 8.1 aF within; their smaller margin is the
+rule's rounding, "The four tracks keep a ceiling ..."); the jog's channel
+past 3000 nm under the ceiling of before (540.6 aF at 3000 nm, 9 % more
+area); the ceilings kept at 540 and 570 aF (the rule re-derives a
+regression limit when the drawing changes). And: a picture edit near the
+jog (the picture-edit tool's edits keep what the picture says, which
+places the jog by orders, not lines); the coupling listed (it would mark
+the StrongARM unfinished, and the DAC comparator couldn't use it).
+
+**On GF180MCU the StrongARM's clock keeps its metal three times each
+layer's least spacing from the tail's, so that the clock's columns stand
+over the input pair's drains, off its gates (!317).** The clock's columns
+C and D rise from the tail's gate past the pair to the jog, and nothing
+but the orders fixes their x (pictures.md, "What the expansion adds"):
+under 8c's rows the order that `draw` added between C's foot and the
+input's column E's top held them 1.12 um from the axis, between the pair's
+gates; since the first via1s on the matched rows' metal enclose their cuts
+by 0.12 um (authored_routing.md, "A matched device's first vias, ..."),
+`draw` keeps the jog's vias below the latch's outputs' vias by line
+instead, C's and E's pads no longer face, and the columns stood 0.56 um
+from it, against the tail's column, over the pair's gates: 9.33 % of each
+member's gate area under the clock's m3, past the matching test's 1 % of
+no unrelated metal (verification.md). `spacing("clk", "tail", times=3)` on
+gf180mcuD (`_CLOCK_COLUMNS`) stands them at 1.12 um again, over the
+drains, where both pictures pass their matching tests; what it does to the
+clock's coupling into each output, the ceiling's re-derivation holds (the
+rows' entry above). *Rejected:* the columns over the gates (the matching
+test fails, and listing it would make the block unfinished, which the DAC
+comparator uses); twice the spacing (0.84 um from the axis, over the
+gates' edges); a picture edit moving the clock's columns or the reset
+switches' clock track from the latch gates' vias (unscoped; the latch
+gates' vias add 16.1 aF of the clock's coupling into the outputs); the
+statement on sky130A too (its columns run over the gates, a listed
+shortfall, and its layout would move for none).
 
 **The StrongARM's picture has a tap row between the latch and the pair,
 on both PDKs, which holds every diffusion within sky130A's 6 µm of a

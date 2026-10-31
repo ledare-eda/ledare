@@ -254,5 +254,27 @@ class NativeTest(unittest.TestCase):
                     native.place(tech, declarations, devices, gaps=gaps)
 
 
+class RailWidthTest(unittest.TestCase):
+    def test_a_matched_net_s_rail_grows_only_as_far_as_its_first_vias_need(
+        self,
+    ) -> None:
+        """On gf180mcuD a tap's rail on a matched group's net holds as many
+        rows of a first via1's cuts at the figure as of another's: the least,
+        0.38 um, grows to 0.50 um for one, a stated 0.9 um to 1.02 um for
+        two, and 1.1 um, which holds two already, stays; others stay as
+        stated, and sky130A, which holds no figure, never grows them."""
+        tech = testing.tech("gf180mcuD")
+        for stated, matched, drawn in (
+            (0, True, 500),
+            (900, True, 1020),
+            (1100, True, 1100),
+            (0, False, 0),
+            (900, False, 900),
+        ):
+            with self.subTest(stated=stated, matched=matched):
+                self.assertEqual(native._rail_width(tech, stated, matched), drawn)
+        self.assertEqual(native._rail_width(testing.tech("sky130A"), 0, True), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

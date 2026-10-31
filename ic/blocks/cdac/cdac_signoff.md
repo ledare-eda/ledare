@@ -21,7 +21,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
 | Tap contacts: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
-| Matched cuts: OK | No matched devices | GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline |
+| Matched cuts: OK | No matched devices | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | All 8 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
 ## sky130A: 7 OK, 5 Unchecked; 3 Unsupported

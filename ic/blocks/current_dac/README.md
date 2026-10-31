@@ -128,7 +128,7 @@ The area ceiling follows the repository's rule for blocks with no
 floorplan: the selected cell's area, rounded up to whole square
 micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 4265 µm² on SKY130, from the rows-engine layout's baselines of 4058 and
-3412 µm² when the limits were set; the picture's cell takes 3183 and
+3412 µm² when the limits were set; the picture's cell takes 3394 and
 3054 µm².
 
 The receiver's range and resistance and these limits are the block's

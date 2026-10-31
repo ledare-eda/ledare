@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, primitives
@@ -37,11 +37,15 @@ class PassivesError(ValueError):
 @dataclass(frozen=True)
 class Terminal:
     """Where terminal `name` ("a", "b" or "body") of schematic device
-    `device` can be reached: a shape of its net on a metal."""
+    `device` can be reached: a shape of its net on a metal. A `matched`
+    terminal is a matched resistor's head, whose cuts are enclosed as the
+    PDK asks for a matched device's (`Tech.matched_enclosure`), and so is
+    the first via above it."""
 
     device: str
     name: str
     shape: Shape
+    matched: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,7 +154,7 @@ def _resistors(
             pad = Shape("m1", Rect.bounding(rects), getattr(device, terminal))
             if len(rects) > 1:
                 shapes.append(pad)
-            terminals.append(Terminal(name, terminal, pad))
+            terminals.append(Terminal(name, terminal, pad, held and name in matched))
     merged = {layer: _merged(tech, layer, rects) for layer, rects in markers.items()}
     for layer, rects in merged.items():
         shapes += [Shape(layer, rect) for rect in rects]
@@ -400,3 +404,49 @@ def capacitor_unit(tech: Tech, name: str, device: circuit_pb2.PdkCapacitor) -> D
         turnable=device.width_nm == device.length_nm,
         clearance=rules.space_nm,
     )
+
+
+def matched_heads(tech: Tech, drawing: Drawing, *, least: bool = False) -> Drawing:
+    """``drawing`` with each matched resistor's head ("a" and "b" of a
+    matched terminal) at least wide enough on "m1" for two first vias side
+    by side, each within it by the PDK's figure for a matched device's cuts
+    (`Tech.matched_enclosure`), and as tall as one, as the lowering keeps a
+    via at a matched terminal within its metal: a redundant pair, as a
+    head's current asks for two cuts; with `least`, every head at least a
+    via's pad either way, as a row of resistors draws them. Others are as
+    drawn, and so is every head where the PDK gives no figure."""
+    via = tech.cut_between("m1", tech.conductors[tech.conductors.index("m1") + 1])
+    figure = (
+        tech.snap_up(tech.matched_enclosure("m1", via.name))
+        if any(t.matched for t in drawing.terminals)
+        else 0
+    )
+    base = via.size_nm + 2 * tech.enclosure("m1", via.name).ends if least else 0
+    if not figure and not base:
+        return drawing
+    shapes = list(drawing.shapes)
+    terminals: list[Terminal] = []
+    for t in drawing.terminals:
+        if t.name == "body":
+            terminals.append(t)
+            continue
+        wide = tall = base
+        if t.matched and figure:
+            wide = max(wide, 2 * via.size_nm + via.space_nm + 2 * figure)
+            tall = max(tall, via.size_nm + 2 * figure)
+        rect = t.shape.rect
+        grown = rect.grown(
+            _half(tech, wide - rect.width), _half(tech, tall - rect.height)
+        )
+        shape = Shape(t.shape.layer, grown, t.shape.net)
+        if grown != rect:
+            shapes.append(shape)
+        terminals.append(replace(t, shape=shape))
+    return Drawing(shapes, terminals, drawing.turnable, drawing.clearance)
+
+
+def _half(tech: Tech, amount: int) -> int:
+    """Half of ``amount``, rounded up to the grid; 0 if it isn't positive."""
+    if amount <= 0:
+        return 0
+    return -(-amount // (2 * tech.grid)) * tech.grid

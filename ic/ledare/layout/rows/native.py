@@ -28,7 +28,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos, passives
+from ic.ledare.layout import mos, passives, primitives
 from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
@@ -220,7 +220,10 @@ class NativeContact:
     its top plates or over its bottom plate's cuts). ``kind`` distinguishes
     gates, source/drain contacts, rails and terminals; ``up`` is the native
     escape direction (None for a horizontal tap rail, and for a terminal,
-    which nothing escapes).
+    which nothing escapes). A ``matched`` contact's metal is a matched
+    device's strap, head or terminal, where the PDK holds a matched
+    device's cuts (`mos.Terminal.matched`), whose first via above it the
+    lowering encloses by the PDK's figure (`Tech.matched_enclosure`).
     """
 
     name: str
@@ -228,6 +231,7 @@ class NativeContact:
     region: Rect
     kind: Literal["gate", "sd", "rail", "terminal"]
     up: bool | None
+    matched: bool = False
 
     @property
     def obstacle(self) -> str:
@@ -456,6 +460,12 @@ class NativeRows:
     frames: tuple[NativeFrame, ...] = ()
     frame_gaps: tuple[Gap, ...] = ()
     align: Align | None = None
+
+    @property
+    def matched(self) -> frozenset[str]:
+        """The pins whose metal is a matched device's strap, head or
+        terminal (`NativeContact.matched`)."""
+        return frozenset(c.name for r in self.rows for c in r.contacts if c.matched)
 
     @property
     def free(self) -> tuple[bool, ...]:
@@ -808,6 +818,33 @@ def _named(frames: Sequence[Frame], align: object) -> tuple[str, ...]:
     return align
 
 
+def _rail_width(tech: Tech, stated: int, matched: bool) -> int:
+    """How tall a tap's rail is drawn: as `stated`, else the least that
+    holds a via's pad, but where it is on a `matched` group's net no less
+    than holds as many rows of a first via's cuts at the PDK's figure for a
+    matched device's cuts (`Tech.matched_enclosure`) as of another via's at
+    the layers' own enclosure (`primitives.array_inset`): 0.50 um for the
+    least on gf180mcuD and 1.02 um for a stated 0.9 um, and a height that
+    holds them already as it is, an even number of grid steps."""
+    if not matched:
+        return stated
+    via1 = tech.cut_between("m1", tech.conductors[tech.conductors.index("m1") + 1])
+    layers = ["m1", via1.above]
+    figures = {layer: tech.matched_enclosure(layer, via1.name) for layer in layers}
+    own = primitives.array_inset(tech, via1.name, layers)
+    held = primitives.array_inset(tech, via1.name, layers, figures)
+    if held <= own:
+        return stated
+    height = stated or via1.size_nm + 2 * tech.enclosure("m1", via1.name).ends
+    pitch = via1.size_nm + via1.space_nm
+    rows = max(1, (height - 2 * own + via1.space_nm) // pitch)
+    if (height - 2 * held + via1.space_nm) // pitch >= rows:
+        return stated
+    need = rows * via1.size_nm + (rows - 1) * via1.space_nm + 2 * held
+    step = 2 * tech.grid
+    return -(-need // step) * step
+
+
 def _rail_middles(
     tech: Tech,
     frames: Sequence[Frame],
@@ -1130,7 +1167,11 @@ def _place(
         left = min(r.active.x0 for r in rows_only)
         right = max(r.active.x1 for r in rows_only)
         # built is bottom up, the rows top down; a tap's rail as tall as
-        # rail_widths states.
+        # rail_widths states, and on the net of a matched group's strap at
+        # least as tall as the pad of a first via above it, where the PDK
+        # holds a matched device's cuts: its vias stand on the device's
+        # metal, as the routing joins the strap to the rail.
+        matched_nets = {t.net for r in built_cells for t in r.terminals if t.matched}
         built_cells = [
             mos.tap_row(
                 tech,
@@ -1138,7 +1179,11 @@ def _place(
                 r.net,
                 tech.snap_down(left),
                 tech.snap_up(right),
-                rail_widths.get(declaration.name, 0),
+                _rail_width(
+                    tech,
+                    rail_widths.get(declaration.name, 0),
+                    r.net in matched_nets,
+                ),
             )
             if r.rail is not None
             else r
@@ -1212,7 +1257,12 @@ def _place(
                 raise RowsError(str(error)) from error
             assert terminal.side in ("gate", "sd")
             contact = NativeContact(
-                key, window, support, terminal.side, terminal.strap.cy > drawn.active.cy
+                key,
+                window,
+                support,
+                terminal.side,
+                terminal.strap.cy > drawn.active.cy,
+                terminal.matched,
             )
             contacts.append(contact)
             pins[key] = window
@@ -1327,10 +1377,8 @@ def _moved(drawing: passives.Drawing, dy: int) -> passives.Drawing:
     return passives.Drawing(
         [Shape(s.layer, s.rect.moved(0, dy), s.net) for s in drawing.shapes],
         [
-            passives.Terminal(
-                t.device,
-                t.name,
-                Shape(t.shape.layer, t.shape.rect.moved(0, dy), t.shape.net),
+            replace(
+                t, shape=Shape(t.shape.layer, t.shape.rect.moved(0, dy), t.shape.net)
             )
             for t in drawing.terminals
         ],
@@ -1350,6 +1398,10 @@ def _resistor_row(
     strips. Each terminal's "m1" (a head's) is at least as large as a
     via's pad on it either way, as a tap's rail is, so that a via lands on
     it anywhere within it: the heads' own is narrower on both PDKs. A
+    matched resistor's, where the PDK holds a matched device's cuts, holds
+    two first vias side by side, each within it by the PDK's figure
+    (`Tech.matched_enclosure`), as the lowering keeps a via at a matched
+    terminal. A
     mirrored row's halves are mirror images about the axis, which is
     checked: its strips, heads, contacts and terminals."""
     unknown = [n for n in declaration.names if n not in resistors]
@@ -1376,22 +1428,13 @@ def _resistor_row(
         raise RowsError(f"{declaration!r}: {error}") from error
     first = resistors[declaration.names[0]]
     rules = next(r for r in tech.rules.resistors if r.cell == first.cell)
-    via = tech.cut_between("m1", tech.conductors[tech.conductors.index("m1") + 1])
-    pad = via.size_nm + 2 * tech.enclosure("m1", via.name).ends
+    # Each head at least a via's pad either way, and a matched resistor's
+    # wide enough for two of its first vias side by side, a redundant pair,
+    # each within it by the PDK's figure, which the lowering keeps them
+    # within (`passives.matched_heads`).
+    drawing = passives.matched_heads(tech, drawing, least=True)
     shapes = list(drawing.shapes)
-    terminals: list[passives.Terminal] = []
-    for t in drawing.terminals:
-        if t.name == "body":
-            terminals.append(t)
-            continue
-        rect = t.shape.rect
-        grown = rect.grown(
-            _half(tech, pad - rect.width), _half(tech, pad - rect.height)
-        )
-        shape = Shape(t.shape.layer, grown, t.shape.net)
-        if grown != rect:
-            shapes.append(shape)
-        terminals.append(passives.Terminal(t.device, t.name, shape))
+    terminals = list(drawing.terminals)
     strips = Rect.bounding(s.rect for s in shapes if s.layer == rules.body)
     twice = strips.x0 + strips.x1
     if declaration.right is not None and twice % (2 * tech.grid):
@@ -1402,23 +1445,12 @@ def _resistor_row(
     dx = -tech.snap_down(twice // 2)
     shapes = [Shape(s.layer, s.rect.moved(dx, 0), s.net) for s in shapes]
     terminals = [
-        passives.Terminal(
-            t.device,
-            t.name,
-            Shape(t.shape.layer, t.shape.rect.moved(dx, 0), t.shape.net),
-        )
+        replace(t, shape=Shape(t.shape.layer, t.shape.rect.moved(dx, 0), t.shape.net))
         for t in terminals
     ]
     if declaration.right is not None:
         _check_mirrored(tech, declaration, rules.body, shapes, terminals, resistors)
     return passives.Drawing(shapes, terminals, drawing.turnable, drawing.clearance)
-
-
-def _half(tech: Tech, amount: int) -> int:
-    """Half of ``amount``, rounded up to the grid; 0 if it isn't positive."""
-    if amount <= 0:
-        return 0
-    return -(-amount // (2 * tech.grid)) * tech.grid
 
 
 def _check_mirrored(
@@ -1512,7 +1544,9 @@ def _passive_row(
                 )
             continue
         key = f"{name}.{t.device}.{t.name}"
-        contacts.append(NativeContact(key, t.shape, t.shape.rect, "terminal", None))
+        contacts.append(
+            NativeContact(key, t.shape, t.shape.rect, "terminal", None, t.matched)
+        )
     assert (rail is None) == isinstance(declaration, Capacitors)
     for c in (*contacts, *([rail] if rail is not None else [])):
         pins[c.name] = c.shape

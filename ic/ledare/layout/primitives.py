@@ -6,7 +6,7 @@ Each function returns shapes; it adds nothing to a cell itself.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -119,14 +119,19 @@ def via(
     horizontal: dict[str, bool] | None = None,
     landed: Collection[str] = (),
     regions: Mapping[str, Rect] | None = None,
+    around: Mapping[str, Mapping[str, int]] | None = None,
 ) -> list[Shape]:
     """A stack of cuts at (x, y) from conductor `bottom` up to `top`, with a
     pad on every conductor from `bottom` to `top`. If `bottom` is diffusion
     or poly, it has no pad: the caller draws it. Each cut is single, but
     for those that `regions` gives, by the cut's name, a region about
     (x, y) that its pads may fill on both its layers: there it is the
-    largest array (`cuts`) whose pads, enclosing it as the rules require,
-    stay within the region, or one cut where none bigger does.
+    largest array (`cuts`) whose pads, enclosing it as the rules require
+    and as `around` asks, stay within the region (`array_inset`), or one
+    cut where none bigger does. `around` gives, by a cut's name and a
+    conductor's, how far that conductor's pad encloses the cut on every
+    side at least, on the grid, as the PDK asks for a matched device's cuts
+    (`Tech.matched_enclosure`).
 
     `horizontal` says, by conductor, whether its pad's long side (its end
     enclosure) runs along x; by default along y on odd metals ("m1", "m3")
@@ -143,9 +148,7 @@ def via(
         region = (regions or {}).get(cut.name)
         squares = [Shape(cut.name, Rect.centered(x, y, size, size), net)]
         if region is not None:
-            inset = max(
-                (tech.enclosure(layer, cut.name).ends for layer in layers), default=0
-            )
+            inset = array_inset(tech, cut.name, layers, (around or {}).get(cut.name))
             inner = region.moved(x, y).grown(-inset)
             if inner.width >= size and inner.height >= size:
                 squares = cuts(tech, cut.name, inner, net)
@@ -153,9 +156,36 @@ def via(
         for layer in layers:
             along_x = (horizontal or {}).get(layer, _default_horizontal(tech, layer))
             pad = enclose(tech, layer, squares, along_x, layer not in landed)
+            least = (around or {}).get(cut.name, {}).get(layer, 0)
+            if least:
+                box = Rect.bounding(square.rect for square in squares)
+                pad = pad.union(box.grown(tech.snap_up(least)))
             pads[layer] = pads[layer].union(pad) if layer in pads else pad
         bottom = cut.above
     return cuts_ + [Shape(layer, rect, net) for layer, rect in pads.items()]
+
+
+def array_inset(
+    tech: Tech,
+    cut: str,
+    layers: Sequence[str],
+    around: Mapping[str, int] | None = None,
+) -> int:
+    """How far an array of `cut`'s cuts stands within the region that its
+    pads may fill (`via`'s `regions`): the most, over the conductors
+    `layers` that it joins, of their end enclosure of it, or of the figure
+    that `around` gives by conductor, on the grid, where that is more, as
+    the PDK asks for a matched device's cuts (`Tech.matched_enclosure`)."""
+    return max(
+        (
+            max(
+                tech.enclosure(layer, cut).ends,
+                tech.snap_up((around or {}).get(layer, 0)),
+            )
+            for layer in layers
+        ),
+        default=0,
+    )
 
 
 def _default_horizontal(tech: Tech, layer: str) -> bool:

@@ -539,6 +539,27 @@ class TapRowTest(unittest.TestCase):
                     )
 
 
+class MatchedRoomTest(unittest.TestCase):
+    def test_a_matched_top_strap_keeps_room_for_its_first_via_s_pad(
+        self,
+    ) -> None:
+        """On gf180mcuD a matched group's top strap, m1, keeps its
+        neighbours as far as a first via1's pad at the figure, 0.50 um, and
+        a mirrored row's halves keep that pad's m2 space across the axis."""
+        tech = testing.tech("gf180mcuD")
+        length = tech.pdk.device_class("core").min_length_nm
+        d = mos.dimensions(tech, length)
+        self.assertEqual(mos._matched_dimensions(tech, d, length).room, {"m1": 500})
+        plain = building.axis_clearance(tech)
+        held = building.axis_clearance(tech, matched=True)
+        self.assertEqual(held, tech.snap_up(250 + -(-tech.space("m2") // 2)))
+        self.assertGreater(held, plain)
+        sky = testing.tech("sky130A")
+        self.assertEqual(
+            building.axis_clearance(sky, matched=True), building.axis_clearance(sky)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 

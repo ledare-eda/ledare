@@ -118,10 +118,12 @@ class MillerOtaLayoutTest(unittest.TestCase):
         self,
     ) -> None:
         # On gf180mcuD the supplies' and out's straps as wide as wire_width
-        # states, and every tap row's rail as tall as rail_width states, but
-        # those that carry no current (UNLOADED), at their least; out's run
-        # onto CC's bottom plate at m5's least, which the plate's window
-        # holds, as the width leaves m5 out. sky130A states neither.
+        # states, and every tap row's rail as tall as rail_width states, or
+        # on a matched group's net taller, as a first via's cuts at the
+        # PDK's figure need (!317), but those that carry no current
+        # (UNLOADED), at their least; out's run onto CC's bottom plate at
+        # m5's least, which the plate's window holds, as the width leaves m5
+        # out. sky130A states neither.
         for pdk_name in PDKS:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -155,8 +157,28 @@ class MillerOtaLayoutTest(unittest.TestCase):
                         for name, height in rails.items()
                         if name not in UNLOADED
                     }
-                    self.assertEqual(set(loaded.values()), {tall})
-                    self.assertEqual(dict(native.rail_widths), loaded)
+                    # As tall as stated, but on a matched group's net of
+                    # their frame as much taller as a first via's two rows
+                    # of cuts at the PDK's figure need, twice the figure's
+                    # excess over m1's enclosure (rows/native.py,
+                    # _rail_width): 1.02 um for the stated 0.9 um.
+                    matched = {
+                        (r.frame, c.shape.net)
+                        for r in native.rows
+                        for c in r.contacts
+                        if c.matched
+                    }
+                    grown = {
+                        r.declaration.name
+                        for r in native.rows
+                        if r.rail is not None and (r.frame, r.rail.shape.net) in matched
+                    }
+                    self.assertTrue(grown & set(loaded))
+                    for name, height in loaded.items():
+                        with self.subTest(rail=name):
+                            self.assertEqual(height, 1020 if name in grown else tall)
+                    self.assertEqual(set(native.rail_widths), set(loaded))
+                    self.assertEqual(set(native.rail_widths.values()), {tall})
                     for name in UNLOADED & set(rails):
                         self.assertLess(rails[name], tall)
                     m5 = [

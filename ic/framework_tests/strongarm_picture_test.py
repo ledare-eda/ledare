@@ -37,7 +37,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout.layout import Gap, Layout, LayoutError, NativeRows, auto
+from ic.ledare.layout.layout import Gap, Layout, NativeRows, auto
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -258,51 +258,54 @@ class StrongArmPictureTest(unittest.TestCase):
 
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK,
-        # once it has widened the rows, whose gaps are auto, and drawn
-        # again (9 lowerings on gf180mcuD and 18 on sky130A): 24 on
-        # gf180mcuD and 32 on sky130A, most of them the outputs' drains'
-        # vias and tracks below the internal nodes' accesses and tracks, on
-        # m2, and the clock's columns and vias beside the outputs' trunks'
-        # and the inputs', on m3, which the proof lacks pair by pair. (They
-        # were 85 and 83 before the tap row vss2 stood between the clock's
-        # jog and the pair, most of them the pair's collectors' vias and
-        # buses below the jog.) Among them, on both: the foot
-        # of the clock's column C left of the top of the input's column E,
-        # on m3, where their pads face; G's via on the crossing's middle
-        # track left of outp's step, on m2; and outn's trunk's foot below
-        # the internal node's drain's access, on m2. vdd's landing on the
-        # rail's left end, which the vdd row, on its own layers, keeps only
-        # a grid off the via and the track above it, the expansion orders
-        # below that track, on m2, as it orders an item below every one that
-        # faces it on the nearest line above it: when it ordered only the
-        # first that it found there, draw completed the landing's orders
-        # against the track and its via, on via2 and m2 but not m3, on which
-        # their column C10 joins them. C's top is below
-        # outn's trunk's foot on gf180mcuD, two m2 to m3 vias that the
-        # expansion orders on m2, where they face, whose m3 pads the proof
-        # needs apart too, and left of it on sky130A, where the rows stand
-        # nearer. On both, the latch's gate is below the PMOS row's on the
-        # left, on m1 (on sky130A on the right too); on sky130A the internal
-        # node's column's top below vdd's landing, on m3, and the latch's
-        # outn drain below its source, on m2, which doesn't keep the
-        # trunk's foot clear too. All of them, by a digest of the sorted
-        # list, which the failure lists to re-pin.
+        # once it has widened the rows, whose gaps are auto, and drawn again
+        # (9 lowerings on gf180mcuD and 18 on sky130A): 26 on gf180mcuD (24
+        # before the first via1s on the matched rows' metal enclosed their
+        # cuts by 0.12 um, !317) and 32 on sky130A, most of them the
+        # outputs' drains' vias and tracks below the internal nodes'
+        # accesses and tracks, on m2, and the clock's columns and vias
+        # beside the outputs' trunks' and the inputs', on m3, which the
+        # proof lacks pair by pair. (They were 85 and 83 before the tap row
+        # vss2 stood between the clock's jog and the pair, most of them the
+        # pair's collectors' vias and buses below the jog.) Among them, on
+        # sky130A, the foot of the clock's column C left of the top of the
+        # input's column E, on m3, where their pads face, which on gf180mcuD
+        # the clock's spacing from the tail's metal (_CLOCK_COLUMNS) keeps
+        # apart already; on both, G's via on the crossing's middle track
+        # left of outp's step, on m2; and outn's trunk's foot below the
+        # internal node's drain's access, on m2. vdd's landing on the rail's
+        # left end, which the vdd row, on its own layers, keeps only a grid
+        # off the via and the track above it, the expansion orders below
+        # that track, on m2, as it orders an item below every one that faces
+        # it on the nearest line above it: when it ordered only the first
+        # that it found there, draw completed the landing's orders against
+        # the track and its via, on via2 and m2 but not m3, on which their
+        # column C10 joins them. C's top is below outn's trunk's foot on
+        # gf180mcuD, two m2 to m3 vias that the expansion orders on m2,
+        # where they face, whose m3 pads the proof needs apart too, and left
+        # of it on sky130A, where the rows stand nearer. On both, the
+        # latch's gate is below the PMOS row's on the left, on m1 (on
+        # sky130A on the right too); on sky130A the internal node's column's
+        # top below vdd's landing, on m3, and the latch's outn drain below
+        # its source, on m2, which doesn't keep the trunk's foot clear too.
+        # All of them, by a digest of the sorted list, which the failure
+        # lists to re-pin.
+        clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
-            ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",)),
             ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
             ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via"), ("m2",)),
         ]
         completed = {
             "gf180mcuD": (
                 6,
-                24,
+                26,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
                     (
                         "bottom_to_top",
                         ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
-                        ("m1",),
+                        ("m1", "m2"),
                     ),
                 ],
             ),
@@ -310,6 +313,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 18,
                 32,
                 [
+                    clock_input,
                     *everywhere,
                     ("left_to_right", ("via.C.jog", "via.N.drain"), ("m3",)),
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
@@ -326,7 +330,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "e9c0e2d22971d624", "sky130A": "4647893333ecf7c4"}
+        digests = {"gf180mcuD": "0ac6f7c33e240b9f", "sky130A": "4647893333ecf7c4"}
         for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -352,21 +356,24 @@ class StrongArmPictureTest(unittest.TestCase):
         # left to right, which holds for some and not for the last ones. The
         # error gives the room that the last turned orders need by line,
         # with the turns that held, in which the picture draws: on sky130A
-        # the gates' and the tail's channels. On gf180mcuD, since the matched
-        # rows' taller heads and straps (step 8c of proposals/done/signoff.md),
-        # the rows' own constraints, before any order that draw adds, need
-        # the tail's channel 50 nm wider, where before the turned orders
-        # needed the gates' channel 5 nm wider. The room of the first turned
-        # orders, which counts orders that a later pass turned and that hold
-        # so, asked 100 nm more of two other channels on gf180mcuD before
-        # step 8c and 370 nm on sky130A. The room is the least for the
-        # orders that draw added on the nearer rows, which wider rows don't
-        # all need: on sky130A the picture draws with the tail's channel
-        # 5 nm narrower than it asks.
+        # the gates' and the tail's channels. On gf180mcuD, since the
+        # matched rows' taller heads and straps (step 8c of
+        # proposals/done/signoff.md), the rows' own constraints, before any
+        # order that draw adds, need the tail's channel 50 nm wider, where
+        # before the turned orders needed the gates' channel 5 nm wider; and
+        # since the first via1s on the matched rows' metal enclose their
+        # cuts by 0.12 um (!317), 160 nm wider, with the jog's channel at
+        # the 1110 nm that its first via1s' pads need too. The room of the
+        # first turned orders, which counts orders that a later pass turned
+        # and that hold so, asked 100 nm more of two other channels on
+        # gf180mcuD before step 8c and 370 nm on sky130A. The room is the
+        # least for the orders that draw added on the nearer rows, which
+        # wider rows don't all need: on sky130A the picture draws with the
+        # tail's channel 5 nm narrower than it asks.
         cases = {
             "gf180mcuD": (
-                (160, 1545, 1000, 160, 715, 160),
-                (160, 1545, 1000, 160, 765, 160),
+                (160, 1545, 1110, 160, 715, 160),
+                (160, 1545, 1110, 160, 875, 160),
                 (),
             ),
             "sky130A": (
@@ -418,15 +425,15 @@ class StrongArmPictureTest(unittest.TestCase):
         # than the picture draws in. The derived gaps are the least that
         # draw: with the gates' channel a grid step narrower, pinned, the
         # picture doesn't (the others are as near as the constraints let
-        # them be, the first room's from the rules' gaps).
-        # On gf180mcuD the gates' channel keeps its bound (_GATES), as every
-        # gap auto fails at the notch that the latch's matched outp head,
-        # 0.46 um wide since step 8c of proposals/done/signoff.md, leaves under
-        # the PMOS row's outp gate access, which no fill so narrow may close:
-        # the bound is why. That channel is the bound's, not derived, so the
-        # narrower one there is the tail's channel, which is.
+        # them be, the first room's from the rules' gaps). On gf180mcuD,
+        # where the gates' channel was bound to at least 1100 nm while the
+        # latch's matched outp head left a notch at the 1000 nm that auto
+        # derived (step 8c of proposals/done/signoff.md), the first via1s'
+        # pads on the matched rows' metal, which enclose their cuts by
+        # 0.12 um (!317), widen it to 1410 nm, so it has no bound; the
+        # narrower one there is the tail's channel, which is derived too.
         derived = {
-            "gf180mcuD": (160, 1100, 1000, 160, 765, 160),
+            "gf180mcuD": (100, 1410, 1110, 160, 875, 160),
             "sky130A": (65, 1020, 695, 65, 370, 65),
         }
         for pdk_name, gaps_derived in derived.items():
@@ -446,14 +453,8 @@ class StrongArmPictureTest(unittest.TestCase):
                         draw_strongarm(p, layout)
                     return layout
 
-                notch = r"\$native_notch:pmos\.outp\.gate\.access"
                 everywhere: list[Gap] = [auto] * len(gaps_derived)
-                bounded = list(everywhere)
-                bounded[1] = layout_module._GATES.get(pdk_name, auto)
-                if pdk_name == "gf180mcuD":
-                    with self.assertRaisesRegex(LayoutError, notch):
-                        drawn_at(everywhere)
-                native = drawn_at(bounded).native_rows
+                native = drawn_at(everywhere).native_rows
                 assert native is not None
                 self.assertEqual(tuple(gaps(native)), gaps_derived)
                 narrower = list(gaps_derived)
@@ -481,24 +482,22 @@ class StrongArmPictureTest(unittest.TestCase):
                 self.assertEqual(verdict.layers, ("m2", "m3"))
 
     def test_the_rows_widen_for_the_clocks_spacing(self) -> None:
-        # The block's gaps are auto (on gf180mcuD but the gates' channel, at
-        # least 1.1 um, and the latch's and the tap row's below it, vss2, at
-        # least 1.9 um, place_strongarm), so the lowering widens the rows
-        # for the spacing: on sky130A the gates' channel, where the clock's
-        # gate track stands below the outputs' gate accesses, 140 nm, and the
-        # latch's and vss2's, where the clock's jog stands below the
-        # outputs' drain tracks, 140 nm. On gf180mcuD the jog's bound, which
-        # the ceiling on the clock's coupling sets, is wider than the spacing
-        # needs, so it is auto here, as on sky130A, and the gates' channel
-        # keeps its bound, which the notch sets (see the auto gaps' test):
-        # the spacing widens the jog's channel there, 280 nm. It widened the
-        # gates' channel 280 nm before step 8c of proposals/done/signoff.md,
-        # whose taller matched heads leave that channel narrower than the
-        # notch's bound. With the spacing and without, top to bottom:
+        # The block's gaps are auto (on gf180mcuD but the latch's and the
+        # tap row's below it, vss2, at least 1.2 um, place_strongarm), so
+        # the lowering widens the rows for the spacing: on sky130A the
+        # gates' channel, where the clock's gate track stands below the
+        # outputs' gate accesses, 140 nm, and the latch's and vss2's, where
+        # the clock's jog stands below the outputs' drain tracks, 140 nm. On
+        # gf180mcuD the jog's bound, which the ceiling on the clock's
+        # coupling sets, is auto here, as on sky130A, and the spacing widens
+        # the gates' channel to 1410 nm, from 1130 nm without it, and the
+        # jog's to 1110 nm, from 830 nm, as the first via1s on the matched
+        # rows' metal, whose pads enclose their cuts by 0.12 um (!317),
+        # stand there. With the spacing and without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (160, 1100, 1000, 160, 765, 160),
-                (160, 1100, 720, 160, 765, 160),
+                (100, 1410, 1110, 160, 875, 160),
+                (100, 1130, 830, 160, 875, 160),
             ),
             "sky130A": (
                 (65, 1020, 695, 65, 370, 65),
@@ -667,12 +666,13 @@ class FourTracksPictureTest(unittest.TestCase):
         # and drawn again, each on the layers that the proof names: as the
         # three levels' picture's (StrongArmPictureTest), but for its step,
         # which the ends hold; all of them by a digest, which the failure
-        # lists to re-pin. With the clock kept from the outputs, 22 and 30,
+        # lists to re-pin. With the clock kept from the outputs, 24 and 30
+        # (22 on gf180mcuD before !317),
         # where they were 83 and 81 before the tap row vss2 stood between the
         # clock's jog and the pair's collectors, whose vias the proof then
         # lacked below the jog.
+        clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
-            ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",)),
             (
                 "bottom_to_top",
                 ("via.N.drain", "latch.M1.d.sd.access.via"),
@@ -682,14 +682,14 @@ class FourTracksPictureTest(unittest.TestCase):
         completed = {
             "gf180mcuD": (
                 6,
-                22,
+                24,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
                     (
                         "bottom_to_top",
                         ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
-                        ("m1",),
+                        ("m1", "m2"),
                     ),
                 ],
             ),
@@ -697,6 +697,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 18,
                 30,
                 [
+                    clock_input,
                     *everywhere,
                     ("left_to_right", ("via.C.jog", "via.N.drain"), ("m3",)),
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
@@ -713,7 +714,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "7013b63a9b88e9d1", "sky130A": "f462c70cdb56f714"}
+        digests = {"gf180mcuD": "ec1c996000875437", "sky130A": "f462c70cdb56f714"}
         for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)

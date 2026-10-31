@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, primitives
@@ -36,14 +37,21 @@ from ic.ledare.layout.rows.planning import MosRow, Row
 from ic.ledare.layout.tech import Tech
 
 
-def axis_clearance(tech: Tech) -> int:
+def axis_clearance(tech: Tech, matched: bool = False) -> int:
     """How far from the axis the straps of a mirrored row's halves keep,
     where their diffusion doesn't meet at it: far enough for "m2" tracks
     that reach half a via pad past mirror images' straps, x and -x, towards
-    the axis to keep the space of "m2" across it, on the grid."""
+    the axis to keep the space of "m2" across it, on the grid. A `matched`
+    strap's first via1 has its "m2" pad enclose it by the PDK's figure for a
+    matched device's cuts (`Tech.matched_enclosure`), as the lowering draws
+    it, which reaches further where the figure is the larger."""
     via1 = primitives.via_pad(tech, "m2", "via1", horizontal=True)
     via2 = primitives.via_pad(tech, "m2", "via2", horizontal=True)
-    return tech.snap_up(max(via1.width, via2.width) // 2 + -(-tech.space("m2") // 2))
+    widest = max(via1.width, via2.width)
+    if matched and tech.holds_matched_cuts():
+        figure = tech.snap_up(tech.matched_enclosure("m2", "via1"))
+        widest = max(widest, tech.cut("via1").size_nm + 2 * figure)
+    return tech.snap_up(widest // 2 + -(-tech.space("m2") // 2))
 
 
 def _mirrored(shapes: list[Shape]) -> list[Shape]:
@@ -98,7 +106,7 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     join = last.mosfet.g == image_last.mosfet.g and (
         _head_run(row.groups) == _head_run(row.images)
     )
-    clearance = axis_clearance(tech)
+    clearance = axis_clearance(tech, last.matched or image_last.matched)
     halves = []
     for groups in (row.groups, row.images):
         half = mos.mos_row(
@@ -120,7 +128,7 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     terminals = list(left.terminals)
     for t in right.terminals:
         r = t.strap
-        mirrored = mos.Terminal(t.net, t.side, Rect(-r.x1, r.y0, -r.x0, r.y1))
+        mirrored = replace(t, strap=Rect(-r.x1, r.y0, -r.x0, r.y1))
         if mirrored not in terminals:
             terminals.append(mirrored)
     fingers: dict[str, int] = defaultdict(int)
@@ -165,9 +173,7 @@ def _head_run(groups: Sequence[mos.Group]) -> int:
 def shifted(row: mos.Row, dx: int, dy: int = 0) -> mos.Row:
     return mos.Row(
         shapes=[Shape(s.layer, s.rect.moved(dx, dy), s.net) for s in row.shapes],
-        terminals=[
-            mos.Terminal(t.net, t.side, t.strap.moved(dx, dy)) for t in row.terminals
-        ],
+        terminals=[replace(t, strap=t.strap.moved(dx, dy)) for t in row.terminals],
         bottom=row.bottom + dy,
         top=row.top + dy,
         active=row.active.moved(dx, dy),
@@ -187,7 +193,7 @@ def turned(row: mos.Row) -> mos.Row:
 
     return mos.Row(
         shapes=[Shape(s.layer, flip(s.rect), s.net) for s in row.shapes],
-        terminals=[mos.Terminal(t.net, t.side, flip(t.strap)) for t in row.terminals],
+        terminals=[replace(t, strap=flip(t.strap)) for t in row.terminals],
         bottom=-row.top,
         top=-row.bottom,
         active=flip(row.active),

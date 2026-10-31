@@ -55,7 +55,7 @@ PDK = "gf180mcuD"
 # The gaps that the block's, auto, come to: the least that the picture
 # draws in, the first what the rules ask between the supply's tap and the
 # loads.
-BLOCK_GAPS = (160, 1105, 1100, 810, 1055)
+BLOCK_GAPS = (100, 1175, 1340, 1040, 1175)
 
 
 def params() -> PreampParameters:
@@ -144,23 +144,24 @@ class PreampPictureTest(unittest.TestCase):
 
     def test_draws(self) -> None:
         # The orders that draw() completes from the lowering's proof, all in
-        # one pass, 6 of them: on m1, each of the upper row's drains on the
-        # inputs' columns below the load's gate on the other side of that
-        # column, the escapes of two contacts at one x that the rows, on
-        # their own layers, keep apart only by a grid; and on m2 the
-        # crossings' outer vias left of the steps' columns beside them,
-        # diagonal neighbours. The others that it completed when the
-        # expansion ordered an item only below the first item that it found
-        # on the nearest line above it, the lower row's gates below its
-        # drains and its tail's feed and vias below F's and R's tracks, the
-        # expansion states, as it orders an item below every one that faces
-        # it there. All of them, by a digest of the sorted list, which the
-        # failure lists to re-pin.
+        # one pass, 6 of them: on m1, and on m2 too since the load's gates'
+        # first via1s' pads enclose their cuts by 0.12 um (!317), each of
+        # the upper row's drains on the inputs' columns below the load's
+        # gate on the other side of that column, the escapes of two contacts
+        # at one x that the rows, on their own layers, keep apart only by a
+        # grid; and on m2 the crossings' outer vias left of the steps'
+        # columns beside them, diagonal neighbours. The others that it
+        # completed when the expansion ordered an item only below the first
+        # item that it found on the nearest line above it, the lower row's
+        # gates below its drains and its tail's feed and vias below F's and
+        # R's tracks, the expansion states, as it orders an item below every
+        # one that faces it there. All of them, by a digest of the sorted
+        # list, which the failure lists to re-pin.
         among = [
             (
                 "bottom_to_top",
                 ("quad1.outp.sd.access.2.via", "load.outn.gate.access.via"),
-                ("m1",),
+                ("m1", "m2"),
             ),
             ("left_to_right", ("via.G.i0", "wire.G+9.i1-i0"), ("m2",)),
         ]
@@ -186,14 +187,14 @@ class PreampPictureTest(unittest.TestCase):
         for order in among:
             self.assertIn(order, orders)
         digest, listed = completed_digest(result.completed)
-        self.assertEqual(digest, "a313349de2ab6611", listed)
+        self.assertEqual(digest, "3355a46305df5eec", listed)
 
     def test_rows_too_near_report_the_room_that_the_picture_needs(self) -> None:
         # The rows pinned as near as the rules let them, but for the loads
         # and the quad at the 590 nm that place_preamp places them at least
         # apart: the lowering's constraints need the least gaps that its
         # error gives, as the rows are placed (the supply's tap and the loads
-        # 160 nm apart, which the rules ask, for a stated 0), with which the
+        # 100 nm apart, which the rules ask, for a stated 0), with which the
         # picture draws, as the block's own gaps do. Every gap as near as the
         # rules let them puts the loads' n-well within 1 um of the upper quad
         # row's n-diffusion, where LU.4 holds that row to 15 um from the
@@ -202,7 +203,7 @@ class PreampPictureTest(unittest.TestCase):
         # so the bound (preamp_layout._GAPS). Before, those gaps gave a room
         # whose order between the load's outp gate and the upper quad's outn
         # drain needed 50 nm more between the load and the quad by line.
-        least = (160, 1105, 1100, 810, 1055)
+        least = (100, 1175, 1340, 1040, 1175)
         pdk = pdks.load(PDK)
 
         def drawn(gaps: Sequence[Gap]) -> Layout:
@@ -226,7 +227,7 @@ class PreampPictureTest(unittest.TestCase):
         self.assertEqual(tuple(g.least for g in room.gaps), least)
         self.assertTrue(
             str(caught.exception).endswith(
-                "Layout.place_rows's gaps=[160, 1105, 1100, 810, 1055] nm, top to "
+                "Layout.place_rows's gaps=[100, 1175, 1340, 1040, 1175] nm, top to "
                 "bottom."
             ),
             str(caught.exception),
