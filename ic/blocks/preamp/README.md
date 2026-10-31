@@ -120,7 +120,7 @@ gain, the outputs' common mode, the large input, the share of the
 comparator's offset and the other offsets, is `SAR_ADC`'s
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the resistor-load
 preamplifier takes on sky130A, and the supply current and the area are in
-`requirements/gf180mcuD.textproto`. The bandwidth and the offset's limit
+`requirements/gf180mcuD.txtpb`. The bandwidth and the offset's limit
 are derived. How the tests measure stays in the spec: the conditions, the
 inputs at half the supply, the settling in half a clock period, the
 supply current within 10 % of the bias's, the 50 samples, and the

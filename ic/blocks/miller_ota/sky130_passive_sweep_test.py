@@ -49,11 +49,9 @@ class PassiveSweepTest(unittest.TestCase):
                 )
             )
             destinations.append(output)
-            saved = text_format.Parse(
-                (output / "pdk.textproto").read_text(), pdk_pb2.Pdk()
-            )
+            saved = text_format.Parse((output / "pdk.txtpb").read_text(), pdk_pb2.Pdk())
             self.assertEqual(saved, pdk_lib.load("sky130A").descriptor)
-            self.assertIn("study.textproto", arguments)
+            self.assertIn("study.txtpb", arguments)
             self.assertIn("--jobs=2", arguments)
             self.assertIn("--workers=3", arguments)
             return 0
@@ -70,7 +68,7 @@ class PassiveSweepTest(unittest.TestCase):
                             [
                                 "--passives",
                                 corner,
-                                "study.textproto",
+                                "study.txtpb",
                                 "--jobs",
                                 "2",
                                 "--workers",
@@ -83,7 +81,7 @@ class PassiveSweepTest(unittest.TestCase):
             self.assertNotEqual(destinations[0], destinations[1])
             for destination, suffix in zip(destinations, ("ll", "lh"), strict=True):
                 saved = text_format.Parse(
-                    (destination / "pdk.textproto").read_text(), pdk_pb2.Pdk()
+                    (destination / "pdk.txtpb").read_text(), pdk_pb2.Pdk()
                 )
                 sections = {
                     c.name: next(
@@ -102,7 +100,7 @@ class PassiveSweepTest(unittest.TestCase):
             patch.object(pdk_lib, "load", return_value=_pdk()),
             patch.object(tool.sweep, "main", return_value=0),
         ):
-            args = ["study.textproto", f"--out={directory}"]
+            args = ["study.txtpb", f"--out={directory}"]
             tool.main(["--passives=ll", *args])
             with self.assertRaisesRegex(ValueError, "another PDK"):
                 tool.main(["--passives=lh", *args])
@@ -114,7 +112,7 @@ class PassiveSweepTest(unittest.TestCase):
             patch.object(tool.sweep, "main", side_effect=RuntimeError("failed sweep")),
         ):
             with self.assertRaisesRegex(RuntimeError, "failed sweep"):
-                tool.main(["--passives=hl", "study.textproto", f"--out={directory}"])
+                tool.main(["--passives=hl", "study.txtpb", f"--out={directory}"])
             self.assertIs(pdk_lib.load, loader)
 
 

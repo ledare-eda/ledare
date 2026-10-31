@@ -81,7 +81,7 @@ decision findable:
 
 Use the block's sweep binary rather than editing its parameter files one
 variant at a time: `bazel run //ic/blocks/<block>:<block>_sweep --
-scratch/<sweep>.textproto` checks many variants at once, through layout,
+scratch/<sweep>.txtpb` checks many variants at once, through layout,
 DRC, LVS and post-layout simulation, with the spec's own tests and
 conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
 Don't edit a block's sources while a sweep of it runs: it reads some of
@@ -156,9 +156,10 @@ move anything worth keeping out of `scratch/` and drop the tags.
 ## Conventions
 
 - Python: every function is annotated; ty runs with warnings as errors.
-- File formats are protobuf: textproto where humans read or write them, binary
-  otherwise. Don't add JSON or YAML formats. A .proto file lives in the package
-  of the code that owns the format, not in a shared proto directory.
+- File formats are protobuf: textproto (`.txtpb`) where humans read or write
+  them, binary (`.binpb`) otherwise. Don't add JSON or YAML formats. A .proto
+  file lives in the package of the code that owns the format, not in a shared
+  proto directory.
 - Block code (schematic and layout generators, benches, specs) has no side
   effects: no file or network I/O, no subprocesses, no environment variables,
   no unseeded randomness. Simulation goes through the simulator the framework

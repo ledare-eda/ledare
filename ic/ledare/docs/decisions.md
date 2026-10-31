@@ -32,15 +32,17 @@ module beside `layout.layout`, and banned calls), a determinism test and
 ty enforce it. [Details](decisions/blocks.md#all-blocks), "Strict scope,
 ..." and "Optimizers live outside generators".
 
-**Protobuf for file formats.** Textproto where humans read or write it,
-binary otherwise. Block parameters and requirements use protobuf
-editions, so that a field can be required or have a default, where proto3
-reads an unset number as 0; the framework's own protos stay proto3. A
-PDK's files reach programs compiled to binary, private to their package,
-and a block's parameters and requirements merged, so that an edit that
-changes no value, as a comment's, reruns that action alone.
-[Details](decisions/blocks.md#all-blocks);
-[compiled](decisions/pdks_and_tools.md#pdks).
+**Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where
+people read or write the file, and binary, named `.binpb`, where only
+programs do. Block parameters and requirements use protobuf editions, so
+that a field can be required or have a default, where proto3 reads an
+unset number as 0; the framework's own protos stay proto3. A PDK's files
+reach programs compiled to binary, private to their package, and a
+block's parameters and requirements merged, so that an edit that changes
+no value, as a comment's, reruns that action alone.
+[Details](decisions/blocks.md#all-blocks), "Ledare's own data formats
+are protobuf, ..." and "Block parameters and requirements use protobuf
+editions, ..."; [compiled](decisions/pdks_and_tools.md#pdks).
 
 **Tests and tools read built parameters and requirements.** Use the
 block's typed parameters library, so merged target values are respected.
@@ -186,7 +188,7 @@ a PDK doesn't publish.** A descriptor's test finds the hazards by
 reflection, so a new PDK answers each, and a new hazard fails every PDK
 until each answers it. A PDK answers in its descriptor what a program that
 draws or simulates reads, and every other hazard in its sign-off file,
-`<pdk>_signoff.textproto`, which only the checks and tests that read it
+`<pdk>_signoff.txtpb`, which only the checks and tests that read it
 load, with its message in signoff.proto, which pdk.proto doesn't import.
 [Details](decisions/pdks_and_tools.md#sign-off).
 

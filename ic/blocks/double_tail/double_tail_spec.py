@@ -8,7 +8,7 @@ runs for its lifetime, how late clkb may be, and the limits on the
 kickback, the offset without mismatch, the energy, the area and the
 inputs' coupling, are the requirements
 (`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`, and
-`requirements/<pdk>.textproto`), whose comments say where each comes
+`requirements/<pdk>.txtpb`), whose comments say where each comes
 from.
 """
 

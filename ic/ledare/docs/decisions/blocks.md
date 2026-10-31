@@ -185,7 +185,7 @@ BUILD file, and a library that a test used had to get the files from the
 test); parsing the arguments in each test's `__main__`, as the check
 tests do with their tools' paths (each test would repeat it, setting
 globals that the module's own code reads as empty until `main` runs);
-runfiles paths that the code builds, to `parameters/<pdk>.textproto` (the
+runfiles paths that the code builds, to `parameters/<pdk>.txtpb` (the
 checked-in file, not what the block's targets use) or to the built file
 (the code would depend on BUILD's naming); a module that imports the
 messages by name, written by a binary that imports the block's code (a
@@ -577,6 +577,25 @@ framework (netlists_and_simulation.md, "Bench measurements declare solver
 work before checks run"). *Rejected:* BAG-style design scripts that
 encode a designer's procedure (a search can't explore a procedure, and
 nothing but the spec checks it).
+
+**Ledare's own data formats are protobuf: text, named `.txtpb`, where
+people read or write the file, and binary, named `.binpb`, where only
+programs do.** Parameters, requirements, sweeps, PDK descriptors and
+sign-off files, goldens, and spec and sweep reports are text; check
+reports are binary, with text copies in the tests' outputs; cells,
+circuits, drawings, the PDK files that programs load, and simulation
+plans, requests and results are binary. GDS, SPICE netlists, rendered
+PNGs and markdown tables, which other tools and people read, keep their
+own formats. The extensions are protobuf's recommendation: "`.txtpb` is
+the canonical text format file extension and should be preferred to the
+alternatives", for its brevity and its consistency with the wire
+format's `.binpb` ([Text Format Language
+Specification](https://protobuf.dev/reference/protobuf/textformat-spec/#text-format-files),
+"Text Format Files"; [Techniques](https://protobuf.dev/programming-guides/techniques/#suffixes),
+"Common Filename Suffixes"). "Textproto" still names the format in prose.
+*Rejected:* keeping `.textproto`, protobuf's legacy canonical extension,
+still widely supported: it is longer than `.txtpb` and unlike `.binpb`,
+and keeping it would save only a one-time rerun.
 
 **Block parameters and requirements use protobuf editions, not
 proto3.** Editions let a parameter or a requirement declare that it is

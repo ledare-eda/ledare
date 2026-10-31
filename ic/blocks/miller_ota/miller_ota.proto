@@ -69,7 +69,7 @@ message MillerOtaParameters {
 // switched-capacitor stage in front of the SAR ADC: what the SAR ADC
 // states about the stage (SAR_ADC in ic/blocks/cdac/requirements/sar_adc.bzl,
 // which BUILD puts here), and the costs of its own, which
-// requirements/<pdk>.textproto give.
+// requirements/<pdk>.txtpb give.
 message MillerOtaRequirements {
   // The load that the stage drives: the capacitor array, which samples
   // its output, and the wiring between them.

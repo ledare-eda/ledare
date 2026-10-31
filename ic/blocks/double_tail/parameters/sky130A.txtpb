@@ -41,7 +41,7 @@ precharge { w { um: 1 } l { um: 0.15 } }
 # the 3-sigma offset is 26.3 rather than 26.6 mV. Two 1.25 um
 # fingers had 32.1 mV, over the 30 mV limit (though 30 samples can't tell
 # that sharply from 26.3 mV), and two 1.75 um fingers took 501 ps and
-# 1.30 pJ (qualification/switches_sky130A.textproto).
+# 1.30 pJ (qualification/switches_sky130A.txtpb).
 switches { w { um: 3 } l { um: 0.15 } fingers: 2 }
 # 2 um made decisions slower (433 rather than 400 ps, with 2 um switches).
 latch_n { w { um: 1 } l { um: 0.15 } }

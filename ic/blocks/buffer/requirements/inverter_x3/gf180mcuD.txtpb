@@ -18,7 +18,7 @@
 # layout it takes 149.3 ps. The buffer's delay is the first stage's and
 # then this one's, so a quarter more in each stage is about a quarter more
 # in the buffer, over its 288 ps, its 360 ps limit
-# (requirements/gf180mcuD.textproto), which the buffer's own test checks.
+# (requirements/gf180mcuD.txtpb), which the buffer's own test checks.
 # Not a share of the buffer's limit in proportion to what the stages take
 # alone, which add to 244 ps where in the buffer they take 288 ps, as
 # this stage's input there is the first stage's slower edge: such a share

@@ -434,7 +434,7 @@ compensation does beside its stages, are a frame of their own, which
 
 Coordinates are integer nanometers on the PDK's grid. Layers have the same
 names on every PDK, mapped to GDS layers by the PDK's descriptor
-(`layout` in `ic/ledare/pdk/<pdk>.textproto`):
+(`layout` in `ic/ledare/pdk/<pdk>.txtpb`):
 
 | Layer | What |
 |---|---|
@@ -497,11 +497,11 @@ Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents and the
 high-voltage wells, is a build action that writes its
 report, whether or not
-the layout passes, `<block>_<pdk>_<check>_report.binarypb` in `bazel-bin`
+the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin`
 (`:<block>_<pdk>_drc_report`, ...), and a small test that reads it and
 judges it by what the block lists, so that a change to what the block
 lists reruns only the test; the test prints what the report says and
-writes it as textproto to its outputs, `<check>_report.textproto` in
+writes it as textproto to its outputs, `<check>_report.txtpb` in
 `bazel-testlogs/<package>/<test>/test.outputs/`, marked with what the
 block lists (the DRC test prints it beside each rule instead). An action
 that can't run its check, a DRC deck that fails, say, fails the build
@@ -865,7 +865,7 @@ variants, so that a change meant to draw the same (a refactoring, a
 port) shows that it does, and one meant to draw something else shows
 which layouts it changes:
 
-* `<block>_layout_golden.textproto` in each block's package (or the path in
+* `<block>_layout_golden.txtpb` in each block's package (or the path in
   `ledare_block`'s `layout_golden` attribute), checked by
   `:<block>_layout_golden`: the block's layout on every PDK of its
   parameters, with the cells of the blocks it places, an entry per PDK,
@@ -874,7 +874,7 @@ which layouts it changes:
   that a block keeps beside its own (the StrongARM's four tracks, the
   double tail's authored construction) has one of its own, of the same
   parameters, which draws it;
-* `ic/framework_tests/golden/<layout>_size_variants_golden.textproto`,
+* `ic/framework_tests/golden/<layout>_size_variants_golden.txtpb`,
   checked by `//ic/framework_tests:<layout>_size_variants_golden`: the
   picture layouts and the double tail's authored construction at sizes
   that no block declares, each `ledare.MosfetSize` field of the
@@ -921,7 +921,7 @@ An expensive golden test of size variants sets `layout_golden_test`'s
 `shard_count`. Bazel distributes the ordered entries round-robin, and each
 shard draws only its own, checking them against its share of the golden
 file's entries in order. A failed shard writes its partial golden file,
-named with `.shard_<i>_of_<n>` before `.textproto`, under
+named with `.shard_<i>_of_<n>` before `.txtpb`, under
 `bazel-testlogs/<package>/<test>/shard_<i>_of_<n>/test.outputs/`.
 `bazel run <test> -- --update` and `--dump` draw every entry, and `bazel
 run` refuses a sharded test without `--test_sharding_strategy=disabled`,
@@ -991,7 +991,7 @@ diff -r scratch/before scratch/after
    `DescriptorSignoff`, answers those that a program which draws or
    simulates reads, `tap_distance`, `voltages`, `electromigration` and
    `matched_cuts` (`IN_DESCRIPTOR` in pdk.py), and the PDK's sign-off
-   file, `<pdk>_signoff.textproto` beside it, a `Signoff`
+   file, `<pdk>_signoff.txtpb` beside it, a `Signoff`
    (`ic/ledare/pdk/signoff.proto`) with a library of its own,
    `:<pdk>_signoff` in `ic/ledare/pdk/BUILD.bazel`, every other
    (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only

@@ -8,8 +8,8 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 proto_library(
@@ -87,7 +87,7 @@ ledare_block(
             "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
         } | (
             # On gf180mcuD it holds itself to less than the stage's budget:
-            # what the folded cascode draws (requirements/gf180mcuD.textproto).
+            # what the folded cascode draws (requirements/gf180mcuD.txtpb).
             {} if process == "gf180mcuD" else {
                 "max_supply_current": SAR_ADC[process]["stage_supply_current"],
             }
@@ -95,8 +95,8 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "miller_ota_spec:MillerOtaSpec",
     deps = [

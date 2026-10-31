@@ -439,7 +439,7 @@ def _dump(entries: Sequence[Entry], directory: Path) -> None:
     for entry in entries:
         if entry.drawing is None:
             continue
-        file = re.sub(r"[^\w.+-]", "_", entry.name) + ".textproto"
+        file = re.sub(r"[^\w.+-]", "_", entry.name) + ".txtpb"
         known = files.setdefault(file, entry)
         if known is not entry:
             raise ValueError(f"{known.name!r} and {entry.name!r} would both be {file}")

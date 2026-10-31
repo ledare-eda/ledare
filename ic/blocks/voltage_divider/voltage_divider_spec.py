@@ -1,7 +1,7 @@
 """Specification of the voltage divider.
 
 What a use requires, the limits on the ratio's error, the current and the
-area, are the requirements (`requirements/<pdk>.textproto`), whose
+area, are the requirements (`requirements/<pdk>.txtpb`), whose
 comments say where each comes from.
 """
 

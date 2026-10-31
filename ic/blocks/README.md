@@ -90,7 +90,7 @@ Each limit comes from the first of these that the block has:
   limit is what the block took, so that a change that needs more raises
   it, with its reason.
 
-The limits are the blocks' requirements (`requirements/<pdk>.textproto`,
+The limits are the blocks' requirements (`requirements/<pdk>.txtpb`,
 and `requirements/ota_fast/` and `requirements/ota_low_offset/` in the
 OTA's package), with these comments, and so are `inverter_x3`'s, in the
 buffer's package (`requirements/inverter_x3/`). So are the budgets that

@@ -2,7 +2,7 @@
 
 What a use requires, the domain's current and the limits on the drop, the
 current while off, the gate's energy and the area, are the requirements
-(`requirements/<pdk>.textproto`), whose comments say where each comes
+(`requirements/<pdk>.txtpb`), whose comments say where each comes
 from.
 """
 

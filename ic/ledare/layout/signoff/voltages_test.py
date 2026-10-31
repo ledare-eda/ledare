@@ -797,11 +797,11 @@ class MainTest(unittest.TestCase):
             root = Path(directory)
             circuit = root / "circuit.binpb"
             circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.textproto"
+            parameters = root / "parameters.txtpb"
             parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.textproto"
+            requirements = root / "requirements.txtpb"
             requirements.write_text(text_format.MessageToString(spec.requirements))
-            out = root / "report.binarypb"
+            out = root / "report.binpb"
             self.assertEqual(
                 voltages_main.main(
                     [

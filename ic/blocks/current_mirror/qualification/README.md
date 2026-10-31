@@ -9,12 +9,12 @@ From the repository root, using the pinned Bazel version via bazelisk:
 ```sh
 for pdk in gf180mcuD sky130A; do
   timeout 1200s bazelisk run //ic/blocks/current_mirror:current_mirror_sweep -- \
-    ic/blocks/current_mirror/qualification/$pdk.textproto \
+    ic/blocks/current_mirror/qualification/$pdk.txtpb \
     --out scratch/mirror_qualification/$pdk
 done
 ```
 
-Each directory contains `report.textproto` (`ledare.SweepReport`), each variant's
+Each directory contains `report.txtpb` (`ledare.SweepReport`), each variant's
 complete parameters, GDS, extracted SPICE, and verification logs. Inspect the
 report's failed expectations and matching rules; a completed sweep is not a
 claim that every variant passed. The sweeps run the complete existing spec,

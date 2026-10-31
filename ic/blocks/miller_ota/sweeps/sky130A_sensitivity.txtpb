@@ -5,7 +5,7 @@
 # resistance and capacitor area at nominal passive models, all MOS PVT.
 # Capacitor edges are snapped to the 5 nm grid, so area ratios are approximate.
 # RZ lengths include both heads (effective added length about 0.552 um).
-# Fixed-layout process validation uses sky130A_passives.textproto instead.
+# Fixed-layout process validation uses sky130A_passives.txtpb instead.
 # Geometry proxies may exceed the compensation placement's available height,
 # so this study does not draw or extract them and does not select an area.
 pdk: "sky130A"

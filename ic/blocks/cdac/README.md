@@ -41,7 +41,7 @@ capacitance is to.
   a quarter more than the cell's when the limit was set (below), as no
   floorplan gives it room, and the cell is at least as wide as the column
   that it gives the comparator and the preamplifier.
-* `requirements/<pdk>.textproto`: what a use requires of the array on
+* `requirements/<pdk>.txtpb`: what a use requires of the array on
   each PDK, which the spec reads (`CdacRequirements`): the wiring's share
   of the stage's load, and the limits on the nonlinearity, the gain, the
   spread from mismatch and the area, with where each comes from.

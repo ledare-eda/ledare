@@ -46,7 +46,7 @@ variants {
 class SweepBufferTest(unittest.TestCase):
     def test_a_wider_second_stage_is_undeclared(self) -> None:
         directory = Path(tempfile.mkdtemp())
-        plan = directory / "sweep.textproto"
+        plan = directory / "sweep.txtpb"
         plan.write_text(_SWEEP)
         output = directory / "out"
         printed = io.StringIO()
@@ -63,7 +63,7 @@ class SweepBufferTest(unittest.TestCase):
         # An undeclared instance isn't the sweep's failure.
         self.assertEqual(status, 0, printed.getvalue())
         report = text_format.Parse(
-            (output / "report.textproto").read_text(), sweep_pb2.SweepReport()
+            (output / "report.txtpb").read_text(), sweep_pb2.SweepReport()
         )
         base, wide, first = report.variants
         self.assertEqual(

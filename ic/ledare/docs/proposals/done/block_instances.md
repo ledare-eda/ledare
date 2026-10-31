@@ -39,8 +39,8 @@ ledare_variant(
     },
     requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},  # the buffer's
     requirements_files = {  # the delay, the energy and the area, for this use
-        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
-        "sky130A": "requirements/inverter_x3/sky130A.textproto",
+        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
+        "sky130A": "requirements/inverter_x3/sky130A.txtpb",
     },
 )
 
@@ -128,8 +128,8 @@ message InverterRequirements {
   or ill-typed field fails the build, naming the target, the process
   and the field's path.
 * **Files** stay textproto, with comments, as most values live there and
-  sweeps and agents read them. `parameters/<process>.textproto` beside
-  `requirements/<process>.textproto` is a convention only.
+  sweeps and agents read them. `parameters/<process>.txtpb` beside
+  `requirements/<process>.txtpb` is a convention only.
 * **The spec** reads `self.requirements` instead of its private
   constants; a value that a bench declaration takes (the delay's load)
   moves into the bench factory, which has `self`. Derived limits stay
@@ -295,7 +295,7 @@ current mirror's five); the rest stay sweep points.
 2. Requirements and the four attributes, in two parts:
    * 2a, built (!164): requirements as data. `units.proto` gained
      `Energy`, `Area` and `Angle`; a block's requirements message stands
-     beside its parameters message, its `requirements/<pdk>.textproto`
+     beside its parameters message, its `requirements/<pdk>.txtpb`
      hold the values, and `ledare_block` checks each process's when built
      (`<name>_<pdk>_requirements`). The spec declares both types,
      `Spec[InverterParameters, InverterRequirements]`, and reads
@@ -486,7 +486,7 @@ current mirror's five); the rest stay sweep points.
    are the buffer's use of it: the buffer's 100 fF load, which the buffer
    and the variant both put into their `requirements` from `_LOAD` in the
    buffer's BUILD file, so that it is written once; and in
-   `requirements/inverter_x3/<pdk>.textproto`, a delay a quarter over what
+   `requirements/inverter_x3/<pdk>.txtpb`, a delay a quarter over what
    it takes alone at that load, the inverter's energy budget, twice the
    load's C V², at that load, and its cell's area with a quarter more.
    (Until the delay limits were set from what the cells took, after step

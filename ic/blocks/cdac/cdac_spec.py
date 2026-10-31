@@ -2,7 +2,7 @@
 
 What a use requires, the SAR ADC's budget and the limits on the
 nonlinearity, the gain, the spread from mismatch, the capacitance and the
-area, are the requirements (`requirements/<pdk>.textproto` and `requirements/sar_adc.bzl`),
+area, are the requirements (`requirements/<pdk>.txtpb` and `requirements/sar_adc.bzl`),
 whose comments say where each comes from.
 """
 

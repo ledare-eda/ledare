@@ -2,7 +2,7 @@
 
 What a use requires, the load, the rate at which its input cycles, where
 its chip runs for its lifetime, and the limits on the delay, the energy and
-the area, are the requirements (`requirements/<pdk>.textproto`), whose
+the area, are the requirements (`requirements/<pdk>.txtpb`), whose
 comments say where each comes from.
 """
 

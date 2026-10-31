@@ -24,7 +24,7 @@ message ResistorPreampParameters {
 // What a use requires of the preamplifier: what the SAR ADC states about
 // it and the comparator that it drives (SAR_ADC in
 // ic/blocks/cdac/requirements/sar_adc.bzl, which BUILD puts here), and the
-// costs of its own, which requirements/<pdk>.textproto give.
+// costs of its own, which requirements/<pdk>.txtpb give.
 message ResistorPreampRequirements {
   // The most width of the cell: the capacitor array's column, between the
   // array and the comparator on its top edge.

@@ -135,7 +135,7 @@ def _generate(directory: Path, pdk: str, reference: str) -> dict[str, Path]:
     """Runs the layout action of `reference`, a layout generator in this
     module, at 2 um on `pdk`, writing into `directory`: the files that it
     writes, by flag."""
-    (directory / "parameters.textproto").write_text("um: 2")
+    (directory / "parameters.txtpb").write_text("um: 2")
     outputs = {
         flag: directory / f"{pdk}_{flag}"
         for flag in ("gds", "cells", "drawing", "spice", "circuit")
@@ -143,7 +143,7 @@ def _generate(directory: Path, pdk: str, reference: str) -> dict[str, Path]:
     generate.main(
         [
             f"--layout={__name__}:{reference}",
-            f"--parameters-file={directory / 'parameters.textproto'}",
+            f"--parameters-file={directory / 'parameters.txtpb'}",
             f"--pdk={pdk}",
             "--block=//test:chain",
             *(f"--{flag}={path}" for flag, path in outputs.items()),

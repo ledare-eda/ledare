@@ -261,7 +261,7 @@ class SignoffTestTest(unittest.TestCase):
 
     def setUp(self) -> None:
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.report = directory / "signoff_report.binarypb"
+        self.report = directory / "signoff_report.binpb"
         self._report(_inverter(pmos=("tail", "tail")))
         self.outputs = directory / "outputs"
         self.outputs.mkdir()

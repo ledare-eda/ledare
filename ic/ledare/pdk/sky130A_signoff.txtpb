@@ -5,7 +5,7 @@
 # circuit can break, a hazard a field (`Signoff` in signoff.proto;
 # ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), but
 # for those that a program which draws or simulates reads, which its
-# descriptor, sky130A.textproto, holds (`IN_DESCRIPTOR` in pdk.py). Only the
+# descriptor, sky130A.txtpb, holds (`IN_DESCRIPTOR` in pdk.py). Only the
 # checks and the tests that read these load this file, compiled to
 # sky130A_signoff.binpb (`//ic/ledare/pdk:sky130A_signoff`, `signoff.load`),
 # so that an edit of one reruns them alone, and an edit that changes no

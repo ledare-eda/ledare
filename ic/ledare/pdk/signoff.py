@@ -1,7 +1,7 @@
 """A PDK's answers to every hazard of the catalogue (`Signoff` in
 ic/ledare/pdk/signoff.proto): its descriptor's, which every program that
 draws or simulates loads (`IN_DESCRIPTOR` in pdk.py), with its sign-off
-file's, `<name>_signoff.textproto`, which only a target that depends on
+file's, `<name>_signoff.txtpb`, which only a target that depends on
 `//ic/ledare/pdk:<name>_signoff` has, compiled as the descriptor is
 (BUILD.bazel). For the checks and tests that read them: a program that
 draws or simulates imports neither this module nor signoff.proto's
@@ -28,9 +28,9 @@ def whole(descriptor: pdk_pb2.Pdk, answers: signoff_pb2.Signoff) -> signoff_pb2.
     no program that draws or simulates would read it there; the descriptor
     can hold no other (`DescriptorSignoff` in pdk.proto)."""
     misplaced = [
-        f"{descriptor.name}_signoff.textproto answers {field.name}, which "
+        f"{descriptor.name}_signoff.txtpb answers {field.name}, which "
         f"programs that draw or simulate read: answer it in "
-        f"{descriptor.name}.textproto"
+        f"{descriptor.name}.txtpb"
         for field, _ in answers.ListFields()
         if field.name in pdk_lib.IN_DESCRIPTOR
     ]
@@ -50,7 +50,7 @@ def _file(name: str) -> signoff_pb2.Signoff:
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(
-            f"{path}, compiled from ic/ledare/pdk/{name}_signoff.textproto, is "
+            f"{path}, compiled from ic/ledare/pdk/{name}_signoff.txtpb, is "
             f"not in the runfiles; {name}'s sign-off file is "
             f"//ic/ledare/pdk:{name}_signoff's"
         )

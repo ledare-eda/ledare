@@ -29,7 +29,7 @@ class CouplingTest(unittest.TestCase):
         pdk = pdk_lib.load("sky130A")
         params = double_tail_parameters.parameters("sky130A")
         lvs = verification_pb2.LvsReport.FromString(
-            _file("double_tail_sky130A_lvs_report.binarypb").read_bytes()
+            _file("double_tail_sky130A_lvs_report.binpb").read_bytes()
         )
         dut = extracted.from_files(
             double_tail(params, pdk),

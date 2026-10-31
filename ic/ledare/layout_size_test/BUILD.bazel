@@ -12,7 +12,7 @@ ledare_block(
     ],
     generator = "measured:measured",
     layout = "measured:measured_layout",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = "measured_spec:MeasuredSpec",
     unchecked = {
         "electromigration": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",

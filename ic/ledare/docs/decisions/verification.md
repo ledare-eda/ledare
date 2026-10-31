@@ -29,7 +29,7 @@ electromigration check (`_electromigration_report`), the voltage check
 (`_high_voltage_wells_report`) are each an action, as LVS (`_lvs_report`)
 and the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
-`<target>.binarypb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
+`<target>.binpb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
 reads that report, prints what it says, and writes it, marked with what
 the block lists where the report has a field for it (DRC's hasn't), as
 textproto to its undeclared outputs for people, with
@@ -3121,7 +3121,7 @@ nodes. *Rejected:*
   count the unsupported checks at all");
 - the PDK's lines in a section of their own at the end of each process
   (the same lines, moved: they are alike in every table of the process,
-  and the PDK's sign-off file, `<pdk>_signoff.textproto`, gives each
+  and the PDK's sign-off file, `<pdk>_signoff.txtpb`, gives each
   hazard that it answers unchecked once, with why);
 - Ledare's gaps unlisted too, as !309 first had it (the user: "maybe it
   would be useful to list Ledare functionality gaps in the signoff docs

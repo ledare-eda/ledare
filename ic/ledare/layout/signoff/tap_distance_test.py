@@ -190,7 +190,7 @@ class SignoffTestTest(unittest.TestCase):
         )
         self.ratios = {f.item: f.ratio for f in found.findings}
         directory = Path(tempfile.mkdtemp())
-        self.report = directory / "signoff_report.binarypb"
+        self.report = directory / "signoff_report.binpb"
         self.report.write_bytes(found.SerializeToString())
         self.outputs = directory / "outputs"
         self.outputs.mkdir()
@@ -216,7 +216,7 @@ class SignoffTestTest(unittest.TestCase):
         self.assertEqual(code, 0, printed)
         self.assertIn("known, at most", printed)
         self.assertIn("well_bias: unchecked:", printed)
-        self.assertTrue((self.outputs / "signoff_report.textproto").exists())
+        self.assertTrue((self.outputs / "signoff_report.txtpb").exists())
 
     def test_an_unlisted_shortfall_fails(self) -> None:
         code, printed = self._test(self._entry("MN"))

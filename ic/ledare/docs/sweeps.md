@@ -15,7 +15,7 @@ runs (see "Variants" in [writing_a_block.md](writing_a_block.md#variants)).
 
 ## Quick start
 
-Write a sweep file, e.g. `scratch/tail.textproto` (`scratch/` is git-ignored;
+Write a sweep file, e.g. `scratch/tail.txtpb` (`scratch/` is git-ignored;
 see [AGENTS.md](../../../AGENTS.md)):
 
 ```textproto
@@ -30,7 +30,7 @@ variants { name: "tail6" parameters: "tail { w { um: 6 } }" }
 and run it:
 
 ```sh
-bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.textproto
+bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.txtpb
 ```
 
 It prints progress, then a table with one row per variant (this one took
@@ -62,7 +62,7 @@ resistors, which aren't compared yet). A sweep doesn't read the block's
 the block lists too, which its symmetry test accepts. Here the 3 are the
 drops of the StrongARM's input pair and latches, which a clocked
 comparator, with no DC state to declare, leaves unchecked, and which its
-target's `unchecked` names; every parasitic of a mirror image is alike. `report.textproto`
+target's `unchecked` names; every parasitic of a mirror image is alike. `report.txtpb`
 lists what differs, and for each group's rule the worst comparison and
 those over their limits, with their values and limits.
 `match` says whether the layout does what the levels of the schematic's
@@ -72,10 +72,10 @@ that `known_violations` lists (a sweep doesn't read them), and those of
 the blocks that the variant places, which their own tests' cells may
 fall short of too (a sweep doesn't know those cells); `-` if no group of
 transistors is checked; `error` if the layout's fingers aren't the
-schematic's, which `report.textproto` explains (a variant's sizes can
+schematic's, which `report.txtpb` explains (a variant's sizes can
 draw what no test has). Here the 10 are the rules that the StrongARM's
 `known_violations` lists on gf180mcuD, four of its input pair's and three
-of each latch's, whatever the tail. `report.textproto` has each rule's
+of each latch's, whatever the tail. `report.txtpb` has each rule's
 value, so a sweep over pictures, chosen by a parameter, shows what each
 one buys: how far apart a pair's centroids are, how much of its gate area
 is under other nets' metal. Here a 6 µm tail decides 13 ps sooner than
@@ -99,8 +99,8 @@ have a wire or a cut over its limit, with those that the block's
 `known_violations` lists (a sweep doesn't read them); `-` if nothing
 was measured: a spec that declares no DC state and no activity, as the
 CDAC's; `error` if the check couldn't measure,
-which `report.textproto` explains (a use that states no lifetime, say).
-`report.textproto` has each net's worst wire and cut on each layer, with
+which `report.txtpb` explains (a use that states no lifetime, say).
+`report.txtpb` has each net's worst wire and cut on each layer, with
 their values against their limits and the state or activity, the
 condition and the figure at which each is worst, so a sweep of a supply's
 width shows what each width buys.
@@ -129,7 +129,7 @@ resistor; a net. It is `-` if nothing was measured: no check ran, as the
 PDK answers each unchecked (which the sign-off table doesn't list),
 or, for `volts`, a spec that declares no DC state and no activity, which
 the sign-off table rates Unchecked; and `error` if a check couldn't
-measure, which `report.textproto` explains (a use that states no lifetime,
+measure, which `report.txtpb` explains (a use that states no lifetime,
 say). The inverter on gf180mcuD, at its parameters and at 1.5 times its
 widths, with `tests: "test_delay"` and `tests: "test_area"` (about 11 s at
 `--jobs=1`):
@@ -148,7 +148,7 @@ PMOS's drain too. With a layout, `volts` simulates nothing more than
 and each of `volts`' checks read, as their actions read the pool; those
 checks took 0.1 to 0.2 s a variant of the inverter, of about 6 s on
 gf180mcuD and 12.5 s on sky130A, and `signoff` a few milliseconds.
-`report.textproto` has each check's report: the sign-off checks'
+`report.txtpb` has each check's report: the sign-off checks'
 findings, each device's quantities at their worst with the nodes that put
 them there, each resistor's current and each well's net.
 
@@ -313,7 +313,7 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   first: a sweep that changes the schematic reads none back. What the disk
   refuses is simulated, so it fails no variant. A run locks its output
   directory: a second sweep into it while one runs, or while its worker
-  processes do, is refused (before, both wrote `report.textproto` in turn,
+  processes do, is refused (before, both wrote `report.txtpb` in turn,
   each with its own variants, and into variants' directories of the same
   names), and a stopped run's directory is removed as the next starts. A
   result read is the bytes that a variant would simulate, so the report is
@@ -324,14 +324,14 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
 
 In the output directory:
 
-* `report.textproto`: a `ledare.SweepReport`. For each variant, its complete
+* `report.txtpb`: a `ledare.SweepReport`. For each variant, its complete
   parameters, layout size, matching, electromigration, sign-off, voltages,
   resistor currents, high-voltage wells, DRC, LVS and symmetry reports
   (each check that `volts` counts in its field named by its key) and two
   `SpecReport`s (schematic and extracted) with
   **every measurement at every condition**, not only the worst. To see why a variant fails, look for its
   measurements with `passed: false`, or render a point with
-  `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.textproto`.
+  `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`.
   Use `--output` to write a generated table, and `--check` to check it
   against those reports (see
   [Qualification tables](writing_a_block.md#qualification-tables), which
@@ -340,7 +340,7 @@ In the output directory:
   or an exception in the layout generator). `undeclared` lists the cells
   that the variant places that no target declares (see
   [Children](#children)).
-* `<variant>/parameters.textproto`: the variant's complete parameters,
+* `<variant>/parameters.txtpb`: the variant's complete parameters,
   ready to copy into the block's parameter file.
 * `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.
 * `<variant>/extracted.spice`, `<variant>/schematic.spice`: the extracted
@@ -404,7 +404,7 @@ cell can't place one circuit drawn both ways ("two different cells are
 named inverter_d46d8e1fde92"; decisions/blocks.md, "The inverter draws a
 well tap between its rows where its parameters ask, ..."). So does any
 stage at another stage's widths that differs from it in the tap alone.
-`report.textproto` has each instance in the variant's `undeclared`: its
+`report.txtpb` has each instance in the variant's `undeclared`: its
 path, by which the children test names it (in a bench, after what
 declares the bench), how many more instances its module has, the
 generator that made it, the nearest child, by its field and target, and
@@ -436,8 +436,8 @@ of the parent's parameters for it.
 
 ## Adopting a variant
 
-Copy the changed fields from the variant's `parameters.textproto` into
-the block's `parameters/<pdk>.textproto`, with a comment saying why (what
+Copy the changed fields from the variant's `parameters.txtpb` into
+the block's `parameters/<pdk>.txtpb`, with a comment saying why (what
 the sweep showed, and what the alternatives cost), then run the block's
 tests. A parent's children's fields are filled in from their targets,
 and the build refuses them in its files: change the child's target
@@ -465,7 +465,7 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   it after the sweep file, as `module:function`:
 
   ```sh
-  bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.textproto \
+  bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.txtpb \
     --layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout
   ```
 

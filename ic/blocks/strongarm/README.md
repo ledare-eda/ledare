@@ -111,7 +111,7 @@ from mismatch, is `SAR_ADC`'s
 takes too, and the energy, the area, the clock's coupling into the
 outputs (see "The clock kept from the outputs") and the guard on the
 offset without mismatch (see "Systematic offset and numerical
-refinement") are in `requirements/<pdk>.textproto`. How the tests
+refinement") are in `requirements/<pdk>.txtpb`. How the tests
 measure stays in the spec: the conditions, the reset to 0.95 of the
 supply, the common mode of half the supply at which the offset is
 measured, the 30 samples, the bracket's half-width, and the gradients'
@@ -458,7 +458,7 @@ parameter files. The subsequent
 [contract and adoption](#electrical-contract-and-crossing-choice)
 retained the checker's tolerances and chose two tracks on GF180.
 
-The sweep files `experiments/two_track_<pdk>.textproto` compared just
+The sweep files `experiments/two_track_<pdk>.txtpb` compared just
 that choice, keeping device sizes, crossing channel, pin sides, pin
 reach and the input pair's columns unchanged. They ran with the
 rows-engine layout (`--layout=` after the sweep file), and went with it,
@@ -726,10 +726,10 @@ that the spec uses, on the default layout, the picture:
 
 ```sh
 bazel run //ic/blocks/strongarm:strongarm_sweep -- \
-  ic/blocks/strongarm/experiments/picture_gf180mcuD.textproto
+  ic/blocks/strongarm/experiments/picture_gf180mcuD.txtpb
 bazel run //ic/blocks/strongarm:strongarm_characterize -- \
-  ic/blocks/strongarm/experiments/characterize_gf180mcuD.textproto \
-  --out=scratch/strongarm_characterization_gf180mcuD.textproto
+  ic/blocks/strongarm/experiments/characterize_gf180mcuD.txtpb \
+  --out=scratch/strongarm_characterization_gf180mcuD.txtpb
 ```
 
 The sweep draws, checks and extracts the picture; the configuration names

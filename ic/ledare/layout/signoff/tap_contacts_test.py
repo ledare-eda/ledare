@@ -232,7 +232,7 @@ class SignoffTestTest(unittest.TestCase):
             f.item: f.ratio for f in found.findings if f.hazard == "tap_contacts"
         }
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.report = directory / "signoff_report.binarypb"
+        self.report = directory / "signoff_report.binpb"
         self.report.write_bytes(found.SerializeToString())
         self.outputs = directory / "outputs"
         self.outputs.mkdir()

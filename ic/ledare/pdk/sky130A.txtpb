@@ -656,7 +656,7 @@ layout {
 # cuts, by which the rows draw; the voltages, which cap the supplies that a
 # test states; and the electromigration limits, which the pool's planner
 # reads (pdk.py). The other hazards, which only checks and tests read, are
-# answered in sky130A_signoff.textproto (decisions/pdks_and_tools.md, "A
+# answered in sky130A_signoff.txtpb (decisions/pdks_and_tools.md, "A
 # sign-off answer is in a file that only its readers load"). Each is
 # answered by the figures that Ledare's check reads, with their source and
 # each with a comment naming its rule.

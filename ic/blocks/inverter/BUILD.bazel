@@ -21,8 +21,8 @@ py_proto_library(
 )
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 # What the activity's transient puts beyond the voltage figures that hold DC
@@ -66,8 +66,8 @@ ledare_block(
     # Its spec reports' worst cases (README.md, "Layout").
     qualification_table = "qualification.md",
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "inverter_spec:InverterSpec",
     deps = [

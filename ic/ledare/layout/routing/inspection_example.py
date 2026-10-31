@@ -41,9 +41,7 @@ def main() -> None:
             layers=("m1", "m2", "via1"),
             radius_nm=args.radius_nm,
         )
-        (args.out / (net + ".textproto")).write_text(
-            text_format.MessageToString(report)
-        )
+        (args.out / (net + ".txtpb")).write_text(text_format.MessageToString(report))
         print(describe(report))
 
 

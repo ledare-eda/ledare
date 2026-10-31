@@ -184,7 +184,7 @@ def _block_parameters_impl(ctx):
             "both" if ctx.attr.block else "neither",
         ))
     pdk = ctx.attr.pdk
-    out = ctx.actions.declare_file(ctx.label.name + ".textproto")
+    out = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     inputs = []
     if ctx.attr.block:
         # A variant's: over its block's built parameters on the process,
@@ -255,7 +255,7 @@ def _block_parameters_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]), data_runfiles = ctx.runfiles(files = [out]))]
 
-# A parent's parameters on a process, `<name>.textproto` (in `rules_for_tests`
+# A parent's parameters on a process, `<name>.txtpb` (in `rules_for_tests`
 # as `block_parameters`): its parameter file
 # with its values merged over it, as a block's are, and each field of its
 # children filled in from that child's built parameters on the process,
@@ -286,7 +286,7 @@ _block_parameters = rule(
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
         # The parent's (or the variant's) parameter file on the process, if
         # it has one.
-        "file": attr.label(allow_single_file = [".textproto"]),
+        "file": attr.label(allow_single_file = [".txtpb"]),
         # With `children`, the parent's generator, "module:function" with
         # the module's dotted path, whose parameters message the file has.
         "generator": attr.string(),
@@ -423,14 +423,14 @@ _block = rule(
         "known_violations": attr.string_dict(),
         "layout": attr.string(),
         "layout_generator": attr.label(cfg = "exec", executable = True),
-        "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"], mandatory = True),
+        "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"], mandatory = True),
         "parameters_merger": attr.label(cfg = "exec", executable = True),
         "planning_batches": attr.int(),
         "processes": attr.string_list(mandatory = True),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
         "requirements_checker": attr.label(cfg = "exec", executable = True),
-        "requirements_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+        "requirements_files": attr.string_keyed_label_dict(allow_files = [".txtpb"]),
         "spec": attr.string(),
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
@@ -444,7 +444,7 @@ _block = rule(
 def _variant_requirements_impl(ctx):
     pdk = ctx.attr.pdk
     info = _variant_block(ctx, pdk)
-    out = ctx.actions.declare_file(ctx.label.name + ".textproto")
+    out = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     base = info.requirements_files[pdk]
     arguments = [
         "--spec=" + info.spec,
@@ -469,7 +469,7 @@ def _variant_requirements_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]), data_runfiles = ctx.runfiles(files = [out]))]
 
-# A variant's requirements on a process, `<name>.textproto`: its block's
+# A variant's requirements on a process, `<name>.txtpb`: its block's
 # built requirements there, with the variant's file and values merged over
 # them, which may change any requirement, and checked by the block's
 # `name_requirements_check` (ic/ledare/requirements.py), which the rule
@@ -482,7 +482,7 @@ _variant_requirements = rule(
         # The variant's block's target, its `name`.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The variant's requirement file on the process, if it has one.
-        "file": attr.label(allow_single_file = [".textproto"]),
+        "file": attr.label(allow_single_file = [".txtpb"]),
         # Whether the variant states that it has no layout
         # (`has_layout = False`), which must be whether its block has none.
         "layoutless": attr.bool(),
@@ -595,7 +595,7 @@ _parameters_module = rule(
         "module": attr.string(mandatory = True),
         # Dict from process to parameter files in place of the block's,
         # whose module then has no requirements (`parameters_library`).
-        "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+        "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"]),
         # What the module's docstring and errors name the files of.
         "source": attr.string(mandatory = True),
     },
@@ -1097,7 +1097,7 @@ def ledare_block(
       test that the block meets its spec on that PDK, with its
       requirements for that PDK (`name_<pdk>_requirements`). It reads the
       check's reports, `name_<pdk>_report`, build actions (one a shard,
-      `name_<pdk>_report_<shard>.textproto`) that build the block for that
+      `name_<pdk>_report_<shard>.txtpb`) that build the block for that
       PDK and check it against the spec, writing a SpecReport textproto
       whether or not it meets it; the test prints each failed
       measurement and error, and fails on any (ic/ledare/spec/reading.py).
@@ -1110,7 +1110,7 @@ def ledare_block(
       of `name`, or of `name_library` for an unfinished block, and the
       layout's LedareLayoutInfo.
     * `name_<pdk>_requirements`: for each PDK, the requirements that every
-      target of the block reads, `name_<pdk>_requirements.textproto`, built
+      target of the block reads, `name_<pdk>_requirements.txtpb`, built
       from the PDK's file of `requirements_files` with its values of
       `requirements` merged over it, after checking them against the
       requirements message that the spec declares, or, for a block without
@@ -1119,7 +1119,7 @@ def ledare_block(
     * `name_<pdk>_parameters`: for each PDK, the block's parameters, as
       its targets use them: the file of `parameters_files` with its values
       of `parameters` merged over it, and a parent's children's filled in,
-      `name_<pdk>_parameters.textproto` (see ic/ledare/merged_parameters.py),
+      `name_<pdk>_parameters.txtpb` (see ic/ledare/merged_parameters.py),
       written again where it merges nothing, so that an edit of the file
       that changes no value reruns that action alone.
     * `name_parameters`: the block's parameters library, for the tests and
@@ -1196,11 +1196,11 @@ def ledare_block(
       drawing it again, and a layout that can't be drawn fails it and
       them.
     * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
-      action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
+      action: its LvsReport, `name_<pdk>_lvs_report.binpb`, and netgen's
       report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
     * `name_<pdk>_drc_report`: DRC of the layout with the decks that the
       PDK's descriptor names, a build action: its DrcReport,
-      `name_<pdk>_drc_report.binarypb`, with each deck, its kind and
+      `name_<pdk>_drc_report.binpb`, with each deck, its kind and
       options and what each found, its rules by their names, and
       KLayout's report of where each violation is,
       `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
@@ -1224,7 +1224,7 @@ def ledare_block(
       LVS.
 
     Each of the checks below is, as DRC is, a build action that writes its
-    report, binary, `name_<pdk>_<check>_report.binarypb`, whether or not the
+    report, binary, `name_<pdk>_<check>_report.binpb`, whether or not the
     layout passes, without what the block lists, and a small test that reads it
     (ic/ledare/layout/reading.py, a program that contains no action's code and
     that no action's contains), judges it by what the block lists
@@ -1385,7 +1385,7 @@ def ledare_block(
 
     * `name_layout_golden`: a test that what the layout generator draws from
       the parameters on each PDK has the hashes in
-      `name_layout_golden.textproto` (or `layout_golden`), and that the
+      `name_layout_golden.txtpb` (or `layout_golden`), and that the
       transistors' fingers recognised in each layout are the schematic's (see
       ic/ledare/layout/fingers.py); `bazel run` it with `-- --update` to
       write the file (which leaves a failure for fingers as it is). It
@@ -1558,7 +1558,7 @@ def ledare_block(
         deduplicated before check sharding; every solve uses one CPU.
       visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
-        name_layout_golden.textproto); may include a subdirectory. Only
+        name_layout_golden.txtpb); may include a subdirectory. Only
         with a `layout`.
       qualification_table: The path within the package of the block's
         qualification table, generated from its spec reports (e.g.
@@ -1672,7 +1672,7 @@ def ledare_block(
         layout = bool(layout),
         layout_generator = ":" + name + "_layout_generator" if layout else None,
         spec = bool(spec),
-        golden = layout_golden or name + "_layout_golden.textproto",
+        golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
         shard_count = shard_count,
         unfinished = unfinished_by_pdk,
@@ -1803,7 +1803,7 @@ def ledare_variant(
         block's.
       visibility: Visibility of `name`, the variant.
       layout_golden: Golden file's path within the package (default
-        name_layout_golden.textproto); may include a subdirectory. Not
+        name_layout_golden.txtpb); may include a subdirectory. Not
         with `has_layout = False`.
       qualification_table: The path within the package of the variant's
         qualification table, as `ledare_block`'s `qualification_table`.
@@ -1879,7 +1879,7 @@ def ledare_variant(
         block = ":" + library,
         processes = processes,
         layout = has_layout,
-        golden = layout_golden or name + "_layout_golden.textproto",
+        golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
         shard_count = shard_count,
         unfinished = unfinished_by_pdk,
@@ -1894,7 +1894,7 @@ def _requirements(name, package, spec, processes, requirements_files, requiremen
     Each PDK's file of `requirements_files`, with its values of
     `requirements` merged over it, is checked against the requirements
     message that the spec declares, and built anew as
-    `name_<pdk>_requirements.textproto` (see `requirements_files` in
+    `name_<pdk>_requirements.txtpb` (see `requirements_files` in
     `ledare_block`). A block without either has them built from none,
     which checks that its spec needs none (`NoRequirements`): a spec that
     declares a message with required fields fails there, naming them.
@@ -1916,7 +1916,7 @@ def _requirements(name, package, spec, processes, requirements_files, requiremen
         native.genrule(
             name = target,
             srcs = [file] if file else [],
-            outs = [target + ".textproto"],
+            outs = [target + ".txtpb"],
             cmd = " ".join([
                 "$(execpath :" + tool + ")",
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
@@ -1940,7 +1940,7 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
     the block states `parameters` on the PDK, a file built from them,
     merged over its file of `parameters_files` if it has one; else its file
     of `parameters_files`, written again; each
-    `name_<pdk>_parameters.textproto` (see `parameters` and `children` in
+    `name_<pdk>_parameters.txtpb` (see `parameters` and `children` in
     `ledare_block`).
     """
 
@@ -1983,7 +1983,7 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
         # and none of the many that read it (decisions/pdks_and_tools.md,
         # "A PDK's descriptor and sign-off file are compiled to binary
         # protos, ...").
-        out = target + ".textproto"
+        out = target + ".txtpb"
         native.genrule(
             name = target,
             srcs = [file] if file else [],
@@ -2139,7 +2139,7 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True):
     layout_lvs(
         name = name + "_lvs_report",
         layout = layout,
-        report = name + "_lvs_report.binarypb",
+        report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
         visibility = private,
     )
@@ -2183,7 +2183,7 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True):
     layout_drc(
         name = name + "_drc_report",
         layout = layout,
-        report = name + "_drc_report.binarypb",
+        report = name + "_drc_report.binpb",
         files = name + "_drc_files",
         visibility = private,
     )
@@ -2233,7 +2233,7 @@ def _symmetry_report_impl(ctx):
         layout.circuit,
         info.parameters_files[pdk],
     ] + ([info.requirements_files[pdk]] if info.spec else [])
-    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
+    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
 
     # A block without a spec declares no DC state and has no requirements;
     # the check, given no --spec, says so of the drops.
@@ -2264,7 +2264,7 @@ def _symmetry_report_impl(ctx):
     )
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The symmetry check's report, `<name>.binarypb`, a build action that writes
+# The symmetry check's report, `<name>.binpb`, a build action that writes
 # it whether or not the layout passes (`symmetry-report` of
 # ic/ledare/layout/check.py, its pool's planner): of the netlist extracted
 # from the layout, from its extraction's LedareExtractionInfo, which must be
@@ -2320,7 +2320,7 @@ _symmetry_arguments = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "pdk": attr.string(mandatory = True),
         # The layout's `name_<pdk>_symmetry_report`.
-        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+        "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
@@ -2355,7 +2355,7 @@ def _matching_report_impl(ctx):
         for layout, process, file in ctx.attr.block[_DependedOnInfo].blocks.to_list()
         if process == pdk
     ]
-    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
+    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -2375,7 +2375,7 @@ def _matching_report_impl(ctx):
     )
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The matching check's report, `<name>.binarypb`, a build action that
+# The matching check's report, `<name>.binpb`, a build action that
 # writes it whether or not the layout passes (`report` of
 # ic/ledare/layout/matching.py, run by `runner`): of the block's layout
 # generator and parameters on the process, from its LedareBlockInfo; as
@@ -2438,7 +2438,7 @@ _matching_arguments = rule(
         "known_violations": attr.string(),
         "pdk": attr.string(mandatory = True),
         # The check's `<name>_report`.
-        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+        "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
@@ -2673,7 +2673,7 @@ def _pool_report_impl(ctx):
     # requirements; the check, given no --spec, reports it unchecked. A
     # parent's children say whose cells hold the wires that fall short.
     children = _child_arguments(info.children, pdk, _path) if traits.children else struct(args = [], files = [])
-    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
+    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -2701,7 +2701,7 @@ def _pool_report_impl(ctx):
     )
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The report, `<name>.binarypb`, of a check of `_POOL_CHECKS` (`check`), a
+# The report, `<name>.binpb`, of a check of `_POOL_CHECKS` (`check`), a
 # build action that writes it whether or not the block passes (`report` of
 # the check's program, `runner`): of the circuit that the layout action
 # drew, and its cells where the check reads them, and its process, from the
@@ -2769,7 +2769,7 @@ _pool_arguments = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The layout's report of the check.
-        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+        "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
@@ -2855,7 +2855,7 @@ _signoff_arguments = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The layout's `name_<pdk>_signoff_report`.
-        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+        "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
@@ -2901,7 +2901,7 @@ def _layout_checks(name, block, pdk):
         name = signoff + "_report",
         testonly = True,
         layout = layout,
-        report = signoff + "_report.binarypb",
+        report = signoff + "_report.binpb",
         tags = ["manual"],
         visibility = private,
     )
@@ -3220,7 +3220,7 @@ def layout_golden_test(
         (`parameters_library`); the test then depends on every PDK's
         descriptor. Not with `processes`.
       golden: the golden file's path in this package (default
-        name.textproto); may include a subdirectory. It may not exist yet:
+        name.txtpb); may include a subdirectory. It may not exist yet:
         the test then says how to write it.
       changes: the changes to the sizes whose variants the test draws in
         place of the parameters, names in CHANGES in block_golden.py (e.g.
@@ -3232,7 +3232,7 @@ def layout_golden_test(
     package = native.package_name()
     block_package = native.package_relative_label(block).package
     layout_module, _, layout_function = (layout or "").partition(":")
-    golden_file = golden or name + ".textproto"
+    golden_file = golden or name + ".txtpb"
     found = native.glob([golden_file], allow_empty = True)
     arguments = name + "_arguments"
     _golden_arguments(
@@ -3623,7 +3623,7 @@ def _block_checks(
                 shard_count = shard_count,
                 layout = drawn,
                 extracted = name + "_" + pdk + "_extracted.spice",
-                lvs = name + "_" + pdk + "_lvs_report.binarypb",
+                lvs = name + "_" + pdk + "_lvs_report.binpb",
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
             programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))

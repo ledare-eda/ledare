@@ -159,7 +159,7 @@ from: what the SAR ADC states about the stage, the load, the 8 bits, the
 as fractions of it and the phase margin, is `SAR_ADC`'s
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the Miller OTA
 takes too, and the supply current and the area are in
-`requirements/gf180mcuD.textproto`. The block has no sizes for sky130A,
+`requirements/gf180mcuD.txtpb`. The block has no sizes for sky130A,
 so it has no requirements there; `SAR_ADC`'s range there is the Miller
 OTA's, and the range above for sky130A is the README's alone. The least
 gain and unity-gain frequency are derived from the requirements, and the

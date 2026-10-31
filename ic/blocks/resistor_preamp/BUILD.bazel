@@ -6,7 +6,7 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
-_PARAMETERS_FILES = {"sky130A": "parameters/sky130A.textproto"}
+_PARAMETERS_FILES = {"sky130A": "parameters/sky130A.txtpb"}
 
 # SKY130's preferred 100 uA per um of res_high_po, a guideline beside its
 # 500 uA, which the loads meet (README.md, "Resistor current"; decided by
@@ -75,7 +75,7 @@ ledare_block(
         }
         for process in _PARAMETERS_FILES
     },
-    requirements_files = {"sky130A": "requirements/sky130A.textproto"},
+    requirements_files = {"sky130A": "requirements/sky130A.txtpb"},
     spec = "resistor_preamp_spec:ResistorPreampSpec",
     deps = [
         ":resistor_preamp_py_pb2",

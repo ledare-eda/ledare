@@ -1324,9 +1324,9 @@ class MainTest(unittest.TestCase):
         action writes with `extra` arguments, in which <empty> is the path
         of an empty parameter file, by what `known` lists."""
         with tempfile.TemporaryDirectory() as directory:
-            empty = Path(directory) / "parameters.textproto"
+            empty = Path(directory) / "parameters.txtpb"
             empty.write_text("")
-            report = Path(directory) / "matching_report.binarypb"
+            report = Path(directory) / "matching_report.binpb"
             action = matching.main(
                 [
                     "report",
@@ -1365,7 +1365,7 @@ class MainTest(unittest.TestCase):
             printed,
         )
         with tempfile.TemporaryDirectory() as directory:
-            empty = Path(directory) / "matching_report.binarypb"
+            empty = Path(directory) / "matching_report.binpb"
             empty.write_bytes(b"")
             with self.assertRaisesRegex(ValueError, "is no MatchingReport"):
                 reading.main(["matching", f"--report={empty}"])
@@ -1623,7 +1623,7 @@ class ReportTest(unittest.TestCase):
         # The test of such a report fails on its error alone: what the block
         # lists names nothing that was measured.
         with tempfile.TemporaryDirectory() as directory:
-            written = Path(directory) / "matching_report.binarypb"
+            written = Path(directory) / "matching_report.binpb"
             written.write_bytes(report.SerializeToString())
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):

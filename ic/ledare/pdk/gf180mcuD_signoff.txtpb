@@ -5,7 +5,7 @@
 # circuit can break, a hazard a field (`Signoff` in signoff.proto;
 # ic/ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), but
 # for those that a program which draws or simulates reads, which its
-# descriptor, gf180mcuD.textproto, holds (`IN_DESCRIPTOR` in pdk.py). Only
+# descriptor, gf180mcuD.txtpb, holds (`IN_DESCRIPTOR` in pdk.py). Only
 # the checks and the tests that read these load this file, compiled to
 # gf180mcuD_signoff.binpb (`//ic/ledare/pdk:gf180mcuD_signoff`,
 # `signoff.load`), so that an edit of one reruns them alone, and an edit
@@ -181,7 +181,7 @@ substrate_injection {
 # What the checks leave out of the manual, with why, which the sign-off
 # table says on their lines.
 left_out {
-  # The deck's density rules, which gf180mcuD.textproto's
+  # The deck's density rules, which gf180mcuD.txtpb's
   # `decks=all,-density` drops: the minimum densities of a die's layers,
   # which its fill, the manual's 13 (DCF, DPF, DM), brings it up to.
   drc {

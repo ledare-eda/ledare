@@ -2,7 +2,7 @@
 # proto-message: ledare.Sweep
 #
 # The default layout, the picture, through layout, DRC, LVS and extraction,
-# for the characterization tool (characterize_gf180mcuD.textproto), which
+# for the characterization tool (characterize_gf180mcuD.txtpb), which
 # reads its verified extraction. Its spec's area test only: the tool
 # simulates what it needs.
 pdk: "gf180mcuD"

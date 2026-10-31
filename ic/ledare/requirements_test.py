@@ -163,10 +163,10 @@ class VariantTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp())
-        self.base = self.directory / "base.textproto"
+        self.base = self.directory / "base.txtpb"
         self.base.write_text(_TEXT + "levels { volts: 1 } levels { volts: 2 }")
-        self.file = self.directory / "variant.textproto"
-        self.out = self.directory / "out.textproto"
+        self.file = self.directory / "variant.txtpb"
+        self.out = self.directory / "out.txtpb"
 
     def run_main(self, values: object | None, text: str | None) -> str:
         if text is not None:
@@ -248,7 +248,7 @@ class ReadTest(unittest.TestCase):
             requirements.read(_RequiringSpec, None, "x")
 
     def test_from_a_file(self) -> None:
-        path = Path(tempfile.mkdtemp(), "sky130A.textproto")
+        path = Path(tempfile.mkdtemp(), "sky130A.txtpb")
         path.write_text(_TEXT)
         self.assertEqual(
             requirements.read(_RequiringSpec, path, "x"),
@@ -259,39 +259,39 @@ class ReadTest(unittest.TestCase):
 class WriteTest(unittest.TestCase):
     def test_reads_back_as_written(self) -> None:
         read = requirements.parse(_TEXT, _RequiringSpec, "x")
-        text = requirements.write(read, "requirements/sky130A.textproto", "//a:b")
+        text = requirements.write(read, "requirements/sky130A.txtpb", "//a:b")
         self.assertTrue(
             text.startswith(
                 "# proto-file: ic/ledare/requirements_test.proto\n"
                 "# proto-message: ledare.requirements_test.Requirements\n"
             )
         )
-        self.assertIn("requirements/sky130A.textproto", text)
+        self.assertIn("requirements/sky130A.txtpb", text)
         self.assertEqual(text_format.Parse(text, Requirements()), read)
 
     def test_main_fails_on_a_misspelled_field(self) -> None:
         directory = Path(tempfile.mkdtemp())
-        (directory / "in.textproto").write_text("lod { farads: 1e-15 }")
+        (directory / "in.txtpb").write_text("lod { farads: 1e-15 }")
         code = requirements.main(
             [
                 f"--spec={__name__}:_RequiringSpec",
-                f"--file={directory / 'in.textproto'}",
+                f"--file={directory / 'in.txtpb'}",
                 "--source=//a:b on sky130A",
-                f"--out={directory / 'out.textproto'}",
+                f"--out={directory / 'out.txtpb'}",
             ]
         )
         self.assertEqual(code, 1)
-        self.assertFalse((directory / "out.textproto").exists())
+        self.assertFalse((directory / "out.txtpb").exists())
 
     def test_main_merges_values_over_the_file(self) -> None:
         directory = Path(tempfile.mkdtemp())
-        (directory / "in.textproto").write_text(_TEXT)
-        out = directory / "out.textproto"
+        (directory / "in.txtpb").write_text(_TEXT)
+        out = directory / "out.txtpb"
         values = {"load": {"farads": 1e-13}}
         code = requirements.main(
             [
                 f"--spec={__name__}:_RequiringSpec",
-                f"--file={directory / 'in.textproto'}",
+                f"--file={directory / 'in.txtpb'}",
                 f"--values={json.dumps(values)}",
                 "--source=//a:b on sky130A",
                 f"--out={out}",
@@ -309,7 +309,7 @@ class WriteTest(unittest.TestCase):
 
     def test_main_with_values_and_no_file(self) -> None:
         directory = Path(tempfile.mkdtemp())
-        out = directory / "out.textproto"
+        out = directory / "out.txtpb"
         values = {"load": {"farads": 1e-13}, "max_area": {"square_meters": 1e-12}}
         code = requirements.main(
             [
@@ -337,7 +337,7 @@ class WriteTest(unittest.TestCase):
                     f"--spec={__name__}:_RequiringSpec",
                     '--values={"load": {"farads": 1e-13}}',
                     "--source=//a:b on sky130A",
-                    f"--out={directory / 'missing.textproto'}",
+                    f"--out={directory / 'missing.txtpb'}",
                 ]
             ),
             1,
@@ -347,12 +347,12 @@ class WriteTest(unittest.TestCase):
         # Blocks without `requirements` keep the bytes of their files.
         read = requirements.parse(_TEXT, _RequiringSpec, "x")
         self.assertEqual(
-            requirements.write(read, "requirements/sky130A.textproto", "//a:b"),
+            requirements.write(read, "requirements/sky130A.txtpb", "//a:b"),
             "# proto-file: ic/ledare/requirements_test.proto\n"
             "# proto-message: ledare.requirements_test.Requirements\n"
             "#\n"
             "# The requirements of //a:b, checked from\n"
-            "# requirements/sky130A.textproto, whose comments say what each value is\n"
+            "# requirements/sky130A.txtpb, whose comments say what each value is\n"
             "# (ledare_block's `requirements_files`).\n\n"
             + text_format.MessageToString(read),
         )
@@ -361,7 +361,7 @@ class WriteTest(unittest.TestCase):
         """A block without requirement files: its spec must need none."""
         directory = Path(tempfile.mkdtemp())
         for spec_class, code in (("_NoRequirementsSpec", 0), ("_RequiringSpec", 1)):
-            out = directory / f"{spec_class}.textproto"
+            out = directory / f"{spec_class}.txtpb"
             with self.subTest(spec_class):
                 self.assertEqual(
                     requirements.main(
@@ -374,7 +374,7 @@ class WriteTest(unittest.TestCase):
                     code,
                 )
                 self.assertEqual(out.exists(), code == 0)
-        text = (directory / "_NoRequirementsSpec.textproto").read_text()
+        text = (directory / "_NoRequirementsSpec.txtpb").read_text()
         self.assertIn("which has no requirement file", text)
         self.assertEqual(text_format.Parse(text, NoRequirements()), NoRequirements())
 

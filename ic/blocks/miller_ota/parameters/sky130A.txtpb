@@ -43,7 +43,7 @@ rz_multiplier: 3
 # routing needs, and at 3 um, inn's and inp's couplings to out differ by
 # more than the symmetry test allows (0.3495 against 0.3669 fF, and 0.3422
 # against 0.3584 fF); at 5 um by 0.57 of it (0.3393 against 0.3470 fF),
-# inn's settled; at 7 and 9 um by 0.20. sweeps/sky130A_spacing.textproto;
+# inn's settled; at 7 and 9 um by 0.20. sweeps/sky130A_spacing.txtpb;
 # README.md, "Layout".
 compensation_gap { um: 5 }
 bias_current { amperes: 20e-6 }

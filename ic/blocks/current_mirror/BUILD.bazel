@@ -23,8 +23,8 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(...,
 _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 ledare_block(
@@ -45,11 +45,11 @@ ledare_block(
         for pdk in _PARAMETERS_FILES
     },
     layout = "current_mirror_layout:current_mirror_layout",
-    layout_golden = "golden/current_mirror_layout_golden.textproto",
+    layout_golden = "golden/current_mirror_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     signoff_table = "signoff/current_mirror.md",
     spec = "current_mirror_spec:CurrentMirrorSpec",
@@ -60,7 +60,7 @@ ledare_block(
 )
 
 # Qualified variants run the same complete spec and physical checks as the base.
-# Sizes that exceed that spec remain boundary probes in qualification/*.textproto.
+# Sizes that exceed that spec remain boundary probes in qualification/*.txtpb.
 # Each states what differs from the block's parameters, alike on both PDKs.
 _VARIANTS = {
     "length0p9": {"l": {"um": 0.9}},
@@ -86,10 +86,10 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
             }}
             for pdk in _PARAMETERS_FILES
         },
-        layout_golden = "golden/current_mirror_" + variant + "_layout_golden.textproto",
+        layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",
         parameters = {pdk: values for pdk in _PARAMETERS_FILES},
         requirements_files = {
-            pdk: "requirements/" + variant + "/" + pdk + ".textproto"
+            pdk: "requirements/" + variant + "/" + pdk + ".txtpb"
             for pdk in _PARAMETERS_FILES
         } if variant in _VARIANT_REQUIREMENTS else {},
         signoff_table = "signoff/current_mirror_" + variant + ".md",

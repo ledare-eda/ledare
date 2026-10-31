@@ -61,7 +61,7 @@ class OverlapSensitivityTest(unittest.TestCase):
             variant.drc.SetInParent()
             variant.lvs.netlists_match = variant.lvs.properties_match = True
             variant.lvs.gds_sha256 = hashlib.sha256(gds.read_bytes()).hexdigest()
-            path = root / "report.textproto"
+            path = root / "report.txtpb"
             path.write_text(text_format.MessageToString(report))
             gds.write_bytes(b"another layout")
             with (

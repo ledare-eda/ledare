@@ -34,8 +34,8 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(size.fingers, 0)
 
     def test_missing_required_field(self) -> None:
-        with self.assertRaisesRegex(parameters.ParameterError, "x.textproto: .* l$"):
-            parameters.parse("w { um: 2 }", MosfetSize, "x.textproto")
+        with self.assertRaisesRegex(parameters.ParameterError, "x.txtpb: .* l$"):
+            parameters.parse("w { um: 2 }", MosfetSize, "x.txtpb")
 
     def test_unknown_field(self) -> None:
         with self.assertRaisesRegex(parameters.ParameterError, "width"):
@@ -304,9 +304,9 @@ class RangeTest(unittest.TestCase):
     def test_outside_names_the_field_and_its_bound(self) -> None:
         with self.assertRaisesRegex(
             parameters.ParameterError,
-            re.escape("x.textproto: units is 0, but must be at least 1"),
+            re.escape("x.txtpb: units is 0, but must be at least 1"),
         ):
-            parameters.parse("units: 0", Ranged, "x.textproto")
+            parameters.parse("units: 0", Ranged, "x.txtpb")
         with self.assertRaisesRegex(
             parameters.ParameterError,
             re.escape("fraction is 1.5, but must be at most 1"),

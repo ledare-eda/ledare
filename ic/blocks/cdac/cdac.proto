@@ -15,7 +15,7 @@ message CdacParameters {
 
 // What a use requires of the array: the budget that the SAR ADC gives it
 // (SAR_ADC in requirements/sar_adc.bzl, which BUILD puts here), and the
-// limits of its spec, which requirements/<pdk>.textproto give.
+// limits of its spec, which requirements/<pdk>.txtpb give.
 message CdacRequirements {
   // The least width of the cell, the column that the array gives the
   // comparator and the preamplifier that stand on its top edge.

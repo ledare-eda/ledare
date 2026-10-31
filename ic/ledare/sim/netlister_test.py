@@ -25,7 +25,7 @@ def _runfile(path: str) -> Path:
 
 
 def _inverter() -> circuit_pb2.Package:
-    text = _runfile("_main/ic/ledare/circuit/testdata/inverter.textproto").read_text()
+    text = _runfile("_main/ic/ledare/circuit/testdata/inverter.txtpb").read_text()
     return text_format.Parse(text, circuit_pb2.Package())
 
 

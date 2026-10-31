@@ -4,7 +4,7 @@ What a use requires, what the SAR ADC states about its comparator (the
 clock, the load, the smallest input, the time to decide it and the
 offset) and where its chip runs for its lifetime, and the limits on the
 energy, the area, the clock's coupling and the offset without mismatch,
-are the requirements (`requirements/<pdk>.textproto`, and `SAR_ADC` in
+are the requirements (`requirements/<pdk>.txtpb`, and `SAR_ADC` in
 `ic/blocks/cdac/requirements/sar_adc.bzl`), whose comments say where
 each comes from.
 """

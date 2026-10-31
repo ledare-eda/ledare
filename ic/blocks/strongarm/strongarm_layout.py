@@ -193,7 +193,7 @@ TECHNIQUES = (spacing("clk", ("outp", "outn"), times=2),)
 # contacts are enclosed by 0.12 um of m1 on every side (CO.6iii, step 8c of
 # proposals/done/signoff.md), the outputs' drain straps 0.46 um wide, the
 # ceiling is 540 aF, re-derived as the user asked on 2026-10-31
-# (requirements/gf180mcuD.textproto). The coupling into each output, with
+# (requirements/gf180mcuD.txtpb). The coupling into each output, with
 # the gates' channel at 1100 nm: 549.7 aF at the 1000 nm that auto derives,
 # 546.8 at 1050 nm, 545.5 at 1075, 545.0 at 1085 and 544.5 at 1095, over the
 # ceiling; 534.8 at 1100 nm, where it drops by 9.7 aF from 1095, a step that

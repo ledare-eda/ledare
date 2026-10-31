@@ -154,7 +154,7 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
         assert self.netlist is not None
         # The action measures, without what the block lists; the test reads
         # its report and judges it by LISTED.
-        report = self.directory / "symmetry_report.binarypb"
+        report = self.directory / "symmetry_report.binpb"
         status = check.main(
             [
                 "symmetry-report",
@@ -170,7 +170,7 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
         )
         self.assertEqual(status, 0)
         status = reading.main(["symmetry", f"--report={report}", *LISTED])
-        self.assertEqual(status, 0, "see symmetry_report.textproto")
+        self.assertEqual(status, 0, "see symmetry_report.txtpb")
 
 
 if __name__ == "__main__":

@@ -106,11 +106,11 @@ py_test(
     size = "small",
     srcs = ["current_mirror_golden_test.py"],
     args = [
-        "--golden=$(rlocationpath current_mirror_golden.textproto)",
-        "--source=ic/framework_tests/current_mirror_golden.textproto",
+        "--golden=$(rlocationpath current_mirror_golden.txtpb)",
+        "--source=ic/framework_tests/current_mirror_golden.txtpb",
         "--target=//ic/framework_tests:current_mirror_golden_test",
     ],
-    data = ["current_mirror_golden.textproto"],
+    data = ["current_mirror_golden.txtpb"],
     tags = ["layout_golden"],
     deps = [
         ":current_mirror_case",
@@ -558,7 +558,7 @@ layout_golden_test(
     name = "ota_size_variants_golden",
     block = "//ic/blocks/ota",
     changes = _SIZE_CHANGES,
-    golden = "golden/ota_size_variants_golden.textproto",
+    golden = "golden/ota_size_variants_golden.txtpb",
     processes = _PDKS,
 )
 
@@ -566,7 +566,7 @@ layout_golden_test(
     name = "ota_fast_size_variants_golden",
     block = "//ic/blocks/ota:ota_fast",
     changes = _SIZE_CHANGES,
-    golden = "golden/ota_fast_size_variants_golden.textproto",
+    golden = "golden/ota_fast_size_variants_golden.txtpb",
     processes = _PDKS,
 )
 
@@ -574,7 +574,7 @@ layout_golden_test(
     name = "ota_low_offset_size_variants_golden",
     block = "//ic/blocks/ota:ota_low_offset",
     changes = _SIZE_CHANGES,
-    golden = "golden/ota_low_offset_size_variants_golden.textproto",
+    golden = "golden/ota_low_offset_size_variants_golden.txtpb",
     processes = _PDKS,
     shard_count = 4,
 )
@@ -583,7 +583,7 @@ layout_golden_test(
     name = "current_dac_size_variants_golden",
     block = "//ic/blocks/current_dac",
     changes = _SIZE_CHANGES,
-    golden = "golden/current_dac_size_variants_golden.textproto",
+    golden = "golden/current_dac_size_variants_golden.txtpb",
     processes = _PDKS,
 )
 
@@ -591,7 +591,7 @@ layout_golden_test(
     name = "miller_ota_size_variants_golden",
     block = "//ic/blocks/miller_ota",
     changes = _SIZE_CHANGES,
-    golden = "golden/miller_ota_size_variants_golden.textproto",
+    golden = "golden/miller_ota_size_variants_golden.txtpb",
     processes = _PDKS,
     shard_count = 4,
 )
@@ -600,7 +600,7 @@ layout_golden_test(
     name = "mirror_bank_size_variants_golden",
     block = "//ic/blocks/mirror_bank",
     changes = _SIZE_CHANGES,
-    golden = "golden/mirror_bank_size_variants_golden.textproto",
+    golden = "golden/mirror_bank_size_variants_golden.txtpb",
     processes = _PDKS,
 )
 
@@ -608,7 +608,7 @@ layout_golden_test(
     name = "preamp_size_variants_golden",
     block = "//ic/blocks/preamp",
     changes = _SIZE_CHANGES,
-    golden = "golden/preamp_size_variants_golden.textproto",
+    golden = "golden/preamp_size_variants_golden.txtpb",
     processes = ["gf180mcuD"],
 )
 
@@ -616,7 +616,7 @@ layout_golden_test(
     name = "resistor_preamp_size_variants_golden",
     block = "//ic/blocks/resistor_preamp",
     changes = _SIZE_CHANGES,
-    golden = "golden/resistor_preamp_size_variants_golden.textproto",
+    golden = "golden/resistor_preamp_size_variants_golden.txtpb",
     processes = ["sky130A"],
 )
 
@@ -625,7 +625,7 @@ layout_golden_test(
     size = "medium",
     block = "//ic/blocks/strongarm",
     changes = _SIZE_CHANGES,
-    golden = "golden/strongarm_size_variants_golden.textproto",
+    golden = "golden/strongarm_size_variants_golden.txtpb",
     processes = _PDKS,
     shard_count = 2,
 )
@@ -635,7 +635,7 @@ layout_golden_test(
     size = "medium",
     block = "//ic/blocks/strongarm",
     changes = _SIZE_CHANGES,
-    golden = "golden/strongarm_four_tracks_size_variants_golden.textproto",
+    golden = "golden/strongarm_four_tracks_size_variants_golden.txtpb",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
     processes = _PDKS,
     shard_count = 2,
@@ -645,7 +645,7 @@ layout_golden_test(
     name = "double_tail_size_variants_golden",
     block = "//ic/blocks/double_tail",
     changes = _SIZE_CHANGES,
-    golden = "golden/double_tail_size_variants_golden.textproto",
+    golden = "golden/double_tail_size_variants_golden.txtpb",
     processes = _PDKS,
     shard_count = 2,
 )
@@ -656,7 +656,7 @@ layout_golden_test(
     name = "double_tail_authored_size_variants_golden",
     block = "//ic/blocks/double_tail",
     changes = _SIZE_CHANGES,
-    golden = "golden/double_tail_authored_size_variants_golden.textproto",
+    golden = "golden/double_tail_authored_size_variants_golden.txtpb",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
     parameters = "//ic/blocks/double_tail:double_tail_authored_parameters",
     shard_count = 2,
@@ -671,12 +671,12 @@ check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
         "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-        "--source=ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.textproto",
+        "--source=ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
         "--target=//ic/framework_tests:strongarm_four_tracks_size_variants_golden",
-        "--parameters-file=gf180mcuD=_main/ic/blocks/strongarm/strongarm_gf180mcuD_parameters.textproto",
-        "--parameters-file=sky130A=_main/ic/blocks/strongarm/strongarm_sky130A_parameters.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/blocks/strongarm/strongarm_gf180mcuD_parameters.txtpb",
+        "--parameters-file=sky130A=_main/ic/blocks/strongarm/strongarm_sky130A_parameters.txtpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
-        "--golden=_main/ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.textproto",
+        "--golden=_main/ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
     ],
     files = [
         "--golden",
@@ -689,12 +689,12 @@ check_arguments_test(
     name = "double_tail_authored_size_variants_golden_arguments_test",
     arguments = [
         "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
-        "--source=ic/framework_tests/golden/double_tail_authored_size_variants_golden.textproto",
+        "--source=ic/framework_tests/golden/double_tail_authored_size_variants_golden.txtpb",
         "--target=//ic/framework_tests:double_tail_authored_size_variants_golden",
-        "--parameters-file=gf180mcuD=_main/ic/blocks/double_tail/double_tail_authored_gf180mcuD_parameters.textproto",
-        "--parameters-file=sky130A=_main/ic/blocks/double_tail/double_tail_authored_sky130A_parameters.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/blocks/double_tail/double_tail_authored_gf180mcuD_parameters.txtpb",
+        "--parameters-file=sky130A=_main/ic/blocks/double_tail/double_tail_authored_sky130A_parameters.txtpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
-        "--golden=_main/ic/framework_tests/golden/double_tail_authored_size_variants_golden.textproto",
+        "--golden=_main/ic/framework_tests/golden/double_tail_authored_size_variants_golden.txtpb",
     ],
     files = [
         "--golden",
@@ -901,13 +901,13 @@ check_arguments_test(
         "--block=//ic/blocks/buffer:buffer",
         "--generator=ic.blocks.buffer.buffer:buffer",
         "--pdk=gf180mcuD",
-        "--parameters-file=_main/ic/blocks/buffer/buffer_gf180mcuD_parameters.textproto",
+        "--parameters-file=_main/ic/blocks/buffer/buffer_gf180mcuD_parameters.txtpb",
         "--spec=ic.blocks.buffer.buffer_spec:BufferSpec",
-        "--requirements-file=_main/ic/blocks/buffer/buffer_gf180mcuD_requirements.textproto",
-        "--child=first|//ic/blocks/inverter:inverter|ic.blocks.inverter.inverter:inverter|_main/ic/blocks/inverter/inverter_gf180mcuD_parameters.textproto",
-        "--child-use=first|ic.blocks.inverter.inverter_spec:InverterSpec|_main/ic/blocks/inverter/inverter_gf180mcuD_requirements.textproto",
-        "--child=second|//ic/blocks/buffer:inverter_x3|ic.blocks.inverter.inverter:inverter|_main/ic/blocks/buffer/inverter_x3_gf180mcuD_parameters.textproto",
-        "--child-use=second|ic.blocks.inverter.inverter_spec:InverterSpec|_main/ic/blocks/buffer/inverter_x3_gf180mcuD_requirements.textproto",
+        "--requirements-file=_main/ic/blocks/buffer/buffer_gf180mcuD_requirements.txtpb",
+        "--child=first|//ic/blocks/inverter:inverter|ic.blocks.inverter.inverter:inverter|_main/ic/blocks/inverter/inverter_gf180mcuD_parameters.txtpb",
+        "--child-use=first|ic.blocks.inverter.inverter_spec:InverterSpec|_main/ic/blocks/inverter/inverter_gf180mcuD_requirements.txtpb",
+        "--child=second|//ic/blocks/buffer:inverter_x3|ic.blocks.inverter.inverter:inverter|_main/ic/blocks/buffer/inverter_x3_gf180mcuD_parameters.txtpb",
+        "--child-use=second|ic.blocks.inverter.inverter_spec:InverterSpec|_main/ic/blocks/buffer/inverter_x3_gf180mcuD_requirements.txtpb",
         "--other=//ic/blocks/inverter:inverter|ic.blocks.inverter.inverter:inverter|ic.blocks.inverter.inverter,ic.blocks.inverter.inverter_bench,ic.blocks.inverter.inverter_layout,ic.blocks.inverter.inverter_spec",
         "--other=//ic/blocks/buffer:inverter_x3|ic.blocks.inverter.inverter:inverter|ic.blocks.inverter.inverter,ic.blocks.inverter.inverter_bench,ic.blocks.inverter.inverter_layout,ic.blocks.inverter.inverter_spec",
     ],

@@ -150,7 +150,7 @@ ledare_block(
     generator = "mismatched:mismatched",
     known_violations = {"gf180mcuD": _MISMATCHES},
     layout = "mismatched:mismatched_layout",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     signoff_table = "signoff/mismatched.md",
     spec = "mismatched_spec:MismatchedSpec",
     # Its electromigration, voltage, resistor current and high-voltage
@@ -186,7 +186,7 @@ py_test(
     size = "small",
     srcs = ["reports_test.py"],
     args = [
-        "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report.binarypb)",
+        "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report.binpb)",
         "--symmetry=$(rlocationpath :mismatched_gf180mcuD_symmetry_report)",
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
@@ -194,14 +194,14 @@ py_test(
         "--resistor_currents=$(rlocationpath :mismatched_gf180mcuD_resistor_currents_report)",
         "--preferred_resistor_currents=$(rlocationpath :mismatched_gf180mcuD_preferred_resistor_currents_report)",
         "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
-        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binarypb)",
-        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binarypb)",
+        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binpb)",
+        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binpb)",
         "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
         "--unfinished-postlayout=sky130A=$(rlocationpaths :unfinished_sky130A_postlayout_report)",
     ],
     data = [
         ":mismatched_gf180mcuD_drc_report",
-        ":mismatched_gf180mcuD_drc_report.binarypb",
+        ":mismatched_gf180mcuD_drc_report.binpb",
         ":mismatched_gf180mcuD_electromigration_report",
         ":mismatched_gf180mcuD_high_voltage_wells_report",
         ":mismatched_gf180mcuD_matching_report",
@@ -210,10 +210,10 @@ py_test(
         ":mismatched_gf180mcuD_symmetry_report",
         ":mismatched_gf180mcuD_voltages_report",
         ":unfinished_gf180mcuD_drc_report",
-        ":unfinished_gf180mcuD_drc_report.binarypb",
+        ":unfinished_gf180mcuD_drc_report.binpb",
         ":unfinished_gf180mcuD_postlayout_report",
         ":unfinished_sky130A_drc_report",
-        ":unfinished_sky130A_drc_report.binarypb",
+        ":unfinished_sky130A_drc_report.binpb",
         ":unfinished_sky130A_postlayout_report",
     ],
     # None of the block's code: the tests read the reports alone, and DRC's
@@ -308,9 +308,9 @@ block_info_test(
         "why": "a test of what a parent adds: the wire of b across M1's gate",
     }}}}),
     layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
-    parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
+    parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto"},
+    requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ic/ledare/known_failure_test/mismatched.py",
@@ -336,16 +336,16 @@ block_info_test(
     known_violations = json.encode({"gf180mcuD": _UNFINISHED}),
     layout = "ic.ledare.known_failure_test.unfinished:unfinished_layout",
     parameters_files = {
-        "gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
-        "sky130A": "ic/ledare/known_failure_test/unfinished_sky130A_parameters.textproto",
+        "gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
+        "sky130A": "ic/ledare/known_failure_test/unfinished_sky130A_parameters.txtpb",
     },
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     requirements_files = {
-        "gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
-        "sky130A": "ic/ledare/known_failure_test/unfinished_sky130A_requirements.textproto",
+        "gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
+        "sky130A": "ic/ledare/known_failure_test/unfinished_sky130A_requirements.txtpb",
     },
     simulations = json.encode(simulation_schedule()),
     sources = [
@@ -393,8 +393,8 @@ spec_report_test(
     ],
     files = [
         "--cells=ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
-        "--parameters-file=ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file=ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file=ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file=ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest=ic/ledare/known_failure_test/mismatched_gf180mcuD_simulations/stage_1.binpb",
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_simulations/mismatch_results_0",
         "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_simulations/results_0",
@@ -413,9 +413,9 @@ spec_report_test(
     files = [
         "--cells=ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted=ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice",
-        "--lvs=ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
-        "--parameters-file=ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
-        "--requirements-file=ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
+        "--lvs=ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binpb",
+        "--parameters-file=ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
+        "--requirements-file=ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
         "--simulation-manifest=ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
         "--simulation-mismatch-results=ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/mismatch_results_0",
         "--simulation-results=ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/results_0",
@@ -434,9 +434,9 @@ spec_simulations_test(
     files = {
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted": "ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice",
-        "--lvs": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
-        "--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
+        "--lvs": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binpb",
+        "--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
     },
     target_under_test = ":unfinished_gf180mcuD_postlayout_simulations",
 )
@@ -512,7 +512,7 @@ layout_action_test(
     block = "//ic/ledare/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/known_failure_test/mismatched_layout_generator",
-    inputs = {"--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto"},
+    inputs = {"--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
@@ -535,7 +535,7 @@ layout_action_test(
     block = "//ic/ledare/known_failure_test:unfinished",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/known_failure_test/unfinished_layout_generator",
-    inputs = {"--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto"},
+    inputs = {"--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
@@ -560,7 +560,7 @@ layout_action_test(
     mnemonic = "LedareLvs",
     outputs = {
         "--netgen_report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs.report",
-        "--report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
+        "--report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binpb",
     },
     target_under_test = ":unfinished_gf180mcuD_lvs_report",
     tools = {
@@ -599,7 +599,7 @@ layout_action_test(
     mnemonic = "LedareDrc",
     outputs = {
         "--files": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_files",
-        "--report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binarypb",
+        "--report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
     },
     target_under_test = ":unfinished_gf180mcuD_drc_report",
     tools = {
@@ -618,7 +618,7 @@ check_arguments_test(
     name = "unfinished_drc_arguments_test",
     arguments = [
         "drc",
-        "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
         "--files=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_files",
         "--known=drc|M1.1||" + _UNFINISHED["drc"]["M1.1"]["why"],
         "--known=antenna|ANT.16_i_ANT.2||" + _UNFINISHED["antenna"]["ANT.16_i_ANT.2"]["why"],
@@ -634,7 +634,7 @@ check_arguments_test(
     name = "unfinished_sky130A_drc_arguments_test",
     arguments = [
         "drc",
-        "--report=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_report.binpb",
         "--files=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_files",
     ],
     files = [
@@ -650,7 +650,7 @@ check_arguments_test(
 check_arguments_test(
     name = "unfinished_postlayout_arguments_test",
     arguments = [
-        "_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_report_0.textproto",
+        "_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_report_0.txtpb",
         "--known=postlayout|schematic_only: unextracted||" + _UNFINISHED["postlayout"]["schematic_only: unextracted"]["why"],
     ],
     files = [],
@@ -659,7 +659,7 @@ check_arguments_test(
 
 check_arguments_test(
     name = "unfinished_sky130A_postlayout_arguments_test",
-    arguments = ["_main/ic/ledare/known_failure_test/unfinished_sky130A_postlayout_report_0.textproto"],
+    arguments = ["_main/ic/ledare/known_failure_test/unfinished_sky130A_postlayout_report_0.txtpb"],
     files = [],
     target_under_test = ":unfinished_sky130A_postlayout_arguments",
 )
@@ -671,19 +671,19 @@ check_arguments_test(
 # what the block lists there for every check, each reason whole: on
 # gf180mcuD its entries, on sky130A none.
 _TABLE_REPORTS = [
-    ("spec", "report_0.textproto"),
-    ("drc", "drc_report.binarypb"),
+    ("spec", "report_0.txtpb"),
+    ("drc", "drc_report.binpb"),
     ("drc_files", "drc_files"),
-    ("lvs", "lvs_report.binarypb"),
-    ("signoff", "signoff_report.binarypb"),
-    ("matching", "matching_report.binarypb"),
-    ("symmetry", "symmetry_report.binarypb"),
-    ("electromigration", "electromigration_report.binarypb"),
-    ("voltages", "voltages_report.binarypb"),
-    ("resistor_currents", "resistor_currents_report.binarypb"),
-    ("preferred_resistor_currents", "preferred_resistor_currents_report.binarypb"),
-    ("high_voltage_wells", "high_voltage_wells_report.binarypb"),
-    ("postlayout", "postlayout_report_0.textproto"),
+    ("lvs", "lvs_report.binpb"),
+    ("signoff", "signoff_report.binpb"),
+    ("matching", "matching_report.binpb"),
+    ("symmetry", "symmetry_report.binpb"),
+    ("electromigration", "electromigration_report.binpb"),
+    ("voltages", "voltages_report.binpb"),
+    ("resistor_currents", "resistor_currents_report.binpb"),
+    ("preferred_resistor_currents", "preferred_resistor_currents_report.binpb"),
+    ("high_voltage_wells", "high_voltage_wells_report.binpb"),
+    ("postlayout", "postlayout_report_0.txtpb"),
 ]
 
 check_arguments_test(
@@ -723,7 +723,7 @@ check_arguments_test(
     name = "unfinished_lvs_arguments_test",
     arguments = [
         "lvs",
-        "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binpb",
         "--netgen_report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs.report",
     ],
     files = [
@@ -780,8 +780,8 @@ spec_simulations_test(
     files = {
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--extracted": "ic/ledare/known_failure_test/mismatched_gf180mcuD_extracted.spice",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
     },
     stages = 3,
     target_under_test = ":mismatched_gf180mcuD_symmetry_simulations",
@@ -815,12 +815,12 @@ layout_action_test(
     inputs = {
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--extracted": "ic/ledare/known_failure_test/mismatched_gf180mcuD_extracted.spice",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/stage_3.binpb",
     },
     mnemonic = "LedareSymmetryReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_symmetry_report",
 )
 
@@ -828,7 +828,7 @@ check_arguments_test(
     name = "mismatched_symmetry_arguments_test",
     arguments = [
         "symmetry",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb",
         "--unchecked=drops|" + _NO_DROPS,
         "--known=symmetry|M2/M1: same coupling||" + _MISMATCHES["symmetry"]["M2/M1: same coupling"]["why"],
     ],
@@ -846,13 +846,13 @@ layout_action_test(
     ],
     environment = _ONE_CPU,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_tool",
-    files = ["--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto"],
+    files = ["--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_matching_report",
 )
 
@@ -860,7 +860,7 @@ check_arguments_test(
     name = "mismatched_matching_arguments_test",
     arguments = [
         "matching",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
     ] + [
         "--known=matching|M2/M1: %s||%s" % (
             rule,
@@ -895,8 +895,8 @@ spec_simulations_test(
     ],
     files = {
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
     },
     stages = 2,
     target_under_test = ":mismatched_gf180mcuD_electromigration_simulations",
@@ -930,12 +930,12 @@ layout_action_test(
     inputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_electromigration_report",
 )
 
@@ -943,7 +943,7 @@ check_arguments_test(
     name = "mismatched_electromigration_arguments_test",
     arguments = [
         "electromigration",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched",
         "--unchecked=electromigration|" + _NO_ELECTROMIGRATION,
     ],
@@ -979,12 +979,12 @@ layout_action_test(
     ],
     inputs = {
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
     },
     mnemonic = "LedareVoltagesReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_voltages_report",
 )
 
@@ -992,7 +992,7 @@ check_arguments_test(
     name = "mismatched_voltages_arguments_test",
     arguments = [
         "voltages",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched",
         "--unchecked=voltages|" + _NO_VOLTAGES,
     ],
@@ -1071,12 +1071,12 @@ layout_action_test(
     ],
     inputs = {
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
     },
     mnemonic = "LedareResistorCurrentsReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_resistor_currents_report",
 )
 
@@ -1104,12 +1104,12 @@ layout_action_test(
     inputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
     },
     mnemonic = "LedareHighVoltageWellsReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_high_voltage_wells_report",
 )
 
@@ -1118,7 +1118,7 @@ layout_action_test(
         name = "mismatched_pool_arguments_test" + ("" if check == "resistor_currents" else "_wells"),
         arguments = [
             check,
-            "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_" + check + "_report.binarypb",
+            "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_" + check + "_report.binpb",
             "--block=//ic/ledare/known_failure_test:mismatched",
             "--unchecked=" + check + "|" + _NO_VOLTAGES,
         ],
@@ -1166,7 +1166,7 @@ check_arguments_test(
     name = "overcurrents_in_resistors_arguments_test",
     arguments = [
         "resistor_currents",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched",
         "--known=resistor_currents|X1:R2|1.25|a steered load",
     ],
@@ -1178,7 +1178,7 @@ check_arguments_test(
     name = "unmarked_wells_arguments_test",
     arguments = [
         "high_voltage_wells",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched",
         "--known=high_voltage_wells|vdd||a test of the arguments, with $ and | and ' in its reason",
     ],
@@ -1190,7 +1190,7 @@ check_arguments_test(
     name = "overvoltages_arguments_test",
     arguments = [
         "voltages",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched",
         "--known=voltages|M1: V_GS|1.05|a test of the arguments, with $ and | and ' in its reason",
         "--known=voltages|core: supply|2|a bound that is an int",
@@ -1248,7 +1248,7 @@ check_arguments_test(
     name = "overcurrents_arguments_test",
     arguments = [
         "electromigration",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched",
         "--known=electromigration|a: m2|1.5|a test of the arguments",
         "--known=electromigration|s: m1|2|a bound that is an int",
@@ -1296,12 +1296,12 @@ layout_action_test(
     inputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_overcurrents_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_overcurrents_report.binpb"},
     target_under_test = ":mismatched_overcurrents_report",
 )
 
@@ -1342,7 +1342,7 @@ check_arguments_test(
     name = "parent_overcurrents_arguments_test",
     arguments = [
         "electromigration",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binpb",
         "--block=//ic/ledare/known_failure_test:mismatched_parent",
         "--known=electromigration|X1/s: m1|1.6|the parent's, in its child's cell",
         "--known-child=//ic/ledare/known_failure_test:mismatched|electromigration|s: m1|1.5|the child's own, with | in it",
@@ -1380,16 +1380,16 @@ layout_action_test(
     ],
     environment = _ONE_CPU,
     executable = "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_plan_tool",
-    files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto"],
+    files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
-        "--requirements-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_simulations/stage_2.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_parent_overcurrents_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_parent_overcurrents_report.binpb"},
     target_under_test = ":mismatched_parent_overcurrents_report",
 )
 
@@ -1411,15 +1411,15 @@ layout_action_test(
     executable = "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_tool",
     # The placed block as its own test draws it, and the parent itself.
     files = [
-        "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
-        "--tested=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout|ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
+        "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--tested=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout|ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
     ],
     inputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
-        "--parameters-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binarypb"},
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
     target_under_test = ":mismatched_parent_gf180mcuD_matching_report",
 )
 
@@ -1427,7 +1427,7 @@ check_arguments_test(
     name = "mismatched_parent_matching_arguments_test",
     arguments = [
         "matching",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb",
         "--known=matching|X1:M2/M1: no unrelated metal||a test of what a parent adds: the wire of b across M1's gate",
     ],
     files = ["--report"],
@@ -1472,7 +1472,7 @@ check_arguments_test(
     name = "groups_symmetry_arguments_test",
     arguments = [
         "symmetry",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb",
         "--known=symmetry|M2/M1: same coupling||a test of the arguments",
         "--known=symmetry|capacitance between M1.d and s||a parasitic, with $ in its reason",
         "--known=drops|M2/M1||off at the typical state, with | in it",
@@ -1494,7 +1494,7 @@ check_arguments_test(
     name = "groups_matching_arguments_test",
     arguments = [
         "matching",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
         "--known=matching|M2/M1: dummies||nothing beside the row's ends",
     ],
     files = ["--report"],
@@ -1508,7 +1508,7 @@ check_arguments_test(
 check_arguments_test(
     name = "unfinished_layout_golden_arguments_test",
     arguments = [
-        "--source=ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
+        "--source=ic/ledare/known_failure_test/unfinished_layout_golden.txtpb",
         "--target=//ic/ledare/known_failure_test:unfinished_layout_golden",
         "--drawing=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drawing.binpb",
         "--cells=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
@@ -1516,7 +1516,7 @@ check_arguments_test(
         "--drawing=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_drawing.binpb",
         "--cells=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_cells.binpb",
         "--circuit=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_circuit.binpb",
-        "--golden=_main/ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
+        "--golden=_main/ic/ledare/known_failure_test/unfinished_layout_golden.txtpb",
     ],
     files = [
         "--cells",
@@ -1533,10 +1533,10 @@ check_arguments_test(
         "--block=//ic/ledare/known_failure_test:unfinished",
         "--generator=ic.ledare.known_failure_test.unfinished:unfinished",
         "--spec=ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
-        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.textproto",
-        "--parameters-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_parameters.textproto",
-        "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
-        "--requirements-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_requirements.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
+        "--parameters-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_parameters.txtpb",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
+        "--requirements-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_requirements.txtpb",
         "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
         "--magic=+http_archive+magic/magic",
         "--netgen=+conda+eda/netgen",
@@ -1613,7 +1613,7 @@ rules_for_tests.golden_arguments(
     testonly = True,
     block = ":mismatched",
     processes = ["sky130A"],
-    source = "ic/ledare/known_failure_test/wrong_processes_golden.textproto",
+    source = "ic/ledare/known_failure_test/wrong_processes_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:wrong_processes_golden",
 )
@@ -1630,7 +1630,7 @@ rules_for_tests.golden_arguments(
     block = ":mismatched_code",
     layout = "ic.ledare.known_failure_test.mismatched:mismatched_layout",
     processes = ["gf180mcuD"],
-    source = "ic/ledare/known_failure_test/no_block_golden.textproto",
+    source = "ic/ledare/known_failure_test/no_block_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:no_block_golden",
 )
@@ -1647,7 +1647,7 @@ rules_for_tests.golden_arguments(
     block = ":mismatched",
     parameters = ":mismatched_parameters",
     processes = ["gf180mcuD"],
-    source = "ic/ledare/known_failure_test/both_golden.textproto",
+    source = "ic/ledare/known_failure_test/both_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:both_golden",
 )
@@ -1662,7 +1662,7 @@ rules_for_tests.golden_arguments(
     name = "neither_golden_arguments",
     testonly = True,
     block = ":mismatched",
-    source = "ic/ledare/known_failure_test/neither_golden.textproto",
+    source = "ic/ledare/known_failure_test/neither_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:neither_golden",
 )
@@ -1681,7 +1681,7 @@ rules_for_tests.golden_arguments(
     block = ":mismatched",
     layouts = [":unfinished_gf180mcuD_layout"],
     processes = ["gf180mcuD"],
-    source = "ic/ledare/known_failure_test/wrong_layouts_golden.textproto",
+    source = "ic/ledare/known_failure_test/wrong_layouts_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:wrong_layouts_golden",
 )
@@ -1699,7 +1699,7 @@ rules_for_tests.golden_arguments(
     changes = ["fingers+1"],
     layouts = [":mismatched_gf180mcuD_layout"],
     processes = ["gf180mcuD"],
-    source = "ic/ledare/known_failure_test/drawn_and_drawing_golden.textproto",
+    source = "ic/ledare/known_failure_test/drawn_and_drawing_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:drawn_and_drawing_golden",
 )
@@ -1720,7 +1720,7 @@ rules_for_tests.golden_arguments(
     block = ":mismatched",
     changes = ["fingers+1\342\200\250length*2"],
     processes = ["gf180mcuD"],
-    source = "ic/ledare/known_failure_test/line_break_golden.textproto",
+    source = "ic/ledare/known_failure_test/line_break_golden.txtpb",
     tags = ["manual"],
     target = "//ic/ledare/known_failure_test:line_break_golden",
 )
@@ -1743,10 +1743,10 @@ layout_action_test(
     ],
     environment = {},
     executable = "ic/ledare/known_failure_test/mismatched_parent_merged_parameters",
-    files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto"],
+    files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb"},
     target_under_test = ":mismatched_parent_gf180mcuD_parameters",
 )
 
@@ -1764,11 +1764,11 @@ check_arguments_test(
         "--block=//ic/ledare/known_failure_test:mismatched_parent",
         "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
         "--pdk=gf180mcuD",
-        "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
+        "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
-        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
+        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--unchecked=electromigration|" + _NOTHING_TO_READ,
-        "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
+        "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--child-use=mismatched|ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec|",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
     ],
@@ -1790,9 +1790,9 @@ check_arguments_test(
         "--block=//ic/ledare/known_failure_test:mismatched_parent",
         "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
-        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
-        "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
-        "--child=gf180mcuD=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
+        "--child=gf180mcuD=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
         "--layout=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--magic=+http_archive+magic/magic",
@@ -1843,7 +1843,7 @@ check_arguments_test(
     name = "mismatched_parent_kept_matching_arguments_test",
     arguments = [
         "matching",
-        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binarypb",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binpb",
         "--known=matching|X1:M2/M1: no unrelated metal||a test of a variant of a parent: the parent's wire of b across M1's gate",
     ],
     files = ["--report"],
@@ -1861,10 +1861,10 @@ layout_action_test(
     ],
     environment = {},
     executable = "ic/ledare/known_failure_test/mismatched_parent_merged_parameters",
-    files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto"],
-    inputs = {"--base": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
+    files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
+    inputs = {"--base": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb"},
     target_under_test = ":mismatched_parent_kept_gf180mcuD_parameters",
 )
 
@@ -1874,11 +1874,11 @@ check_arguments_test(
         "--block=//ic/ledare/known_failure_test:mismatched_parent_kept",
         "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
         "--pdk=gf180mcuD",
-        "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.textproto",
+        "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
-        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.textproto",
+        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.txtpb",
         "--unchecked=electromigration|" + _NOTHING_TO_READ,
-        "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.textproto",
+        "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--child-use=mismatched|ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec|",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
     ],
@@ -1897,7 +1897,7 @@ ledare_block(
     name = "unjudged",
     srcs = [],
     generator = "mismatched:mismatched",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     signoff_table = "signoff/unjudged.md",
     deps = [":mismatched"],
 )
@@ -2009,6 +2009,6 @@ layout_action_test(
     executable = "ic/ledare/known_failure_test/mismatched_parent_merged_parameters",
     inputs = {},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/known_failure_test/layoutless_unlaid_child_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/known_failure_test/layoutless_unlaid_child_parameters.txtpb"},
     target_under_test = ":layoutless_unlaid_child_parameters",
 )

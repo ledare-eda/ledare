@@ -100,7 +100,7 @@ difference stays about 8 aF more than the pictures' (each of its outputs'
 `m4` runs on the crossing's other line only to its turn, 1.27 µm from
 the axis, where the pictures' ends reach 0.9 µm). Only the crossing
 is asymmetric, in both layouts, and its shapes are the same at both
-sizes. Extractions of other sizes (`crossing_sky130A.textproto`, area
+sizes. Extractions of other sizes (`crossing_sky130A.txtpb`, area
 test only) find that the difference follows the NMOS latch row's height,
 which the switches' finger width sets, not their number of fingers;
 `outp`'s and `outn`'s capacitances to ground differ by, in aF and in
@@ -134,7 +134,7 @@ the parameter file's two fingers too, as a size variant.
 
 A sweep of the PMOS latch and its tail, changed together, and of the
 switches in two fingers, through layout, with the decisions, the area, the
-coupling and the offset without mismatch (`latch_sky130A.textproto`), with
+coupling and the offset without mismatch (`latch_sky130A.txtpb`), with
 the pictures' layout, and before them with the authored construction. It
 ran, as the switches' sweep below did, at the gaps stated before and at up
 to 1.1 of the supply, 1.98 V, above the 1.95 V up to which SKY130's
@@ -160,7 +160,7 @@ energy and a smaller cell (169 and 174 rather than 187 µm²), and meet the
 switches' current direction (ten geometric shortfalls rather than
 eleven). Doubling the input tail instead loses a decision at the slow cold
 low-supply corner and high common mode (the authored construction's first
-screen, `timing_sky130A.textproto`). The authored construction's sweep
+screen, `timing_sky130A.txtpb`). The authored construction's sweep
 was before the rows' bounds stood for their own layers
 (proposals/routing_pictures.md, gap 5) and a run met its minimum area with
 the pads at its ends (gap 9), which moved its routing within the same
@@ -168,7 +168,7 @@ cell.
 
 The whole spec, through layout, with the 7/28 µm latch and the pictures'
 layout, of the switches in one 3 µm finger and in two fingers of 1.5,
-1.25 and 1.75 µm (`switches_sky130A.textproto`); after layout, the worst
+1.25 and 1.75 µm (`switches_sky130A.txtpb`); after layout, the worst
 over each test's conditions:
 
 | Switches | Cell (µm) | Worst decision (ps) | Energy (pJ) | Offset, 3 sigma (mV) | Offset without mismatch (mV) | Threshold-gradient sensitivity (µm) | Shortfalls | Result |
@@ -190,7 +190,7 @@ with more offset; wider ones the other way, and take more energy.
 
 Five more GF180 points pass DRC, LVS, the extracted parasitic checks and
 every electrical expectation, Monte Carlo and gradients included, with the
-pictures' layout (`parameters_gf180mcuD.textproto`), as the first four
+pictures' layout (`parameters_gf180mcuD.txtpb`), as the first four
 did with the authored construction. After layout, the worst over each
 test's conditions:
 
@@ -239,23 +239,23 @@ each variant's parameters, GDS, SPICE, verification logs and the complete
 ```sh
 for pdk in gf180mcuD sky130A; do
   timeout -k 60 -s INT 1500 bazel run //ic/blocks/double_tail:double_tail_sweep -- \
-    ic/blocks/double_tail/qualification/$pdk.textproto \
+    ic/blocks/double_tail/qualification/$pdk.txtpb \
     --out=scratch/double_tail_$pdk
 done
 ```
 
 Append
 `--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`
-to sweep the authored construction. `parameters_gf180mcuD.textproto` runs
-the full spec at the five GF180 points above, `switches_sky130A.textproto`
-at the four SKY130 switch sizes, `crossing_sky130A.textproto` DRC, LVS
+to sweep the authored construction. `parameters_gf180mcuD.txtpb` runs
+the full spec at the five GF180 points above, `switches_sky130A.txtpb`
+at the four SKY130 switch sizes, `crossing_sky130A.txtpb` DRC, LVS
 and the symmetry test at two more (with either layout), and
-`timing_sky130A.textproto` and
-`latch_sky130A.textproto` the SKY130 sizing screens (area, decisions,
+`timing_sky130A.txtpb` and
+`latch_sky130A.txtpb` the SKY130 sizing screens (area, decisions,
 coupling and the offset without mismatch; they don't qualify Monte Carlo
 or gradients). `--tests=test_decisions,test_late_clkb` runs only the
 tests that state the supply, as the first table's SKY130 decisions at the
-cap ran, of `switches_sky130A.textproto`'s `one_finger` with either
+cap ran, of `switches_sky130A.txtpb`'s `one_finger` with either
 layout and its `base` with the authored construction. A completed sweep
 can contain failed expectations or errors; read its report.
 

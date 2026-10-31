@@ -76,7 +76,7 @@ def main(argv: Sequence[str]) -> int:
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     descriptor = text_format.MessageToString(selected.descriptor)
-    provenance = output / "pdk.textproto"
+    provenance = output / "pdk.txtpb"
     if provenance.exists() and provenance.read_text() != descriptor:
         raise ValueError(f"{output} already records another PDK; choose another --out")
     provenance.write_text(descriptor)

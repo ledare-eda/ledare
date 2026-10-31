@@ -824,7 +824,7 @@ until their rules exist.
 
 Sweeps get a column, `match`: `ok`, the number of rules that the groups
 fall short of, counted over all groups, or `-` without groups; the
-`MatchingReport` in `report.textproto` has each rule's value. Until
+`MatchingReport` in `report.txtpb` has each rule's value. Until
 dummies and clear gates exist, every picture's groups fall short of
 those, so the column tells pictures apart only by the rules they gain:
 over the StrongARM's pictures on SKY130, it reads 9 for the drawn pair

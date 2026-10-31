@@ -464,16 +464,14 @@ class UndeclaredTest(unittest.TestCase):
         """The parent, with its child at 150 nm, as its sweep's arguments
         give it, the stage's file at an absolute path, and `spec` and
         `width` its own."""
-        stage = self.file("stage.textproto", "nm: 150")
+        stage = self.file("stage.txtpb", "nm: 150")
         return sweep.Block(
             label="//ic/blocks/parent",
             generator=f"{__name__}:_PARENT",
             spec=f"{__name__}:{spec}",
             layout=None,
             parameters_files={
-                "sky130A": self.file(
-                    "parent.textproto", f"w {{ {width} }} l {{ nm: 150 }}"
-                )
+                "sky130A": self.file("parent.txtpb", f"w {{ {width} }} l {{ nm: 150 }}")
             },
             requirements_files={},
             magic=None,
@@ -546,14 +544,14 @@ class UndeclaredTest(unittest.TestCase):
     def test_a_childs_missing_file_is_the_variants_error(self) -> None:
         # The build's, unlike a bench that raises: the variant isn't checked.
         block = self.parent()
-        (self.directory / "stage.textproto").unlink()
+        (self.directory / "stage.txtpb").unlink()
         report = sweep.check_variant(
             block,
             sweep_pb2.Sweep(pdk="sky130A", tests=["test_width"]),
             sweep_pb2.Variant(name="v"),
             self.directory / "v",
         )
-        self.assertIn("stage.textproto", report.error)
+        self.assertIn("stage.txtpb", report.error)
         self.assertEqual(report.undeclared_error, "")
         self.assertFalse(report.HasField("schematic"))
 
@@ -563,7 +561,7 @@ class UndeclaredTest(unittest.TestCase):
             generator=f"{__name__}:_STAGE",
             spec=f"{__name__}:_StageSpec",
             layout=None,
-            parameters_files={"sky130A": self.file("stage.textproto", "nm: 150")},
+            parameters_files={"sky130A": self.file("stage.txtpb", "nm: 150")},
             requirements_files={},
             magic=None,
             netgen=None,
@@ -637,7 +635,7 @@ class SharedSessionsTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp())
-        stage = self.directory / "stage.textproto"
+        stage = self.directory / "stage.txtpb"
         stage.write_text("nm: 500")
         self.block = sweep.Block(
             label="//ic/blocks/stage",
@@ -746,10 +744,10 @@ class PoolChecksTest(unittest.TestCase):
         self.p = units.um(2)
         self.drawn = inverter_layout.draw(self.p, self.pdk)
         self.directory = Path(tempfile.mkdtemp())
-        (self.directory / "parameters.textproto").write_text(
+        (self.directory / "parameters.txtpb").write_text(
             text_format.MessageToString(self.p)
         )
-        requirements = self.directory / "requirements.textproto"
+        requirements = self.directory / "requirements.txtpb"
         self.use = use
         requirements.write_text(text_format.MessageToString(self.use))
         testing = "ic.ledare.layout.electromigration.testing"
@@ -758,7 +756,7 @@ class PoolChecksTest(unittest.TestCase):
             generator=f"{testing}:inverter",
             spec=f"{testing}:BiasedSpec",
             layout=f"{testing}:inverter_layout",
-            parameters_files={pdk: self.directory / "parameters.textproto"},
+            parameters_files={pdk: self.directory / "parameters.txtpb"},
             requirements_files={pdk: requirements},
             magic=None,
             netgen=None,
@@ -818,7 +816,7 @@ class PoolChecksTest(unittest.TestCase):
         report = sweep_pb2.VariantReport(name="v")
         with self.not_simulating():
             for pooled in _POOL_CHECKS:
-                out = files / f"{pooled.check}.binarypb"
+                out = files / f"{pooled.check}.binpb"
                 code = importlib.import_module(pooled.program).main(
                     [
                         "report",

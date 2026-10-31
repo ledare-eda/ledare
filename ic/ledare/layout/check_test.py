@@ -621,7 +621,7 @@ class CheckTest(unittest.TestCase):
     def _drc_action(self, gds: Path, name: str) -> tuple[Path, Path]:
         """DRC of `gds` as its build action runs it: the report and the
         directory of KLayout's report that it writes."""
-        report = self.directory / f"{name}.binarypb"
+        report = self.directory / f"{name}.binpb"
         files = self.directory / f"{name}_files"
         code = drc_check.main(
             [
@@ -784,7 +784,7 @@ class CheckTest(unittest.TestCase):
             library.new_cell(name).add(gdstk.rectangle((0, 0), (1, 1), layer=1))
         two = self.directory / "two.gds"
         library.write_gds(str(two))
-        report = self.directory / "two.binarypb"
+        report = self.directory / "two.binpb"
         with self.assertRaisesRegex(eda.ToolError, "one top cell"):
             drc_check.main(
                 [
@@ -1249,8 +1249,8 @@ ext2spice -o {netlist}
         state or none."""
         block = grouped_mirror(NoParameters(), self.pdk)
         extracted = self._mirror_extracted(block)
-        circuit = self.directory / "circuit.binarypb"
-        params = self.directory / "parameters.textproto"
+        circuit = self.directory / "circuit.binpb"
+        params = self.directory / "parameters.txtpb"
         params.write_text("")
         outputs = self.directory / "outputs"
         outputs.mkdir()
@@ -1261,7 +1261,7 @@ ext2spice -o {netlist}
             # most of a minute.
             return measure(spec, samples=10)
 
-        measured = self.directory / "symmetry_report.binarypb"
+        measured = self.directory / "symmetry_report.binpb"
 
         def symmetry(
             spec: str, *listed: str, package: circuit_pb2.Package = block.package
@@ -1306,7 +1306,7 @@ ext2spice -o {netlist}
             ):
                 code = reading.main(["symmetry", f"--report={measured}", *listed])
             report = text_format.Parse(
-                (outputs / "symmetry_report.textproto").read_text(),
+                (outputs / "symmetry_report.txtpb").read_text(),
                 verification_pb2.SymmetryReport(),
             )
             return code, printed.getvalue(), report
