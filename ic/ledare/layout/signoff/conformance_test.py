@@ -1,5 +1,5 @@
 """Whether a PDK's answers to what sign-off checks catch what they claim to
-(ic/ledare/docs/proposals/signoff.md, "Conformance").
+(ic/ledare/docs/proposals/done/signoff.md, "Conformance").
 
 A descriptor answers each hazard of its catalogue (`Signoff` in
 ic/ledare/pdk/pdk.proto) by one of its decks and the rules of it that
@@ -29,8 +29,8 @@ answers needs a fixture, as nothing else checks the claim.
 The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
-and the contact coverage's since 8b-1 and the redundant cuts' since 8b-2,
-and the unchecked
+and the contact coverage's since 8b-1, the redundant cuts' since 8b-2 and
+the matched cuts' since 8c, and the unchecked
 hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
@@ -383,6 +383,32 @@ class ConformanceTest(unittest.TestCase):
         (finding,) = found
         self.assertEqual(finding.item, f"b: {via}")
         self.assertIn(f"a connection by one {via}", finding.context)
+
+    def test_the_matched_cuts_are_the_matched_pair_s(self) -> None:
+        """The matched cuts' fixture's pair, drawn with the descriptor's
+        own metal over its contacts, falls short where Ledare's check answers
+        the hazard, gf180mcuD's CO.6iii: each device's worst contact 20 nm
+        against 0.12 um; the same pair unmatched isn't held; sky130A answers
+        it unchecked."""
+        _, signoff, _ = self._reports("matched_cuts")
+        found = [f for f in signoff.findings if f.hazard == "matched_cuts"]
+        answer = self.answers.matched_cuts
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, [])
+            self.assertIn("matched_cuts", [u.hazard for u in signoff.unchecked])
+            return
+        self.assertEqual(sorted(f.item for f in found), ["M1: contact", "M2: contact"])
+        for finding in found:
+            self.assertAlmostEqual(finding.value, 0.02)
+            self.assertAlmostEqual(finding.limit, 0.12)
+            self.assertAlmostEqual(finding.ratio, 6)
+            self.assertTrue(finding.at_least and finding.may_equal)
+        unmatched = fixtures.matched_cuts(self.pdk, matched=False)
+        report = main.measure(
+            unmatched.cell.library(self.pdk.name), unmatched.circuit, self.pdk
+        )
+        self.assertEqual([f for f in report.findings if f.hazard == "matched_cuts"], [])
+        self.assertIn("matched_cuts", report.checked)
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

@@ -49,12 +49,12 @@ On gf180mcuD the second stage's well has a third well tap, between M7's
 rows (`well_mid`), its rail at its least (UNLOADED): M7's 144 um^2 of
 channel ask GF180MCU's LU.7, a guideline, for tap contacts of 3 % of it,
 which the taps above and below the rows, 80 contacts, fell short of, at
-2.69 % (decided by the user, 2026-10-30; proposals/signoff.md, step 8b).
+2.69 % (decided by the user, 2026-10-30; proposals/done/signoff.md, step 8b).
 
 The tap rows keep every point of every row's diffusion within the PDK's
 latch-up distance of a tap. sky130A holds its blocks to 6 um, SkyWater's
 distance where the chip doesn't mark them low tap density
-(ic/ledare/docs/proposals/signoff.md, decision 4), which the tail's row,
+(ic/ledare/docs/proposals/done/signoff.md, decision 4), which the tail's row,
 the middle of sky130A's three PMOS rows between the top tap row and the
 well tap below the pair, meets only with `well_tail` below it, which
 stands between the tail's gates' access, on ibias, and the pair's, on the

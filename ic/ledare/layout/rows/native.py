@@ -545,6 +545,7 @@ def place(
     gaps: Sequence[Gap] = (),
     stated: Sequence[Gap] | None = None,
     rail_widths: Mapping[str, int] | None = None,
+    matched: Collection[str] = (),
 ) -> NativeRows:
     """Place a flat named picture top down, with minimum adjacent gaps in nm.
 
@@ -558,7 +559,9 @@ def place(
     stated them where the lowering places the rows again, wider, at ``gaps``.
     A resistor row draws ``resistors``, the schematic's, by name (see
     `_resistor_row`), and a capacitor row ``capacitors`` (see
-    `_capacitor_row`).
+    `_capacitor_row`). The transistors of ``matched``, the schematic's
+    matched ones, have their cuts enclosed as the PDK asks for a matched
+    transistor's (`mos.Group.matched`).
     """
     try:
         return _place(
@@ -570,6 +573,7 @@ def place(
             gaps=gaps,
             stated=stated,
             rail_widths=rail_widths or {},
+            matched=matched,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -587,6 +591,7 @@ def place_frames(
     rail_widths: Mapping[str, int] | None = None,
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
+    matched: Collection[str] = (),
 ) -> NativeRows:
     """Place ``frames`` side by side, left to right: each frame's rows as
     `place` places one frame's, about an axis of its own, with its gaps;
@@ -609,7 +614,8 @@ def place_frames(
     gives, the pinned as stated; each frame then stands as far from the
     one before as that or the rules between their shapes at their new
     heights ask. ``rail_widths`` are as `place` takes them, by tap rows'
-    names, which are unique across the frames, as are all rows' names."""
+    names, which are unique across the frames, as are all rows' names, and
+    ``matched`` as `place` takes it."""
     try:
         return _place_frames(
             tech,
@@ -622,6 +628,7 @@ def place_frames(
             rail_widths=rail_widths or {},
             at=at,
             apart=apart,
+            matched=matched,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -654,6 +661,7 @@ def _place_frames(
     rail_widths: Mapping[str, int],
     at: Sequence[Sequence[int]] | None,
     apart: Sequence[int] | None,
+    matched: Collection[str] = (),
 ) -> NativeRows:
     """Validate and place frames side by side (see `place_frames`)."""
     if any(not isinstance(f, Frame) for f in frames):
@@ -736,6 +744,7 @@ def _place_frames(
                 what=f"frame {f.name!r}",
                 frame=f.name,
                 index=k,
+                matched=matched,
             )
         )
     # The least gap between each two frames: as pinned, else as a lowering
@@ -1027,6 +1036,7 @@ def _place(
     what: str = "place_rows",
     frame: str = "",
     index: int = 0,
+    matched: Collection[str] = (),
 ) -> NativeRows:
     """Validate and construct native geometry before Layout emits any shapes:
     the rows of one frame, named ``frame``, the ``index``th of them, where
@@ -1111,7 +1121,7 @@ def _place(
     built_cells: list[mos.Row] = []
     if cells:
         device_image, net_image = mirroring.mirror_map(cells, devices)
-        planned = planning.plan(cells, devices, net_image, device_image)
+        planned = planning.plan(cells, devices, net_image, device_image, matched)
         built_cells = building.facing(planned, building.upright(tech, planned))
         # The taps span the transistor rows, not the 1 um placeholders that
         # building.upright makes for them from x = 0, which would reach
@@ -1140,7 +1150,7 @@ def _place(
     spaces: dict[str, dict[str, int]] = {}
     for r in passive:
         if isinstance(r, Resistors):
-            drawings[r.name] = _resistor_row(tech, r, resistors)
+            drawings[r.name] = _resistor_row(tech, r, resistors, matched)
         else:
             drawings[r.name], bottom = _capacitor_row(tech, r, capacitors)
             spaces[r.name] = {bottom: drawings[r.name].clearance}
@@ -1333,6 +1343,7 @@ def _resistor_row(
     tech: Tech,
     declaration: Resistors,
     resistors: Mapping[str, circuit_pb2.PdkResistor],
+    matched: Collection[str] = (),
 ) -> passives.Drawing:
     """``declaration``'s resistors as matched resistors are drawn
     (`passives.resistors`), centred on the axis, x = 0: the middle of their
@@ -1356,7 +1367,10 @@ def _resistor_row(
             )
     try:
         drawing = passives.resistors(
-            tech, [(n, resistors[n]) for n in declaration.names], declaration.flipped
+            tech,
+            [(n, resistors[n]) for n in declaration.names],
+            declaration.flipped,
+            matched,
         )
     except passives.PassivesError as error:
         raise RowsError(f"{declaration!r}: {error}") from error

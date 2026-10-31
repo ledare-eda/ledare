@@ -8,15 +8,18 @@ written a finger at a time at its fingers' places in the low-offset
 cell. The figures depend only on where each member's fingers are, so the
 plain pair is that cell's fingers with each of the pair's and the load's
 given to the member on its side of the axis (`_plain`): M1 and M3 left,
-M2 and M4 right, as `M1 | M2` under `M3 | M4` draws them. Whatever
-gradient the spec assumes, the plain pair's figures are at least a
-hundred times the quads': its pair's and load's centroids are ten
-micrometres apart or more, the quads' at the same place. So that the
-ratio can't pass with nothing shifted (0 is a hundred times 0), the
-plain pair's figures must also be at least those of centroids that far
-apart. Whether the plain pair also fails the spec's limits depends on
-the gradient that the spec assumes; the test checks what README.md says
-of them, at the gradients that the spec assumes now.
+M2 and M4 right, as `M1 | M2` under `M3 | M4` draws them. The quads'
+members' centroids are at one place, the pair's and the load's alike, so
+what is left of their figures is the solver's noise, which moves with
+any change of the fingers' places (0.029 to 0.095 um of threshold on
+gf180mcuD before layout, as step 8c moved the rows): it is held under an
+absolute ceiling, a tenth of what the plain pair gives at least, rather
+than as a ratio to the plain pair's, which the noise would set. The plain
+pair's pair's and load's centroids are ten micrometres apart or more, so
+its figures are at least those of centroids that far apart. Whether the
+plain pair also fails the spec's limits depends on the gradient that the
+spec assumes; the test checks what README.md says of them, at the
+gradients that the spec assumes now.
 """
 
 from __future__ import annotations
@@ -37,15 +40,23 @@ from ic.ledare.spec import runner, spec_report_pb2
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on
-# either PDK (11.8 and 69.6 um, 14.2 and 41.3 uV per %/mm), with its
+# either PDK (11.7 and 69.6 um, 14.2 and 41.3 uV per %/mm), with its
 # pair's centroids 10.1 and 42.2 um apart.
 _PLAIN_AT_LEAST = {
     "offset_per_threshold_gradient": 5e-6,
     "offset_per_current_factor_gradient": 5e-6,
 }
+# The most that the quads' figures are, by label, the solver's noise with
+# their centroids at one place: a tenth of the plain pair's least, nearly
+# four times the most that either PDK gives (0.095 um and 0.127 uV per %/mm
+# on gf180mcuD, 0.085 um and 0.044 uV per %/mm on sky130A, before layout).
+_QUADS_AT_MOST = {
+    "offset_per_threshold_gradient": 0.5e-6,
+    "offset_per_current_factor_gradient": 0.5e-6,
+}
 # The limit that the plain pair fails, as README.md says ("Gradients"):
 # the threshold's on sky130A, 69.6 against 17.6 um. It passes the others,
-# on gf180mcuD 11.8 against 32.2 um.
+# on gf180mcuD 11.7 against 32.2 um.
 _PLAIN_FAILS = {("sky130A", "offset_per_threshold_gradient")}
 
 # Each member's side of the axis: the pair's and the load's fingers left of
@@ -105,9 +116,34 @@ def _figures(
     return {e.label: e for e in report.expectations}
 
 
+def _centroids(pdk_name: str) -> dict[str, tuple[float, float]]:
+    """The centroids of the low-offset cell's pair's and load's members, M1
+    to M4, by name, from the cell's centre, in nm."""
+    pdk = pdk_lib.load(pdk_name)
+    params = _params(pdk_name)
+    cell = ota_low_offset_layout(params, pdk)
+    package = ota_low_offset_layout.schematic(params, pdk).package
+    found: dict[str, list[Place]] = {name: [] for name in _SIDES}
+    for place in places.drawn(cell, package):
+        if place.device in found:
+            found[place.device].append(place)
+    return {
+        name: (
+            sum(p.x for p in these) / len(these),
+            sum(p.y for p in these) / len(these),
+        )
+        for name, these in found.items()
+    }
+
+
 class GradientTest(unittest.TestCase):
     def test_the_quads_cancel_what_the_plain_pair_takes(self) -> None:
         for pdk in ota_low_offset_parameters.PROCESSES:
+            centroids = _centroids(pdk)
+            for a, b in (("M1", "M2"), ("M3", "M4")):
+                with self.subTest(pdk=pdk, members=(a, b)):
+                    (ax, ay), (bx, by) = centroids[a], centroids[b]
+                    self.assertLessEqual(abs(ax - bx) + abs(ay - by), 1)
             plain = _figures(pdk, plain=True)
             quads = _figures(pdk, plain=False)
             for label, least in _PLAIN_AT_LEAST.items():
@@ -115,10 +151,8 @@ class GradientTest(unittest.TestCase):
                     figure = plain[label].worst.value
                     cancelled = quads[label].worst.value
                     self.assertGreaterEqual(figure, least, f"plain {figure:.4g}")
-                    self.assertGreaterEqual(
-                        figure,
-                        100 * cancelled,
-                        f"plain {figure:.4g}, quads {cancelled:.4g}",
+                    self.assertLessEqual(
+                        cancelled, _QUADS_AT_MOST[label], f"quads {cancelled:.4g}"
                     )
                     self.assertEqual(
                         plain[label].passed,

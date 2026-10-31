@@ -619,7 +619,7 @@ a reserved name as it does any unknown one).
 where each PDK has a picture of its own, a tap row goes only on the PDK
 that needs it; and where a block needs a second picture for a tap row, a
 parameter chooses it on that PDK alone.** A PDK needs a tap row where its
-tap distance does (proposals/signoff.md, step 5): sky130A's 6 µm, and
+tap distance does (proposals/done/signoff.md, step 5): sky130A's 6 µm, and
 gf180mcuD's figures only where a row is beyond them. The user decided it
 on step 5b: the low-offset OTA, whose one picture draws both PDKs, has its
 two tap rows on both (5b-1, !287), though gf180mcuD's 20 µm needs neither,
@@ -901,18 +901,40 @@ which a layout must meet rather than choose, as the contract entry above
 argues against a contract conditional on `outputs_crossing`).
 
 **The StrongARM's rows are as near as its routing lets them, but for its
-clock's jog on GF180MCU.** Both pictures place the rows with their gaps
-`auto`, but for the channel of the latch's drains and the clock's jog on
-GF180MCU, between the latch and the tap row below it (`vss2`; "The
-StrongARM's picture has a tap row between the latch and the pair, ..."),
-`at_least(1200)`. At the gap that `auto` derives there, the clock's jog
-runs under the outputs' drain tracks at twice `m2`'s least spacing, the
-least that the picture's `spacing` keeps, and the clock couples more into
-each output than the spec's ceiling allows; the ceiling, not the routing,
-sets this gap, so it is stated, at the value that it had when the ceiling
-was set, near the least that passes (at the 1000 nm that `auto` derives,
-535.1 aF; at 1200 nm, 518.2 aF). On SKY130 `auto` keeps the coupling
-within its ceiling. Measurements: the block's README, "The rows' gaps".
+clock's jog and its gates' channel on GF180MCU.** Both pictures place the
+rows with their gaps `auto`, but for two on GF180MCU. The channel of the
+latch's drains and the clock's jog, between the latch and the tap row below
+it (`vss2`; "The StrongARM's picture has a tap row between the latch and
+the pair, ..."), is `at_least(1200)`: at the gap that `auto` derives there,
+the clock's jog runs under the outputs' drain tracks at twice `m2`'s least
+spacing, the least that the picture's `spacing` keeps, and the clock
+couples more into each output than the spec's ceiling allows; the ceiling,
+not the routing, sets this gap, so it is stated: 1200 nm, the gap that it
+had before, clear by 100 nm of the step below, where a small change near
+the jog may move the coupling by 10 aF, and leaving at least the 1.8 aF
+within the ceiling that the block had before step 8c, so that the step
+leaves it no nearer its ceiling than it was and changes the ceiling alone.
+The matched transistors' contacts, enclosed by 0.12 um of m1 since step 8c
+(rows.md, "A matched device's contacts are enclosed by the PDK's figure on
+every side, ..."), widen the drain straps, which couple more, so the
+ceiling, a regression limit halfway between the layout's coupling and the
+picture's without the spacing, was re-derived as the user asked on
+2026-10-31 (proposals/done/signoff.md, step 8c): at the gaps stated
+before, 531.3 and 559.4 aF, so 540 aF, where it was 520 from 508.8 and
+534.5 aF. With the gates' channel at 1100 nm, the clock
+couples 549.7 aF at the 1000 nm that `auto` derives and 544.5 at 1095 nm,
+over the ceiling, then drops by 9.7 aF to 534.8 at 1100 nm, a step, and
+falls smoothly, 533.0 at 1150 nm, 531.5 at 1195 and 531.3 at 1200, 8.7 aF
+(1.6 %) within the ceiling, in a cell of 271.2 µm², within the 321 µm²
+limit; a change near the jog measures this gap again. The gates' channel,
+between the PMOS row and the latch, is `at_least(1100)`: the latch's matched `outp` head reaches under the PMOS
+row's `outp` gate access, whose landing's x is its contact's, and at the
+gap that `auto` derives it stood less than m1's spacing below that
+landing's pad, a notch that no fill 15 nm wide may close, which 1100 nm
+clears. On SKY130 `auto` keeps the coupling within its ceiling, 670 aF,
+which step 8c doesn't move, and the heads draw as before. Measurements:
+the block's README, "The clock kept from the outputs", "The rows' gaps"
+and "The metal around the matched contacts".
 *Rejected* (cell and what is left of the 520 aF ceiling on GF180MCU,
 measured before `vss2`, when the pair stood below the channel): `auto`
 throughout with a higher ceiling (the ceiling states the intent, the
@@ -925,11 +947,22 @@ is one that the routing should set; the spacing at three times the
 least, with every gap `auto` (263.1 µm², 3.6 aF), which says why rather
 than where, but adds 38 aF between the outputs, puts the clock's columns
 over the pair's gates and fits no gaps on SKY130, so it would be a
-technique per PDK.
+technique per PDK (with the matched contacts' metal, at 1200 nm, it doesn't
+draw). Since step 8c: the old ceiling, 520 aF, kept under conditions that
+no longer hold (the jog's channel at 1900 nm, 281.6 µm², kept main's
+1.8 aF under it, 10 µm² of area for a limit set before the drain straps
+widened); 1100 nm under the new ceiling (269.7 µm², 5.2 aF, but on the
+step: 5 nm less fails by 4.5 aF, more fragile than the smooth 1.8 aF that
+the block had); 1150 nm (270.5 µm², 7.0 aF, clear of the step too, 50 nm
+from it, where 1200 nm keeps the gap as it was); a picture edit near the
+jog (the picture-edit tool's
+edits keep what the picture says, which places the jog by orders, not
+lines); the coupling listed (it would mark the StrongARM unfinished, and
+the DAC comparator couldn't use it).
 
 **The StrongARM's picture has a tap row between the latch and the pair,
 on both PDKs, which holds every diffusion within sky130A's 6 µm of a
-tap.** sky130A holds blocks to 6 µm (proposals/signoff.md, decision 4),
+tap.** sky130A holds blocks to 6 µm (proposals/done/signoff.md, decision 4),
 which the NMOS latch, 7.85 µm from the ground's tap below the tail,
 didn't meet. One substrate tap row, `vss2`, below the clock's jog and
 above the pair, holds every row within 0.38 of 6 µm, the latch 2.30 µm
@@ -1289,7 +1322,7 @@ contacts stand in another order against `x`'s column on each PDK).
 
 **The low-offset OTA's picture has a tap row between each quad's rows, on
 both PDKs, which holds every diffusion within sky130A's 6 µm of a tap.**
-sky130A holds blocks to 6 µm (proposals/signoff.md, decision 4), which the
+sky130A holds blocks to 6 µm (proposals/done/signoff.md, decision 4), which the
 quads' rows, 6 and 6.25 µm tall there, meet only between two tap rows: a
 well tap between the load's rows (`vdd_load`), and a substrate tap between
 the pair's, below the upper row's tracks and above the feeds to the lower
@@ -1760,7 +1793,7 @@ diode's bus.
 
 **The Miller OTA's sky130A core has a well tap between the tail and the
 pair, which holds every diffusion within sky130A's 6 µm of a tap.**
-sky130A holds blocks to 6 µm (proposals/signoff.md, decision 4), which the
+sky130A holds blocks to 6 µm (proposals/done/signoff.md, decision 4), which the
 tail's row, M5 with M8, the middle of the sky130A core's three PMOS rows
 between its top tap row and the well tap below the pair, didn't meet:
 8.18 µm. A well tap between the tail and the pair (`well_tail`), its rail
@@ -1787,7 +1820,7 @@ user, 2026-10-30).** LU.7 asks that a region's tap contacts be more than
 check holds in each n-well (verification.md, "The tap contacts are held
 per region, ..."). M7's well held its 144 µm² of channel with the taps
 above and below its two rows, 80 contacts, 2.69 %, 0.90 of the figure,
-the only region of any block that fell short (proposals/signoff.md,
+the only region of any block that fell short (proposals/done/signoff.md,
 step 8b's probe). A well tap between the rows (`well_mid`), its rail
 landing on `vdd`'s strap Q, gives it 120 contacts, 4.03 %, 1.34 of it;
 the worst region is then the core's well, 3.26 %, as before, and M7's
@@ -1924,6 +1957,32 @@ outputs' larger capacitance. The bandwidth after layout differs by 0.2 %
 (409.1 against 408.2 MHz). *Rejected:* the rows engine's order, the
 inputs next to the rail (above).
 
+**The preamplifier's loads and quad are placed at least 590 nm apart on
+GF180MCU, which the lowering widens to what the routing needs, so that the
+quad's upper row is held to DF.14's 20 µm from the ground's tap.** Its gaps
+are `auto` but this one. The tap distance that the lowering keeps as it
+widens the rows' gaps is read as they are placed (rows.md, "As a lowering
+spreads the rows, ..."), where `auto` put the loads' n-well within 1 µm of
+the upper quad row's n-diffusion, so that LU.4's 15 µm held it. Since the
+matched transistors' contacts are enclosed by 0.12 µm of m1 (rows.md, "A
+matched device's contacts are enclosed by the PDK's figure on every side,
+..."), each matched row 0.165 µm taller, the routing couldn't keep the
+upper row within 15 µm of the ground's tap, short by 0.25 µm. Placed at
+least 590 nm apart, the n-well stands 1 µm or more from it, and DF.14's
+20 µm holds: the lowering widens the gap to the 1105 nm that the routing
+needs, and the cell is the same for any bound from 590 to 1105 nm (580 nm
+leaves 15 µm). Its two size variants of the framework tests that didn't draw
+(input length×2, bias length×2) draw with it. The bound works around the
+lowering's reading the tap distance as the rows are placed rather than as
+it widens them, and goes once the lowering re-reads it
+(framework_feedback.md, "The tap distance that a lowering keeps is the rule
+at the rows' placed space"). *Rejected:* a tap row between
+the loads and the quad (a row and a rail more, with the picture's lines and
+the four tracks' crossings above it, for what a placement bound gives);
+moving the ground's tap above the tail (the tail and the bias diode's
+tracks below it would cross its rail); the gap pinned at 1105 nm (a bound
+says why, a pin would stop the routing widening it).
+
 **The preamplifier's tail rises on a column each side, not on the axis.**
 The axis carries `ibias`'s pin, which joins the tail's gate there and the
 bias diode's drains on a track below the tail's. So the tail's columns
@@ -1969,7 +2028,7 @@ a load with their 1.16 of the current figure listed in `known_violations`
 
 **The resistor-load preamplifier lists its loads for SKY130's preferred
 100 µA per µm of `res_high_po`, a guideline, at 3.9 of it (decided by the
-user, proposals/signoff.md, decision 17).** Steered, a load carries the
+user, proposals/done/signoff.md, decision 17).** Steered, a load carries the
 whole tail, 386 µA per µm of its three strips, 0.77 of the 500 µA that
 the models hold and 3.86 of the 100 µA that SKY130 prefers, which the
 guideline's check holds (verification.md, "The current that a PDK prefers
@@ -2178,10 +2237,12 @@ continue, and of the pins that other picture blocks draw to their edges.
 The schematic declares no edge for them: the authored construction draws
 the same schematic and keeps its `m1` pins at the units' heads, as the
 example, and `finish` refuses a port whose pins don't reach its declared
-edge. Of those, `connect` joins `vss`'s wire down to the rail on both PDKs
-and `vin`'s head on SKY130, but not GF180MCU's head, nor `out`'s joint on
-either. The straps widen the cell by 0.61 µm on GF180MCU, where they are
-0.46 µm wide, and 0.66 µm on SKY130, and the vias between the chain and
+edge. Of those, `connect` joins `vss`'s wire down to the rail and `vin`'s
+head on both PDKs (on GF180MCU since the `m1` that encloses a matched
+resistor's contacts by 0.12 µm, step 8c, made the head 0.46 µm tall), but
+not `out`'s joint on either. The straps widen the cell by 0.61 µm on
+GF180MCU, where they are 0.46 µm wide, and 0.66 µm on SKY130, and the vias
+between the chain and
 the `vin` and `vss` pins move the ratio after layout, at 2 + 1 by
 +0.012 % on both PDKs (+0.046 % on SKY130 with 5 µm units; the block's
 README, "Layout"); at 2 + 2 the two legs' vias balance.
@@ -2239,7 +2300,7 @@ Ledare (the block states the length).
 **The divider's units are 19 µm on sky130A, and the even chain's
 (`voltage_divider_units2_2`) 14 µm, for SKY130's preferred 100 µA per µm
 of `res_high_po`; its use's area there is 80 µm² (decided by the user,
-proposals/signoff.md, decision 16).** With 5 µm units the chains carried
+proposals/done/signoff.md, decision 16).** With 5 µm units the chains carried
 345 and 258 µA per µm at the use's highest supply and low resistances,
 3.5 and 2.6 of what SKY130 prefers, a guideline that the guideline's check
 holds (verification.md, "The current that a PDK prefers in a resistor is
@@ -2330,7 +2391,7 @@ and they would cost it 0.115 µm of height, as its rules ask less there).
 ask, which inverter_x3 does on sky130A, so that its PMOS has a tap on
 each side.** inverter_x3's PMOS, 6.3 µm wide on sky130A, is 6.575 µm from
 its one tap row at its furthest, beyond sky130A's 6 µm
-(proposals/signoff.md, decision 4), and the buffer's with it, which places
+(proposals/done/signoff.md, decision 4), and the buffer's with it, which places
 it. The second picture, `WELL_TAP`, is `ROUTING` with a well tap between
 the PMOS and the NMOS (`well`), its rail landing on `vdd`'s strap: the
 PMOS's gates strap to a via above it, an `m2` column crosses its rail to
@@ -2373,7 +2434,7 @@ draws both, which a parent couldn't override).
 **The power switch has a well tap beyond each row's gates, on both PDKs,
 which holds every diffusion within sky130A's 6 µm of a tap, and a column
 of `vdd` of its own, W, on `m4` at its least, joins them to the rail
-between the rows.** sky130A holds blocks to 6 µm (proposals/signoff.md,
+between the rows.** sky130A holds blocks to 6 µm (proposals/done/signoff.md,
 decision 4), which the switch's rows, either side of the tap between them,
 `mid`, didn't meet: each row's gate side was 7.48 µm from it, as the
 fingers are 5 µm wide and the channel of `vvdd`'s track between each row

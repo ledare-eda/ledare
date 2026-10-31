@@ -184,15 +184,15 @@ tenth of the offset budget.
 The clock ports supply aggressor defaults. `test_coupling` queries the wiring
 capacitance from each aggressor to an input less that to its mirror image.
 
-For `inp`, as the pictures draw it, `fn` and `fp` contribute +0.30219 and
-−0.30219 fF on GF180MCU (+0.29852 and −0.29852 fF on SKY130), and `outp`
-and `outn` +0.01432 and −0.01432 fF (+0.00849 and −0.00849 fF). Both
+For `inp`, as the pictures draw it, `fn` and `fp` contribute +0.37142 and
+−0.37142 fF on GF180MCU (+0.30263 and −0.30263 fF on SKY130), and `outp`
+and `outn` +0.02563 and −0.02563 fF (+0.01492 and −0.01492 fF). Both
 clocks contribute zero. `inn` has the opposite signs. These are extracted
 wiring capacitances.
 
 The spec weights each output by half of a 0.1 VDD differential swing before
 the latch commits, each integrating node by half of 45 mV, and clocks by VDD.
-The sum of absolute contributions is 0.01832 fC on GF180MCU and 0.01496 fC on
+The sum of absolute contributions is 0.02517 fC on GF180MCU and 0.01630 fC on
 SKY130 at nominal supply. The fixed limits are 0.077 and 0.118 fC, a quarter
 above the first layout's 0.0612474 and 0.0940644 fC, rounded outwards.
 These weights and ceilings keep the coupling's regression comparison, not an
@@ -213,7 +213,7 @@ latch and its tail at 4 and 16 µm, before its parameter file's sizes. Decision 
 0.5 / 0.8 of the supply; "none" where some decision isn't made, or made
 wrongly, within the evaluation phase. On sky130A, 1.1 of the supply is
 1.98 V, above the 1.95 V up to which SKY130's models are valid
-(proposals/signoff.md, decision 3):
+(proposals/done/signoff.md, decision 3):
 
 | Supply | gf180mcuD StrongARM | gf180mcuD double tail | sky130A StrongARM | sky130A double tail |
 |---|---|---|---|---|
@@ -271,10 +271,11 @@ wrongly, within the evaluation phase. On sky130A, 1.1 of the supply is
   0.07 pJ on sky130A, which the figures above leave out.
 * It needs two clock phases, whose timing it depends on (see above), and
   more transistors (12 rather than 11). As their pictures draw them, its
-  layout is smaller, 14.41 × 14.245 µm against 14.86 × 18.09 µm on
-  gf180mcuD (24 % less area) and 9.16 × 15.135 µm against 11.16 ×
+  layout is smaller, 14.41 × 14.60 µm against 14.86 × 18.25 µm on
+  gf180mcuD (22 % less area) and 9.16 × 15.135 µm against 11.16 ×
   15.805 µm on sky130A (21 % less); with the gaps that it stated before
-  they were `auto`, 5 % more and 2 % less. Both comparators have
+  they were `auto`, before step 8c's metal around the matched contacts,
+  5 % more and 2 % less. Both comparators have
   four rows of transistors, the double tail's between three tap rows
   rather than two.
 * Its offset is smaller than the StrongARM's on gf180mcuD, with an input
@@ -333,12 +334,12 @@ tap vdd
 
 `place_double_tail` places the picture wanted's rows, but for the quad,
 their gaps `auto`: as near as the rules let them, the lowering widens
-them to the room that the pictures need, from the top 160, 1205, 160,
-160, 240 and 160 nm on gf180mcuD and 105, 955, 65, 65, 370 and 65 nm on
+them to the room that the pictures need, from the top 160, 880, 160,
+160, 230 and 160 nm on gf180mcuD and 105, 955, 65, 65, 370 and 65 nm on
 sky130A (it stated 1450, 2060, 840, 1450, 840 and 840 nm, and 1060,
 1520, 600, 1060, 600 and 600 nm, before), and the authored construction
-derives its own, 160, 1170, 160, 160, 240 and 160 nm and 65, 930, 65,
-65, 370 and 65 nm:
+derives its own, the same on gf180mcuD and 65, 930, 65, 65, 370 and
+65 nm on sky130A:
 
 ```text
 tap vdd
@@ -389,8 +390,8 @@ their elements expands to:
 
 The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire and a `vss`
 strap, on `m1`; and on `m3` the `clkb` bar, W for `vdd`, and O and Q for
-the outputs. No port declares an edge. The cell is 14.41 × 14.245 µm
-(205.3 µm²) on gf180mcuD and 9.16 × 15.135 µm (138.6 µm²) on sky130A. It
+the outputs. No port declares an edge. The cell is 14.41 × 14.60 µm
+(210.4 µm²) on gf180mcuD and 9.16 × 15.135 µm (138.6 µm²) on sky130A. It
 passes DRC and LVS on both, the symmetry test, which compares 131
 (gf180mcuD) and 143 (sky130A) parasitics with their mirror images', and
 the matching test with the shortfalls that [Matching](#matching) lists.
@@ -401,36 +402,37 @@ Before and after layout, the worst over each test's conditions:
 |---|---|---|---|---|---|
 | Correct decisions (±5 mV) | all | all | all | all | all |
 | Correct decisions, `clkb` half an edge late | all | all | all | all | all |
-| Decision time | 501 ps | 586 ps | 366 ps | 471.6 ps | 1.5 ns, 500 ps |
-| Kickback until the latch commits | 190 µV | 167 µV | 421 µV | 409 µV | 1 mV |
-| Residual at the next decision | 2.9 µV | 1.2 µV | 5.4 µV | 77 µV | 1 mV |
+| Decision time | 501 ps | 596 ps | 366 ps | 471.6 ps | 1.5 ns, 500 ps |
+| Kickback until the latch commits | 190 µV | 168 µV | 421 µV | 409 µV | 1 mV |
+| Residual at the next decision | 2.9 µV | 2.6 µV | 5.4 µV | 77 µV | 1 mV |
 | Outputs at the end of the reset | 0.16 mV | 0.18 mV | 0.72 mV | 1.11 mV | 5 % of the supply |
-| `fn`, `fp` at the end of the reset | 2.967 V | 2.966 V | 1.612 V | 1.589 V | 95 % of the supply |
+| `fn`, `fp` at the end of the reset | 2.967 V | 2.967 V | 1.612 V | 1.589 V | 95 % of the supply |
 | Offset without mismatch | -0.03 mV | 0.58 mV | 0.08 mV | 0.09 mV | ±1 mV |
-| 3-sigma offset (176 samples; its 95 % bound) | 18.7 mV (20.5) | 19.6 mV (21.5) | 22.2 mV (24.3) | 23.6 mV (25.9) | 30 mV |
-| Mean offset (magnitude; its 95 % bound) | 0.05 mV (0.83) | 0.33 mV (1.15) | 0.04 mV (0.96) | 0.04 mV (1.02) | 5 mV |
+| 3-sigma offset (176 samples; its 95 % bound) | 18.7 mV (20.5) | 19.8 mV (21.7) | 22.2 mV (24.3) | 23.6 mV (25.9) | 30 mV |
+| Mean offset (magnitude; its 95 % bound) | 0.05 mV (0.83) | 0.37 mV (1.19) | 0.04 mV (0.96) | 0.04 mV (1.02) | 5 mV |
 | Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.98 µm | 4.02 µm | 300 µm |
-| Offset per current-factor gradient | 8.49 µV per %/mm | 9.52 µV per %/mm | 0.96 µV per %/mm | 0.92 µV per %/mm | 3 mV per %/mm |
-| Energy per decision | 2.48 pJ | 2.76 pJ | 1.042 pJ | 1.151 pJ | 3.69 pJ, 1.2625 pJ |
-| Weighted input coupling | 0 | 0.0227 fC | 0 | 0.0163 fC | 0.077 fC, 0.118 fC |
+| Offset per current-factor gradient | 8.49 µV per %/mm | 9.74 µV per %/mm | 0.96 µV per %/mm | 0.92 µV per %/mm | 3 mV per %/mm |
+| Energy per decision | 2.48 pJ | 2.79 pJ | 1.042 pJ | 1.151 pJ | 3.69 pJ, 1.2625 pJ |
+| Weighted input coupling | 0 | 0.0252 fC | 0 | 0.0163 fC | 0.077 fC, 0.118 fC |
 | Width | 14.41 µm | | 9.16 µm | | 57.58 µm, 37.575 µm |
-| Area | 205.3 µm² | | 138.6 µm² | | 339 µm², 279 µm² |
+| Area | 210.4 µm² | | 138.6 µm² | | 339 µm², 279 µm² |
 
 (The reset levels are at 0.9 of the supply, the worst.) The tightest
 margins are sky130A's after layout: its precharge, 3.3 % inside, then its
 decision time, 28.4 ps (5.7 %) inside its 500 ps limit, both at ss,
 -40 °C, 0.9 of the supply and a common mode of 0.8 of it (at half of it,
 470.5 ps), and its energy, 8.8 %. Layout adds 29 % to sky130A's worst
-decision and 17 % to gf180mcuD's, from the wiring: the extraction puts
-3.8 fF on each output's nodes on gf180mcuD and 4.4 fF on sky130A, against
-its 5 fF load, and 2.9 and 3.8 fF on `fn`'s and `fp`'s. With the gaps
-that the layout stated before they were `auto`, in a cell 5.40 and
-3.82 µm taller, it decided in 586.7 and 473.0 ps, and the 3-sigma
+decision and 19 % to gf180mcuD's, from the wiring: the extraction puts
+4.3 fF on each output's nodes on gf180mcuD and 4.4 fF on sky130A, against
+its 5 fF load, and 3.3 and 3.8 fF on `fn`'s and `fp`'s. With the gaps
+that the layout stated before they were `auto`, before step 8c's metal
+around the matched contacts, in a cell 5.40 and 3.82 µm taller, it
+decided in 586.7 and 473.0 ps, and the 3-sigma
 offsets of 30 of ngspice's samples, drawn in the netlist's order, were
 19.0 and 26.3 mV. The offsets before and after layout are of the same
 samples, each device's values dealt by its identity
-(ic/ledare/sim/mismatch.py), so layout adds what its wiring does: 5 %
-on gf180mcuD and 6 % on sky130A. The
+(ic/ledare/sim/mismatch.py), so layout adds what its wiring does: 6 %
+on each PDK. The
 [qualification](qualification/README.md) gives the authored
 construction's results beside these.
 
@@ -483,7 +485,7 @@ couple 0.725 rather than 0.677 fF, as in the authored construction
 from 0.78 to 0.58 mV. The crossing's other asymmetry is its vias on N and
 P, which stack `m4` on N's on `high` and on P's on `low`; no capacitance
 that the symmetry test compares differs from its image's by more than
-0.66 of its tolerance on gf180mcuD (the outputs' to `tail2`) and 0.67 on
+0.65 of its tolerance on gf180mcuD (the outputs' to `tail2`) and 0.67 on
 sky130A (to `vss`), where the gaps stated before had them 0.71 (to
 `vdd`) and 0.76. The direct crossing, each output on one line only,
 failed the symmetry test on sky130A and the offset without mismatch on
@@ -658,7 +660,7 @@ and the input stage's outputs `fn` and `fp`, 3 each and 5 each, to 3.86 V
 and −0.03 V, 2.09 V and −0.04 V. They depend on the activities' ideal
 clock edges, 2 % of a period, as no use states what drives `clk` and
 `clkb`, and a gate's edge adds items: driven by the buffer, the clocks
-give 38 and 45 (a probe; proposals/signoff.md, step 7), so the listing is
+give 38 and 45 (a probe; proposals/done/signoff.md, step 7), so the listing is
 no bound.
 
 ## Matching
@@ -775,7 +777,7 @@ to 124 µV from it.
 
 The plain pair as the pictures draw it takes 6.94 / 6.93 µm (gf180mcuD)
 and 3.98 / 4.02 µm (sky130A) of threshold, before / after layout, and
-8.49 / 9.62 and 0.96 / 0.92 µV per %/mm of current factor. Of the plain
+8.49 / 9.74 and 0.96 / 0.92 µV per %/mm of current factor. Of the plain
 pair and the quad as the rows engine's layout drew them (since removed),
 and on sky130A at the sizes then, each polarity's part along x, before /
 after layout; along y every part was under 0.002 µm and 0.015 µV per
@@ -814,7 +816,7 @@ after layout; along y every part was under 0.002 µm and 0.015 µV per
   2.3 % (gf180mcuD) and 1.3 % (sky130A) of the threshold's and 0.32 %
   and 0.03 % of the current factor's. At 10 mV/mm its offset is 69 µV on
   gf180mcuD and 40 µV on sky130A, against 3-sigma random offsets after
-  layout of 19.0 and 26.3 mV.
+  layout of 19.8 and 23.6 mV.
 * The test takes thirty-two transients of four cycles, two a
   condition: 1 to 5 s on gf180mcuD, and 80 to 95 s on sky130A before
   and after layout with three at once, 116 to 128 s with two.

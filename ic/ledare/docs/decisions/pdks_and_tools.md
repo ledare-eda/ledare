@@ -162,7 +162,7 @@ floating conductor are no hazards, but Ledare's invariants on every PDK,
 as shorts and opens are. The decision's last sentence matches the
 electromigration check, which fails a use hotter than every column of
 limits rather than extrapolate.
-*Rejected* (proposals/signoff.md, "A catalogue of hazards"): a hazard's
+*Rejected* (proposals/done/signoff.md, "A catalogue of hazards"): a hazard's
 figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by
 the tap distance, but the check is what it serves, and a hazard's
 figures would be split between `layout` and their own message); in
@@ -184,8 +184,9 @@ is: a PDK's descriptor holds the answers that a program which draws or
 simulates reads, and its sign-off file, `<pdk>_signoff.textproto`, every
 other, which only the checks and tests that read them load (decided by the
 user, 2026-10-30, editing 2a's `Pdk.signoff`).** `IN_DESCRIPTOR` (pdk.py)
-names the descriptor's, each by its reader: the tap distance, by which the
-rows draw (`Tech.tap_distance`); the voltage figures, by which
+names the descriptor's, each by its reader: the tap distance and, since
+step 8c, the matched cuts, by which the rows draw (`Tech.tap_distance`,
+`Tech.matched_enclosure`); the voltage figures, by which
 `Conditions.resolve` caps every supply that a test states (`supply_cap`),
 in every program that resolves a condition: the spec checks', the symmetry
 and electromigration checks' planning, the children's tests; and the
@@ -278,14 +279,14 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Nine have their own, `TapDistance`, `WellBias`,
+text formats don't. Ten have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
-`TapContacts`, `ContactCoverage` and `RedundantCuts`.
+`TapContacts`, `ContactCoverage`, `RedundantCuts` and `MatchedCuts`.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
 
-**A row of proposals/signoff.md's "What the PDKs don't publish enough to
+**A row of proposals/done/signoff.md's "What the PDKs don't publish enough to
 check" is a hazard of its own only where no other check covers it, and
 otherwise part of what it qualifies.** The hazards: aging (hot carriers,
 BTI and TDDB, with the duty cycle of a gate's excursions that TDDB
@@ -331,7 +332,7 @@ Each class has its own figures:
   rules of one step, as the manual gives both;
 - sky130A's both 6 um, SkyWater's figure outside areaid.ld, the area that
   a chip marks low tap density, so that it holds a block wherever a chip
-  places it (proposals/signoff.md, decision 4). Magic's drc(full) holds
+  places it (proposals/done/signoff.md, decision 4). Magic's drc(full) holds
   every diffusion within 15 um of a tap (LU.2, LU.2.1 and LU.3), its
   coding of SkyWater's "15um between taps" inside areaid.ld, as it writes
   the marker over the GDS that it outputs rather than reading it; Ledare's
@@ -350,7 +351,7 @@ doesn't publish for them); a flat figure per class (no place for LU's
 steps); a flat 15 um on gf180mcuD (simpler, and it holds anywhere, but
 stricter than the rule wherever wells are 1 um or more away, and another
 PDK's rule may have steps that no flat value states:
-proposals/signoff.md, "Latch-up: the tap distance by its context");
+proposals/done/signoff.md, "Latch-up: the tap distance by its context");
 DF.13 and DF.14 alone, as the deck checks them (to a diffusion's nearest
 point, so that a long run with one end near its tap passes, and 20 um
 where LU.3 allows 15); sky130A's 15 um, as Magic checks (it holds only
@@ -371,7 +372,7 @@ highest and the lowest as the roles of a block's ports, `SUPPLY` and
 "The well bias is held on the circuit, ..."), not the descriptor's:
 - gf180mcuD's are LU.9 and LU.10 (14.3.1), among the guidelines that its
   deck doesn't code (drm_16), so `guideline` is set: they fail like a
-  rule unless the block lists them (proposals/signoff.md, decision 5), and
+  rule unless the block lists them (proposals/done/signoff.md, decision 5), and
   the report and the sign-off table say "a guideline";
 - sky130A's is unchecked: SkyWater's latch-up rules are under NDA
   (known_issues, "Latchup and soft design rules").
@@ -393,7 +394,7 @@ the gate to the source, to the drain and to the body, the drain to the
 source, and each body junction's forward and reverse bias, the same at the
 source and at the drain; and each resistor and capacitor class one across
 its terminals. `kind` is `RELIABILITY` or `MODEL_VALIDITY`, which the
-report and the sign-off table say (proposals/signoff.md, decision 3):
+report and the sign-off table say (proposals/done/signoff.md, decision 3):
 - gf180mcuD's are its design manual's 14.1, reliability: the gate's DC
   maximum "to any other node of the FET", |V_GB| too, 3.63 V for thin
   oxide, 6 V for the thick oxide of the 6 V process, whose `nfet_06v0` and
@@ -444,9 +445,9 @@ reports a transient's unchecked (verification.md, "A block's resistors
 are held to the PDK's current figure per µm of their width ..."). The
 current that a PDK prefers, below that figure, is a hazard of its own,
 `preferred_resistor_currents`, answered by the same message, as step 8b-3
-of proposals/signoff.md (!306) proposed for the user's answer
-(verification.md, "The current that a PDK prefers in a resistor is a
-hazard of its own, ...", which weighs it against a second figure of
+of proposals/done/signoff.md proposed with !306, and the user approved
+with it (verification.md, "The current that a PDK prefers in a resistor is
+a hazard of its own, ...", which weighs it against a second figure of
 `resistor_currents`): sky130A's is the same sentence's "(preferred use ≤
 100 µA/µm)", `guideline` set by its word, of a kind of its own,
 `PREFERRED_USE`, a preference that the source states without a reason,
@@ -526,6 +527,43 @@ gf180mcuD unchecked, as the proposal first had it (its notes ask what x.18
 asks, and none of its 25 layouts has a single contact or via with room for
 two); sky130A's licon (x.18 names mcon and the vias, not licon).
 
+**A PDK's matched cuts are each cut of a matched device's, its conductors
+and the least metal around it on every side: GF180MCU's 0.12 um, CO.6iii for
+a contact's Metal1, a guideline; SKY130 unchecked, as it recommends no
+enclosure beyond the rules that DRC checks; in the descriptor, as the rows
+draw by it (decided by the user, 2026-10-30).**
+`MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a `CutEnclosure`:
+a cut of the descriptor's layout, a conductor that it joins and the figure,
+in nm, at least the descriptor's own enclosure of the cut by it, on its
+sides and its ends, which `DescriptorTest` requires. gf180mcuD's is the
+contact by m1, 120 nm, from the design manual's 7.12, "Minimum Metal1
+overlap of contact on all sides for minimum contact resistance variation
+(guideline)", which the deck doesn't code (drm_16). 7.14's third items of
+Vn.3 and Vn.4 ask the same of each via's metals, but no via is a matched
+device's cut on gf180mcuD: the straps over its contacts are Metal1 alone,
+and the routing's vias beyond them aren't held (verification.md, "The
+matched cuts hold each matched device's contacts ..."), so its answer gives
+them no figure and its source says why: the user left a strap's first via
+out of the device's cuts on 2026-10-31, and holding Vn.3iii and Vn.4iii
+there is a follow-up, to measure first. sky130A answers it unchecked:
+SkyWater's periphery rules' enclosures of licon, mcon and via to via4 (li.5,
+ct.4, m1.4 and m1.5, via.4a and via.5a, m2.4 and m2.5, via2.4 and via2.5,
+m3.4, via3.4 and via3.5, m4.3, via4.4, m5.3) are rules that its decks check,
+none recommended beyond them, and its only recommendation on cuts is x.18's
+redundant ones. The answer is in the descriptor, with the tap distance's
+(`IN_DESCRIPTOR`), as the rows read it (`Tech.matched_enclosure`,
+`Tech.holds_matched_cuts`; rows.md, "A matched device's contacts are
+enclosed by the PDK's figure on every side, ..."), so that its edit reruns
+every layout; a descriptor that leaves it unanswered or answers it by a
+deck can't be drawn by, which the rows refuse. *Rejected:* the figure in
+`LayoutRules`' enclosures (it would hold every cut, where the user held
+matched devices' alone, decision 15); in the sign-off file (the rows read
+it); a hazard of `redundant_cuts`' message, as the proposal first filed it
+(another guideline of another quantity); gf180mcuD's vias' figures beside
+the contact's (the table would cite Vn.3iii and Vn.4iii as held, where no
+cut that the check holds there is a via; a PDK whose straps have vias gives
+them).
+
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
 what and why, of DRC's decks as their options run them and of the
@@ -560,7 +598,7 @@ was (no reader of the table could find them); a reason beside each deck's
 option in `Verification` (the descriptor, which every program loads, and
 the matching test's rules have no options); a hazard per omission (the
 sign-off table would show it unchecked beside the check that covers what
-it qualifies, which "A row of proposals/signoff.md's ..." rejects); a
+it qualifies, which "A row of proposals/done/signoff.md's ..." rejects); a
 third file per PDK that only the tables load, `<pdk>_left_out.textproto`
 (an edit of a reason would rerun the table checks alone, where in the
 sign-off file it reruns seconds' actions and tests of every layout; a file

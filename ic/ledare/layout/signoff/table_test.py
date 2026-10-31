@@ -124,7 +124,12 @@ def _reports() -> table.Reports:
                     unit="squares",
                 ),
             ],
-            checked=["tap_distance", "contact_coverage", "redundant_cuts"],
+            checked=[
+                "tap_distance",
+                "contact_coverage",
+                "redundant_cuts",
+                "matched_cuts",
+            ],
         ),
         matching=verification_pb2.MatchingReport(
             cell="toy",
@@ -316,6 +321,7 @@ class LinesTest(unittest.TestCase):
                 "Tap contacts",
                 "Contact coverage",
                 "Redundant cuts",
+                "Matched cuts",
                 "Aging",
                 "Stress migration",
                 "Density gradients",
@@ -413,7 +419,7 @@ class LinesTest(unittest.TestCase):
             "Spec",
         ):
             self.assertEqual(statuses[check], table.OK, check)
-        for check in ("Well bias", "Aging", "The chip's"):
+        for check in ("Well bias", "Aging", "Matched cuts", "The chip's"):
             self.assertEqual(statuses[check], table.UNSUPPORTED, check)
         reports = _reports()
         reports.drc = _drc(
@@ -429,6 +435,27 @@ class LinesTest(unittest.TestCase):
             ].status,
             table.UNCHECKED,
         )
+
+    def test_matched_cuts_without_a_matched_device_say_so(self) -> None:
+        """The matched cuts' check finds the nearest item where none falls
+        short, so no finding means no matched device, which its line says;
+        another check's says that none falls short."""
+
+        def line(
+            hazard: str, answer: pdk_pb2.MatchedCuts | pdk_pb2.RedundantCuts
+        ) -> table.Line:
+            found = report_pb2.SignoffReport(
+                cell="toy", pdk="gf180mcuD", checked=[hazard]
+            )
+            return table.signoff_line(
+                hazard, answer, found, table.Listed((), (), _UNFINISHING)
+            )
+
+        answers = pdk_lib.signoff(pdk_lib.load("gf180mcuD"))
+        none = line("matched_cuts", answers.matched_cuts)
+        self.assertEqual((none.result, none.status), ("No matched devices", table.OK))
+        cuts = line("redundant_cuts", answers.redundant_cuts)
+        self.assertEqual(cuts.result, "None falls short")
 
     def test_a_least_reads_as_the_value_s_ratio_to_it(self) -> None:
         """A figure that is the least that a value may be, GF180MCU's LU.7:
@@ -1100,9 +1127,9 @@ class LinesTest(unittest.TestCase):
         )
 
     def test_a_node_and_its_cause_that_the_block_accepts(self) -> None:
-        """Of the switching blocks' listing (proposals/signoff.md, step 7c):
-        the node that puts items over their figures, by a cause, with its why
-        and bound."""
+        """Of the switching blocks' listing (proposals/done/signoff.md, step
+        7c): the node that puts items over their figures, by a cause, with its
+        why and bound."""
         reports = _reports()
         assert reports.voltages is not None
         for item in ("M3: V_DS", "M4: V_GD"):

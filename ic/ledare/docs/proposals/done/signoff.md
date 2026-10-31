@@ -1,52 +1,43 @@
 # Proposal: what a foundry's sign-off would find
 
-Status: a design that the user has decided ([Decisions](#decisions)),
-with the four questions that step 1's probe raised, answered in
-decisions 3, 4, 7 and 11. Step 1 is built (!273): [What it would find
-today](#what-it-would-find-today) gives what the probe found, and
-[Steps](#steps) the order and the merge requests that build the
-rest, of which 2a, the catalogue, is built (!275), 2b, the use's
-requirement renamed `ledare.Lifetime` (!276), 2c, the checks' reports
-as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
-the electromigration check's listing in them (!278), 2d-2, the matching
-and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
-and DRC's, with a listing that marks a block unfinished (!281), step 3,
-the invariants (!274), step 4, SKY130's antenna rules (!279), 6a, the
-voltages at DC (!282), 5a, the tap distance by its context, with
-GF180MCU's LU table (!283), 5a-2, the reach of a row that two tap rows
-hold together (!291), 8a, the well bias (!286), 6b-1, every stated
-supply capped (!284), 7a, the voltages in transients, reported before
-any is listed (!285), 7b, the switching blocks' excursions listed
-(!288), 4b, Magic's antenna check of each piece of a node (!289), 5b-1,
-the low-offset OTA's tap rows (!287), 6c, resistor current density,
-SKY130's high-voltage wells and the sign-off answers in files of their
-own (!290), 7c, the excursions listed per node, as the user decided
-(!292), 5b-2, the Miller OTA's tap row (!293), 5b-3, the StrongARM's
-tap row (!294), 2e, the sign-off table of every block and variant, and
-its check (!295), 5b-5, the well tap between inverter_x3's rows on
-sky130A (!297), 5b-4, the power switch's tap rows (!296), 6d, the
-checks that read the electromigration check's pool sharing one pair of
-rules and one verdict on an opt-out, and the three that read it beside it
-one program's shape (!299), 5c, sky130A's 6 µm in its descriptor
-(!300), 8b-1, the tap contacts, the contact coverage and G.MIM, with
-the two lines of the sign-off table that 2e left unbuilt (!301), after
-step 8b's probe of the guidelines, whose figures the user decided on
-(decisions 14 to 18), 6b-2, the sweep tables and READMEs that quoted
-sky130A at 1.1 of the supply (!302), 8b-2, the redundant cuts on both
-PDKs, with as many mcons as fit along a tap row's strips (!303, decision
-19), 8b-3, SKY130's preferred 100 µA per µm in a resistor, a
-guideline, with the voltage dividers lengthened and the resistor-load
-preamplifier listed (!306, decisions 16 and 17), its check a hazard of
-its own, which !306 proposed for the user's answer, 8b-4, GF180MCU's
-MP.9 as the matching test's non-minimum size (!304, decision 20), and
-9, the sweep's `signoff` and `volts` columns, with what a
-`schematic_only` sweep checks (!307); and, beside the steps, the
-sign-off table's fourth rating, Unsupported, for what the PDK or Ledare
-doesn't support checking, apart from Unchecked, which stays for what the
-block leaves unchecked, as the user asked, its word and what it covers
-as !305 proposed them and the user approved (!305, decision 9).
+Status: decided by the user ([Decisions](#decisions)) and built: every
+step of [Steps](#steps), 1, the probe (!273), 2a (!275), 2b (!276), 2c
+(!277), 2d-1 (!278), 2d-2 (!280), 2d-3 (!281), 2e (!295), 3 (!274), 4
+(!279), 4b (!289), 5a (!283), 5a-2 (!291), 5b-1 (!287), 5b-2 (!293),
+5b-3 (!294), 5b-4 (!296), 5b-5 (!297), 5c (!300), 6a (!282), 6b-1
+(!284), 6b-2 (!302), 6c (!290), 6d (!299), 7a (!285), 7b (!288), 7c
+(!292), 8a (!286), 8b-1 (!301), 8b-2 (!303), 8b-3 (!306), 8b-4 (!304),
+8c (!308) and 9 (!307), and beside them the sign-off table's fourth
+rating, Unsupported, as the user asked (!305, decision 9); with 8c, the
+StrongARM's ceiling on its clock's coupling on gf180mcuD re-derived, as the
+user asked (2026-10-31, [Steps](#steps), step 8). The four
+questions that step 1's probe raised are answered in decisions 3, 4, 7
+and 11, and the decisions are recorded in decisions.md,
+decisions/verification.md, decisions/pdks_and_tools.md,
+decisions/specs.md, decisions/blocks.md, decisions/rows.md and
+decisions/schematics.md. 8b-3's guideline is a hazard of its own,
+`preferred_resistor_currents`, rather than a second figure of
+`resistor_currents`, as !306 proposed and the user approved with it
+(2026-10-31). Left over, as the user answered on 2026-10-31
+([Steps](#steps), step 8):
+
+- a matched strap's first via1 is left out of the device's cuts, and
+  holding Vn.3iii and Vn.4iii there is a follow-up, to measure first;
+- the lowering step that draws as many cuts as fit at a contact's via is
+  being built as its own merge request, which removes 8c's 14 listings of
+  redundant cuts (ic/blocks/cuts.bzl);
+- the qualification records' gf180mcuD sweeps are still to rerun after 8c.
+
+What a `schematic_only` sweep costs for `volts` (step 9, decision 8),
+which was put to the user as a question, the user approved with !307
+(2026-10-31), as !306's guideline; it could be revisited. What the steps
+leave for a block that needs it, such as the extracted layout's
+activities and a power-up hook
+([Safe operating voltages](#safe-operating-voltages)), stays in its
+text, and what building it taught in
+[framework_feedback.md](../framework_feedback.md).
 Electromigration belongs to
-[electromigration.md](done/electromigration.md), whose steps are all
+[electromigration.md](electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
 the pool that simulates their states, and the use's temperature and
 supplies. It doesn't repeat them.
@@ -137,7 +128,7 @@ publish enough to check goes on a list of its own. What it proposes:
 - **Columns in a sweep**, so that a search of sizes meets the figures
   as it goes. In a sweep with a layout, the voltages simulate nothing
   more than `em` does: they come from the same simulations, which a sweep runs once
-  for all its variants since step 10 of done/electromigration.md (!269).
+  for all its variants since step 10 of electromigration.md (!269).
   A `schematic_only` sweep, which runs no `em`, simulates them for the
   voltages (step 9).
 
@@ -152,6 +143,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
 | Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
 | Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/layout/signoff/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
+| Metal over a matched device's cuts | The rows and the resistors, and the sign-off test since step 8c, from the cell (ic/ledare/layout/signoff/matched_cuts.py): each matched transistor's and resistor's contacts, against the metal around them on every side | CO.6iii, a guideline that no deck codes: 0.12 µm (decision 15); Vn.3iii and Vn.4iii, the same of a via, hold no matched device's cut, as its straps are Metal1 | Unchecked: SkyWater recommends no enclosure beyond what its decks check |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
@@ -159,7 +151,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
 | Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9, non-minimum size, from moderate up, at twice the least since step 8b-4 (decision 20) | Non-minimum size unchecked: SkyWater publishes no matched-pair size guideline |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
-| Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
+| Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
 | Voltages across devices, at DC | `:<block>_<pdk>_voltages`, since step 6a: the use's highest supply against each class, then the DC states, from the electromigration test's pool | The design manual's 14.1, for a device's life | Its models' validity ranges |
 | Voltages in transients | `:<block>_<pdk>_voltages`, since step 7a: every time of the activities' periods, from the same pool, judged since step 7b, the switching blocks listing their excursions | As at DC | As at DC |
@@ -422,21 +414,21 @@ simulation to sign-off.
   where a package has more than one, which `bazel run
   :<name>_signoff_table -- --update` writes and the README links to
   ([The sign-off table](#the-sign-off-table)).
-- **Columns in a sweep** ([sweeps.md](../sweeps.md)), beside `em`:
+- **Columns in a sweep** ([sweeps.md](../../sweeps.md)), beside `em`:
   each variant's shortfalls, counted with those that the block lists,
   as `em` counts its own (a sweep reads no lists). A variant's sizes and
   bias are what move a device's voltages and a resistor's current, so a
   sweep of them meets the figures as it searches.
   - The voltages come from the electromigration check's benches, whose
     results depend on the schematic and the use alone, not on the
-    layout. So done/electromigration.md's step 10 (!269) shares them
+    layout. So electromigration.md's step 10 (!269) shares them
     across a sweep's variants with `em`'s, and a sweep with a layout
     simulates nothing more for them than `em` does. A `schematic_only`
     sweep runs no `em`, so it simulates them for `volts`: for the
     inverter, 15 more sessions a variant, which took it from 0.3 to about
     1.3 s a variant on gf180mcuD and from 2.3 s to between 7 and 9.5 s on
-    sky130A, by the machine's load (step 9), a cost that the user may
-    reconsider.
+    sky130A, by the machine's load (step 9), a cost that the user approved
+    with !307 (2026-10-31), which could be revisited.
   - The checks that need no simulation read each variant's cell and
     circuit, in seconds.
   - A hazard that a deck answers counts in `DRC`, as DRC's action runs
@@ -601,7 +593,7 @@ What moves:
   post-layout failure is a manual test, not a red one" and "A block
   with a known post-layout failure can't be used by other blocks"; the
   entries of specs.md, blocks.md, rows.md and schematics.md that name
-  them; done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17), and
+  them; electromigration.md's decisions 2, 6, 10, 11, 14 and 17), and
   the guides that show them (writing_a_block.md, layout.md, sweeps.md,
   intents.md).
 
@@ -782,7 +774,7 @@ What its descriptors' comments record:
 
   So a gate whose net reaches a drain is credited from the layer that
   joins them. A diode that Ledare draws one day
-  ([layout_coverage.md](../layout_coverage.md), "Antenna protection")
+  ([layout_coverage.md](../../layout_coverage.md), "Antenna protection")
   will be credited too, not listed.
 - **GF180MCU's deck credits n-well area as diode area** (`antenna.rb`,
   line 25), which drm_08 doesn't. Only a gate whose node reaches an
@@ -1071,7 +1063,7 @@ ranges.
 schematic under test (ic/ledare/layout/electromigration/__init__.py):
 its results depend on the schematic and the use alone, which is what
 lets a sweep simulate them once for all its variants
-(done/electromigration.md, step 10). At DC this loses little: part 1's
+(electromigration.md, step 10). At DC this loses little: part 1's
 bound holds whatever the wiring, whose resistances are passive too, and
 the wiring moves a node only by its drop. In a transient, the schematic
 has the devices' own capacitances and the drawn capacitors, but not the
@@ -1079,7 +1071,7 @@ wiring's. So a node that the wiring's coupling pushes past a figure
 passes. Simulating the extracted layout's activities would be simulations
 of its own, at every condition and for every variant of a sweep, as their
 results would depend on the layout. They wait for a block whose wiring
-couples a node near a figure, as done/electromigration.md leaves the
+couples a node near a figure, as electromigration.md leaves the
 current that charges the wiring's capacitance for later.
 
 **Power-up and power-down.** A ramp of the supplies is a transient
@@ -1109,7 +1101,7 @@ taps', as `finish` ties a well to them. No block falls short.
 
 **Cost.** Nothing that the electromigration test's pool doesn't
 simulate already, and in a sweep with a layout, nothing that `em`
-doesn't, since done/electromigration.md's step 10 shares its simulations
+doesn't, since electromigration.md's step 10 shares its simulations
 across variants; a `schematic_only` sweep, which runs no `em`, simulates
 them for the voltages (step 9).
 Reading the voltages is negligible, and part 1 costs nothing.
@@ -1147,7 +1139,7 @@ network makes poly a node where current enters, not a wire
 `kind`. The check divides each resistor's current at each DC state,
 which the pool's currents give, by its width. The pool simulates every
 passive corner, which matters here: the voltage divider draws 1.24
-times as much at low resistances (done/electromigration.md, step 8).
+times as much at low resistances (electromigration.md, step 8).
 SKY130's preferred 100 µA per µm is a guideline. In transients, neither
 source says whether its figure is an average, an RMS or a peak, so the
 check reports their values as unchecked.
@@ -1168,9 +1160,9 @@ figure, with every expectation of its spec met. The voltage divider's
 are 0.69 of it at the use's 1.083 of the supply.
 
 **Built** in step 8b-3 (!306): SKY130's preferred 100 µA per µm, a
-hazard of its own, `preferred_resistor_currents`, as !306 proposed for
-the user's answer, of the same message, marked a guideline and of a kind
-of its own, a preferred use, which the resistor current check's code
+hazard of its own, `preferred_resistor_currents`, as !306 proposed and
+the user approved with it, of the same message, marked a guideline and of a
+kind of its own, a preferred use, which the resistor current check's code
 holds in an action and a test of their own, gf180mcuD answering it
 unchecked (decisions/verification.md, "The current that a PDK prefers in
 a resistor is a hazard of its own, ..."). The voltage dividers' sky130A
@@ -1250,8 +1242,8 @@ Some uncoded entries are guidelines whose figure a block can meet:
 | SKY130 li.2 (NC) | li1 without licon or mcon, its length at most 10 times its width | `contact_coverage` |
 | SKY130 x.18 (RR, "recommended at any IP level") | Redundant mcon, via, via2 to via4 | `redundant_cuts`: a connection by one cut where two fit |
 | GF180MCU 7.12 note 2, 7.14 note 3 | Avoid single contacts and vias "on any layer" | `redundant_cuts`, as x.18 (decision 19) |
-| GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | A hazard of its own, held on the matched devices' cuts, which the rows draw at 0.12 µm there (decision 15, step 8c) |
-| SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline; built in step 8b-3 as `preferred_resistor_currents`, a hazard of its own beside it, whose code holds it, for the user's answer (below) |
+| GF180MCU CO.6iii, Vn.3iii, Vn.4iii | Metal over contacts and vias by 0.12 µm on every side | `matched_cuts`, a hazard of its own, held on the matched devices' cuts, which the rows and the resistors draw at 0.12 µm there (decision 15, step 8c): their contacts, CO.6iii, as the straps over them are Metal1, so that no via is one and Vn.3iii and Vn.4iii hold none |
+| SKY130 `res_high_po` | 100 µA per µm preferred | `resistor_currents`, marked a guideline; built in step 8b-3 as `preferred_resistor_currents`, a hazard of its own beside it, whose code holds it, as !306 proposed and the user approved with it (below) |
 | GF180MCU G.MIM, G.MIMTM | No sensitive matched circuitry under a MIM | A rule of the matching test, "no MIM above", of a geometric intent of its own that the moderate and precise presets include (step 8b-1, decision 18) |
 | GF180MCU MP.9 | Matched devices' L and W "2 or 3X" the least | A rule of the matching test, "non-minimum size", of a geometric intent of its own that the moderate and precise presets include, at twice each class's least on gf180mcuD (step 8b-4, decision 20) |
 
@@ -1287,8 +1279,8 @@ carry as many cuts between them as fit, ...").
 
 **Built** in step 8b-3 (!306): SKY130's preferred 100 µA per µm, a hazard
 of its own, `preferred_resistor_currents`, rather than a second figure of
-`resistor_currents`, as the table above has it, which !306 proposed for
-the user's answer: the catalogue marks a guideline by its answer, so a
+`resistor_currents`, as the table above has it, which !306 proposed and
+the user approved with it: the catalogue marks a guideline by its answer, so a
 second figure would need a guideline mark of its own, one line of the
 table would be rated on two figures, and the listing would need a second
 `at_most` or a second item form (`R1: preferred`). The resistor current
@@ -1305,6 +1297,16 @@ up asks for non-minimum sizes, ..."); the sign-off table's matching line
 names its source on gf180mcuD, a guideline, and on sky130A why it isn't
 checked.
 
+**Built** in step 8c (!308): the matched cuts, a hazard of its own with its
+conformance fixture, GF180MCU's CO.6iii held on every contact of a matched
+transistor, on its sources, drains and gates, and of a matched resistor, on
+its heads, which the rows and the resistors draw at 0.12 µm there
+(decision 15; decisions/verification.md, "The matched cuts hold each
+matched device's contacts ..."; decisions/rows.md, "A matched device's
+contacts are enclosed by the PDK's figure on every side, ..."). Its Vn.3iii
+and Vn.4iii, the same of a via, hold no cut there, as the straps over a
+contact are Metal1. Step 8 gives what it cost.
+
 ## What the PDKs don't publish enough to check
 
 Ledare's checks can't check these, because a PDK's figure or model is
@@ -1319,7 +1321,7 @@ that a check covers, so a field each would show "unchecked" in the
 sign-off table beside the check that covers it. So a row is a hazard of
 its own only where no other check covers it, and is otherwise part of
 what it qualifies (decisions/pdks_and_tools.md, "A row of
-proposals/signoff.md's ...").
+proposals/done/signoff.md's ...").
 
 | Hazard | What is missing | Where it goes |
 |---|---|---|
@@ -2207,13 +2209,13 @@ order in which they're built, below the list.
      least, all of them on L, which 8b-4 takes up.
    - 8b-3 is **built** (!306): `Signoff.preferred_resistor_currents`, a
      hazard of its own of the message that answers `resistor_currents`,
-     `ResistorCurrents`, as !306 proposed for the user's answer rather than
-     a second figure of `resistor_currents` (decisions/verification.md,
-     "The current that a PDK prefers in a resistor is a hazard of its own,
-     ..."): sky130A's 100 µA per µm, res_high_po's "preferred use",
-     `guideline` set, of a kind of its own, `PREFERRED_USE`, a preference
-     that SkyWater states without a reason, within the range where its
-     models are valid; and gf180mcuD's unchecked, as its manual states
+     `ResistorCurrents`, as !306 proposed and the user approved with it,
+     rather than a second figure of `resistor_currents`
+     (decisions/verification.md, "The current that a PDK prefers in a resistor
+     is a hazard of its own, ..."): sky130A's 100 µA per µm, res_high_po's
+     "preferred use", `guideline` set, of a kind of its own, `PREFERRED_USE`, a
+     preference that SkyWater states without a reason, within the range where
+     its models are valid; and gf180mcuD's unchecked, as its manual states
      HRES.11's limit alone. Its check,
      `:<block>_<pdk>_preferred_resistor_currents`, is the resistor current
      check's program given its hazard (preferred_resistor_currents_main.py),
@@ -2276,6 +2278,92 @@ order in which they're built, below the list.
      5,603, 5.08 h of action time, measured with the Miller OTA's
      lengthened pair and before the folded cascode's, whose gf180mcuD
      simulations reran once more.
+
+   8c is **built** (!308), its cost measured first, as the user asked:
+   `Signoff.matched_cuts` a message of its own, `MatchedCuts`
+   (`MatchedCutRules`, each cut's conductors and their figure: gf180mcuD's
+   contact by m1, 0.12 µm, CO.6iii, a guideline, as no via is a matched
+   device's cut there, its straps Metal1, so that Vn.3iii and Vn.4iii hold
+   none: the user left a matched strap's first via out of the device's cuts
+   on 2026-10-31, holding Vn.3iii and Vn.4iii there a follow-up to measure
+   first; sky130A unchecked, as SkyWater recommends no enclosure beyond
+   what its decks check), in the descriptor,
+   as the rows read it (`IN_DESCRIPTOR`); the rows draw a matched
+   transistor's straps and heads' pads around their contacts by it, and the
+   resistors a matched resistor's heads' (decisions/rows.md); the check in
+   the sign-off checks' action, ic/ledare/layout/signoff/matched_cuts.py,
+   each matched device's cut layer against the least metal around its cuts,
+   an item a device and a cut's layer, "M1: contact", a least that may equal
+   its figure (`SignoffFinding.may_equal`), a listed one a trade-off
+   (decisions/verification.md); its conformance fixture, a moderately
+   matched pair drawn with the least metal, 20 nm, found on gf180mcuD, the
+   same pair unmatched not held, unchecked on sky130A. On the layouts of
+   main every matched transistor's contact had 20 nm on its narrowest side
+   and the voltage divider's units' 60 nm; on 8c's none falls short. The
+   first measure, every matched transistor's contact, drew 22 of the 25
+   gf180mcuD layouts: the preamplifier's rows, each matched one 0.165 µm
+   taller, left its upper quad row beyond 15 µm of its tap, and the
+   StrongARM's latch head, 0.46 µm wide, left a 15 nm notch under its PMOS
+   row's `outp` gate access, which the DAC comparator follows. The user
+   took the area for compliance (2026-10-30), so each got a placement
+   bound, and the StrongARM another for its clock's coupling
+   (decisions/blocks.md, their entries):
+
+   | Layout, gf180mcuD | Area, µm² | Change |
+   |---|---|---|
+   | ota | 321.0 → 339.8 | +5.8 % |
+   | current_mirror_width3p6 | 37.1 → 39.2 | +5.6 % |
+   | ota_fast | 212.2 → 223.8 | +5.5 % |
+   | current_mirror, its length0p9, length1p1 and ratio1 | 38.6 → 40.2, and alike | +4.25 % |
+   | ota_low_offset | 923.8 → 948.2 | +2.6 % |
+   | double_tail | 205.3 → 210.4 | +2.5 % |
+   | mirror_bank | 1554.5 → 1588.3 | +2.2 % |
+   | preamp | 544.3 → 555.6 | +2.1 % |
+   | current_mirror_width4p4 | 40.6 → 41.2 | +1.6 % |
+   | current_dac | 3163.9 → 3183.2 | +0.6 % |
+   | miller_ota | 2072.6 → 2079.7 | +0.3 % |
+   | strongarm | 268.9 → 271.2 | +0.9 % |
+   | folded_cascode | 3256.1 → 3264.7 | +0.3 % |
+   | dac_comparator | 10133.1 → 10151.1 | +0.18 % |
+   | voltage_divider, its units2_2 | unchanged | 0 |
+
+   Each is within its use's `max_area`. The kept layouts move alike:
+   double_tail_authored +2.7 %, strongarm_four_tracks +0.8 %; the buffer,
+   inverter_x3, the inverter, the capacitor array, the power switch and
+   the RC low-pass, which have no matched transistor, don't move, nor does
+   any sky130A layout. The preamplifier's loads and quad are placed at
+   least 590 nm apart, so that its upper quad row is held to DF.14's
+   20 µm, which the lowering keeps as it widens them to 1105 nm; its two
+   framework size variants that failed draw with it. The StrongARM's
+   gates' channel is at least 1100 nm, which clears the notch. The
+   outputs' wider drain straps took the clock's coupling into each output
+   to 531.3 aF at the jog's channel's 1200 nm, over its 520 aF ceiling, a
+   regression limit halfway between the layout's coupling and the
+   picture's without the clock kept from the outputs, re-derived on
+   2026-10-31, as the user asked: under 8c's rows those are 531.3 and
+   559.4 aF, so 540 aF. The jog's channel stays at least 1200 nm,
+   531.3 aF, 8.7 aF within the ceiling, at least the 1.8 aF that the block
+   had before, so that 8c leaves it no nearer its ceiling, and 100 nm
+   clear of a step: 1100 nm gave 534.8 aF and 1095 nm 544.5 aF. sky130A's
+   670 aF doesn't move. Before the re-derivation, 1900 nm kept main's
+   margin under 520 aF, in 281.6 µm². Every layout passes DRC, LVS, the
+   matching test, the sign-off test and its spec after layout. The matched
+   heads' taller pads hold 14 gate accesses' via1s under their m2 tracks
+   with room for a second, which the lowering doesn't draw, as it draws a
+   contact's via as one cut: the current DAC's 2, the folded cascode's 7,
+   the mirror bank's 1, the low-offset OTA's 2 and the preamplifier's 2
+   are listed under the redundant cuts (ic/blocks/cuts.bzl), until a step
+   of the lowering draws as many cuts as fit at a contact's via, a
+   follow-up to !308 that the user asked for on 2026-10-31, which removes
+   the listings. The qualification records' gf180mcuD sweep figures, of
+   the current mirror's finger counts, the double tail's authored
+   construction, the mirror bank's sweep points and the voltage divider's,
+   are of the layouts before 8c, which they say, until a sweep of each
+   block, which no step runs, refreshes them. *Rejected,* measured:
+   sources and drains alone, sparing the heads, which drew 24 of 25
+   layouts at most 1.6 % larger and listed no redundant cut, but left the
+   matched gates' contacts short of CO.6iii, and the StrongARM's clock
+   coupled 528.5 aF.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8). **Built** (!307):
    - `signoff` runs the sign-off checks' action's code on each variant's
@@ -2294,7 +2382,8 @@ order in which they're built, below the list.
      (`shortfalls`, ic/ledare/layout/signoff/shortfalls.py), and the
      sweep's record has a field of each report, by the check's key, which
      a check that joins `_POOL_CHECKS` adds with its entry, as 8b-3's
-     guideline did when the two were merged.
+     guideline did when the two were merged. `signoff` counts 8c's matched
+     cuts from the sign-off checks' code with no change of its own.
    - Measured on two variants of the inverter, at its parameters and at
      1.5 times its widths, with `test_delay` and `test_area`, at
      `--jobs=1 --workers=4`: with a layout, 25 sessions a variant with
@@ -2305,7 +2394,8 @@ order in which they're built, below the list.
      sessions a variant where there were 5, the pool's 15, from 0.3 to
      about 1.3 s a variant on gf180mcuD and from 2.3 s to between 7 and
      9.5 s on sky130A, by the machine's load, as decision 8 has it
-     simulate the pool for `volts`, a cost that the user may reconsider.
+     simulate the pool for `volts`, a cost that the user approved with
+     !307 (2026-10-31), which could be revisited.
 
 **The order, and the merge requests.** It follows what each step costs
 the blocks ([What it would find today](#what-it-would-find-today)), what
@@ -2320,7 +2410,7 @@ it reads, and what else is in flight:
 | 2a (!275, built) | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
 | 2b (!276, built) | 2 | The use's requirement, then `ledare.Electromigration`, renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
 | 2c (!277, built) | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports and judging them by what the block lists, which no action reads | !271 merged |
-| 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
+| 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 (!280, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
 | 2d-3 (!281, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e (!295, built) | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run (added by 8a, !286: `checked`, the hazards whose check ran without error); what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a). As built, no report gained a field: each says what its check left out already, and the electromigration line takes its limits' source from the PDK's answer, which the table loads | 2a, 2d-3 |
@@ -2348,7 +2438,7 @@ it reads, and what else is in flight:
 | 8b-2 (!303, built) | 8 | The redundant cuts (SKY130's x.18, "a second cut fits", and GF180MCU's notes on single cuts, decision 19) with its fixture; `tap_row` putting as many mcons as fit, which moved six sky130A layouts, the inverter's, inverter_x3's, the buffer's, current_mirror_ratio1's, ota_fast's and resistor_preamp's, with their goldens and the tables that they move; MP.9 went to 8b-4 | 8b-1 |
 | 8b-3 (!306, built) | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
 | 8b-4 (!304, built) | 8 | GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, a geometric intent of its own from moderate up, gf180mcuD's alone (decision 20): the Miller OTA's and the folded cascode's short groups lengthened, the folded cascode's tail group listing its same metal, the StrongARM's, the double tail's, the preamplifier's and the fast OTA's short groups listed; the renamed modules' goldens and every table that they move | 8b-2 |
-| 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
+| 8c (!308, built) | 8 | GF180MCU's CO.6iii, a hazard of its own, held on the cuts of the matched devices, their contacts on gf180mcuD, which the rows and the resistors draw at 0.12 µm there, its cost measured first (decision 15): every matched transistor's and resistor's contacts; the preamplifier's and the StrongARM's placement bounds; 14 redundant cuts that the matched heads make room for listed; every moved layout's goldens and the tables that they move | 8b-1 |
 | 9 (!307, built) | 9 | The sweep's `signoff` and `volts` columns, and what a `schematic_only` sweep checks: the well bias, and the checks that read the pool but the high-voltage wells, from the pool that it simulates for them | 5c, 6c, 7b, 8b-1, 8b-2 and 8b-4; built before 8b-3 (!306), whose guideline's field of the sweep's record and `shortfalls` were added when the two were merged |
 
 So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
@@ -2498,7 +2588,8 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
    sweep, which runs no `em` and so simulates the pool for `volts`: for
    the inverter, from 0.3 to about 1.3 s a variant on gf180mcuD and from
    2.3 s to between 7 and 9.5 s on sky130A, by the machine's load, which
-   the user may reconsider; a sweep with a layout simulates nothing more
+   the user approved with !307 (2026-10-31), though it could be
+   revisited; a sweep with a layout simulates nothing more
    for it than `em` does. *Rejected:* one column for both, a verdict a
    variant, which doesn't say whether a shortfall is drawn or simulated;
    leaving the cell's checks out of a sweep, which would save a variant
@@ -2602,7 +2693,7 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
     rows on sky130A, so that a second picture would be there only to save
     gf180mcuD's area, 10 % once !298 let the column that joins them stay
     narrow, and its 300 µm alternative at least width
-    ([decisions/blocks.md](../decisions/blocks.md), "Where one picture
+    ([decisions/blocks.md](../../decisions/blocks.md), "Where one picture
     draws a block on both PDKs, its tap rows go on both, ...").
     The user kept the parameter on 2026-10-30, after 5c's 6 µm took away
     its other reason, that sky130A's descriptor gave 15 µm.
@@ -2628,7 +2719,11 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
     what the guideline says is resistance variation); every gf180mcuD
     target listing it (one reason for every block, which is Ledare's);
     `redundant_cuts`' message, as this proposal first filed it (another
-    PDK's guideline of another quantity).
+    PDK's guideline of another quantity). On gf180mcuD a matched device's
+    cuts are its contacts, under Metal1 straps, so 8c holds CO.6iii alone;
+    the user left a strap's first via out of a matched device's cuts on
+    2026-10-31, holding Vn.3iii and Vn.4iii there a follow-up to measure
+    first.
 16. **The voltage dividers are lengthened for SKY130's preferred
     100 µA per µm: `unit_length` 5 → 19 µm (voltage_divider) and 14 µm
     (voltage_divider_units2_2), and their use's `max_area` raised to

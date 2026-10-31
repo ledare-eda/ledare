@@ -1,5 +1,5 @@
-"""The high-voltage wells' check (ic/ledare/docs/proposals/signoff.md, "Safe
-operating voltages", on SKY130's high-voltage wells): every well on a net
+"""The high-voltage wells' check (ic/ledare/docs/proposals/done/signoff.md,
+"Safe operating voltages", on SKY130's high-voltage wells): every well on a net
 above a voltage is covered by a marker, as the PDK's answer to the hazard
 states the rule (`Signoff.high_voltage_wells`, `HighVoltageWellRule` in
 ic/ledare/pdk/pdk.proto), which its sign-off file gives (`pdk.signoff`):
@@ -17,8 +17,8 @@ pool:
   (`HighVoltageWellRule.supply_scale`, `at_scale`), every MOSFET corner
   with every passive corner, from the pool's last stage, which holds each
   device at its terminals' voltages, and its activity benches, which keep
-  them over their periods (signoff.md's step 7a), so that the check
-  simulates nothing of its own. The rule's supply, as its voltage names a
+  them over their periods (proposals/done/signoff.md's step 7a), so that the
+  check simulates nothing of its own. The rule's supply, as its voltage names a
   supply's domain, which the supplies' tolerance takes above it: SKY130's
   states its nominal supply, where its 1.8 V wells sit at 1.95 V at 1.083
   of their supply.

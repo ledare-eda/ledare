@@ -24,7 +24,8 @@ the reach of the schematic that the text was extracted from, which
 manufacturable module places one yet.
 
 See ic/ledare/docs/decisions/schematics.md, "A gate needs a path to a port
-through channels and resistors", and signoff.md, "Floating gates".
+through channels and resistors", and proposals/done/signoff.md, "Floating
+gates".
 """
 
 from __future__ import annotations

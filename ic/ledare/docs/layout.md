@@ -517,7 +517,8 @@ The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the
 layout action drew to the hazards of the PDK's catalogue that Ledare's
 checks answer from them: the tap distance, the well bias, the tap
-contacts, the contact coverage and the redundant cuts. Each
+contacts, the contact coverage, the redundant cuts and the matched cuts.
+Each
 transistor's diffusion, the run of each of its fingers (below), is held
 to what the PDK's rules allow it, at its space to an n-well, by its
 furthest point from the nearest contact of a tap of its region, around
@@ -596,8 +597,26 @@ contacts and vias, recommendations, by a net and the cut's layer:
     (SkyWater's periphery rules, x.18, a guideline)
 ```
 
-The rows fill a tap's strips with as many cuts as fit, so today's blocks
-have none.
+The rows fill a tap's strips with as many cuts as fit, so they leave
+none of their own; where a matched head's pad holds a picture's single via1
+with room for a second, the lowering draws one cut, and the block lists it
+(ic/blocks/cuts.bzl).
+
+The matched cuts hold each matched device's contacts, a transistor's on
+its sources, drains and gates and a resistor's on its heads, and the cuts
+of the straps over them up to `m1`, to the metal around them on every side
+that the PDK asks for: GF180MCU's CO.6iii, 0.12 um, a guideline (its Vn.3iii
+and Vn.4iii ask the same of a via, but no via is a matched device's cut
+there, as its straps are Metal1); sky130A answers it unchecked. It reads a
+device and the cut's layer, at least the figure:
+
+```text
+  matched_cuts: M1: contact: 0.020 um, 0.17 of at least 0.12 um, the figure 6.00 of it, at (0.37, 0.50) um; m1 reaches 0.02 um past a contact on its narrowest side
+    (GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline)
+```
+
+The rows and the resistors draw the figure around a matched device's
+cuts (decisions/rows.md), so a block's layout has none short.
 
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`

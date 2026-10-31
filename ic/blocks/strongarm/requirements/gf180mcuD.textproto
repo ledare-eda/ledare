@@ -33,12 +33,18 @@ max_area { square_meters: 321.25e-12 }
 # on it, a regression limit as the double tail's coupling ceilings are and
 # not an allocation of a decision's time or energy, states that the picture
 # keeps the clock from the outputs (strongarm_layout.TECHNIQUES): halfway
-# between the adopted layout's coupling and the picture's without the clock
-# kept from the outputs, 508.8 and 534.5 aF (README.md, "The clock kept from
-# the outputs"), rounded down to 10 aF. The adopted layout may drift by
-# 11 aF, 2.2 %, before it fails. The four-track picture, which keeps the
-# clock from the outputs too, fails it, at 542 aF.
-max_clock_coupling { farads: 520e-18 }
+# between the layout's coupling and the picture's without the clock kept
+# from the outputs, rounded down to 10 aF. Re-derived after step 8c, as the
+# user asked on 2026-10-31, as its matched rows' wider drain straps changed
+# both: at the gaps stated before, the jog's channel 1200 nm and the gates'
+# 1100 nm, 531.3 and 559.4 aF (in 271.2 um^2 each), halfway 545.35 aF, so
+# 540 aF; it was 520 aF, from 508.8 and 534.5 aF before step 8c (README.md,
+# "The clock kept from the outputs"). The layout drawn, its jog's channel at
+# least 1200 nm as before (strongarm_layout.py), couples 531.3 aF, 8.7 aF
+# (1.6 %) within it, at least the 1.8 aF that it had before step 8c. The
+# four-track picture, which keeps the clock from the outputs too, failed the
+# ceiling of then, at 542 aF, before step 8c.
+max_clock_coupling { farads: 540e-18 }
 
 # The decision threshold without mismatch or gradient, over process,
 # temperature and common mode: the whole resolved bracket within 1.5 mV of

@@ -1,6 +1,7 @@
 """The redundant cuts' check of a finished cell: each connection by one cut
 where its two conductors have room for two, in the sign-off report's
-findings (ic/ledare/docs/proposals/signoff.md, "Guidelines with a figure").
+findings (ic/ledare/docs/proposals/done/signoff.md, "Guidelines with a
+figure").
 
 SKY130's x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
 redundant mcon, via, via2, via3 and via4"; "Locations where additional

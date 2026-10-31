@@ -198,7 +198,7 @@ class OtaLowOffsetSpec(
         with its own (see `per_gradient`): what the pair's and the load's
         quads cancel, which Monte Carlo mismatch doesn't model. A plain
         pair in the quads' places gives 69.6 um on sky130A, beyond its
-        limit, and 11.8 um on gf180mcuD, within it (see README.md)."""
+        limit, and 11.7 um on gf180mcuD, within it (see README.md)."""
         gradient = gradient_sensitivity(
             [self.measure_gradient(bench.condition, bench) for bench in values]
         )

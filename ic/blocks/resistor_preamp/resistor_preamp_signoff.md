@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## sky130A: 14 OK, 1 Not OK; 8 Unsupported
+## sky130A: 14 OK, 1 Not OK; 9 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -24,6 +24,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Tap contacts: Unsupported | SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Contact coverage: OK | Worst 0.10 of 10 squares, `ibias: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
+| Matched cuts: Unsupported | SkyWater's periphery rules recommend no enclosure of a contact or a via beyond the rules that DRC checks |  |
 | Aging: Unsupported | SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unsupported | SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unsupported | SkyWater has no rule for density gradients |  |

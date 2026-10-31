@@ -141,7 +141,7 @@ On sky130A `inverter_x3` also sets the well tap between the inverter's
 rows (`well_tap_between_rows` in `BUILD.bazel`, which the inverter
 exposes as it does its widths), so that its PMOS, 6.3 µm wide, has a tap
 on each side: with its one tap row it was 6.575 µm from a tap at its
-furthest, beyond sky130A's 6 µm (proposals/signoff.md, decision 4), and
+furthest, beyond sky130A's 6 µm (proposals/done/signoff.md, decision 4), and
 the buffer with it, which places it; with the well tap it is 3.715 µm,
 0.62 of 6 µm. The inverter draws it in a second picture
 ([inverter](../inverter#layout)). The cell is 0.525 µm taller, 2.52 ×
@@ -250,7 +250,7 @@ alone, and 17 on sky130A, 4 of them at 1.8 V too, the first stage's gates
 kicked furthest, to 3.77 V and 2.12 V, the copies' output and the first
 stage's own kick back, and the second stage's to 3.73 V and 2.06 V, which
 the first stage's output gives it
-([inverter](../inverter#electromigration); proposals/signoff.md, step 7).
+([inverter](../inverter#electromigration); proposals/done/signoff.md, step 7).
 `known_violations` lists the three nodes that put them there on each PDK,
 each with a bound for each cause of its items, a forward bias or an
 overshoot (`_BUFFER_EXCURSIONS` in BUILD.bazel): `mid`, between the

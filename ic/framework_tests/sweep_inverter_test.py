@@ -132,10 +132,13 @@ class SweepInverterTest(unittest.TestCase):
         # the electromigration check's pool beside it, from the simulations
         # that the variant's electromigration check ran; the high-voltage
         # wells unchecked, as GF180MCU marks them by their devices, and the
-        # current that a PDK prefers in a resistor, as it states none.
+        # current that a PDK prefers in a resistor, as it states none. The
+        # matched cuts are checked, though the inverter has no matched
+        # device.
         self.assertEqual(list(wide.signoff.errors), [])
         self.assertIn("tap_distance", wide.signoff.checked)
         self.assertIn("well_bias", wide.signoff.checked)
+        self.assertIn("matched_cuts", wide.signoff.checked)
         self.assertEqual(wide.voltages.error, "")
         self.assertEqual(list(wide.voltages.activities), ["cycling"])
         self.assertEqual(wide.voltages.conditions, wide.electromigration.conditions)

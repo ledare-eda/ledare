@@ -82,7 +82,7 @@ check holds a use's highest supply (verification.md, "A block's devices
 are held to the PDK's voltage figures at its use's supplies, ..."), is
 simulated at that figure, on any PDK
 (`Conditions.resolve` and `supply_cap` in ic/ledare/spec/conditions.py;
-decided by the user: proposals/signoff.md, decision 3):
+decided by the user: proposals/done/signoff.md, decision 3):
 - on sky130A at 1.95 V, 1.083 of 1.8 V, beyond which SKY130's models of
   its core devices aren't valid;
 - on gf180mcuD at 3.63 V, the gate's figure for its life, which 1.1 of
@@ -307,7 +307,7 @@ are its standard cells' tech LEF's, ..."), a cooler life than 125 °C;
 and supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of
 0.9, 1.0 and 1.083 on sky130A, 1.95 / 1.8 at most, beyond which SKY130's
 models of its 1.8 V devices aren't valid, which the voltage test holds
-them to (decided by the user: proposals/signoff.md, decision 3), each with
+them to (decided by the user: proposals/done/signoff.md, decision 3), each with
 comments that say so; a hotter use on sky130A fails ("no source covers
 sky130A at 125 °C"), and a higher supply there fails the voltage test,
 unless the target lists it. The test, not the message, requires the field, of
@@ -325,7 +325,7 @@ per test for what each measures, and no operating range); the temperature
 in `@operating_point` or in the PDK's descriptor (it is the use's); the
 message, or a block's field of it, named for the electromigration check
 (the voltage check reads the same supplies, which would come from a
-requirement named for another check: proposals/signoff.md, decision 2).
+requirement named for another check: proposals/done/signoff.md, decision 2).
 
 **A child's use runs no cooler than its parent's, and on at least its
 parent's supplies where it joins them, which the parent's children test
@@ -432,7 +432,7 @@ the reason for a choice: it stays, with a clause where its condition is
 beyond what the spec now simulates, such as a supply above the PDK's
 figure (above, "A supply that a test states is capped ..."), and a reader
 could take it for the block's or compare it with a current one
-(proposals/signoff.md, step 6b-2, with the sweep's `--tests`). *Rejected:*
+(proposals/done/signoff.md, step 6b-2, with the sweep's `--tests`). *Rejected:*
 rerunning every test of the sweep (it repeats what the change can't move,
 such as the 100 samples at five conditions that are most of the mirror
 bank's run, and folds in what other changes moved since the last run,
@@ -487,12 +487,12 @@ the checks of a variant's cell and circuit, and `volts`, the checks that
 read the electromigration check's pool beside it, each counting the
 variant's shortfalls as `known_violations` keys them, with those that the
 block lists; a `schematic_only` sweep runs those that need no layout,
-simulating the pool for `volts` (decided by the user: proposals/signoff.md,
-decision 8).** `signoff` runs the sign-off checks' action's code
-(layout/signoff/main.py) on the variant's cell and circuit. `volts` runs
-each check's program in process as its action runs it (`main`), given the
-variant's pool: the variant simulates its DC states and activities once,
-as a block's pool action does, and the electromigration check and each
+simulating the pool for `volts` (decided by the user:
+proposals/done/signoff.md, decision 8).** `signoff` runs the sign-off checks'
+action's code (layout/signoff/main.py) on the variant's cell and circuit.
+`volts` runs each check's program in process as its action runs it (`main`),
+given the variant's pool: the variant simulates its DC states and activities
+once, as a block's pool action does, and the electromigration check and each
 program read that plan and its results, so that no check simulates again
 and each measures as the block's test's action does; a pool that fails to
 simulate is each check's error, which none simulates again. ledare.bzl
@@ -520,8 +520,9 @@ and the checks that read the pool but the high-voltage wells, which read
 the drawn marker, so that a screening sweep of sizes and bias meets the
 voltage figures before any layout. With a layout, the columns simulate
 nothing more than `em`; a `schematic_only` sweep, which runs no `em`,
-simulates the pool for `volts`, which proposals/signoff.md's step 9
-measured, a cost that the user may reconsider. *Rejected:* one column for
+simulates the pool for `volts`, which proposals/done/signoff.md's step 9
+measured, a cost that the user approved with !307 (2026-10-31), which
+could be revisited. *Rejected:* one column for
 both, a verdict a variant (decision 8: it doesn't say whether a shortfall
 is drawn or simulated); leaving the cell's checks out (they cost a variant
 milliseconds); a `schematic_only` sweep that runs `volts` only where its
@@ -1082,7 +1083,7 @@ place a chain of `COPIES` copies of the inverter that their input drives
 (ic/blocks/drivers.py's `drive`: the inverter itself, the buffer's first
 stage), the first taking the bench's 20 ps edges and the last driving the
 input, so that the block sees the edge of a gate that gates drive
-(proposals/signoff.md, step 7). A copy is a fanout of one, the sharpest
+(proposals/done/signoff.md, step 7). A copy is a fanout of one, the sharpest
 edge that a gate like the input's gives; the chain is the block's own code,
 or its child's, so that it adds no dependency. Four copies, the fewest after
 which one more moves what the block sees by less than the transient's

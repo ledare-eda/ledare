@@ -216,8 +216,8 @@ class NoUnrelatedMetal(GroupIntent):
 class NoMimAbove(GroupIntent):
     """Require no MIM capacitor's top plate over the members' gates in the drawn
     layout: GF180MCU's G.MIM and G.MIMTM, "There cannot be any sensitive
-    matching analog circuitry underneath MIM" (proposals/signoff.md, step 8b-1).
-    Moderate and precise matching ask for it."""
+    matching analog circuitry underneath MIM" (proposals/done/signoff.md, step
+    8b-1). Moderate and precise matching ask for it."""
 
     geometry = circuit_pb2.MatchGroup.NO_MIM_ABOVE
 
@@ -230,7 +230,7 @@ class NonMinimumSize(GroupIntent):
     Minimum device dimensions (L and W) used for matched pair shall be 2 or
     3X to the minimum design rules in that technology for those devices",
     twice; a PDK that states none, as SKY130, has it unchecked
-    (proposals/signoff.md, step 8b-4). Moderate and precise matching ask
+    (proposals/done/signoff.md, step 8b-4). Moderate and precise matching ask
     for it."""
 
     geometry = circuit_pb2.MatchGroup.NON_MINIMUM_SIZE

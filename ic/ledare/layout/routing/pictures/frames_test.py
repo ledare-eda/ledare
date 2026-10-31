@@ -956,7 +956,7 @@ class FreeGapsTest(unittest.TestCase):
         widened = [*rows[:4], rows[4] + 4000, *rows[5:]]
         again = layout._widened(widened, [0, 0])
         (after, _), _ = _gaps(again)
-        self.assertEqual((before, after), (2260, 860))
+        self.assertEqual((before, after), (2160, 760))
 
         def mn2(placed: NativeRows) -> int:
             driver = next(r for r in placed.rows if r.declaration.name == "driver")

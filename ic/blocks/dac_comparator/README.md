@@ -71,14 +71,15 @@ places it (see "Cells that abut their neighbours" in
   the seam is clean because DRC passes on the composed cell, not because
   the rule guarantees it on both sides.
 
-The cell is 76.12 × 62.105 µm on sky130A and 115.84 × 87.475 µm on
+The cell is 76.12 × 62.105 µm on sky130A and 115.84 × 87.63 µm on
 gf180mcuD, the StrongARM 0.44 and 0.54 µm taller for the tap row between
-its latch and its pair, which holds every transistor of the cell within
+its latch and its pair (and on gf180mcuD 0.155 µm more since step 8c's
+metal around the matched contacts), which holds every transistor of the cell within
 sky130A's 6 µm of a tap (its README, "The tap row between the latch and
 the pair"): the worst, its latch, 2.303 µm from its taps on sky130A,
 where it was 7.851 µm. Its sign-off test holds the composed cell to the
 6 µm that sky130A's descriptor gives
-([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
 decision 4).
 
 | | sky130A | gf180mcuD |

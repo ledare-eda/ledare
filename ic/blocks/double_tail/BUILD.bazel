@@ -86,8 +86,8 @@ _SKY130A = {
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
 # the pair (0.5 um), the switches and the latch (0.28 um) fall short of on
 # gf180mcuD, listed for what lengthening them failed, as 8b-2's probe
-# measured before layout (proposals/signoff.md, step 8b-4).
-_MP9 = "a wrong decision and energy: the pair 0.5 um long and the switches and the latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the comparator decided wrongly at one condition and its precharge fell short at one, its decision taking 1.35 ns rather than 0.50, and with W/L kept its energy exceeded its budget at 11 conditions (4.16 pJ, from 2.48), its cell 291 um^2 rather than 205, before layout (proposals/signoff.md, step 8b-4)"
+# measured before layout (proposals/done/signoff.md, step 8b-4).
+_MP9 = "a wrong decision and energy: the pair 0.5 um long and the switches and the latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the comparator decided wrongly at one condition and its precharge fell short at one, its decision taking 1.35 ns rather than 0.50, and with W/L kept its energy exceeded its budget at 11 conditions (4.16 pJ, from 2.48), its cell 291 um^2 rather than 205, before layout (proposals/done/signoff.md, step 8b-4)"
 
 # What both layouts fall short of at the parameter files' sizes, as the
 # matching test names each: they place the same rows. See README.md,

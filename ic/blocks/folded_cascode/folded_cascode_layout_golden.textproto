@@ -11,4 +11,4 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "gf180mcuD" drawn { sha256: "c8d25efaa0afc66ddf7e41bf86bbb5a48c0a035a7c29dcae81e5c58baa4831cc" shapes: 5455 pins: 9 cells: 1 bbox { x0: -20.37 y0: -0.275 x1: 20.37 y1: 79.65 } description_sha256: "e10f2b267affb8cce71d98b5d915be6a01b8889c4ed1ecadc05df133db0a6aba" completed: 40 completed_sha256: "a07858a8a9b4f3e90dcffeafdb499760718cceb0a429bb1ba177f8db2d36724f" } }
+entries { name: "gf180mcuD" drawn { sha256: "59c4c4a1cebf4444bb596da6d5f59050de139ec6e7a604c808b7a5cde6cf5276" shapes: 5461 pins: 9 cells: 1 bbox { x0: -20.37 y0: -0.275 x1: 20.37 y1: 79.86 } description_sha256: "1bc70a0815f4abbea6f64b356650cd5ba5cbf2224ece21ee0820059025c15721" completed: 40 completed_sha256: "a07858a8a9b4f3e90dcffeafdb499760718cceb0a429bb1ba177f8db2d36724f" } }

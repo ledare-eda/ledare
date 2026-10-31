@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where the PDK or Ledare doesn't support checking it in what the block has: the PDK publishes nothing to check it by, Ledare has no rules for it yet, or it is the chip's. A check of part of what its line names is rated on that part. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, which aren't about the block, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 12 OK, 2 Not OK; 9 Unsupported
+## gf180mcuD: 12 OK, 3 Not OK; 9 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -23,7 +23,8 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: OK | Worst 0.23 of its limit, `vss: m3`. No activity: "biased at DC: a bank of current mirrors, whose DC state carries their currents", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state nominal_outputs, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 1.2 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Contact coverage: Unsupported | GF180MCU bounds no diffusion that a contact doesn't cover: its contact rules, CO.1 to CO.11, have no such rule, and it has no local interconnect |  |
-| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
+| Redundant cuts: Not OK | Accepts `ibias: via1`: a gate access's via1 within a matched head's m1 pad, 0.46 um tall to enclose its contacts by 0.12 um on every side (CO.6iii), under the m2 track that it joins, with room for a second via1 beside it, which the lowering doesn't draw: it draws a contact's via as one cut (ic/blocks/cuts.bzl) | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
+| Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M0: contact` | GF180MCU design manual, not 7.14 (Vn.3iii and Vn.4iii), as a matched device's straps are Metal1 and its cuts its contacts, but 7.12 (CO.6iii), a guideline |
 | Aging: Unsupported | GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age |  |
 | Stress migration: Unsupported | GF180MCU publishes no rules for stress migration |  |
 | Density gradients: Unsupported | GF180MCU has no rule for density gradients |  |
@@ -32,7 +33,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Spec: OK | All 38 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 | The chip's: Unsupported | Pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners: no block's check settles them |  |
 
-## sky130A: 13 OK, 2 Not OK; 8 Unsupported
+## sky130A: 13 OK, 2 Not OK; 9 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -52,6 +53,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Tap contacts: Unsupported | SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |  |
 | Contact coverage: OK | Worst 0.11 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
+| Matched cuts: Unsupported | SkyWater's periphery rules recommend no enclosure of a contact or a via beyond the rules that DRC checks |  |
 | Aging: Unsupported | SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don't age |  |
 | Stress migration: Unsupported | SkyWater publishes no rules for stress migration |  |
 | Density gradients: Unsupported | SkyWater has no rule for density gradients |  |

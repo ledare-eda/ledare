@@ -263,7 +263,7 @@ visibility(USERS)
 # `pvt` (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal, at which
 # the stage's amplifiers' and the preamplifiers' specs check that they work,
 # on sky130A up to 1.083 of it, 1.95 / 1.8, beyond which SKY130's models of
-# its 1.8 V devices aren't valid (ic/ledare/docs/proposals/signoff.md,
+# its 1.8 V devices aren't valid (ic/ledare/docs/proposals/done/signoff.md,
 # decision 3; done/electromigration.md, "The temperature and the
 # supplies").
 SAR_ADC = {

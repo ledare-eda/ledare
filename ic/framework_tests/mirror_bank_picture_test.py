@@ -270,7 +270,7 @@ class BankPictureTest(unittest.TestCase):
         # nearer one tap row (350 against 280 nm), and the matching test's
         # common centroid failed.
         derived = {
-            "gf180mcuD": (400, 610, 400, 280, 750, 280, 400, 610, 400),
+            "gf180mcuD": (250, 610, 250, 230, 510, 230, 250, 610, 250),
             "sky130A": (270, 710, 270, 270, 500, 270, 270, 710, 270),
         }
         for name, gaps in derived.items():
@@ -289,13 +289,19 @@ class BankPictureTest(unittest.TestCase):
                 self.assertEqual(found, gaps)
 
     def test_rows_too_near_report_the_room_of_every_channel(self) -> None:
-        # The rows as near as the rules let them leave all nine channels
-        # short: each gate's channel between a row and its tap row, and each
-        # drain's channel between a pair's rows. The room, which reflects
-        # the bank's half turns about its pairs' rows, widens them all, the
-        # array's outer channels as its inner ones, mirror images.
+        # The rows as near as the rules let them leave the channels short,
+        # each gate's channel between a row and its tap row and each drain's
+        # channel between a pair's rows, all nine on sky130A. On gf180mcuD
+        # seven: the middle pair's gates' channels, between r3 and r2 and
+        # their tap rows, are as wide as the picture needs at the rules'
+        # least, since the matched rows' heads and straps, which enclose
+        # their contacts by 0.12 um (step 8c of proposals/done/signoff.md),
+        # reach further into them, where all nine were short before. The room,
+        # which reflects the bank's half turns about its pairs' rows, widens
+        # every short one, the array's outer channels as its inner ones,
+        # mirror images.
         rooms = {
-            "gf180mcuD": (355, 610, 355, 280, 510, 280, 355, 610, 355),
+            "gf180mcuD": (250, 610, 250, 230, 510, 230, 250, 610, 250),
             "sky130A": (510, 710, 510, 270, 500, 270, 510, 710, 510),
         }
         for pdk_name, room in rooms.items():
@@ -319,7 +325,13 @@ class BankPictureTest(unittest.TestCase):
                 found = caught.exception.room
                 assert found is not None and found.gaps is not None
                 self.assertEqual(tuple(g.least for g in found.gaps), room)
-                self.assertTrue(all(g.least > g.placed for g in found.gaps))
+                enough = {"gf180mcuD": {3, 5}, "sky130A": set()}[pdk_name]
+                self.assertEqual(
+                    {k for k, g in enumerate(found.gaps) if g.least <= g.placed},
+                    enough,
+                )
+                for k in enough:
+                    self.assertEqual(found.gaps[k].least, found.gaps[k].placed)
 
     def test_only_the_output_crossover_is_asymmetric(self) -> None:
         # Its two feeds (lines 18 and 20, r3+6 and r3+8), their vias and

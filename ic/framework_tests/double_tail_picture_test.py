@@ -189,9 +189,11 @@ class DoubleTailPictureTest(unittest.TestCase):
             "gf180mcuD": [
                 (beside, (access, "via.N.high")),
                 (beside, (access, "wire.high.N-N+3")),
+                (beside, (access, "via.N.low")),
                 (beside, (access, n)),
                 (beside, ("via.P.high", access2)),
                 (beside, ("wire.high.N+19-P", access2)),
+                (beside, ("via.P.low", access2)),
                 (beside, (p, access2)),
                 (beside, ("via.O.high", t)),
                 (beside, (k, "via.N.high")),

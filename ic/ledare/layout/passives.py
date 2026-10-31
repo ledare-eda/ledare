@@ -67,12 +67,16 @@ def resistors(
     tech: Tech,
     devices: Sequence[tuple[str, circuit_pb2.PdkResistor]],
     flipped: Collection[str] = (),
+    matched: Collection[str] = (),
 ) -> Drawing:
     """`devices`, by name, as a row of strips side by side from x = 0, each
     multiplier a strip of its own, their bodies from y = 0 up to their
     length: a at the top and b at the bottom, or the other way round for
     the devices in `flipped`. They must be of one size, and share their
-    body net, which the tap below them ties the substrate to.
+    body net, which the tap below them ties the substrate to. The heads of
+    those in `matched`, the schematic's matched devices, have their
+    contacts enclosed on every side as the PDK asks for a matched device's
+    cuts (`Tech.matched_enclosure`).
     """
     if not devices:
         raise PassivesError("no resistors to draw")
@@ -93,7 +97,7 @@ def resistors(
     if rules is None:
         raise PassivesError(f"{tech.name}'s layout rules don't draw {first.cell}")
     try:
-        return _resistors(tech, rules, devices, flipped)
+        return _resistors(tech, rules, devices, flipped, matched)
     except TechError as error:
         raise PassivesError(str(error)) from error
 
@@ -103,8 +107,10 @@ def _resistors(
     rules: pdk_pb2.ResistorLayout,
     devices: Sequence[tuple[str, circuit_pb2.PdkResistor]],
     flipped: Collection[str],
+    matched: Collection[str] = (),
 ) -> Drawing:
     first = devices[0][1]
+    held = any(name in matched for name, _ in devices) and tech.holds_matched_cuts()
     width, length = first.width_nm, first.length_nm
     head = rules.contact_end_nm + tech.enclosure(rules.head, "contact").ends
     shapes: list[Shape] = []
@@ -130,7 +136,7 @@ def _resistors(
                     )
                 )
                 contacts = _contacts(tech, rules, Rect(x, y0, x + width, y1), net)
-                stack, pad = _up_to_m1(tech, contacts, net)
+                stack, pad = _up_to_m1(tech, contacts, net, held and name in matched)
                 shapes += contacts + stack
                 pads[terminal].append(pad)
             for marker in rules.markers:
@@ -178,21 +184,40 @@ def _contacts(
     return primitives.cuts(tech, "contact", region.grown(-sides, 0), net)
 
 
-def _up_to_m1(tech: Tech, cuts: list[Shape], net: str) -> tuple[list[Shape], Rect]:
-    """The conductors over `cuts` up to "m1", with the cuts between them.
-    Returns the shapes and the "m1" pad."""
+def _up_to_m1(
+    tech: Tech, cuts: list[Shape], net: str, matched: bool = False
+) -> tuple[list[Shape], Rect]:
+    """The conductors over `cuts` up to "m1", with the cuts between them,
+    each enclosing the cuts below it and above it on every side by the PDK's
+    figure for a matched device's cuts where `matched`, as the rows' straps
+    do (mos.py, `_strap_stack`). Returns the shapes and the "m1" pad."""
     shapes: list[Shape] = []
     layer = tech.cut(cuts[0].layer).above
     while True:
         pad = primitives.enclose(tech, layer, cuts)
-        shapes.append(Shape(layer, pad, net))
+        if matched:
+            pad = pad.union(_matched_around(tech, layer, cuts))
         if layer == "m1":
+            shapes.append(Shape(layer, pad, net))
             return shapes, pad
         cut = tech.stack(layer, "m1")[0]
-        inner = pad.grown(-tech.enclosure(layer, cut.name).sides)
-        cuts = primitives.cuts(tech, cut.name, inner, net)
-        shapes += cuts
+        sides = tech.enclosure(layer, cut.name).sides
+        if matched:
+            sides = max(sides, tech.matched_enclosure(layer, cut.name))
+        above = primitives.cuts(tech, cut.name, pad.grown(-sides), net)
+        if matched and above:
+            pad = pad.union(_matched_around(tech, layer, above))
+        shapes.append(Shape(layer, pad, net))
+        shapes += above
+        cuts = above
         layer = cut.above
+
+
+def _matched_around(tech: Tech, layer: str, cuts: list[Shape]) -> Rect:
+    """The least rectangle on `layer` that encloses `cuts` on every side by
+    the PDK's figure for a matched device's cuts, on the grid."""
+    around = tech.snap_up(tech.matched_enclosure(layer, cuts[0].layer))
+    return Rect.bounding(c.rect for c in cuts).grown(around)
 
 
 def _marker(marker: pdk_pb2.Marker, strip: Rect, length: int) -> list[Rect]:

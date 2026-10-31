@@ -83,6 +83,7 @@ from google.protobuf.message import Message
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2, symmetry
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import (
     abutment,
     connectivity,
@@ -513,6 +514,7 @@ class Layout:
                 capacitors=self._capacitors(),
                 gaps=gaps,
                 rail_widths=rail_widths or {},
+                matched=self._matched(),
             )
             self._check_pairs(
                 [r for r in rows if not isinstance(r, PassiveRow)],
@@ -573,6 +575,7 @@ class Layout:
                 gaps=gaps,
                 align=align,
                 rail_widths=rail_widths or {},
+                matched=self._matched(),
             )
             self._check_pairs(
                 [r for r in rows if not isinstance(r, PassiveRow)],
@@ -676,6 +679,7 @@ class Layout:
                     gaps=gaps,
                     stated=native.stated,
                     rail_widths=native.rail_widths,
+                    matched=self._matched(),
                 )
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
@@ -736,6 +740,7 @@ class Layout:
             rail_widths=native.rail_widths,
             at=at,
             apart=list(apart),
+            matched=self._matched(),
         )
 
     @contextmanager
@@ -876,6 +881,12 @@ class Layout:
             for device in self.schematic.module.netlist.devices
             if device.WhichOneof("kind") == "mosfet"
         }
+
+    def _matched(self) -> frozenset[str]:
+        """The schematic's matched devices, by name, whose cuts the rows and
+        the resistors enclose as the PDK asks for a matched device's: those
+        in any of its matched groups."""
+        return circuit_intents.matched_members(self.schematic.module)
 
     def _resistors(self) -> dict[str, circuit_pb2.PdkResistor]:
         """The schematic's PDK resistors, by name."""
@@ -1191,6 +1202,7 @@ class Layout:
                 self.tech,
                 [(name, device.pdk_resistor) for name, device in found],
                 flipped,
+                self._matched(),
             )
         except passives.PassivesError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error

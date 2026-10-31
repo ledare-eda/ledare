@@ -25,7 +25,7 @@ from ic.blocks.preamp.preamp_layout import (
     routing,
 )
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare.layout.layout import Gap, Layout, NativeRows, auto
+from ic.ledare.layout.layout import Gap, Layout, NativeRows
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -55,7 +55,7 @@ PDK = "gf180mcuD"
 # The gaps that the block's, auto, come to: the least that the picture
 # draws in, the first what the rules ask between the supply's tap and the
 # loads.
-BLOCK_GAPS = (160, 1055, 1205, 790, 1055)
+BLOCK_GAPS = (160, 1105, 1100, 810, 1055)
 
 
 def params() -> PreampParameters:
@@ -172,13 +172,15 @@ class PreampPictureTest(unittest.TestCase):
         )
         with counted as lower:
             result = draw_preamp(params(), layout)
-        # Six lowerings: on the rows as near as the rules let them, which
-        # the routing doesn't fit; at the least gaps that its constraints
-        # need, where the proof wants orders, one of which, between the
-        # load and the quad, fits neither by line nor turned left to
-        # right; and, from scratch, at the gaps that it needs by line,
-        # where the proof wants the orders once (BLOCK_GAPS).
-        self.assertEqual(lower.call_count, 6)
+        # Three lowerings: on the rows as near as the rules let them (the
+        # loads and the quad at least 590 nm apart), which the routing
+        # doesn't fit; at the least gaps that its constraints need, where the
+        # proof wants orders; and from scratch with them there (BLOCK_GAPS).
+        # Six before step 8c of proposals/done/signoff.md, when an order
+        # between the load and the quad, at the least gaps, fit neither by line
+        # nor turned left to right, and needed 50 nm more by line; the matched
+        # rows' taller heads now need that room already.
+        self.assertEqual(lower.call_count, 3)
         orders = [(o.direction, o.items, o.layers) for o in result.completed]
         self.assertEqual(len(orders), 6)
         for order in among:
@@ -187,19 +189,20 @@ class PreampPictureTest(unittest.TestCase):
         self.assertEqual(digest, "a313349de2ab6611", listed)
 
     def test_rows_too_near_report_the_room_that_the_picture_needs(self) -> None:
-        # The rows pinned as near as the rules let them: the lowering's
-        # constraints need the least gaps that its error gives, as the rows
-        # are placed (the supply's tap and the loads 160 nm apart, which the
-        # rules ask, for a stated 0). Drawn with those, the proof needs an
-        # order between the load's outp gate and the upper quad's outn
-        # drain, which draw adds by line and, as it contradicts the rows'
-        # gap, turns left to right, which the contacts' x contradict: the
-        # error gives the room that the order by line needs, 50 nm more
-        # between the load and the quad, with which the picture draws, 15
-        # nm lower than with the gaps that the block had found by trial,
-        # three of which were 5 nm wider. The block's own gaps, auto, draw
-        # the same as those stated.
-        least = (160, 1005, 1205, 790, 1055)
+        # The rows pinned as near as the rules let them, but for the loads
+        # and the quad at the 590 nm that place_preamp places them at least
+        # apart: the lowering's constraints need the least gaps that its
+        # error gives, as the rows are placed (the supply's tap and the loads
+        # 160 nm apart, which the rules ask, for a stated 0), with which the
+        # picture draws, as the block's own gaps do. Every gap as near as the
+        # rules let them puts the loads' n-well within 1 um of the upper quad
+        # row's n-diffusion, where LU.4 holds that row to 15 um from the
+        # ground's tap, which the matched rows, 0.165 um taller each since
+        # step 8c of proposals/done/signoff.md, can't keep, whatever the gaps:
+        # so the bound (preamp_layout._GAPS). Before, those gaps gave a room
+        # whose order between the load's outp gate and the upper quad's outn
+        # drain needed 50 nm more between the load and the quad by line.
+        least = (160, 1105, 1100, 810, 1055)
         pdk = pdks.load(PDK)
 
         def drawn(gaps: Sequence[Gap]) -> Layout:
@@ -208,27 +211,41 @@ class PreampPictureTest(unittest.TestCase):
                 draw_preamp(params(), layout)
             return layout
 
-        with self.assertRaises(ConstraintError) as caught:
+        with self.assertRaisesRegex(
+            ConstraintError,
+            "row quad1 within gf180mcuD's latch-up distance, 15 um, of tap row vss",
+        ) as caught:
             drawn((0, 0, 0, 0, 0))
+        nowhere = caught.exception.room
+        assert nowhere is not None
+        self.assertIsNone(nowhere.gaps)
+        with self.assertRaises(ConstraintError) as caught:
+            drawn((0, 590, 0, 0, 0))
         room = caught.exception.room
         assert room is not None and room.gaps is not None
         self.assertEqual(tuple(g.least for g in room.gaps), least)
-        with self.assertRaises(ConstraintError) as caught:
-            drawn(least)
         self.assertTrue(
             str(caught.exception).endswith(
-                "\nKept by line rather than turned left to right, the orders that "
-                "draw added and more room between the rows would let them all "
-                "hold, at the least load to quad1 1055 nm (placed 1005): "
-                "Layout.place_rows's gaps=[160, 1055, 1205, 790, 1055] nm, top to "
+                "Layout.place_rows's gaps=[160, 1105, 1100, 810, 1055] nm, top to "
                 "bottom."
             ),
             str(caught.exception),
         )
-        fitting = drawn(BLOCK_GAPS).cell
-        trial = drawn((0, 1060, 1210, 790, 1060)).cell
-        self.assertEqual(trial.bbox.height - fitting.bbox.height, 15)
-        self.assertEqual(drawn((auto,) * 5).cell.fingerprint(), fitting.fingerprint())
+        fitting = drawn(least)
+        native = fitting.native_rows
+        assert native is not None
+        rows = native.rows
+        self.assertEqual(
+            tuple(
+                u.envelope.y0 - lower.envelope.y1 for u, lower in zip(rows, rows[1:])
+            ),
+            least,
+        )
+        self.assertEqual(least, BLOCK_GAPS)
+        self.assertEqual(
+            drawn(preamp_layout._GAPS[PDK]).cell.fingerprint(),
+            fitting.cell.fingerprint(),
+        )
 
     def test_the_tails_columns_land_between_its_drains(self) -> None:
         # One collector takes the tail's six drains, and A and Z land on its

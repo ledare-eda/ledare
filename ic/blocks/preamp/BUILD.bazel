@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:cuts.bzl", "second_via1")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -28,9 +29,9 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(...,
 
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
 # the quad (0.4 um) and the loads (0.28 um) fall short of, listed for what
-# lengthening them failed, as 8b-2's probe measured (proposals/signoff.md,
+# lengthening them failed, as 8b-2's probe measured (proposals/done/signoff.md,
 # step 8b-4).
-_MP9 = "bandwidth, common mode and recovery: the quad 0.4 um long and the loads 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the picture can't draw the cell, as the quad's and a load's gate contacts land at one x, and before layout the bandwidth fell short at 3 conditions, the outputs' common mode at 15 and the recovery at 11; with W/L kept the rows exceed the tap distance and the recovery fell short at 3 (proposals/signoff.md, step 8b-4)"
+_MP9 = "bandwidth, common mode and recovery: the quad 0.4 um long and the loads 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the picture can't draw the cell, as the quad's and a load's gate contacts land at one x, and before layout the bandwidth fell short at 3 conditions, the outputs' common mode at 15 and the recovery at 11; with W/L kept the rows exceed the tap distance and the recovery fell short at 3 (proposals/done/signoff.md, step 8b-4)"
 
 ledare_block(
     name = "preamp",
@@ -42,13 +43,19 @@ ledare_block(
     ],
     generator = "preamp:preamp",
     # See README.md, "Matching".
-    known_violations = {"gf180mcuD": {"matching": {
-        "M1/M2: dummies": {"why": _DUMMIES},
-        "M1/M2: non-minimum size": {"why": _MP9},
-        "M3/M4: dummies": {"why": _DUMMIES},
-        "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
-        "M3/M4: non-minimum size": {"why": _MP9},
-    }}},
+    known_violations = {"gf180mcuD": {
+        "matching": {
+            "M1/M2: dummies": {"why": _DUMMIES},
+            "M1/M2: non-minimum size": {"why": _MP9},
+            "M3/M4: dummies": {"why": _DUMMIES},
+            "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
+            "M3/M4: non-minimum size": {"why": _MP9},
+        },
+        "redundant_cuts": second_via1([
+            "inn",
+            "inp",
+        ]),
+    }},
     layout = "preamp_layout:preamp_layout",
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its

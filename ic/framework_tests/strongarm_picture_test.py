@@ -40,7 +40,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout.layout import Gap, Layout, NativeRows, auto
+from ic.ledare.layout.layout import Gap, Layout, LayoutError, NativeRows, auto
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -297,7 +297,7 @@ class StrongArmPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                9,
+                6,
                 24,
                 [
                     *everywhere,
@@ -354,18 +354,22 @@ class StrongArmPictureTest(unittest.TestCase):
         # adds by line; some contradict the rows' gaps, and draw turns them
         # left to right, which holds for some and not for the last ones. The
         # error gives the room that the last turned orders need by line,
-        # with the turns that held, in which the picture draws: on
-        # gf180mcuD the gates' channel 5 nm wider; on sky130A it and the
-        # tail's channel. The room of the first turned orders, which counts
-        # orders that a later pass turned and that hold so, asked 100 nm
-        # more of two other channels on gf180mcuD and 370 nm on sky130A. The
-        # room is the least for the orders that draw added on the nearer
-        # rows, which wider rows don't all need: on sky130A the picture
-        # draws with the tail's channel 5 nm narrower than it asks.
+        # with the turns that held, in which the picture draws: on sky130A
+        # the gates' and the tail's channels. On gf180mcuD, since the matched
+        # rows' taller heads and straps (step 8c of proposals/done/signoff.md),
+        # the rows' own constraints, before any order that draw adds, need
+        # the tail's channel 50 nm wider, where before the turned orders
+        # needed the gates' channel 5 nm wider. The room of the first turned
+        # orders, which counts orders that a later pass turned and that hold
+        # so, asked 100 nm more of two other channels on gf180mcuD before
+        # step 8c and 370 nm on sky130A. The room is the least for the
+        # orders that draw added on the nearer rows, which wider rows don't
+        # all need: on sky130A the picture draws with the tail's channel
+        # 5 nm narrower than it asks.
         cases = {
             "gf180mcuD": (
                 (160, 1545, 1000, 160, 715, 160),
-                (160, 1550, 1000, 160, 715, 160),
+                (160, 1545, 1000, 160, 765, 160),
                 (),
             ),
             "sky130A": (
@@ -374,7 +378,14 @@ class StrongArmPictureTest(unittest.TestCase):
                 ((65, 1020, 695, 65, 390, 65),),
             ),
         }
+        # How the error's last line starts: the room by line of the turned
+        # orders, or of the rows' own constraints alone.
+        starts = {
+            "gf180mcuD": "More room between the rows would let them all hold",
+            "sky130A": "Kept by line rather than turned left to right",
+        }
         for pdk_name, (near, room, less) in cases.items():
+            start = starts[pdk_name]
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
@@ -395,11 +406,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 found = caught.exception.room
                 assert found is not None and found.gaps is not None
                 self.assertEqual(tuple(g.least for g in found.gaps), room)
-                self.assertTrue(
-                    str(caught.exception)
-                    .split("\n")[-1]
-                    .startswith("Kept by line rather than turned left to right")
-                )
+                self.assertTrue(str(caught.exception).split("\n")[-1].startswith(start))
                 for gaps_drawn in (room, *less):
                     native = drawn_at(gaps_drawn).native_rows
                     assert native is not None
@@ -415,8 +422,14 @@ class StrongArmPictureTest(unittest.TestCase):
         # draw: with the gates' channel a grid step narrower, pinned, the
         # picture doesn't (the others are as near as the constraints let
         # them be, the first room's from the rules' gaps).
+        # On gf180mcuD the gates' channel keeps its bound (_GATES), as every
+        # gap auto fails at the notch that the latch's matched outp head,
+        # 0.46 um wide since step 8c of proposals/done/signoff.md, leaves under
+        # the PMOS row's outp gate access, which no fill so narrow may close:
+        # the bound is why. That channel is the bound's, not derived, so the
+        # narrower one there is the tail's channel, which is.
         derived = {
-            "gf180mcuD": (160, 1550, 1000, 160, 715, 160),
+            "gf180mcuD": (160, 1100, 1000, 160, 765, 160),
             "sky130A": (65, 1020, 695, 65, 370, 65),
         }
         for pdk_name, gaps_derived in derived.items():
@@ -436,11 +449,18 @@ class StrongArmPictureTest(unittest.TestCase):
                         draw_strongarm(p, layout)
                     return layout
 
-                native = drawn_at([auto] * len(gaps_derived)).native_rows
+                notch = r"\$native_notch:pmos\.outp\.gate\.access"
+                everywhere: list[Gap] = [auto] * len(gaps_derived)
+                bounded = list(everywhere)
+                bounded[1] = default_module._GATES.get(pdk_name, auto)
+                if pdk_name == "gf180mcuD":
+                    with self.assertRaisesRegex(LayoutError, notch):
+                        drawn_at(everywhere)
+                native = drawn_at(bounded).native_rows
                 assert native is not None
                 self.assertEqual(tuple(gaps(native)), gaps_derived)
                 narrower = list(gaps_derived)
-                narrower[1] -= grid
+                narrower[4 if pdk_name == "gf180mcuD" else 1] -= grid
                 with self.assertRaises(ConstraintError):
                     drawn_at(narrower)
 
@@ -464,18 +484,24 @@ class StrongArmPictureTest(unittest.TestCase):
                 self.assertEqual(verdict.layers, ("m2", "m3"))
 
     def test_the_rows_widen_for_the_clocks_spacing(self) -> None:
-        # The block's gaps are auto (on gf180mcuD the latch's and the tap
-        # row's below it, vss2, at least 1.2 um, place_strongarm), so the
-        # lowering widens the rows for the spacing: the gates' channel,
-        # where the clock's gate track stands below the outputs' gate
-        # accesses, 280 nm on gf180mcuD and 140 nm on sky130A, and on
-        # sky130A the latch's and vss2's, where the clock's jog stands
-        # below the outputs' drain tracks, 140 nm. Without the spacing, top
-        # to bottom:
+        # The block's gaps are auto (on gf180mcuD but the gates' channel, at
+        # least 1.1 um, and the latch's and the tap row's below it, vss2, at
+        # least 1.9 um, place_strongarm), so the lowering widens the rows
+        # for the spacing: on sky130A the gates' channel, where the clock's
+        # gate track stands below the outputs' gate accesses, 140 nm, and the
+        # latch's and vss2's, where the clock's jog stands below the
+        # outputs' drain tracks, 140 nm. On gf180mcuD the jog's bound, which
+        # the ceiling on the clock's coupling sets, is wider than the spacing
+        # needs, so it is auto here, as on sky130A, and the gates' channel
+        # keeps its bound, which the notch sets (see the auto gaps' test):
+        # the spacing widens the jog's channel there, 280 nm. It widened the
+        # gates' channel 280 nm before step 8c of proposals/done/signoff.md,
+        # whose taller matched heads leave that channel narrower than the
+        # notch's bound. With the spacing and without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (160, 1550, 1200, 160, 715, 160),
-                (160, 1270, 1200, 160, 715, 160),
+                (160, 1100, 1000, 160, 765, 160),
+                (160, 1100, 720, 160, 765, 160),
             ),
             "sky130A": (
                 (65, 1020, 695, 65, 370, 65),
@@ -489,7 +515,10 @@ class StrongArmPictureTest(unittest.TestCase):
                 found = []
                 for techniques in (TECHNIQUES, ()):
                     layout = Layout(strongarm(p, pdk), pdk)
-                    with mock.patch.object(default_module, "TECHNIQUES", techniques):
+                    with (
+                        mock.patch.object(default_module, "TECHNIQUES", techniques),
+                        mock.patch.object(default_module, "_LATCH_TO_TAP", {}),
+                    ):
                         draw_strongarm(p, layout)
                     assert layout.native_rows is not None
                     found.append(tuple(gaps(layout.native_rows)))
@@ -655,7 +684,7 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                9,
+                6,
                 22,
                 [
                     *everywhere,

@@ -1179,10 +1179,13 @@ where two fit, `vdd: mcon`, which the sign-off test reads too; and
 and `voltages`, the node that puts a shortfall over its figure and its
 cause, `fn: overshoot`, `X1:mid: forward bias`, or, where no node does, a
 device and a quantity, `M3: V_GS`, or a class and its supply, `core:
-supply`, and `resistor_currents` and `preferred_resistor_currents`, a
-resistor, `R1`, which hold a figure; of which `electromigration`,
-`voltages`, `resistor_currents`, `preferred_resistor_currents`,
-`high_voltage_wells` and `drops` can be unchecked.
+supply`, `resistor_currents` and `preferred_resistor_currents`, a
+resistor, `R1`, and `matched_cuts`, a matched device and a cut's layer
+whose metal falls short of the PDK's figure on some side, `M1: contact`,
+which the sign-off test reads, which hold a figure; of which
+`electromigration`, `voltages`, `resistor_currents`,
+`preferred_resistor_currents`, `high_voltage_wells` and `drops` can be
+unchecked.
 The BUILD file fails to load, saying why, on a check that isn't there, a
 process or a check that lists nothing, an item not in its form, an entry
 without why, `at_most` where the check holds no figure or its absence

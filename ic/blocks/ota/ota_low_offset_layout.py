@@ -19,7 +19,7 @@ each row is the left one's mirror image.
 The tap rows keep every point of every row's diffusion within the PDK's
 latch-up distance of a tap. sky130A holds its blocks to 6 um, SkyWater's
 distance where the chip doesn't mark them low tap density
-(ic/ledare/docs/proposals/signoff.md, decision 4), which rows as tall as
+(ic/ledare/docs/proposals/done/signoff.md, decision 4), which rows as tall as
 the quads', 6 um and more, meet only between two tap rows, so each quad
 has one between its rows; gf180mcuD's 20 um doesn't need them, but one
 picture draws both PDKs' rows.

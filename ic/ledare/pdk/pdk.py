@@ -248,7 +248,8 @@ def load(name: str) -> Pdk:
 
 # The hazards of the catalogue (`Signoff` in pdk.proto) that a PDK answers in
 # its descriptor, as programs that draw or simulate read them: the tap
-# distance, by which the rows draw (`Tech.tap_distance`); the voltage
+# distance and the metal around a matched device's cuts, by which the rows
+# draw (`Tech.tap_distance`, `Tech.matched_enclosure`); the voltage
 # figures, which cap every supply that a test states (`supply_cap` in
 # ic/ledare/spec/conditions.py), in every program that resolves a condition;
 # and the electromigration limits, which the pool's planner reads
@@ -259,7 +260,12 @@ def load(name: str) -> Pdk:
 # edit of one of those answers reruns them alone, no layout and no planning
 # (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
 # its readers load").
-IN_DESCRIPTOR = ("tap_distance", "voltages", "electromigration")
+IN_DESCRIPTOR = (
+    "tap_distance",
+    "voltages",
+    "electromigration",
+    "matched_cuts",
+)
 
 
 def whole(descriptor: pdk_pb2.Pdk, answers: pdk_pb2.Signoff) -> pdk_pb2.Signoff:

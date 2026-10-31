@@ -15,10 +15,10 @@
 # 0.5 um long, as the pair's output resistance is in parallel with the
 # sinks' at the folding nodes (0.28 um long PMOS have a fifth of the
 # intrinsic gain); 0.56 um, twice the least, as GF180MCU's MP.9 asks of a
-# matched pair (signoff.md, step 8b-4), with the mirror's and the tail's:
-# after layout the unity-gain frequency is at least 67.7 MHz and the phase
-# margin 73.5 deg, in the same cell. 24 fingers, six in each of the quad's
-# four places.
+# matched pair (proposals/done/signoff.md, step 8b-4), with the mirror's and
+# the tail's: after layout the unity-gain frequency is at least 67.7 MHz and
+# the phase margin 73.5 deg, in the same cell. 24 fingers, six in each of the
+# quad's four places.
 input { w { um: 96 } l { um: 0.56 } fingers: 24 }
 # The sinks are 12 copies of this diode, 240 uA each from 20 uA of bias, at
 # 2.5 uA/um, 1 um long for their output resistance. Two fingers, so that

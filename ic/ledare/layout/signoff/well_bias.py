@@ -1,6 +1,6 @@
 """The well bias's check of a block's circuit: each body on a net of a port
 whose role the PDK's rule asks for, in the sign-off report's findings
-(ic/ledare/docs/proposals/signoff.md, "Well bias").
+(ic/ledare/docs/proposals/done/signoff.md, "Well bias").
 
 GF180MCU's LU.9 and LU.10 put n-well taps on the highest potential and the
 substrate on the lowest. The check holds them in their static form, by the

@@ -439,7 +439,7 @@ history.
   MP.9's, `NON_MINIMUM_SIZE`, did it again in 8b-4: 5,603 simulations,
   5.08 h, 15.8 min, with the Miller OTA's lengthened pair's. !301 first
   brought G.MIM's rule with the same metal's intent to spare it, which the
-  user rejected (proposals/signoff.md, decision 18). *Proposal:* a
+  user rejected (proposals/done/signoff.md, decision 18). *Proposal:* a
   group states its preset by name and version, which the checkers expand,
   so that a rule added to a level reruns the matching checks alone; or
   intents that no netlist reads kept out of a module's hash.
@@ -482,6 +482,31 @@ history.
   would keep its stack's cuts. *Proposal:* the cuts between two straps
   drawn from the straps' final shapes, in one place, as many as fit, so
   that every strap that the rows draw holds x.18 by construction.
+- **A contact's via is one cut, however much room its pads leave**
+  (!308). The lowering draws a contact's via as one cut, in its lane, and
+  arrays only where a stated width meets it (pictures.md, `width`), so
+  where native metal grows around an access's landing nothing draws the
+  second cut that fits: 8c's matched heads, 0.46 µm tall to enclose their
+  contacts by 0.12 µm, hold 14 gate accesses' via1s under their m2 tracks
+  with room for a second beside each, which the redundant cuts' check finds
+  and five blocks list (ic/blocks/cuts.bzl). No picture can ask for the
+  second. *Proposal:* a step of the lowering that draws as many cuts as fit
+  at a contact's via, within its native metal and the segment that it
+  joins, as `_strip_cuts` fills a tap's strips; the listings would go with
+  it.
+- **The tap distance that a lowering keeps is the rule at the rows' placed
+  space** (!308). `taps.holds` reads each row's reach from the rows as
+  placed, where `auto` gaps put an n-well as near n-diffusion as the rules
+  allow, so LU.3 and LU.4's 15 µm holds it, though the drawn layout's gaps,
+  wider, put the well 1 µm or more away, where the rules allow 20 µm: 8c's
+  preamplifier, its matched rows 0.165 µm taller, couldn't keep its upper
+  quad row within 15 µm of its tap, where the sign-off test of the drawn
+  cell held it to 20 µm. A placement bound, the loads and the quad at least
+  590 nm apart, placed the well that far, and the lowering widened the
+  gap to the 1105 nm that the routing needs, as it would for any bound up
+  to it. *Proposal:* the lowering re-reads the rule as it widens
+  the gaps, which only grows the space and never lowers what the rules
+  allow, or reports that a placement bound would raise it.
 
 ## Footguns
 
@@ -556,11 +581,11 @@ history.
 - **Ledare's protos share one package, whose names clash only on
   import** (!275). pdk.proto and parameters.proto are both `package
   ledare`, and neither imports the other, so protoc built each, and the
-  hazard's message that signoff.md names `Electromigration` met the use's
+  hazard's message that done/signoff.md names `Electromigration` met the use's
   requirement of that name only in a test that imported both: "Couldn't
   build proto file into descriptor pool: duplicate symbol
   'ledare.Electromigration'", in every test that loads a PDK. It was
-  `ElectromigrationHazard` until signoff.md's 2b (!276) renamed the
+  `ElectromigrationHazard` until done/signoff.md's 2b (!276) renamed the
   requirement `Lifetime`. *Proposal:* a test that loads every proto of
   Ledare into one pool, so that a clash fails at the change that makes
   it; or a package per area (`ledare.pdk`), which every textproto's
@@ -1167,7 +1192,7 @@ history.
   nothing, which the test fills in from the block's. A reader of
   "unchecked: <why>" can't tell from the words whose decision it was,
   the block's or the PDK's, though the remedy differs: a spec's hook, or
-  a figure from the foundry. *Proposal:* the sign-off table (signoff.md,
+  a figure from the foundry. *Proposal:* the sign-off table (done/signoff.md,
   step 2e) and the tests name whose it is, "unchecked by the block" or
   "unchecked: the PDK publishes ...".
 - **One `deck` flag per check can't say that PDKs answer a hazard
@@ -1283,6 +1308,16 @@ history.
   explain named its wires `O+4` and its README called the column O;
   `pictures:edit check` read the picture as kept. *Proposal:* `check`, and
   `parse`, refuse a header letter over a column that no line draws in.
+- **A notch that asks to move an access's landing names nothing that
+  moves it** (!308). The StrongARM's latch head, 0.46 µm wide since 8c,
+  faced its PMOS row's `outp` gate access's pad across 15 nm under m1's
+  spacing, and the lowering refused it, "move the access's landing". The
+  landing's x is its contact's, the picture-edit tool's edits keep what the
+  picture says, and an empty line inserted below the access moved nothing
+  (tried); what cleared it was the rows' gap, at least 1100 nm, found by
+  drawing at 1000 and 1100. *Proposal:* the message names the gap between
+  the two rows that would clear it, or the lowering widens an `auto` gap to
+  clear a notch of one net as it widens one for spacing.
 - **A sweep runs a check as its action does only through its command
   line** (!307). The programs of the checks that read the electromigration
   check's pool beside it share one function, pool.py's `main`, which takes
@@ -1343,7 +1378,7 @@ history.
   layouts' actions alone.
 - **Nothing says which of a run's actions ran, by mnemonic** (!282).
   Showing that a change simulates nothing again, as the merge requests of
-  proposals/signoff.md do, means telling the solver actions
+  proposals/done/signoff.md did, means telling the solver actions
   (`LedareSimulate`) that ran from the cache hits. Bazel's summary counts
   processes, not by mnemonic, and its `--execution_log_compact_file` is a
   zstd stream of `ExecLogEntry` messages (Bazel's
@@ -1820,7 +1855,7 @@ history.
   Every measurement of a pool is there, but nothing outside the check
   can ask for it by name. *Proposal:* a public reader that gives a
   target's pool as its benches with their prepared data, from the
-  report action's arguments; the voltage check's readers (signoff.md,
+  report action's arguments; the voltage check's readers (done/signoff.md,
   step 6) are its first users.
 
 - **An edit of eda.py reruns every spec check's planning and reports**
@@ -1903,7 +1938,7 @@ history.
   which draws the layout under cProfile and prints the top of it.
 - **Listing every block's tests of a check takes a cquery that fails
   without `--keep_going`** (!286). Running each block's sign-off test
-  by name, as a merge request of proposals/signoff.md does, means a
+  by name, as a merge request of proposals/done/signoff.md did, means a
   cquery of `filter('_signoff$', kind(py_test, //ic/blocks/<block>:all +
   ...))` over the 17 packages, as `bazel query` refuses the load
   scheduling flag; but `:all` of the DAC comparator holds its `name`, which
@@ -2081,6 +2116,28 @@ history.
   that lists the targets of named packages that depend on a label, by
   that intersection a package at a time, which a merge request's "what
   reruns" cites.
+- **No tool says what a change to the rows costs every layout** (!308). 8c's
+  cost table, every gf180mcuD layout's area and its matched cuts before and
+  after, took a scratch program over each layout's cells, drawn twice, the
+  "before" by emptying the matched set by hand, with its areas checked
+  against the goldens; whether each was within its use's `max_area` was read
+  from 15 requirements files. *Proposal:* a target that draws every layout of
+  a PDK, a block's variants and kept layouts with them, and prints each
+  one's area against its golden's and its use's `max_area`, and what failed
+  to draw, with the layout's error.
+- **A gradient figure below the solver's noise reads as a figure** (!308).
+  The spec's gradient test reports the offset per unit of gradient however
+  small, so a layout whose members' centroids are at one place gives a
+  figure that is the solver's noise, which any change of the fingers'
+  places moves: 8c's taller rows took the low-offset OTA's quads' threshold
+  figure on gf180mcuD from 0.029 to 0.095 µm before layout, their centroids
+  at one place before and after, and `ota_gradient_test`, which held the
+  plain pair to a hundred times the quads', came within 1.24 times of
+  failing on nothing that the quads do. It now checks the centroids and
+  holds the quads under an absolute ceiling. *Proposal:* the gradient
+  test reports its resolution beside each figure, from the step search's
+  resolution and the solver's tolerances, so that a figure under it reads
+  "within the noise", which a test or a table can hold to.
 - **A sweep doesn't say what each check cost a variant, or how many
   sessions it simulated** (!307). Step 9's brief asked whether the new
   columns cost a variant 10 % more and as many sessions. The sweep's wall

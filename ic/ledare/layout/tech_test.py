@@ -928,6 +928,35 @@ class DescriptorTest(unittest.TestCase):
                 else:
                     self.assertTrue(sizes.unchecked.reason)
 
+    def test_matched_cut_rules(self) -> None:
+        """A PDK that answers the matched cuts by its figures gives each cut
+        of its layout and each conductor that the cut joins once, at least
+        the descriptor's own enclosure of the cut by it, on its sides and its
+        ends, so that the rows can draw it; one that answers it unchecked
+        has the rows draw a matched transistor's cuts as any other's."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            answer = pdk_lib.signoff(pdk).matched_cuts
+            tech = Tech(pdk)
+            with self.subTest(pdk=name):
+                self.assertEqual(
+                    tech.holds_matched_cuts(), answer.WhichOneof("answer") == "limits"
+                )
+                if answer.WhichOneof("answer") != "limits":
+                    self.assertEqual(tech.matched_enclosure("m1", "contact"), 0)
+                    continue
+                pairs = [(e.cut, e.layer) for e in answer.limits.enclosures]
+                self.assertTrue(pairs)
+                self.assertEqual(len(pairs), len(set(pairs)))
+                for e in answer.limits.enclosures:
+                    self.assertIn(e.layer, tech.connects(e.cut))
+                    enclosure = tech.enclosure(e.layer, e.cut)
+                    self.assertGreaterEqual(e.enclosure_nm, enclosure.sides)
+                    self.assertGreaterEqual(e.enclosure_nm, enclosure.ends)
+                    self.assertEqual(
+                        tech.matched_enclosure(e.layer, e.cut), e.enclosure_nm
+                    )
+
     def test_what_the_checks_leave_out_says_why(self) -> None:
         """Each omission that a PDK's answers name, of DRC's decks or of the
         matching test's rules, says what and why."""

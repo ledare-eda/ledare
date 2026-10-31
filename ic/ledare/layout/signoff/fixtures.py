@@ -3,7 +3,7 @@ the catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), a layout that breaks
 it, drawn with Ledare's API from a PDK's rules, so that one fixture serves
 every PDK. Each is a function of the PDK that returns the finished cell
 with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a step of
-ic/ledare/docs/proposals/signoff.md that builds a check adds its hazard's.
+ic/ledare/docs/proposals/done/signoff.md that builds a check adds its hazard's.
 The voltage check, which reads no layout, has a fixture of its own
 (`voltage_fixture`): devices and their DC states' voltages, and their
 activities' periods, beyond each figure that the descriptor gives; and so
@@ -467,6 +467,52 @@ def matched_sizes(pdk: Pdk) -> Fixture:
     return Fixture(layout.finish(), block.package)
 
 
+def _unheld(pdk: Pdk) -> Pdk:
+    """A copy of `pdk` whose descriptor answers the matched cuts as
+    unchecked, so that the rows draw a matched transistor's cuts as any
+    other's: a PDK of the same name."""
+    descriptor = pdk_pb2.Pdk()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.signoff.matched_cuts.Clear()
+    descriptor.signoff.matched_cuts.unchecked.reason = "drawn as any other's"
+    return Pdk(descriptor)
+
+
+def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
+    """A pair of the least NMOS (`_least`) in one row over their substrate
+    tap, M1 and M2, moderately matched where `matched`, their sources and
+    the tap's rail on one net, their drains and gates ports; drawn as a PDK
+    that holds no figure for a matched transistor's cuts draws them, so that
+    the metal over their contacts is the descriptor's own enclosure, 20 nm
+    on gf180mcuD's narrowest side. Both PDKs draw it at `fixture_pdk`'s tap
+    distance, as the tap distance isn't its subject."""
+    drawn = _unheld(fixture_pdk(pdk.name))
+    netlist = Netlist()
+    netlist.add("M1", _least(drawn), d="d1", g="g1", s="b", b="b")
+    netlist.add("M2", _least(drawn), d="d2", g="g2", s="b", b="b")
+    if matched:
+        netlist.add_intents(*moderate_match(("M1", "M2")))
+    block = netlist.build(
+        "matched_cuts" if matched else "unmatched_cuts",
+        [inp("g1"), inp("g2"), out("d1"), out("d2")],
+    )
+    layout = Layout(block, drawn)
+    native = layout.place_rows(
+        row("M1 M2", name="nmos", sd="down"), tap("b", name="ground")
+    )
+    width = Tech(drawn).width("m1")
+    rail = native.pins["ground.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("nmos.b.sd."):
+            x = region.rect.cx
+            layout.wire("b", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    for key, shape in native.pins.items():
+        net = key.split(".")[1]
+        if net in ("d1", "d2", "g1", "g2"):
+            layout.pin(net, "m1", shape.rect)
+    return Fixture(layout.finish(), block.package)
+
+
 # The fixture of each hazard that has one, by its field of `Signoff`.
 FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "antenna": _antenna,
@@ -475,6 +521,7 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "tap_contacts": tap_contacts,
     "contact_coverage": contact_coverage,
     "redundant_cuts": redundant_cuts,
+    "matched_cuts": matched_cuts,
 }
 
 

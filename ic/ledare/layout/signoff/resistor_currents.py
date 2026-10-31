@@ -1,4 +1,4 @@
-"""The resistor current check (ic/ledare/docs/proposals/signoff.md,
+"""The resistor current check (ic/ledare/docs/proposals/done/signoff.md,
 "Resistor current density"): each resistor's current per um of its width,
 at its use's supplies, against the figure of the PDK's answer to the hazard
 (`Signoff.resistor_currents`, `ResistorCurrentFigures` in

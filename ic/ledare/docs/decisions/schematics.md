@@ -674,7 +674,7 @@ capacitors, if anything, set such a net: it has no DC potential, and in
 processing it collects charge that nothing drains. Electrical rule checkers
 (Calibre PERC, CVC) report it, GF180MCU's ANT.16 calls a failing antenna
 node with no connection to COMP an error, and neither PDK's decks check
-the circuit (proposals/signoff.md, "Floating gates"). It needs no figure
+the circuit (proposals/done/signoff.md, "Floating gates"). It needs no figure
 from a PDK, so it is an invariant on every PDK, as a short is, and fails
 where the mistake is made, naming the module, the nets and the gates on
 them (`X1/M2` for a child's).

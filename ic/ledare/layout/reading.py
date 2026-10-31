@@ -998,10 +998,14 @@ def describe_finding(finding: report_pb2.SignoffFinding) -> str:
 def falls_short(finding: report_pb2.SignoffFinding) -> bool:
     """Whether a sign-off finding falls short: over its figure, or, of a
     figure that the value must exceed (`at_least`, GF180MCU's LU.7: "more
-    than 3%"), at it too; or, of a check of a rule that states none, any."""
+    than 3%"), at it too, unless the value may be at it (`may_equal`,
+    GF180MCU's CO.6iii: a "minimum" overlap); or, of a check of a rule that
+    states none, any."""
     if not finding.limit:
         return True
-    return finding.ratio >= 1 if finding.at_least else finding.ratio > 1
+    if finding.at_least and not finding.may_equal:
+        return finding.ratio >= 1
+    return finding.ratio > 1
 
 
 def signoff_problems(

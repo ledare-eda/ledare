@@ -124,7 +124,7 @@ The spec holds the supply at its nominal value. At 0.9 of it (1.62 V on
 sky130A), the drawn layout decides too slowly at 6 of the 20 conditions,
 in up to 854 ps (sf, -40 °C, a common mode of 0.5), and its schematic at
 one (544 ps); at 1.1 of it, 1.98 V, above the 1.95 V up to which
-SKY130's models are valid (proposals/signoff.md, decision 3), the worst
+SKY130's models are valid (proposals/done/signoff.md, decision 3), the worst
 decision takes 327 ps. On gf180mcuD the worst is 765 ps at 0.9 of the
 supply and 677 ps at 1.1, within the limit, so the preamplifier, which
 has gf180mcuD's sizes only and whose spec varies the supply by 10 %, can
@@ -1350,21 +1350,30 @@ exercises one, though a spacing would buy it as little (its README, "The
 shield").
 
 The spec rewards it (`test_coupling`): a ceiling on the clock's coupling
-into each output, 520 aF on gf180mcuD and 670 aF on sky130A. The outputs
+into each output, 540 aF on gf180mcuD and 670 aF on sky130A. The outputs
 are declared sensitive and are each other's images, and the clock is its
 own, so their difference is nothing; the spec bounds each output's alone
 (`Spec.coupling(net, difference=False)`), what the clock's swing of the
 supply at each edge kicks both by, in reset and as they regenerate. It is
 a regression ceiling that states the intent, as the double tail's are,
 not an allocation of a decision's time or energy: halfway between the
-layout's coupling when it was set, 508.8 and 621.7 aF, and the picture's
-without the spacing, 534.5 and 726.7 aF, rounded down to 10 aF; the
-picture without the spacing failed by 14 and 57 aF, on that test alone of
-the spec. The layout as drawn now, at its derived gaps and with the tap
-row between the latch and the pair, couples 518.2 and 630.8 aF (see The
-rows' gaps and The tap row between the latch and the pair): it may drift
-by 1.8 aF (0.3 %) on gf180mcuD and 39.2 aF (5.9 %) on sky130A before it
-fails, where at the gaps stated before it could by 11 and 48 aF.
+layout's coupling and the picture's without the spacing, rounded down to
+10 aF. On sky130A that is 670 aF, from 621.7 and 726.7 aF when it was set;
+step 8c doesn't move sky130A. On gf180mcuD it was 520 aF, from 508.8 and
+534.5 aF, and was re-derived after step 8c, as the user asked on
+2026-10-31, as the matched rows' wider drain straps raised both: at the
+gaps stated before, the jog's channel 1200 nm and the gates' 1100 nm, the
+layout coupled 531.3 aF and the picture without the spacing 559.4 aF, each
+in 14.86 × 18.25 µm, so 540 aF (see The metal around the matched
+contacts). The picture without the spacing failed the first ceilings by
+14 and 57 aF, on that test alone of the spec, and fails gf180mcuD's by
+19.4 aF. The layout as drawn now, at its derived gaps, with the tap row
+between the latch and the pair, and on gf180mcuD the gates' and the jog's
+channels bounded since step 8c (see The rows' gaps, The metal around the
+matched contacts and The tap row between the latch and the pair), couples
+531.3 and 630.8 aF: it may drift by 8.7 aF (1.6 %) on gf180mcuD and
+39.2 aF (5.9 %) on sky130A before it fails, where before step 8c it could
+by 1.8 aF on gf180mcuD, and at the gaps stated before by 11 and 48 aF.
 
 The four-track picture states the same spacing, on the same rows: at the
 gaps stated before (see The rows' gaps), it took
@@ -1389,15 +1398,18 @@ axis stood where the solve's tie-break put it, and at the gaps that `auto`
 derives on gf180mcuD that was 0.605 µm left of the axis, where the clock
 coupled 0.663 fF into `outn` and 0.502 fF into `outp`, so that the
 symmetry test failed and the threshold scan found no transition. One gap
-stays stated on gf180mcuD, at least 1.2 µm, the channel of the latch's
+stays stated on gf180mcuD, at least 1.2 µm (since step 8c beside the
+gates' channel's 1.1 µm, under the ceiling re-derived then: see The metal
+around the matched contacts), the channel of the latch's
 drains and the clock's jog below the latch, above the pair and, since the
 tap row between them (below), above the tap row, for the spec's ceiling
 on the clock's coupling into each output: at the 790 nm that `auto`
 derived there, and the 1000 nm that it derives with the tap row below the
 jog, the clock's jog runs under the outputs' drain tracks at twice `m2`'s
 least spacing, and the clock couples more than the ceiling allows, 535.8
-and 535.1 aF (decisions/blocks.md, "The StrongARM's rows are as near as
-its routing lets them, ..."). On gf180mcuD, before the tap row, each
+and 535.1 aF, before step 8c, against the ceiling of 520 aF then
+(decisions/blocks.md, "The StrongARM's rows are as near as its routing
+lets them, ..."). On gf180mcuD, before the tap row, each
 variant tried, `auto` but where stated, its cell, and
 the clock's coupling into each output after layout, with what it leaves
 of the ceiling of 520 aF:
@@ -1443,11 +1455,79 @@ alike on both sides, which moves their common mode and not their
 difference. The drawing's time is the least of six in one session; the
 derived gaps take a lowering for each step that widens them.
 
+### The metal around the matched contacts
+
+Since step 8c of
+[proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md), the
+rows enclose every contact of a matched transistor by 0.12 µm of m1 on every
+side on gf180mcuD, its sources', drains' and gates', as GF180MCU's CO.6iii
+asks "for minimum contact resistance variation", and every transistor of
+the StrongARM is in a matched group: the drain and source straps over one
+contact column are 0.46 µm wide, where they were 0.26 µm, and so are the
+heads' pads, 0.46 µm tall. Two of its gaps on gf180mcuD are stated for them
+(`place_strongarm`; decisions/blocks.md, "The StrongARM's rows are as near
+as its routing lets them, ..."):
+
+- the gates' channel, between the PMOS row and the latch, at least
+  1100 nm: the latch's `outp` head, 0.46 µm wide at x -0.745, reaches 15 nm
+  under the PMOS row's `outp` gate access, whose landing stands in its
+  contact's lane at x -0.40, and with the gap `auto` it stood less than
+  m1's spacing below that landing's pad, a notch of one net 15 nm across
+  that no fill so narrow may close; at 1000 nm it remained, at 1100 nm the
+  latch stands m1's spacing below it. The landing can't move across, and
+  the one picture edit tried, a line inserted by the picture-edit tool,
+  which keeps what the picture says, didn't move it up;
+- the channel of the latch's drains and the clock's jog, between the latch
+  and `vss2`, at least 1200 nm, as before: the outputs' wider drain straps
+  couple more into the clock's jog, so the ceiling on that coupling was
+  re-derived, 540 aF (see The clock kept from the outputs), and 1200 nm
+  leaves 8.7 aF within it, at least the 1.8 aF that the block had before
+  step 8c, 100 nm clear of the step below.
+
+The clock's coupling into each output after layout, on gf180mcuD, with the
+gates' channel at 1100 nm, against the ceiling of 540 aF:
+
+| Latch to `vss2` | Clock to each output | Left of the ceiling | Cell |
+|---|---|---|---|
+| 1000 nm, as `auto` derives | 549.7 aF | fails by 9.7 aF | 14.86 × 18.05 µm, 268.2 µm² |
+| 1050 nm | 546.8 aF | fails by 6.8 aF | 14.86 × 18.10 µm, 269.0 µm² |
+| 1075 nm | 545.5 aF | fails by 5.5 aF | 14.86 × 18.125 µm, 269.3 µm² |
+| 1085 nm | 545.0 aF | fails by 5.0 aF | 14.86 × 18.135 µm, 269.5 µm² |
+| 1095 nm | 544.5 aF | fails by 4.5 aF | 14.86 × 18.145 µm, 269.6 µm² |
+| 1100 nm | 534.8 aF | 5.2 aF, 1.0 % | 14.86 × 18.15 µm, 269.7 µm² |
+| 1150 nm | 533.0 aF | 7.0 aF, 1.3 % | 14.86 × 18.20 µm, 270.5 µm² |
+| 1195 nm | 531.5 aF | 8.5 aF, 1.6 % | 14.86 × 18.245 µm, 271.1 µm² |
+| 1200 nm (drawn) | 531.3 aF | 8.7 aF, 1.6 % | 14.86 × 18.25 µm, 271.2 µm² |
+| 1200 nm, without the spacing | 559.4 aF | fails by 19.4 aF | 14.86 × 18.25 µm, 271.2 µm² |
+
+The coupling drops by 9.7 aF from 1095 to 1100 nm, a step that a small
+change near the jog may move, and falls smoothly above it. So the gap
+stays 1200 nm, 100 nm clear of the step, rather than 1100 nm, on it, where
+5 nm less fails by 4.5 aF, more fragile than the smooth 1.8 aF that the
+block had; 1150 nm is clear of it too, but 1200 nm leaves the gap as it
+was, so that step 8c changed the ceiling alone. A change near the jog
+measures this gap again. Before step 8c, at 1200 nm, the clock coupled
+518.2 aF, 1.8 aF within the ceiling of then, 520 aF; under the matched
+rows, before the ceiling was re-derived, 1900 nm kept that margin,
+518.2 aF in 281.6 µm² (1350 nm, 527.2 aF; 1800 nm, 519.4 aF; 2100 nm,
+516.2 aF, so 0.027 aF a nm from 1200 to 1350 nm and 0.010 from 1900 to
+2100, where the 790 to 1200 nm before the matched contacts' metal fell by
+about 0.085 aF a nm). The cell is 0.9 % larger on gf180mcuD than before
+step 8c, 0.155 µm taller, within the area limit of 321 µm², and the four
+tracks' cell 14.86 × 18.81 µm, 279.5 µm², 0.8 % larger; the DAC
+comparator, which places the cell, 0.18 % larger. After layout its worst
+decision is 679.9 rather than 667.5 ps, and its energy at most 1.49 rather
+than 1.473 pJ ([qualification table](qualification.md)). Sources and
+drains alone, sparing the heads, which CO.6iii doesn't, coupled 528.5 aF
+at 1200 nm. The spacing at three times the least, with the channel at
+1200 nm, doesn't draw. On sky130A, which answers the hazard unchecked,
+nothing changes.
+
 ### The tap row between the latch and the pair
 
 sky130A holds its blocks to 6 µm from a diffusion's furthest point to its
 tap, SkyWater's distance where the chip doesn't mark them low tap density
-([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
+([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
 decision 4). With the ground's tap alone below the tail, the NMOS latch
 was 7.851 µm from it, beyond that; a substrate tap row between the latch
 and the pair, `vss2`, holds it and the pair within reach of a tap
@@ -1474,7 +1554,8 @@ Each row's furthest point from its taps, by the sign-off check's module
 | Pair (M1, M2) | 5.561 µm | 2.285 µm | 6.100 µm | 2.466 µm |
 | Tail (M0) | 2.274 µm | 2.274 µm | 2.465 µm | 2.465 µm |
 
-What it costs, after layout:
+What it costs, after layout, before step 8c's metal around the matched
+contacts (above):
 
 | | gf180mcuD, before | after | sky130A, before | after |
 |---|---|---|---|---|
@@ -1535,7 +1616,7 @@ between `vss2` and the pair as changing the routing: it gains an order on
 bracket between them already implies, as the inserted line draws the
 same cell on both PDKs and `draw` completes no order on the columns of
 `vss` on either layer. What `m2` costs, by the extractions with the
-columns on each layer:
+columns on each layer, before step 8c's metal around the matched contacts:
 
 | | gf180mcuD, `m2` | `m3` | sky130A, `m2` | `m3` |
 |---|---|---|---|---|
@@ -1545,8 +1626,8 @@ columns on each layer:
 
 So each input couples 30 to 31 aF more to `vss`, 1.8 % more, and the
 clock 42 and 60 aF more, 4.2 % more, and the clock's coupling into each
-output, which gf180mcuD's 520 aF ceiling bounds, is the same. The columns go back to `m3` once the check counts what the
-bracket implies.
+output, which gf180mcuD's ceiling bounds (520 aF then), is the same. The
+columns go back to `m3` once the check counts what the bracket implies.
 
 ## Post-layout
 
@@ -1556,7 +1637,7 @@ where the outputs cross over to the other side's latch gates, above the
 rows, on three levels between two `vdd` tracks, `outn`'s route `outp`'s
 turned half a turn. The [electrical contract](#electrical-contract-and-crossing-choice)
 allows unequal output-to-supply capacitances and retains the other
-mirror comparisons; here they differ by at most 6.7 aF. Each output has one
+mirror comparisons; here they differ by at most 6.9 aF. Each output has one
 pin, its trunk from its crossing track up to the top edge, each input one
 from its jog beside the tail's column down to the bottom edge, where the
 parameters state, the clock one on the axis from the PMOS row's gates to
@@ -1638,7 +1719,7 @@ runs (a measurement with both ends declared).
 
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
-| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.29: the tail's `m2`, 1.79 mA/µm RMS, at ff and 1.083, a large input positive at 0.8 (0.21 with the smallest input alone, at 1.1, 1.98 V, the use's highest supply until step 6a of proposals/signoff.md) |
+| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.29: the tail's `m2`, 1.79 mA/µm RMS, at ff and 1.083, a large input positive at 0.8 (0.21 with the smallest input alone, at 1.1, 1.98 V, the use's highest supply until step 6a of proposals/done/signoff.md) |
 | Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.26: the tail's `m1` source stub, 0.14 µm, 1.61 mA/µm RMS, a large input positive at 0.8 |
 | Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15, at 1.1 of the supply, 1.98 V, as above |
 
@@ -1668,7 +1749,7 @@ each, kicked to −0.03 V, and 9 each, to 2.31 V and −0.03 V; and `tail`, 2
 on each, to −0.04 V. They depend on the activities' ideal clock edges, 2 %
 of a period, as no use states what drives the clock, and a gate's edge
 adds items: driven by the buffer, the clock gives 31 and 50 (a probe;
-proposals/signoff.md, step 7), so the listing is no bound.
+proposals/done/signoff.md, step 7), so the listing is no bound.
 
 ## Matching
 

@@ -2,7 +2,7 @@
 ic/ledare/layout/signoff/report.proto): what the checks found of the hazards
 of the PDK's catalogue, to which each check adds its findings, and every
 hazard that the PDK answers as unchecked, with its reason, as the sign-off
-table shows them (ic/ledare/docs/proposals/signoff.md, "The generic
+table shows them (ic/ledare/docs/proposals/done/signoff.md, "The generic
 checks")."""
 
 from __future__ import annotations

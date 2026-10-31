@@ -207,7 +207,13 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("well_bias", [u.hazard for u in found.unchecked])
         self.assertEqual(
             list(found.checked),
-            ["tap_distance", "well_bias", "tap_contacts", "redundant_cuts"],
+            [
+                "tap_distance",
+                "well_bias",
+                "tap_contacts",
+                "redundant_cuts",
+                "matched_cuts",
+            ],
         )
 
     def test_a_check_that_ran_is_checked_whatever_it_found(self) -> None:
@@ -218,14 +224,21 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("well_bias", [f.hazard for f in found.findings])
         self.assertEqual(
             list(found.checked),
-            ["tap_distance", "well_bias", "tap_contacts", "redundant_cuts"],
+            [
+                "tap_distance",
+                "well_bias",
+                "tap_contacts",
+                "redundant_cuts",
+                "matched_cuts",
+            ],
         )
         answers = pdk_pb2.Signoff()
         answers.CopyFrom(pdk_lib.signoff(GF180))
         answers.well_bias.CopyFrom(pdk_lib.signoff(SKY130).well_bias)
         found = main.measure(self.cells, self.block.package, GF180, answers)
         self.assertEqual(
-            list(found.checked), ["tap_distance", "tap_contacts", "redundant_cuts"]
+            list(found.checked),
+            ["tap_distance", "tap_contacts", "redundant_cuts", "matched_cuts"],
         )
 
     def test_spice_text_is_its_error(self) -> None:

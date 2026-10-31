@@ -40,8 +40,9 @@ written as code: the chains follow from the parameters.
   after its file, one layout for all of the run's variants
   ([sweeps.md](../../ledare/docs/sweeps.md), "Things to know"). Its pins
   stay on M1 at the units' heads, of which a parent's `connect` joins
-  `vss`'s on both PDKs and `vin`'s on SKY130 only (`decisions/blocks.md`,
-  "Voltage divider").
+  `vss`'s and `vin`'s on both PDKs, on GF180MCU since the metal around the
+  matched contacts of step 8c made the head 0.46 µm tall
+  (`decisions/blocks.md`, "Voltage divider").
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
   PDK's sheet and end resistance. The divider draws its input's voltage
@@ -173,7 +174,7 @@ layout (`qualification/sky130A_authored.textproto`; the record's
 | Cell, picture (µm) | 5.53 × 8.84 | 3.30 × 24.135 | 6.93 × 8.84 | 3.86 × 19.135 |
 | Cell, authored construction (µm) | 4.92 × 8.84 | 2.64 × 24.135 | 6.32 × 8.84 | 3.20 × 19.135 |
 | Area, picture / authored (µm²) | 48.89 / 43.49 | 79.65 / 63.72 | 61.26 / 55.87 | 73.86 / 61.23 |
-| Ratio error after layout, picture | +0.0124 % | +0.0122 % | +0.0007 % | +0.0003 % |
+| Ratio error after layout, picture | +0.0123 % | +0.0122 % | +0.0006 % | +0.0003 % |
 | Ratio error after layout, authored construction | +0.0034 % | +0.0003 % | +0.0021 % | +0.0003 % |
 | Total resistance over the schematic's, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % | +0.092 / +0.008 % | +0.112 / +0.087 % |
 | Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.4 | 28.5 / 28.5 | 140.4 / 140.6 | 28.6 / 28.6 |
@@ -260,16 +261,16 @@ prefers at most 100 µA per µm, a guideline, which a test of its own holds
 no such figure. With 5 µm units the chain carried 345 µA per µm at its
 use's highest supply and low resistances, 3.5 of it (258 at 2 + 2, 2.6),
 so its sky130A units are 19 µm, and the even chain's 14 µm, as the user
-decided ([proposals/signoff.md](../../ledare/docs/proposals/signoff.md),
-decision 16; `decisions/blocks.md`, "The divider's units are 19 µm on
-sky130A, ..."): they carry 97.7 µA per µm, 34.2 µA in the strip's
-0.35 µm, at 1.083 of the supply, 90 °C and `ll` (98.3 µA per µm at
-2 + 2), 0.98 of the guideline and 0.20 of the figure. Their cells, 79.65
-and 73.86 µm², are beyond the 68.4 µm² that the use first allowed, so
-its sky130A requirements allow 80 µm², which bounds the units at 19 µm:
-20 µm units take 82.9 µm² (qualification/README.md). The odd chain at
-14 µm would carry about 130 µA per µm, and the even one at 19 µm take
-about 93 µm², so each chain states its own length, the variant's in
+decided
+([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
+decision 16; `decisions/blocks.md`, "The divider's units are 19 µm on sky130A,
+..."): they carry 97.7 µA per µm, 34.2 µA in the strip's 0.35 µm, at 1.083 of
+the supply, 90 °C and `ll` (98.3 µA per µm at 2 + 2), 0.98 of the guideline and
+0.20 of the figure. Their cells, 79.65 and 73.86 µm², are beyond the 68.4 µm²
+that the use first allowed, so its sky130A requirements allow 80 µm², which
+bounds the units at 19 µm: 20 µm units take 82.9 µm² (qualification/README.md).
+The odd chain at 14 µm would carry about 130 µA per µm, and the even one at 19
+µm take about 93 µm², so each chain states its own length, the variant's in
 `BUILD.bazel`.
 
 ## Matching

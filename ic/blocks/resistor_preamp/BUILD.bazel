@@ -10,7 +10,7 @@ _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.textproto"}
 
 # SKY130's preferred 100 uA per um of res_high_po, a guideline beside its
 # 500 uA, which the loads meet (README.md, "Resistor current"; decided by
-# the user, proposals/signoff.md, decision 17).
+# the user, proposals/done/signoff.md, decision 17).
 _PREFERRED = "steered, a load carries the whole tail, 386 uA per um of its three strips, within the 500 uA that its models hold; the 100 uA that SKY130 prefers would take twelve strips a load, of 23.18 um each, the same 2.19 kOhm, which its picture can't draw, and their capacitance would take its bandwidth, by estimate, to about 625 MHz after layout, below the 732 MHz that its use requires"
 
 proto_library(

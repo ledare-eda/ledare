@@ -26,6 +26,7 @@ from ic.ledare.layout.electromigration.testing import (
 )
 from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.layout.signoff import (
+    fixtures,
     high_voltage_wells_main,
     high_voltage_wells_report_pb2,
     report_pb2,
@@ -983,6 +984,41 @@ class SignoffTest(unittest.TestCase):
         self.assertEqual(list(sky130.checked), [])
         self.assertIn("well_bias", [u.hazard for u in sky130.unchecked])
         self.assertEqual(sweep._signoff(sky130), "-")
+
+    def test_the_matched_cuts_are_counted_by_device_and_cut_layer(self) -> None:
+        """The matched cuts, which the sign-off checks' code holds, counted
+        as known_violations keys them, `M1: contact`, where the PDK holds a
+        figure for them, gf180mcuD's CO.6iii: the conformance fixture's
+        matched pair, drawn with the least metal over its contacts, is two
+        of them, beside what else it falls short of; sky130A answers the
+        hazard unchecked."""
+
+        def count(report: report_pb2.SignoffReport) -> int:
+            column = sweep._signoff(report)
+            return 0 if column == "ok" else int(column)
+
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                fixture = fixtures.matched_cuts(pdk)
+                found = sweep.signoff(fixture.cell, fixture.circuit, pdk)
+                self.assertEqual(list(found.errors), [])
+                matched = sorted(
+                    f.item for f in found.findings if f.hazard == "matched_cuts"
+                )
+                if name == "gf180mcuD":
+                    self.assertIn("matched_cuts", found.checked)
+                    self.assertEqual(matched, ["M1: contact", "M2: contact"])
+                    others = report_pb2.SignoffReport()
+                    others.CopyFrom(found)
+                    del others.findings[:]
+                    others.findings.extend(
+                        f for f in found.findings if f.hazard != "matched_cuts"
+                    )
+                    self.assertEqual(count(found), count(others) + 2)
+                else:
+                    self.assertEqual(matched, [])
+                    self.assertIn("matched_cuts", [u.hazard for u in found.unchecked])
 
     def test_what_keeps_the_checks_from_measuring_is_their_error(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")

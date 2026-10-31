@@ -1,7 +1,7 @@
 """The sign-off table of a block or a variant, `<name>_signoff.md`: for each
 of its processes, a line per check that a foundry's sign-off asks of it,
 what checked the block and what came of it, in words for a reader who
-doesn't know Ledare's checks (proposals/signoff.md, "The sign-off table",
+doesn't know Ledare's checks (proposals/done/signoff.md, "The sign-off table",
 decision 9); checked against the committed table, or written.
 
     bazel test //ic/blocks/inverter:inverter_signoff_table_check
@@ -96,7 +96,7 @@ from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.reports import summarize
 
 # What the table says of the chip's, which no block's check settles
-# (proposals/signoff.md, "What is the chip's"), on every process.
+# (proposals/done/signoff.md, "What is the chip's"), on every process.
 CHIPS = (
     "Pads, ESD, I/O latch-up, the seal ring, fill and density, and die "
     "corners: no block's check settles them"
@@ -267,8 +267,8 @@ class Reports:
 
 # How a line rates its check, as its first column says it after the check
 # (OK, Not OK and Unchecked decided by the user, 2026-10-30,
-# proposals/signoff.md, decision 9): OK where the check identified no issue;
-# Not OK where it identified one, also one that the block's BUILD.bazel
+# proposals/done/signoff.md, decision 9): OK where the check identified no
+# issue; Not OK where it identified one, also one that the block's BUILD.bazel
 # accepts, or that leaves the block unfinished; Unchecked where the block
 # leaves it unchecked, as it could change: what its BUILD.bazel's
 # `unchecked` lists (which a block without a spec, or whose spec declares no
@@ -927,6 +927,13 @@ def electromigration_line(
     return Line(name, by, _join(parts), status)
 
 
+# What a check's line says where it has no finding, by hazard, where that
+# means that it holds nothing rather than that nothing falls short: the
+# matched cuts' check finds the nearest item where none falls short, so it
+# has none where the cell has no matched device.
+_NONE_HELD = {"matched_cuts": "No matched devices"}
+
+
 def signoff_line(
     hazard: str, answer: Any, report: report_pb2.SignoffReport, listed: Listed
 ) -> Line:
@@ -950,7 +957,7 @@ def signoff_line(
     if hazard not in report.checked:
         return _failing(name, by, [f"the report says that {hazard} didn't run"])
     if not findings:
-        return Line(name, by, "None falls short", OK)
+        return Line(name, by, _NONE_HELD.get(hazard, "None falls short"), OK)
     parts = []
     held = [f for f in findings if f.limit]
     worst = _worst((f.item, f.ratio, reading.falls_short(f)) for f in held)

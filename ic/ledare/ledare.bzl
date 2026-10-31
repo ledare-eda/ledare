@@ -1231,10 +1231,11 @@ def ledare_block(
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
       circuit that `name_<pdk>_layout` drew, the tap distance, the well
-      bias, the tap contacts, the contact coverage and the redundant cuts
-      (see ic/ledare/layout/signoff), but for the items that
-      `known_violations` lists for `tap_distance`, `well_bias`,
-      `tap_contacts`, `contact_coverage` and `redundant_cuts`. It reads
+      bias, the tap contacts, the contact coverage, the redundant cuts and
+      the matched cuts (see ic/ledare/layout/signoff), but for the items
+      that `known_violations` lists for `tap_distance`, `well_bias`,
+      `tap_contacts`, `contact_coverage`, `redundant_cuts` and
+      `matched_cuts`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ic/ledare/layout/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
@@ -1441,12 +1442,15 @@ def ledare_block(
         without a contact than the PDK allows, with the worst ratio; and
         `redundant_cuts`' a net and a cut layer, "vdd: mcon", with a
         connection by one cut where two fit, without `at_most`, as the
-        rule states no figure. The
+        rule states no figure; and `matched_cuts`' a matched device and a
+        cut's layer, "M1: contact", whose cuts the metal over them encloses
+        by less than the PDK's figure on some side, with the worst ratio of
+        the figure to the least enclosure. The
         `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
         `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
         `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
-        `tap_contacts`, `contact_coverage` and `redundant_cuts`, and
-        `name_<pdk>_postlayout`
+        `tap_contacts`, `contact_coverage`, `redundant_cuts` and
+        `matched_cuts`, and `name_<pdk>_postlayout`
         `postlayout`. A listed shortfall of
         `drc`, of a hazard that a deck answers, of `tap_distance` or of
         `postlayout`, which a foundry or the block's use rejects, marks the
@@ -2821,6 +2825,7 @@ _SIGNOFF_CHECKS = [
     "tap_contacts",
     "contact_coverage",
     "redundant_cuts",
+    "matched_cuts",
 ]
 
 def _signoff_arguments_impl(ctx):
