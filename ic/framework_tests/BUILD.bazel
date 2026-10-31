@@ -810,6 +810,7 @@ py_test(
         "$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
+        "//ic/blocks/inverter:inverter_sweep",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
@@ -820,8 +821,13 @@ py_test(
         "//ic/blocks/inverter",
         "//ic/blocks/inverter:inverter_parameters",
         "//ic/blocks/inverter:inverter_py_pb2",
+        "//ic/ledare/layout/signoff:high_voltage_wells_main",
+        "//ic/ledare/layout/signoff:resistor_currents_main",
+        "//ic/ledare/layout/signoff:shortfalls",
+        "//ic/ledare/layout/signoff:voltages_main",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//ic/ledare/sweep",
         "//ic/ledare/sweep:sweep_py_pb2",
@@ -833,15 +839,27 @@ py_test(
 # The buffer's sweep, from the file of arguments that its target writes, as
 # `bazel run` runs it: a variant that widens the second stage places a cell
 # that no target declares, which the report names. It checks the
-# schematics only, and the area, which simulates nothing.
+# schematics only: the area, which simulates nothing, and of the sign-off
+# checks those that need no layout, the voltages and the resistor currents
+# among them, which read the electromigration check's pool, which a
+# schematic_only sweep simulates for them. Medium: 50 and 80 s at a load
+# of 26 to 30, most of it that pool, the buffer's activity at its use's
+# conditions on sky130A, for each of its three variants at one worker (a
+# small test's 60 s timed out at a load of 33).
 py_test(
     name = "sweep_buffer_test",
-    size = "small",
+    size = "medium",
     srcs = ["sweep_buffer_test.py"],
     data = ["//ic/blocks/buffer:buffer_sweep"],
     deps = [
         "//ic/blocks/buffer",
+        "//ic/ledare/layout/signoff:high_voltage_wells_main",
+        "//ic/ledare/layout/signoff:report_py_pb2",
+        "//ic/ledare/layout/signoff:resistor_currents_main",
+        "//ic/ledare/layout/signoff:shortfalls",
+        "//ic/ledare/layout/signoff:voltages_main",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/sweep",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",

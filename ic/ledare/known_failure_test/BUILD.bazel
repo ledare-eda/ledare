@@ -1541,6 +1541,17 @@ check_arguments_test(
         "--magic=+http_archive+magic/magic",
         "--netgen=+conda+eda/netgen",
         "--klayout=_main/tools/klayout/strmrun",
+        # Each check that reads the electromigration check's pool beside it
+        # (`_POOL_CHECKS` in ic/ledare/ledare.bzl), which the sweep runs as
+        # its action does and counts in its `volts` column: its key, its
+        # program's main module, the function that gives its report's
+        # shortfalls as known_violations keys them, and whether it reads the
+        # cells. A check that joins `_POOL_CHECKS` adds its line here, and
+        # in mismatched_parent_sweep_arguments_test.
+        "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=preferred_resistor_currents|ic.ledare.layout.signoff.preferred_resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",
+        "--pool-check=resistor_currents|ic.ledare.layout.signoff.resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",
+        "--pool-check=voltages|ic.ledare.layout.signoff.voltages_main|ic.ledare.layout.signoff.shortfalls:voltages|",
     ],
     files = [
         "--klayout",
@@ -1787,6 +1798,12 @@ check_arguments_test(
         "--magic=+http_archive+magic/magic",
         "--netgen=+conda+eda/netgen",
         "--klayout=_main/tools/klayout/strmrun",
+        # The checks that read the electromigration check's pool beside it, as
+        # every block with a layout has them (unfinished_sweep_arguments_test).
+        "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=preferred_resistor_currents|ic.ledare.layout.signoff.preferred_resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",
+        "--pool-check=resistor_currents|ic.ledare.layout.signoff.resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",
+        "--pool-check=voltages|ic.ledare.layout.signoff.voltages_main|ic.ledare.layout.signoff.shortfalls:voltages|",
     ],
     files = [
         "--child",

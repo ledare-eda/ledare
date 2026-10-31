@@ -1210,10 +1210,13 @@ history.
   rows and two tap rows, each source and drain strapped to its tap's rail,
   and a pin on each of four ports, so that `finish` takes it, for a cell
   that nothing reads. Step 9's `schematic_only` sweep needs the well bias
-  without a cell too (decision 8). *Proposal:* the action's checks split
+  without a cell too (decision 8), and copies `measure`'s few lines of it
+  (`sweep.circuit_signoff`, !307), as splitting `measure` would have rerun
+  every block's sign-off action. *Proposal:* the action's checks split
   by what they read, `measure` of the cell's and of the circuit's, the
   sweep and a circuit's fixture calling the second alone, as the voltage
-  check's fixture is a block of its own (`voltage_fixture`).
+  check's fixture is a block of its own (`voltage_fixture`), with the next
+  change that reruns those actions anyway.
 - **A second tap row of a net needs its picture to join it** (!291).
   5a-2's room fixture put a tap row of vss above TRACK's rows, as 5b's
   blocks will do to meet the tap distance. `finish` then refused vss in two
@@ -1280,6 +1283,34 @@ history.
   explain named its wires `O+4` and its README called the column O;
   `pictures:edit check` read the picture as kept. *Proposal:* `check`, and
   `parse`, refuse a header letter over a column that no line draws in.
+- **A sweep runs a check as its action does only through its command
+  line** (!307). The programs of the checks that read the electromigration
+  check's pool beside it share one function, pool.py's `main`, which takes
+  paths: the circuit, the cells, the parameters and requirements files,
+  the pool's plan and results. The functions that each passes it
+  (`measure`) take an argparse namespace, and 8b-3's guideline (!306) has
+  none of its own beside `main`. So the sweep's `volts` writes each
+  variant's circuit and cells to files and runs each program's `main` in
+  process with a command line that it builds as ledare.bzl builds the
+  action's, and each program builds the variant's spec again from its
+  generator and parameters file and compares the circuit, which the sweep
+  has already built: 0.1 to 0.2 s a variant of the inverter, little, but
+  two places know the action's command line. *Proposal:* pool.py's `main`
+  parses its command line into a call of one function of the objects,
+  the block, the circuit, the cells, the spec and the pool, which each
+  program defines and the sweep calls with what it has; with the next
+  change that reruns every block's pool checks' actions anyway, as this
+  one does.
+- **What the voltage test's library knows of a listing, the sweep's count
+  repeats** (!307). How a target lists an excursion, by node and cause,
+  as few entries as cover the items (`cover`), and which items no entry
+  accepts and are listed by item, or not at all (`to_list`), are
+  voltages_reading.py's. The sweep counts those entries in a library of
+  its own (layout/signoff/shortfalls.py), which calls `cover` and repeats
+  which items to count by their item, since an edit of voltages_reading.py
+  reruns every block's voltage tests and sign-off tables. *Proposal:*
+  `voltages_reading.entries(report)`, which `to_list` and the sweep both
+  read, with the next change that reruns those tests anyway.
 
 ## Tooling and iteration time
 
@@ -2041,10 +2072,33 @@ history.
   the query environment graph", a target outside the query. What answered
   it was `deps(<the packages' :*> - <the tables' targets>) intersect
   //ic/ledare/layout/signoff:table`, empty, with the tables' targets'
-  `deps` as the control that finds it. *Proposal:* a script in tools/
+  `deps` as the control that finds it. Step 9 (!307) met it again:
+  `rdeps` over the current DAC's, the Miller OTA's and the StrongARM's
+  packages named every test of theirs, their checks' too, as depending on
+  the sweep's proto, where `deps(<test>) intersect //ic/ledare/sweep:*`
+  found it in four tools' tests and the qualification tables' checks
+  alone. *Proposal:* a script in tools/
   that lists the targets of named packages that depend on a label, by
   that intersection a package at a time, which a merge request's "what
   reruns" cites.
+- **A sweep doesn't say what each check cost a variant, or how many
+  sessions it simulated** (!307). Step 9's brief asked whether the new
+  columns cost a variant 10 % more and as many sessions. The sweep's wall
+  times couldn't say: at a load of 4 to 24, two variants of the inverter
+  on sky130A took 26 to 49 s with the same code, and the progress line
+  times a variant to the second. What answered it was print statements
+  timing each part of a variant, written for the measurement and removed
+  (`volts` 0.1 to 0.2 s of a variant's 6 to 12.5 s), and strace counting
+  ngspice's executions, which counted each session twice, its launcher's
+  (tools/ngspice) and the binary's, until !307's review saw it: 25
+  sessions a variant with the columns and without. The sweep's user and
+  system CPU time surprised too: two variants of the inverter on
+  gf180mcuD, 11 s of wall time, took 30 s of user time and 72 s of system
+  time, at a load of 5, which nothing here explains. *Proposal:* each
+  variant's report records how long each check took, and how many sessions
+  it simulated and how many it read from the run's shared results
+  (session_cache.py's `execute` can count both), which the progress line
+  prints.
 
 ## Deferred
 

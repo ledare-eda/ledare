@@ -4,7 +4,11 @@ that widens the second stage past `inverter_x3` places a cell that no
 target declares, which the sweep reports, as the buffer's children test
 would name it, and checks all the same; one whose first stage is at
 `inverter_x3`'s parameters, its widths and its well tap between the rows on
-sky130A, places a declared child's cell, and reports none."""
+sky130A, places a declared child's cell, and reports none. And, as a
+schematic_only sweep runs what needs no layout of the sign-off checks, the
+voltages and the resistor currents from the pool that it simulates for them,
+the electromigration check's, which ledare.bzl gives it (`--pool-check`),
+and the well bias, which sky130A answers unchecked."""
 
 from __future__ import annotations
 
@@ -23,7 +27,9 @@ from ic.ledare.sweep import sweep, sweep_pb2
 _ARGUMENTS = "_main/ic/blocks/buffer/buffer_sweep_arguments.args"
 
 # The schematics only, and the one test that simulates nothing, the area
-# of the layout that the layout generator draws.
+# of the layout that the layout generator draws; and of the sign-off checks
+# those that need no layout, which simulate the pool of the buffer's
+# activity.
 _SWEEP = """
 pdk: "sky130A"
 tests: "test_area"
@@ -85,6 +91,16 @@ class SweepBufferTest(unittest.TestCase):
             self.assertEqual(
                 [e.label for e in variant.schematic.expectations], ["area"]
             )
+            # The checks that read the pool and need no layout, from the
+            # pool that the sweep simulated for them; not the high-voltage
+            # wells, which read the drawn marker; and the well bias,
+            # unchecked on sky130A.
+            self.assertEqual(variant.voltages.error, "")
+            self.assertEqual(list(variant.voltages.activities), ["cycling"])
+            self.assertEqual(variant.resistor_currents.error, "")
+            self.assertFalse(variant.HasField("high_voltage_wells"))
+            self.assertEqual(list(variant.signoff.checked), [])
+            self.assertIn("well_bias", [u.hazard for u in variant.signoff.unchecked])
         self.assertGreater(
             wide.schematic.expectations[0].worst.value,
             base.schematic.expectations[0].worst.value,
@@ -92,6 +108,7 @@ class SweepBufferTest(unittest.TestCase):
         out = printed.getvalue()
         header = next(line for line in out.splitlines() if line.startswith("variant"))
         self.assertIn("undeclared", header.split())
+        self.assertEqual(header.split()[7:10], ["em", "signoff", "volts"])
         self.assertIn(
             "  second_wide: X2: made by ic.blocks.inverter.inverter:inverter at "
             "parameters that are no child's: they differ from second "

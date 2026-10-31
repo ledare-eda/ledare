@@ -364,6 +364,34 @@ py_library(
     ],
 )
 
+# What a sweep counts of the reports of the checks that read the
+# electromigration check's pool beside it, each report's shortfalls as the
+# target's known_violations keys them, which `_POOL_CHECKS` in
+# ic/ledare/ledare.bzl names (`shortfalls`): the sweep's alone, apart from
+# the checks' programs and tests, so that an edit of it reruns neither.
+py_library(
+    name = "shortfalls",
+    srcs = ["shortfalls.py"],
+    deps = [
+        ":high_voltage_wells_report_py_pb2",
+        ":resistor_currents_report_py_pb2",
+        ":voltages_reading",
+        ":voltages_report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "shortfalls_test",
+    size = "small",
+    srcs = ["shortfalls_test.py"],
+    deps = [
+        ":high_voltage_wells_report_py_pb2",
+        ":resistor_currents_report_py_pb2",
+        ":shortfalls",
+        ":voltages_report_py_pb2",
+    ],
+)
+
 # The check's parts against both descriptors' figures, with voltages made
 # up for it, and the action's program on the inverter of Ledare's
 # electromigration tests, simulated in process. Small: a few seconds.

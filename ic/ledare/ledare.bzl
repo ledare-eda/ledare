@@ -1163,9 +1163,10 @@ def ledare_block(
       (`name_signoff_table_arguments`) from the LedareBlockInfo of `name`
       and the reports.
     * `name_sweep`: a binary that checks variants of the block's parameters
-      against its spec, through layout and post-layout simulation if the
-      block has a layout, and reports the cells that a variant places that
-      no target declares, which `name_<pdk>_children` would fail for. See
+      against its spec, through layout, the sign-off checks and
+      post-layout simulation if the block has a layout, and reports the
+      cells that a variant places that no target declares, which
+      `name_<pdk>_children` would fail for. See
       ic/ledare/docs/sweeps.md. A rule writes its arguments
       (`name_sweep_arguments`) from the LedareBlockInfo of `name`, or of
       `name_library`, and of the blocks that it depends on.
@@ -2556,7 +2557,15 @@ def layout_matching_test(name, block, pdk, layout, known_violations = {}, parame
 #   test reads (decisions/verification.md, "A block of blocks is measured
 #   flat, ...");
 # - `memory`: what its action reserves, in MB (`single_cpu_action`);
-# - its action's mnemonic and progress message.
+# - its action's mnemonic and progress message;
+# - `shortfalls`: the library and the function of it that give the
+#   shortfalls in its report as the target's `known_violations` keys them,
+#   nothing listed, which a sweep counts in its `volts` column, as a sweep
+#   runs each check here but the one that plans the pool, whose column,
+#   `em`, it counts itself (the sweep's `--pool-check`;
+#   ic/ledare/sweep/sweep.py), and records each report in its field of the
+#   sweep's record named by the check's key (VariantReport in
+#   ic/ledare/sweep/sweep.proto); None for that one.
 _POOL_CHECKS = {
     "electromigration": struct(
         program = "//ic/ledare/layout/electromigration:main",
@@ -2569,6 +2578,7 @@ _POOL_CHECKS = {
         memory = 1024,
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
+        shortfalls = None,
     ),
     "high_voltage_wells": struct(
         program = "//ic/ledare/layout/signoff:high_voltage_wells_main",
@@ -2579,6 +2589,7 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "high_voltage_wells"),
     ),
     # The current that the PDK prefers in a resistor, a guideline beside
     # `resistor_currents`' figure, which the same code holds.
@@ -2591,6 +2602,7 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedarePreferredResistorCurrentsReport",
         progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "resistor_currents"),
     ),
     "resistor_currents": struct(
         program = "//ic/ledare/layout/signoff:resistor_currents_main",
@@ -2601,6 +2613,7 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareResistorCurrentsReport",
         progress_message = "Measuring the current in the resistors of %{label}",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "resistor_currents"),
     ),
     "voltages": struct(
         program = "//ic/ledare/layout/signoff:voltages_main",
@@ -2611,8 +2624,35 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareVoltagesReport",
         progress_message = "Measuring the voltages across the devices of %{label}",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "voltages"),
     ),
 }
+
+def _swept(checks):
+    """The checks of `_POOL_CHECKS` that a sweep runs, by their keys.
+
+    Those that it counts in its `volts` column: every one of `checks`,
+    `_POOL_CHECKS`, but that which plans the pool, the electromigration
+    check, whose column, `em`, the sweep measures itself. Fails for one that
+    reads the parent's children, whose arguments the sweep doesn't give a
+    check's program (ic/ledare/sweep/sweep.py, `pool_reports`).
+
+    Args:
+      checks: `_POOL_CHECKS`.
+
+    Returns:
+      The checks that a sweep runs, by their keys.
+    """
+    for check, traits in checks.items():
+        if not traits.plans and traits.children:
+            fail("_POOL_CHECKS: a sweep runs %s, which reads the parent's children, whose arguments it doesn't give the check's program: give them in ic/ledare/sweep/sweep.py's pool_reports first" % check)
+    return {check: traits for check, traits in checks.items() if not traits.plans}
+
+_SWEPT_POOL_CHECKS = _swept(_POOL_CHECKS)
+
+def _library_module(label):
+    """The Python module of `label`, a library of one module, by its name."""
+    return label.removeprefix("//").replace("/", ".").replace(":", ".")
 
 def _pool_report_impl(ctx):
     traits = _POOL_CHECKS[ctx.attr.check]
@@ -2977,7 +3017,7 @@ def _layout_checks(name, block, pdk):
         py_binary(
             name = tool,
             testonly = True,
-            main_module = traits.program.removeprefix("//").replace("/", ".").replace(":", "."),
+            main_module = _library_module(traits.program),
             deps = [
                 block,
                 traits.program,
@@ -3307,6 +3347,20 @@ def _sweep_arguments_impl(ctx):
             for flag, executable in zip(("magic", "netgen", "klayout"), executables)
         ]
         files += executables
+
+        # The checks that read the electromigration check's pool beside it,
+        # which the sweep runs as their actions do and counts in its `volts`
+        # column (`_SWEPT_POOL_CHECKS`).
+        args += [
+            "--pool-check=%s|%s|%s:%s|%s" % (
+                check,
+                _library_module(traits.program),
+                _library_module(traits.shortfalls[0]),
+                traits.shortfalls[1],
+                "cells" if traits.cells else "",
+            )
+            for check, traits in _SWEPT_POOL_CHECKS.items()
+        ]
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
@@ -3319,10 +3373,12 @@ def _sweep_arguments_impl(ctx):
 # each process, and its children on each, from its LedareBlockInfo; the
 # label, declared generator and source modules of each other block that it
 # depends on, which the `_depended_on` aspect gathers, as for the children
-# test; and with a layout, the tools that check it. With the files in its
-# runfiles. The macro gives the tools only to a block with a layout, which
-# it knows when BUILD files load, so that a sweep without a layout doesn't
-# depend on them.
+# test; and with a layout, the tools that check it and the checks that read
+# the electromigration check's pool beside it, each by its key, its
+# program's main module, the function that gives its report's shortfalls
+# and whether it reads the cells. With the files in its runfiles. The macro
+# gives the tools only to a block with a layout, which it knows when BUILD
+# files load, so that a sweep without a layout doesn't depend on them.
 _sweep_arguments = rule(
     implementation = _sweep_arguments_impl,
     attrs = {
@@ -3590,7 +3646,14 @@ def _block_checks(
         deps = [
             block,
             "//ic/ledare/sweep",
-        ] + ["//ic/ledare/pdk:" + pdk for pdk in processes],
+        ] + ["//ic/ledare/pdk:" + pdk for pdk in processes] + (list({
+            # The programs of the checks that read the pool beside the
+            # electromigration check, and what counts their shortfalls
+            # (`_SWEPT_POOL_CHECKS`).
+            label: None
+            for traits in _SWEPT_POOL_CHECKS.values()
+            for label in (traits.program, traits.shortfalls[0])
+        }) if layout else []),
     )
 
 def _qualification_table(name, table, reports):

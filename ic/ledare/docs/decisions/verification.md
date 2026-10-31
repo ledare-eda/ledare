@@ -43,8 +43,11 @@ verdict. As of a spec check,
 targets, calls the functions that the actions call,
 `drc_check.drc_report`, `lvs_check.extract_verified` (LVS and the
 extraction), `check.symmetry_report`, given the spec's class,
-`matching.report` and `measure_layout`, without what the block lists, as
-before. *Rejected:* the checks in their tests,
+`matching.report`, `measure_layout` and the sign-off checks' `measure`
+(layout/signoff/main.py), and runs the programs of the checks that read
+the electromigration check's pool beside it by their `main`, given the
+variant's pool, without what the block lists, as before (specs.md, "A
+sweep has two sign-off columns, ..."). *Rejected:* the checks in their tests,
 writing to the undeclared outputs (no other target can read a test's
 outputs, so the table could be checked only by hand, from
 `bazel-testlogs`, which keeps the last report that passed); a test that
@@ -273,23 +276,30 @@ the pool adds its key to `CHECKS` and `_POOL_CHECKS` and writes its
 report, its measuring and its `measure`, its verdict with a command of
 reading.py and its line of the sign-off table (`_TABLE_CHECKS`), as the
 guideline of a resistor's current did, with the resistor current check's
-report, measuring and verdict, given its key. *Rejected:* each check its
-own copy, as 6c left the voltage check's (four copies of the opt-out's
-verdict, two of the program and two pairs of rules, which differed only in
-their names); the electromigration check's program on pool.py (it plans
-the pool too, and the planning action runs it, so an edit of how a reader
-reads the pool would rerun every block's planning); its measuring on
-pool_measuring.py (its `declare` records the steered states too, every PDK
-gives its limits, its errors include `FingerError`, and its figures hold
-no tolerance); one skeleton of `measure_target` (the checks differ in what
-they read before the pool and in what stops them early: a skeleton would
-take a hook for each); one skeleton of the tests' verdicts beyond the
-opt-out (the electromigration test's steered states, a report that
-measured nothing, its children); a name for people beside the key in the
-opt-out's failure (two names for one check, where the key is what the
-target writes); the tolerance in one module with the measuring steps
-(the voltage test, which holds a node within its tolerance, would load
-the checks' measuring).
+report, measuring and verdict, given its key; and, for a sweep's `volts`
+column, which runs and counts every check of `_POOL_CHECKS` but the
+electromigration check without naming one, names there the function that
+gives its report's shortfalls as `known_violations` keys them
+(`shortfalls`, signoff/shortfalls.py), and gives its report a field of the
+sweep's record by its key (VariantReport in ic/ledare/sweep/sweep.proto);
+one that reads the parent's children, whose arguments the sweep doesn't
+give, ledare.bzl refuses (specs.md, "A sweep has two sign-off columns,
+..."). *Rejected:* each check its own copy, as 6c left the voltage check's
+(four copies of the opt-out's verdict, two of the program and two pairs of
+rules, which differed only in their names); the electromigration check's
+program on pool.py (it plans the pool too, and the planning action runs
+it, so an edit of how a reader reads the pool would rerun every block's
+planning); its measuring on pool_measuring.py (its `declare` records the
+steered states too, every PDK gives its limits, its errors include
+`FingerError`, and its figures hold no tolerance); one skeleton of
+`measure_target` (the checks differ in what they read before the pool and
+in what stops them early: a skeleton would take a hook for each); one
+skeleton of the tests' verdicts beyond the opt-out (the electromigration
+test's steered states, a report that measured nothing, its children); a
+name for people beside the key in the opt-out's failure (two names for one
+check, where the key is what the target writes); the tolerance in one
+module with the measuring steps (the voltage test, which holds a node
+within its tolerance, would load the checks' measuring).
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
 opt-out a key of `unchecked`; no check adds an attribute of its own
@@ -2431,8 +2441,9 @@ unless the target's `known_violations` lists for `voltages` the node that
 puts it over its figure and the cause, or, where no node does, its item,
 with the worst ratio that it accepts ("A finding keeps every node that may
 put it where it is worst, ..."; `CHECKS` marks it a check of a layout, as
-only `_layout_checks` makes it; step 9's `schematic_only` sweep, which
-runs it without a layout, will need it made apart from them); a parent's
+only `_layout_checks` makes it; a `schematic_only` sweep runs its program
+without a layout, which reads no listing: specs.md, "A sweep has two
+sign-off columns, ..."); a parent's
 devices are measured flat, a child's among them, and the parent lists what
 falls short of them, as its states are its own. A target whose spec
 declares no DC state and no activity, or that has no spec, states no
