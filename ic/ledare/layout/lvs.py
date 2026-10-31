@@ -4,7 +4,7 @@ the LVS test and the post-layout spec test of a block read.
 Usage (see ic/ledare/ledare.bzl):
 
     lvs --gds=<path> --spice=<path> --pdk=gf180mcuD --magic=<path>
-        --netgen=<path> --report=<lvs_report.binarypb> --netgen_report=<path>
+        --netgen=<path> --report=<lvs_report.binpb> --netgen_report=<path>
 
 Writes an LvsReport, and netgen's report, whether or not the layout matches;
 fails only if a tool does.

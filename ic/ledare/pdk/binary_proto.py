@@ -38,12 +38,12 @@ _NOT_IN_DESCRIPTOR = re.compile(
 
 def _signoff_file(descriptor: str) -> str:
     """The sign-off file beside the descriptor at path `descriptor`."""
-    return Path(descriptor).name.removesuffix(".textproto") + "_signoff.textproto"
+    return Path(descriptor).name.removesuffix(".txtpb") + "_signoff.txtpb"
 
 
 def _descriptor(signoff: str) -> str:
     """The descriptor beside the sign-off file at path `signoff`."""
-    return Path(signoff).name.removesuffix("_signoff.textproto") + ".textproto"
+    return Path(signoff).name.removesuffix("_signoff.txtpb") + ".txtpb"
 
 
 def _misplaced(message: Message, text: str, source: str) -> list[str]:

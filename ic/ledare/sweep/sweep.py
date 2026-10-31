@@ -2,7 +2,7 @@
 layout and post-layout simulation. The main module of `ledare_block`'s
 `name_sweep` targets; see ic/ledare/docs/sweeps.md.
 
-    bazel run //ic/blocks/strongarm:strongarm_sweep -- my_sweep.textproto
+    bazel run //ic/blocks/strongarm:strongarm_sweep -- my_sweep.txtpb
 
 Worker processes check variants, reusing each worker for several variants
 when --jobs is greater than one: the schematic's spec tests, then (with a
@@ -412,7 +412,7 @@ def _check_variant(
     base = parameters.parse(path.read_text(), generator.parameters_type, str(path))
     params = merged(base, variant.parameters, f"variant {variant.name}", variant.clear)
     report.parameters = text_format.MessageToString(params)
-    (directory / "parameters.textproto").write_text(report.parameters)
+    (directory / "parameters.txtpb").write_text(report.parameters)
     requirements = requirements_lib.read(
         spec_class,
         block.requirements_files.get(sweep.pdk),
@@ -799,7 +799,7 @@ def run(
     `workers` conditions at a time, the variants sharing their sessions'
     results through a directory of `output` of the run's own
     (`_shared_sessions`). Writes each variant's files to its directory in
-    `output`, and the report so far to `report.textproto` there whenever a
+    `output`, and the report so far to `report.txtpb` there whenever a
     variant finishes. Prints progress. Raises SweepError where another
     sweep is running into `output`."""
     if sweep.pdk not in block.parameters_files:
@@ -919,7 +919,7 @@ def _run(
         )
         del report.variants[:]
         report.variants.extend(reports[v.name] for v in todo if v.name in reports)
-        (output / "report.textproto").write_text(text_format.MessageToString(report))
+        (output / "report.txtpb").write_text(text_format.MessageToString(report))
 
     # If a worker process dies (usually killed for lack of memory), the pool
     # breaks and its unfinished variants are lost: check them again with half
@@ -952,7 +952,7 @@ def _run(
             )
     del report.variants[:]
     report.variants.extend(reports[variant.name] for variant in todo)
-    (output / "report.textproto").write_text(text_format.MessageToString(report))
+    (output / "report.txtpb").write_text(text_format.MessageToString(report))
     return report
 
 

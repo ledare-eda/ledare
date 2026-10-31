@@ -117,11 +117,11 @@ py_test(
     size = "small",
     srcs = ["geometry_golden_test.py"],
     args = [
-        "--golden=$(rlocationpath geometry_golden.textproto)",
-        "--source=ic/ledare/layout/routing/geometry_golden.textproto",
+        "--golden=$(rlocationpath geometry_golden.txtpb)",
+        "--source=ic/ledare/layout/routing/geometry_golden.txtpb",
         "--target=//ic/ledare/layout/routing:geometry_golden_test",
     ],
-    data = ["geometry_golden.textproto"],
+    data = ["geometry_golden.txtpb"],
     tags = ["layout_golden"],
     deps = [
         ":segment_cases",

@@ -10,7 +10,7 @@ guidelines that its deck doesn't code. The user decided on 2026-10-30 to hold
 them on matched devices alone, where a cut's resistance varying matters, and
 to have the rows draw them there. On gf180mcuD a matched device's cuts are
 its contacts, under Metal1 straps, so its descriptor's answer holds CO.6iii
-alone (gf180mcuD.textproto): the user left a strap's first via out of the
+alone (gf180mcuD.txtpb): the user left a strap's first via out of the
 device's cuts on 2026-10-31, and holding Vn.3iii and Vn.4iii there is a
 follow-up, to measure first. The check reads the cell flat, its
 children's shapes with its own, as the matching test reads a placed block's

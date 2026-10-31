@@ -5,7 +5,7 @@ the comparator (the column, the comparator's clock, smallest input and
 offset, the load, the gain, the outputs' common mode, the large input and
 the offsets) and the limits on the supply current and the area, are the
 requirements (`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`,
-and `requirements/<pdk>.textproto`), whose comments say where each comes
+and `requirements/<pdk>.txtpb`), whose comments say where each comes
 from: the preamplifier's (ic/blocks/preamp), on sky130A. The bandwidth and
 the offset's limit are derived from them.
 """

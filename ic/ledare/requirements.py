@@ -18,15 +18,15 @@ a misspelled field, an ill-typed value, or a required field that both
 leave out, fails the build, naming the block and the process; for a block
 without either, it checks that its spec needs none. It writes the
 requirements that every target of the block reads,
-`<name>_<pdk>_requirements.textproto`. A ledare_variant's file and values
+`<name>_<pdk>_requirements.txtpb`. A ledare_variant's file and values
 merge over its block's built requirements on the process, the file as a
 sweep's variant merges (`parameters.replaced`) and the values over that,
 and may change any of them. See ic/ledare/ledare.bzl.
 
 Usage:
 
-    requirements --spec=module:Class [--file=<requirements.textproto>]
-                 [--values=<json>] --source=<name> --out=<out.textproto>
+    requirements --spec=module:Class [--file=<requirements.txtpb>]
+                 [--values=<json>] --source=<name> --out=<out.txtpb>
                  [--variant-of=<block's target> --base=<textproto>]
 """
 

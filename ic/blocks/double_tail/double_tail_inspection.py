@@ -71,9 +71,7 @@ def main() -> None:
             layers=("m1", "m2", "m3", "m4", "via1", "via2", "via3"),
             radius_nm=args.radius_nm,
         )
-        (args.out / (net + ".textproto")).write_text(
-            text_format.MessageToString(report)
-        )
+        (args.out / (net + ".txtpb")).write_text(text_format.MessageToString(report))
         print(describe(report), flush=True)
     gds.write(target.finish(), target.tech, args.out / "layout.gds")
 

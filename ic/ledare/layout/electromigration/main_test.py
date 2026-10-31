@@ -43,9 +43,9 @@ class _Files:
         self.cells.write_bytes(cell.library("gf180mcuD").SerializeToString())
         self.circuit = directory / "circuit.binpb"
         self.circuit.write_bytes(package.SerializeToString())
-        self.parameters = directory / "parameters.textproto"
+        self.parameters = directory / "parameters.txtpb"
         self.parameters.write_text(text_format.MessageToString(units.um(2)))
-        self.requirements = directory / "requirements.textproto"
+        self.requirements = directory / "requirements.txtpb"
         self.requirements.write_text(
             text_format.MessageToString(Use(lifetime=lifetime()))
         )
@@ -108,7 +108,7 @@ class CommandTest(unittest.TestCase):
     def _report(self) -> verification_pb2.ElectromigrationReport:
         """The report that the action writes, of the inverter whose spec
         declares no DC state and no activity."""
-        report = self.directory / "electromigration_report.binarypb"
+        report = self.directory / "electromigration_report.binpb"
         status = main(
             [
                 "report",
@@ -136,13 +136,13 @@ class CommandTest(unittest.TestCase):
             status = reading.main(
                 [
                     "electromigration",
-                    f"--report={self.directory / 'electromigration_report.binarypb'}",
+                    f"--report={self.directory / 'electromigration_report.binpb'}",
                     "--block=//t:inverter",
                     *extra,
                 ]
             )
         report = text_format.Parse(
-            (outputs / "electromigration_report.textproto").read_text(),
+            (outputs / "electromigration_report.txtpb").read_text(),
             verification_pb2.ElectromigrationReport(),
         )
         return status, printed.getvalue(), report
@@ -190,7 +190,7 @@ class CommandTest(unittest.TestCase):
     def test_an_empty_report_fails(self) -> None:
         """A report that names no cell, which no action writes whole, is
         refused rather than read as a pass."""
-        empty = self.directory / "empty.binarypb"
+        empty = self.directory / "empty.binpb"
         empty.write_bytes(b"")
         with self.assertRaisesRegex(ValueError, "is no ElectromigrationReport"):
             reading.main(

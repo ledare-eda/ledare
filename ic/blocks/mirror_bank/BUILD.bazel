@@ -6,8 +6,8 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 proto_library(
@@ -63,8 +63,8 @@ ledare_block(
     layout = "mirror_bank_layout:mirror_bank_layout",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "mirror_bank_spec:MirrorBankSpec",
     deps = [
@@ -79,7 +79,7 @@ ledare_block(
 # of simulation; the sweep checks them through DRC, LVS and the whole spec on
 # demand (qualification/README.md):
 #   bazel run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
-#     ic/blocks/mirror_bank/qualification/<pdk>.textproto
+#     ic/blocks/mirror_bank/qualification/<pdk>.txtpb
 
 # The step's waveform reductions and stimulus, including time-step
 # convergence on both PDKs.

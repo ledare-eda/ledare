@@ -52,14 +52,14 @@ class BlockTest(unittest.TestCase):
         # block's own parameter file, which nothing merges over, written
         # again, and its requirements, built from its file.
         path = sized_parameters.parameters_file("gf180mcuD")
-        self.assertEqual(path.name, "sized_gf180mcuD_parameters.textproto")
+        self.assertEqual(path.name, "sized_gf180mcuD_parameters.txtpb")
         self.assertEqual(
             parameters.parse(path.read_text(), SizedParameters),
             sized_parameters.parameters("gf180mcuD"),
         )
         self.assertEqual(
             sized_parameters.requirements_file("gf180mcuD").name,
-            "sized_gf180mcuD_requirements.textproto",
+            "sized_gf180mcuD_requirements.txtpb",
         )
 
     def test_another_process(self) -> None:
@@ -82,7 +82,7 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(p.fingers, 1)
         self.assertEqual(
             sized_long_parameters.parameters_file("gf180mcuD").name,
-            "sized_long_gf180mcuD_parameters.textproto",
+            "sized_long_gf180mcuD_parameters.txtpb",
         )
 
     def test_its_blocks_requirements(self) -> None:
@@ -104,7 +104,7 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(r.max_level.volts, 1.5)
         self.assertEqual(
             required_high_parameters.requirements_file("gf180mcuD").name,
-            "required_high_gf180mcuD_requirements.textproto",
+            "required_high_gf180mcuD_requirements.txtpb",
         )
 
 

@@ -137,16 +137,16 @@ def _arguments(
 ) -> list[str]:
     """The runner's arguments for shard `shard` of `shards` of a check of
     `spec_class` on `block`, both in `module`, as a report action passes
-    them, writing `report_<shard>.textproto` in `directory`."""
-    (directory / "parameters.textproto").write_text("")
+    them, writing `report_<shard>.txtpb` in `directory`."""
+    (directory / "parameters.txtpb").write_text("")
     return [
         f"--generator={module}:{block}",
         f"--spec={module}:{spec_class.__name__}",
         "--input-paths",
-        f"--parameters-file={directory / 'parameters.textproto'}",
+        f"--parameters-file={directory / 'parameters.txtpb'}",
         "--pdk=sky130A",
         "--block=//test:resistor",
-        f"--report={directory / f'report_{shard}.textproto'}",
+        f"--report={directory / f'report_{shard}.txtpb'}",
         f"--shard-index={shard}",
         f"--shard-count={shards}",
     ]
@@ -168,7 +168,7 @@ def _check(
         )
     assert code == 0, printed.getvalue()
     assert printed.getvalue() == "", printed.getvalue()
-    return directory / f"report_{shard}.textproto"
+    return directory / f"report_{shard}.txtpb"
 
 
 def _unplaceable() -> Block:
@@ -286,7 +286,7 @@ class ReportActionTest(unittest.TestCase):
                 directory = Path(tempfile.mkdtemp())
                 with self.assertRaises(type(error)):
                     runner.main(_arguments(directory, _TransientSpec))
-                self.assertFalse((directory / "report_0.textproto").exists())
+                self.assertFalse((directory / "report_0.txtpb").exists())
         # What doesn't come of one is recorded.
         _TransientSpec.error = ValueError("a deterministic failure")
         report = _read(_check(Path(tempfile.mkdtemp()), _TransientSpec))
@@ -312,7 +312,7 @@ class ReportActionTest(unittest.TestCase):
                 check=True,
                 capture_output=True,
             )
-            return (directory / "report_0.textproto").read_bytes()
+            return (directory / "report_0.txtpb").read_bytes()
 
         first, second = report("0"), report("0")
         self.assertIn(b"no such nets: {", first)
@@ -392,7 +392,7 @@ class SpecTestTest(unittest.TestCase):
 
     def test_reports_of_two_checks_are_refused(self) -> None:
         path = _check(Path(tempfile.mkdtemp()), _PassingSpec)
-        other = path.with_name("other.textproto")
+        other = path.with_name("other.txtpb")
         report = _read(path)
         report.pdk = "gf180mcuD"
         other.write_text(text_format.MessageToString(report))

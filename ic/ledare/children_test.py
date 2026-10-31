@@ -562,7 +562,7 @@ class CoolerTest(unittest.TestCase):
         field, an empty path for a child that states no lifetime; a use of
         no child, two of one, or a child without one is an error."""
         directory = Path(tempfile.mkdtemp())
-        path = directory / "requirements.textproto"
+        path = directory / "requirements.txtpb"
         path.write_text(text_format.MessageToString(_lifetime(125)))
         spec = f"{__name__}:_LifetimeSpec"
         used = child_lib.with_uses(
@@ -604,16 +604,16 @@ class MainTest(unittest.TestCase):
         the child's temperatures, each in its requirements, else neither
         with an electromigration check."""
         directory = Path(tempfile.mkdtemp())
-        parent = directory / "parent.textproto"
+        parent = directory / "parent.txtpb"
         parent.write_text(text_format.MessageToString(units.nm(length)))
-        child = directory / "stage.textproto"
+        child = directory / "stage.txtpb"
         child.write_text(text_format.MessageToString(_SHORT))
         given: list[str] = ["--unchecked=electromigration|it has no layout"]
         stated = ""
         if uses is not None:
             files = []
             for name, celsius in zip(("parent", "child"), uses):
-                path = directory / f"{name}_requirements.textproto"
+                path = directory / f"{name}_requirements.txtpb"
                 path.write_text(text_format.MessageToString(_lifetime(celsius)))
                 files.append(path)
             given = [

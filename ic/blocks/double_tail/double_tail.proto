@@ -26,7 +26,7 @@ message DoubleTailParameters {
 // What a use requires of the double tail: what the SAR ADC states about its
 // comparator (SAR_ADC in ic/blocks/cdac/requirements/sar_adc.bzl, which
 // BUILD puts here), as for the StrongARM, whose alternative it is, and the
-// conditions and limits of its own, which requirements/<pdk>.textproto
+// conditions and limits of its own, which requirements/<pdk>.txtpb
 // give.
 message DoubleTailRequirements {
   // The most width of the cell: the capacitor array's column, on whose top

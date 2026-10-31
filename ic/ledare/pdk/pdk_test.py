@@ -188,7 +188,7 @@ class SignoffTest(unittest.TestCase):
         answers = signoff_pb2.Signoff()
         answers.voltages.unchecked.reason = "toy's"
         with self.assertRaisesRegex(
-            pdk.PdkError, "toy_signoff.textproto answers voltages, which programs"
+            pdk.PdkError, "toy_signoff.txtpb answers voltages, which programs"
         ):
             signoff.whole(pdk_pb2.Pdk(name="toy"), answers)
         descriptor = pdk_pb2.Pdk(name="toy")

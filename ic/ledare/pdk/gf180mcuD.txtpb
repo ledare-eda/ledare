@@ -653,7 +653,7 @@ layout {
 # cuts, by which the rows draw; the voltages, which cap the supplies that a
 # test states; and the electromigration limits, which the pool's planner
 # reads (pdk.py). The other hazards, which only checks and tests read, are
-# answered in gf180mcuD_signoff.textproto (decisions/pdks_and_tools.md, "A
+# answered in gf180mcuD_signoff.txtpb (decisions/pdks_and_tools.md, "A
 # sign-off answer is in a file that only its readers load"). Each is
 # answered by the figures that Ledare's check reads, with their source and
 # each with a comment naming its rule.
@@ -731,7 +731,7 @@ signoff {
   # well as |V_GS| and |V_GD|, and V_DS at most Vddmax, 1.1 of the supply,
   # for hot carriers (14.1.2 and 14.1.4.1). The gate may exceed its DC
   # maximum periodically, at a duty cycle that TDDB lifetime would set and
-  # that the manual doesn't give (`aging`, in gf180mcuD_signoff.textproto).
+  # that the manual doesn't give (`aging`, in gf180mcuD_signoff.txtpb).
   # It gives no figure for a junction's forward or reverse bias (LU.9 and
   # LU.10 say it in words).
   # Breakdown is no hazard of its own: the manual's BVDSS, BVox and

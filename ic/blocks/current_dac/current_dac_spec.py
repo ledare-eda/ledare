@@ -9,7 +9,7 @@ README.md for the budgets and the limits of this receiver model.
 What a use requires, the receiver's range and resistance and the limits
 on the linearity, the gain and offset, the mismatch, the current and its
 headroom, the updates' settling and drive energy and the area, are the
-requirements (`requirements/<pdk>.textproto`), whose comments say where
+requirements (`requirements/<pdk>.txtpb`), whose comments say where
 each comes from.
 """
 

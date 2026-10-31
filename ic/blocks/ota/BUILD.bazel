@@ -7,8 +7,8 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 proto_library(
@@ -79,11 +79,11 @@ ledare_block(
         "sky130A": _OTA_MISMATCHES,
     },
     layout = "ota_layout:ota_layout",
-    layout_golden = "golden/ota_layout_golden.textproto",
+    layout_golden = "golden/ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     signoff_table = "signoff/ota.md",
     spec = "ota_spec:OtaSpec",
@@ -104,21 +104,21 @@ ledare_variant(
         "gf180mcuD": _OTA_FAST_GF180,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
-    layout_golden = "golden/ota_fast_layout_golden.textproto",
+    layout_golden = "golden/ota_fast_layout_golden.txtpb",
     parameters_files = {
-        "gf180mcuD": "parameters/ota_fast/gf180mcuD.textproto",
-        "sky130A": "parameters/ota_fast/sky130A.textproto",
+        "gf180mcuD": "parameters/ota_fast/gf180mcuD.txtpb",
+        "sky130A": "parameters/ota_fast/sky130A.txtpb",
     },
     requirements_files = {
-        "gf180mcuD": "requirements/ota_fast/gf180mcuD.textproto",
-        "sky130A": "requirements/ota_fast/sky130A.textproto",
+        "gf180mcuD": "requirements/ota_fast/gf180mcuD.txtpb",
+        "sky130A": "requirements/ota_fast/sky130A.txtpb",
     },
     signoff_table = "signoff/ota_fast.md",
 )
 
 _LOW_OFFSET_PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/ota_low_offset/gf180mcuD.textproto",
-    "sky130A": "parameters/ota_low_offset/sky130A.textproto",
+    "gf180mcuD": "parameters/ota_low_offset/gf180mcuD.txtpb",
+    "sky130A": "parameters/ota_low_offset/sky130A.txtpb",
 }
 
 # The same OTA, sized for a low offset from mismatch: its own spec,
@@ -145,11 +145,11 @@ ledare_block(
         }},
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
-    layout_golden = "golden/ota_low_offset_layout_golden.textproto",
+    layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
     requirements_files = {
-        "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.textproto",
-        "sky130A": "requirements/ota_low_offset/sky130A.textproto",
+        "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
+        "sky130A": "requirements/ota_low_offset/sky130A.txtpb",
     },
     signoff_table = "signoff/ota_low_offset.md",
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",

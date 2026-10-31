@@ -844,7 +844,7 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         args.known, (DRC, *(hazard for hazard, _ in catalogue.hazards(answers)))
     )
     listed = {key: items for key, items in known.items() if items}
-    _write(report, outputs / "drc_report.textproto")
+    _write(report, outputs / "drc_report.txtpb")
     shutil.copytree(_runfile(args.files), outputs / "drc", dirs_exist_ok=True)
     lyrdb = outputs / "drc" / "drc.lyrdb"
     checked = eda.read_klayout_categories(lyrdb) if lyrdb.exists() else []
@@ -878,7 +878,7 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
 
 def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
     report = _read(verification_pb2.LvsReport, args.report)
-    _write(report, outputs / "lvs_report.textproto")
+    _write(report, outputs / "lvs_report.txtpb")
     shutil.copyfile(_runfile(args.netgen_report), outputs / "lvs.report")
     print(f"LVS of {report.cell} on {report.pdk}: {report.result}")
     if not report.properties_match:
@@ -895,7 +895,7 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
     drops."""
     report = _read(verification_pb2.SymmetryReport, args.report)
     problems = symmetry_problems(report, symmetry_listing(args.known, args.unchecked))
-    _write(report, outputs / "symmetry_report.textproto")
+    _write(report, outputs / "symmetry_report.txtpb")
     print(symmetry_summary(report))
     if problems:
         print("\nThe symmetry check fails:")
@@ -913,7 +913,7 @@ def check_matching(args: argparse.Namespace, outputs: Path) -> bool:
     # fails the test.
     if not report.error:
         matching_reading.mark_known(report, matching_reading.known_rules(args.known))
-    _write(report, outputs / "matching_report.textproto")
+    _write(report, outputs / "matching_report.txtpb")
     print(matching_reading.summary(report))
     found = matching_reading.problems(report)
     if found:
@@ -934,7 +934,7 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
         electromigration.known_wires(args.known),
         electromigration.known_children(args.known_child),
     )
-    _write(report, outputs / "electromigration_report.textproto")
+    _write(report, outputs / "electromigration_report.txtpb")
     print(electromigration.summary(report))
     if problems:
         print("\nThe electromigration check fails:")
@@ -954,7 +954,7 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
         pool_reading.opted_out(args.unchecked, voltages_reading.CHECK),
         known,
     )
-    _write(report, outputs / "voltages_report.textproto")
+    _write(report, outputs / "voltages_report.txtpb")
     print(voltages_reading.summary(report))
     if problems:
         print("\nThe voltage check fails:")
@@ -1101,7 +1101,7 @@ def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
         ).items()
         if items
     }
-    _write(report, outputs / "signoff_report.textproto")
+    _write(report, outputs / "signoff_report.txtpb")
     print(signoff_summary(report, known, answers))
     problems = signoff_problems(report, known)
     if problems:
@@ -1125,7 +1125,7 @@ def check_resistor_currents(args: argparse.Namespace, outputs: Path) -> bool:
         pool_reading.known(args.known, check),
         check,
     )
-    _write(report, outputs / f"{check}_report.textproto")
+    _write(report, outputs / f"{check}_report.txtpb")
     print(resistor_currents_reading.summary(report, check))
     if problems:
         print(f"\nThe {resistor_currents_reading.NAMES[check]} check fails:")
@@ -1144,7 +1144,7 @@ def check_high_voltage_wells(args: argparse.Namespace, outputs: Path) -> bool:
         pool_reading.opted_out(args.unchecked, high_voltage_wells_reading.CHECK),
         pool_reading.known(args.known, high_voltage_wells_reading.CHECK),
     )
-    _write(report, outputs / "high_voltage_wells_report.textproto")
+    _write(report, outputs / "high_voltage_wells_report.txtpb")
     print(high_voltage_wells_reading.summary(report))
     if problems:
         print("\nThe high-voltage wells' check fails:")

@@ -217,7 +217,7 @@ class DatasheetTest(unittest.TestCase):
                 _REPORT.replace("4.4e-11", value), spec_report_pb2.SpecReport()
             )
         )
-        path = root / "report.textproto"
+        path = root / "report.txtpb"
         path.write_text(text_format.MessageToString(sweep))
         return path
 
@@ -227,7 +227,7 @@ class DatasheetTest(unittest.TestCase):
             self._sweep(root)
             output = root / "datasheet.md"
             args = [
-                "report.textproto",
+                "report.txtpb",
                 "--sweep-variant=base",
                 "--output",
                 "datasheet.md",
@@ -255,14 +255,14 @@ class DatasheetTest(unittest.TestCase):
         that an earlier build left."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "spec_report.textproto").write_text(_REPORT)
+            (root / "spec_report.txtpb").write_text(_REPORT)
             printed = io.StringIO()
             with (
                 mock.patch.dict(os.environ, {"BUILD_WORKING_DIRECTORY": directory}),
                 contextlib.redirect_stderr(printed),
                 self.assertRaises(SystemExit),
             ):
-                datasheet.main(["spec_report.textproto", "--output", "datasheet.md"])
+                datasheet.main(["spec_report.txtpb", "--output", "datasheet.md"])
             self.assertIn("_qualification_table", printed.getvalue())
             self.assertFalse((root / "datasheet.md").exists())
 

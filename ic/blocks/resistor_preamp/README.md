@@ -80,7 +80,7 @@ These conditions and limits are the block's requirements
 comes from: the behavioral limits above are what the SAR ADC states about
 the preamplifier and the comparator, `SAR_ADC`'s, which the preamplifier
 takes on gf180mcuD, and the supply current and the area are in
-`requirements/sky130A.textproto`. The bandwidth and the offset's limit
+`requirements/sky130A.txtpb`. The bandwidth and the offset's limit
 are derived. How the tests measure stays in the spec: the conditions, the
 inputs at half the supply, the settling in half a clock period, the
 supply current within 10 % of the bias's, the bias nodes between ground
@@ -502,9 +502,9 @@ that draws, which on sky130A `replica_long_bias` doesn't:
 
 ```sh
 bazel run //ic/blocks/resistor_preamp:resistor_preamp_sweep -- \
-  ic/blocks/resistor_preamp/sweeps/bias.textproto
+  ic/blocks/resistor_preamp/sweeps/bias.txtpb
 bazel run //ic/blocks/resistor_preamp:resistor_preamp_sweep -- \
-  ic/blocks/resistor_preamp/sweeps/load.textproto
+  ic/blocks/resistor_preamp/sweeps/load.txtpb
 ```
 
 All three fixed-bias load variants pass the deterministic checks at all

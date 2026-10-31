@@ -166,7 +166,7 @@ Measured with the repository's pinned PDKs, extractor and simulator, the
 worst over corners and temperatures, with GF180MCU's 6 µm units and
 SKY130's 19 µm (14 µm at 2 + 2), GF180MCU's on 2026-10-29 and SKY130's on
 2026-10-30, SKY130's authored construction's by its sweep given its
-layout (`qualification/sky130A_authored.textproto`; the record's
+layout (`qualification/sky130A_authored.txtpb`; the record's
 "Reproduce"):
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
@@ -226,7 +226,7 @@ A picture's `width` sizes wires from `m2` up only, and a via that lands
 on a terminal is one cut, so gf180mcuD's pictures leave each head by two
 landings and run the chain on `m2` (see [Layout](#layout)), and the
 parameters state the chain's wires from `m2` up 0.46 µm wide
-(`wire_width`; `parameters/gf180mcuD.textproto` has the arithmetic). A
+(`wire_width`; `parameters/gf180mcuD.txtpb` has the arithmetic). A
 head's contacts are one row across its strip, so a wider strip, which
 holds more, draws as much more current at a length: 6 µm units lower the
 current to 256 µA (192 µA at 2 + 2). The electromigration test

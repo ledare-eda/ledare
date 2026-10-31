@@ -40,13 +40,13 @@ bazelisk:
 ```sh
 for pdk in gf180mcuD sky130A; do
   timeout 1800s bazelisk run //ic/blocks/voltage_divider:voltage_divider_sweep -- \
-    ic/blocks/voltage_divider/qualification/$pdk.textproto \
+    ic/blocks/voltage_divider/qualification/$pdk.txtpb \
     --out scratch/divider_qualification/$pdk
 done
 ```
 
 It takes about 10 s on GF180 and half a minute on SKY130. Each directory
-contains `report.textproto` (`ledare.SweepReport`), each variant's
+contains `report.txtpb` (`ledare.SweepReport`), each variant's
 complete parameters, GDS, extracted SPICE and verification logs. The
 sweeps run the complete spec (ratio and current over corners and
 temperatures, total resistance and area) before and after extraction,
@@ -54,12 +54,12 @@ with DRC, LVS and the electromigration check.
 
 The authored construction's SKY130 figures beside the pictures', in
 "Nominal measurements" below and the README's "Layout", come from the
-same sweep of `sky130A_authored.textproto`, the two qualified variants,
+same sweep of `sky130A_authored.txtpb`, the two qualified variants,
 given its layout, which draws every variant of a run:
 
 ```sh
 timeout 1800s bazelisk run //ic/blocks/voltage_divider:voltage_divider_sweep -- \
-  ic/blocks/voltage_divider/qualification/sky130A_authored.textproto \
+  ic/blocks/voltage_divider/qualification/sky130A_authored.txtpb \
   --layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout \
   --out scratch/divider_qualification/sky130A_authored
 ```
@@ -163,7 +163,7 @@ exceeded GF180's area limit.
 At the parameter files' sizes, from the same sweep, with the authored
 construction's beside them, of 2026-10-29 on GF180 (6 um units) and
 2026-10-30 on SKY130 (19 um units; the authored construction's by
-`sky130A_authored.textproto`, "Reproduce" above), but the picture's GF180
+`sky130A_authored.txtpb`, "Reproduce" above), but the picture's GF180
 ratio error, its target's of 2026-10-31, after step 8c's metal around the
 matched contacts; the authored construction's GF180 figures are before
 it:

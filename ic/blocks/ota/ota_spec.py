@@ -2,7 +2,7 @@
 
 What a use requires, the load and the limits on the gain, the bandwidth,
 the offsets, the output range, the supply current and the area, are the
-requirements (`requirements/<pdk>.textproto`), whose comments say where
+requirements (`requirements/<pdk>.txtpb`), whose comments say where
 each comes from.
 """
 

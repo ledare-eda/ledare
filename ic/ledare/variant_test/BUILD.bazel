@@ -39,8 +39,8 @@ ledare_block(
     ],
     generator = "sized:sized",
     layout = "sized:sized_layout",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
-    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     signoff_table = "signoff/sized.md",
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
@@ -91,9 +91,9 @@ block_info_test(
     block = "//ic/ledare/variant_test:sized_long",
     generator = "ic.ledare.variant_test.sized:sized",
     layout = "ic.ledare.variant_test.sized:sized_layout",
-    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
+    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_requirements.textproto"},
+    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule(stages = 2)),
     sources = [
         "ic/ledare/variant_test/sized.py",
@@ -124,9 +124,9 @@ layout_action_test(
     ],
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.textproto"},
+    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
     target_under_test = ":sized_long_gf180mcuD_parameters",
 )
 
@@ -170,9 +170,9 @@ block_info_test(
     },
     block = "//ic/ledare/variant_test:required_high",
     generator = "ic.ledare.requirements_files_test.required:required",
-    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto"},
+    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/required_high_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto"},
+    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/required_high_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule()),
     sources = ["ic/ledare/requirements_files_test/required.py"],
     spec = "ic.ledare.requirements_files_test.required:RequiredSpec",
@@ -190,8 +190,8 @@ spec_report_test(
         "--block=//ic/ledare/variant_test:required_high",
     ],
     files = [
-        "--parameters-file=ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto",
-        "--requirements-file=ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
+        "--parameters-file=ic/ledare/variant_test/required_high_gf180mcuD_parameters.txtpb",
+        "--requirements-file=ic/ledare/variant_test/required_high_gf180mcuD_requirements.txtpb",
         "--simulation-manifest=ic/ledare/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
         "--simulation-mismatch-results=ic/ledare/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
         "--simulation-results=ic/ledare/variant_test/required_high_gf180mcuD_simulations/results_0",
@@ -206,8 +206,8 @@ check_arguments_test(
         "--block=//ic/ledare/variant_test:required_high",
         "--generator=ic.ledare.requirements_files_test.required:required",
         "--spec=ic.ledare.requirements_files_test.required:RequiredSpec",
-        "--parameters-file=gf180mcuD=_main/ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto",
-        "--requirements-file=gf180mcuD=_main/ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/variant_test/required_high_gf180mcuD_parameters.txtpb",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/variant_test/required_high_gf180mcuD_requirements.txtpb",
     ],
     files = [
         "--parameters-file",
@@ -310,9 +310,9 @@ layout_action_test(
     arguments = ["--variant-of=//ic/ledare/variant_test:unlaid"],
     environment = {},
     executable = "ic/ledare/variant_test/unlaid_merged_parameters",
-    inputs = {"--base": "ic/ledare/variant_test/unlaid_gf180mcuD_parameters.textproto"},
+    inputs = {"--base": "ic/ledare/variant_test/unlaid_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/variant_test/unlaid_layoutless_variant_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/unlaid_layoutless_variant_parameters.txtpb"},
     target_under_test = ":unlaid_layoutless_variant_parameters",
 )
 
@@ -391,9 +391,9 @@ layout_action_test(
     arguments = ["--variant-of=//ic/ledare/variant_test:sized"],
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.textproto"},
+    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/variant_test/of_alias_elsewhere_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/of_alias_elsewhere_parameters.txtpb"},
     target_under_test = ":of_alias_elsewhere_parameters",
 )
 

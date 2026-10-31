@@ -2,7 +2,7 @@
 
 What a use requires, the limits on the ratio, its spread, the output's
 current and the area, are the requirements
-(`requirements/<pdk>.textproto`), whose comments say where each comes
+(`requirements/<pdk>.txtpb`), whose comments say where each comes
 from. The input currents at which the tests measure the mirror are their
 conditions, which stay here.
 """

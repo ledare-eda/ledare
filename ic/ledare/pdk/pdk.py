@@ -242,7 +242,7 @@ def _runfile(path: str) -> Path:
 @functools.cache
 def load(name: str) -> Pdk:
     """Loads the descriptor of PDK variant `name`, e.g. "sky130A":
-    ic/ledare/pdk/<name>.textproto, compiled to the binary proto
+    ic/ledare/pdk/<name>.txtpb, compiled to the binary proto
     `<name>.binpb` (`<name>_descriptor_binpb` in BUILD.bazel), so that an
     edit of the textproto that changes no answer, as a comment's, reruns no
     program that loads it."""
@@ -267,7 +267,7 @@ def _in_descriptor() -> tuple[str, ...]:
 # (`conditions_of` in ic/ledare/layout/electromigration/simulation.py), as
 # every check of the pool plans by it. It answers every other hazard, which
 # only checks and tests read, in its sign-off file,
-# `<name>_signoff.textproto`, which only they load (signoff.py), with the
+# `<name>_signoff.txtpb`, which only they load (signoff.py), with the
 # messages of signoff.proto, which this module doesn't import, so that an
 # edit of one of those answers, or a new hazard, reruns them alone, no
 # layout and no planning (decisions/pdks_and_tools.md, "A sign-off answer is

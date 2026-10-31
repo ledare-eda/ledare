@@ -1,7 +1,7 @@
 """Specification of the RC low-pass filter.
 
 What a use requires, the limits on the cutoff's error, the capacitance
-and the area, are the requirements (`requirements/<pdk>.textproto`),
+and the area, are the requirements (`requirements/<pdk>.txtpb`),
 whose comments say where each comes from.
 """
 

@@ -26,7 +26,7 @@ message StrongArmParameters {
 // What a use requires of the StrongARM: what the SAR ADC states about its
 // comparator (SAR_ADC in ic/blocks/cdac/requirements/sar_adc.bzl, which
 // BUILD puts here), and the limits of its own, which
-// requirements/<pdk>.textproto give.
+// requirements/<pdk>.txtpb give.
 message StrongArmRequirements {
   // The most width of the cell: the capacitor array's column, on whose top
   // edge the comparator stands.

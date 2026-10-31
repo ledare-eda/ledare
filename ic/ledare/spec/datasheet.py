@@ -1,7 +1,7 @@
 """Renders spec reports as a datasheet, combining any check shards.
 
     bazel run //ic/ledare/spec:datasheet -- --sweep-variant base \\
-        scratch/mirror_qualification/{sky130A,gf180mcuD}/report.textproto
+        scratch/mirror_qualification/{sky130A,gf180mcuD}/report.txtpb
 
 prints the datasheet of a sweep's variant from its SweepReports, or with
 --output writes it to a file, which --check with --output checks without

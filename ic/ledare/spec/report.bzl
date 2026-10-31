@@ -28,7 +28,7 @@ def _spec_report_impl(ctx):
         fail("%s: a spec check has at least one shard, not %d" % (ctx.label, shards))
     reports = []
     for index in range(shards):
-        report = ctx.actions.declare_file("%s_%d.textproto" % (ctx.label.name, index))
+        report = ctx.actions.declare_file("%s_%d.txtpb" % (ctx.label.name, index))
         single_cpu_action(
             ctx,
             runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -51,7 +51,7 @@ def _spec_report_impl(ctx):
 # The reports of a spec check of `block` on `pdk`, before layout or, with
 # `extracted` and `lvs`, after it: a build action per shard, each of which
 # `runner` checks the spec in, on the results of `simulations`, writing a
-# SpecReport textproto, `<name>_<shard>.textproto`, whether or not the
+# SpecReport textproto, `<name>_<shard>.txtpb`, whether or not the
 # block meets its spec (ic/ledare/spec/runner.py). It reads the block's
 # parameters and requirements on the process from the block's
 # LedareBlockInfo, and for a block with a layout, the cells that its layout

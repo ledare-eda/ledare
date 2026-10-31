@@ -45,7 +45,7 @@ class QualificationTest(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.reports = []
         for pdk, value in (("sky130A", 4.4e-11), ("gf180mcuD", 6.1e-11)):
-            path = self.root / f"{pdk}.textproto"
+            path = self.root / f"{pdk}.txtpb"
             path.write_text(text_format.MessageToString(_report(pdk, value)))
             self.reports.append(str(path))
         self.table = self.root / "ic/blocks/inverter/qualification.md"

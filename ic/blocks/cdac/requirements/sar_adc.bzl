@@ -51,7 +51,7 @@ visibility(USERS)
 # requirements' `max_width`), and the array's spec holds the array to at
 # least this width (`min_width`), so that the array keeps the room that it
 # gives them. It is the array's cell's width when it was set, 37.575 um on
-# sky130A and 57.58 um on gf180mcuD (cdac_layout_golden.textproto). A
+# sky130A and 57.58 um on gf180mcuD (cdac_layout_golden.txtpb). A
 # change of the array that makes it narrower changes it, and so the room
 # of the blocks above.
 #
@@ -258,7 +258,7 @@ visibility(USERS)
 # it works, 125 C, at which the folded cascode's parameter file reckons its
 # supplies' widths; on sky130A, 90 C, the only temperature that SKY130's
 # source of limits covers (its standard cells' tech LEF;
-# ic/ledare/pdk/sky130A.textproto), a cooler life than 125 C, the hottest at
+# ic/ledare/pdk/sky130A.txtpb), a cooler life than 125 C, the hottest at
 # which a block's spec checks that it works; and the supply's tolerance in
 # `pvt` (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal, at which
 # the stage's amplifiers' and the preamplifiers' specs check that they work,

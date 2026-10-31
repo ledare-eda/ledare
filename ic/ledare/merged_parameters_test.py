@@ -48,9 +48,9 @@ class _ToolTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp())
-        self.file = self.directory / "sky130A.textproto"
+        self.file = self.directory / "sky130A.txtpb"
         self.file.write_text(_FILE)
-        self.out = self.directory / "out.textproto"
+        self.out = self.directory / "out.txtpb"
 
     def run_main(
         self, values: object, file: bool = True, children: tuple[str, ...] = ()
@@ -72,7 +72,7 @@ class _ToolTest(unittest.TestCase):
     def child(self, field: str, text: str, generator: str = "_SIZE") -> str:
         """A `--child` argument: `field`, filled in from a child whose
         parameter file has `text`."""
-        path = self.directory / f"{field}.textproto"
+        path = self.directory / f"{field}.txtpb"
         path.write_text(text)
         return f"{field}|//c:{field}|{__name__}:{generator}|{path}"
 
@@ -252,7 +252,7 @@ class ChildrenTest(_ToolTest):
             {}, file=False, children=(self.child("input", "fingers: 2"),)
         )
         self.assertEqual(code, 1)
-        self.assertIn("input.textproto: required fields are not set: w", error)
+        self.assertIn("input.txtpb: required fields are not set: w", error)
 
 
 # The block's built parameters on the process, which a variant's merge
@@ -270,7 +270,7 @@ class VariantTest(_ToolTest):
 
     def setUp(self) -> None:
         super().setUp()
-        self.base = self.directory / "base.textproto"
+        self.base = self.directory / "base.txtpb"
         self.base.write_text(_BASE)
 
     def run_variant(

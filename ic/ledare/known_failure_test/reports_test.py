@@ -82,7 +82,7 @@ def _run(main: Callable[[Sequence[str]], int], *argv: str) -> tuple[int, str]:
 
 class ReportsTest(unittest.TestCase):
     def test_drc(self) -> None:
-        files = ARGS.drc.replace("_drc_report.binarypb", "_drc_files")
+        files = ARGS.drc.replace("_drc_report.binpb", "_drc_files")
         code, printed = _run(
             reading.main, "drc", f"--report={ARGS.drc}", f"--files={files}"
         )
@@ -280,7 +280,7 @@ class UnfinishedTest(unittest.TestCase):
 
     def _drc(self, pdk: str, *known: str) -> tuple[int, str]:
         report = ARGS.unfinished_drc[pdk]
-        files = report.replace("_drc_report.binarypb", "_drc_files")
+        files = report.replace("_drc_report.binpb", "_drc_files")
         return _run(
             reading.main,
             "drc",

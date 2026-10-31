@@ -1477,7 +1477,7 @@ crossings, clear groups and plan storage. Unshielded layouts retain their
 goldens.
 
 The mirror bank offered `ibias_shield` and both parameter files chose it.
-Its `sweeps/*_shield.textproto` inputs compared both settings through
+Its `sweeps/*_shield.txtpb` inputs compared both settings through
 coupling, nominal output-step and area specs and physical checks. The normal
 block tests check all electrical specs on the adopted layouts. On GF180MCU, `outd`→`ibias`
 falls from 6.26036 to 3.37388 fF, the total from 11.05026 to 8.14833 fF,

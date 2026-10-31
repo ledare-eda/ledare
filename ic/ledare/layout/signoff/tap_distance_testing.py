@@ -19,7 +19,7 @@ from ic.ledare.pdk import pdk_pb2
 # The tap distance at which a fixture draws a PDK whose descriptor's figure
 # would refuse it: on sky130A, the 15 um from a tap to which Magic's
 # drc(full) holds every diffusion (LU.2 and LU.3), its coding of SkyWater's
-# "Low tap density (15um between taps)" in areaid.ld (sky130A.textproto).
+# "Low tap density (15um between taps)" in areaid.ld (sky130A.txtpb).
 FIXTURE_TAP_DISTANCE_NM = {"sky130A": 15_000}
 
 

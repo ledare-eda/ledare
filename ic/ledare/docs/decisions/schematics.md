@@ -536,7 +536,7 @@ layout generator are named by module, which the library provides, so
 they may be in another block's library in `deps`, as `ota_low_offset`
 uses the base OTA's schematic and bench, whose purity test checks them.
 `ledare_block` and `ledare_variant` name a target's golden test and
-file after it (`ota_fast_layout_golden.textproto`), at the path that
+file after it (`ota_fast_layout_golden.txtpb`), at the path that
 `layout_golden =` gives if set (the OTAs' and the current mirror's are in
 `golden/`), so each pins what its layout generator draws from its own
 sizes. The schematic's mirrored pairs come with it, so every variant's

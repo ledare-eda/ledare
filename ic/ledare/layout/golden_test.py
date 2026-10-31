@@ -537,7 +537,7 @@ class DifferencesTest(unittest.TestCase):
         )
 
 
-SOURCE = "ic/blocks/x/x_layout_golden.textproto"
+SOURCE = "ic/blocks/x/x_layout_golden.txtpb"
 TARGET = "//ic/blocks/x:x_layout_golden"
 
 
@@ -590,13 +590,13 @@ class RunTest(unittest.TestCase):
             environment.pop(variable, None)
 
     def _golden_file(self, entries: Sequence[golden.Entry]) -> str:
-        path = self.directory / "golden.textproto"
+        path = self.directory / "golden.txtpb"
         path.write_text(golden.text([golden.golden(e) for e in entries], TARGET))
         return f"--golden={path}"
 
     def _conflicted(self) -> str:
         """A golden file with the conflict markers of a merge in it."""
-        path = self.directory / "conflicted.textproto"
+        path = self.directory / "conflicted.txtpb"
         ours = golden.text([golden.golden(e) for e in _entries()], TARGET)
         theirs = golden.text([golden.golden(e) for e in _entries(105)], TARGET)
         path.write_text(f"<<<<<<< ours\n{ours}=======\n{theirs}>>>>>>> theirs\n")
@@ -670,7 +670,7 @@ class RunTest(unittest.TestCase):
             selected, self._golden_file(_entries()), shard=golden.Shard(2, 0)
         )
         self.assertEqual(status, 1)
-        file = "x_layout_golden.shard_1_of_2.textproto"
+        file = "x_layout_golden.shard_1_of_2.txtpb"
         self.assertIn("This shard's partial golden file", out)
         self.assertIn(
             "bazel-testlogs/ic/blocks/x/x_layout_golden/"
@@ -716,10 +716,10 @@ class RunTest(unittest.TestCase):
         self.assertIn("  sky130A: bbox", out)
         self.assertIn(
             "bazel-testlogs/ic/blocks/x/x_layout_golden/test.outputs/"
-            "x_layout_golden.textproto",
+            "x_layout_golden.txtpb",
             out,
         )
-        written = golden.parse((outputs / "x_layout_golden.textproto").read_text())
+        written = golden.parse((outputs / "x_layout_golden.txtpb").read_text())
         self.assertEqual(written, [golden.golden(e) for e in _entries(105)])
 
     def test_entries_no_longer_drawn_or_in_another_order_fail(self) -> None:
@@ -773,7 +773,7 @@ class RunTest(unittest.TestCase):
         self.assertIn(f"{SOURCE} can't be parsed: ", out)
         self.assertIn("\nIf a merge left conflicts in it, write it anew with\n", out)
         self.assertIn(f"bazel run {TARGET} -- --update", out)
-        written = golden.parse((outputs / "x_layout_golden.textproto").read_text())
+        written = golden.parse((outputs / "x_layout_golden.txtpb").read_text())
         self.assertEqual(written, [golden.golden(e) for e in _entries()])
 
     def test_update_needs_bazel_run(self) -> None:
@@ -792,8 +792,8 @@ class RunTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("Wrote the Drawings of 2 entries to", out)
         files = sorted(p.name for p in (self.directory / "drawings").iterdir())
-        self.assertEqual(files, ["gf180mcuD.textproto", "sky130A.textproto"])
-        content = (self.directory / "drawings" / "gf180mcuD.textproto").read_text()
+        self.assertEqual(files, ["gf180mcuD.txtpb", "sky130A.txtpb"])
+        content = (self.directory / "drawings" / "gf180mcuD.txtpb").read_text()
         drawing = _entries()[0].drawing
         assert drawing is not None
         self.assertEqual(text_format.Parse(content, golden_pb2.Drawing()), drawing)

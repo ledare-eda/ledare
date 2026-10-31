@@ -21,8 +21,8 @@ py_proto_library(
 )
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 ledare_block(
@@ -52,8 +52,8 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "power_switch_spec:PowerSwitchSpec",
     deps = [

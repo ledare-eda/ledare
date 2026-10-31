@@ -165,13 +165,13 @@ for other targets, twice. `ota_fast` is a variant of `ota`
 (`ledare_variant`): the base's spec and layout at its own parameters
 (`parameters/ota_fast/`) and requirements (`requirements/ota_fast/`, an
 `OtaRequirements`), with a golden file of its own of what its layout draws
-(`golden/ota_fast_layout_golden.textproto`). `ota_low_offset` is a block
+(`golden/ota_fast_layout_golden.txtpb`). `ota_low_offset` is a block
 of its own, as its spec measures more, the offset's drift over the supply
 and its offset per unit of a gradient, and it draws its own layout: its
 own spec, layout generator, parameters (`parameters/ota_low_offset/`) and
 requirements (`requirements/ota_low_offset/`, an
 `OtaLowOffsetRequirements`), from `:ota`'s library, with its golden file
-(`golden/ota_low_offset_layout_golden.textproto`); no file is in two
+(`golden/ota_low_offset_layout_golden.txtpb`); no file is in two
 blocks' `srcs` (see "A block at other sizes, or for another use, is a
 variant of it" in
 [decisions/schematics.md](../../ledare/docs/decisions/schematics.md), and

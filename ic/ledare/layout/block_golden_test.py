@@ -485,7 +485,7 @@ class ReadTest(unittest.TestCase):
         ):
             block_golden.main(
                 [
-                    "--source=ic/x_layout_golden.textproto",
+                    "--source=ic/x_layout_golden.txtpb",
                     "--target=//ic:x_layout_golden",
                     *arguments,
                 ]
@@ -508,7 +508,7 @@ class ReadTest(unittest.TestCase):
         dump = self.directory / "dump"
         arguments = [*self._files(self.drawn[0], *flags), f"--dump={dump}"]
         self.assertEqual(self._main(*arguments)[0], 1)
-        self.assertEqual([path.name for path in dump.iterdir()], ["sky130A.textproto"])
+        self.assertEqual([path.name for path in dump.iterdir()], ["sky130A.txtpb"])
 
     def test_main_refuses_files_of_different_pdks(self) -> None:
         sky130, gf180 = self.drawn

@@ -141,7 +141,7 @@ load) and the limits that the spec holds the measurements to (a delay,
 an energy factor, an area), as its parameters are its sizes. A block
 declares a message for them beside its parameters message
 (`InverterRequirements` in `inverter.proto`), and
-`requirements/<pdk>.textproto` holds the values, with comments that say
+`requirements/<pdk>.txtpb` holds the values, with comments that say
 where each comes from, as the parameter files' comments do. Its fields
 are required, as a limit of 0 would pass or fail without a word.
 What a use sets is a requirement: its conditions, such as a load, and

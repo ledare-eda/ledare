@@ -7,7 +7,7 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
 }
 
 proto_library(
@@ -78,7 +78,7 @@ ledare_block(
         }
         for process in _PARAMETERS_FILES
     },
-    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     spec = "preamp_spec:PreampSpec",
     deps = [
         ":preamp_py_pb2",

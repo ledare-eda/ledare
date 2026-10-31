@@ -157,7 +157,7 @@ py_test(
     srcs = ["netlister_test.py"],
     data = [
         "testdata/inverter_sky130.spice",
-        "//ic/ledare/circuit:testdata/inverter.textproto",
+        "//ic/ledare/circuit:testdata/inverter.txtpb",
     ],
     deps = [
         ":netlister",

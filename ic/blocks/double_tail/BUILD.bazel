@@ -10,8 +10,8 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 proto_library(
@@ -171,7 +171,7 @@ ledare_block(
         for pdk in _SHORTFALLS
     },
     layout = "double_tail_layout:double_tail_layout",
-    layout_golden = "golden/double_tail_layout_golden.textproto",
+    layout_golden = "golden/double_tail_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about its comparator
     # (ic/blocks/cdac/requirements/sar_adc.bzl), as for the StrongARM: the
@@ -193,8 +193,8 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     simulations = simulation_schedule(
         planning_batches = 16,
@@ -371,7 +371,7 @@ _AUTHORED_SHORTFALLS = {
 layout_golden_test(
     name = "double_tail_authored_layout_golden",
     block = ":double_tail",
-    golden = "golden/double_tail_authored_layout_golden.textproto",
+    golden = "golden/double_tail_authored_layout_golden.txtpb",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
     parameters = ":double_tail_authored_parameters",
 )
@@ -384,7 +384,7 @@ py_test(
     data = [
         "double_tail_sky130A.gds",
         "double_tail_sky130A_extracted.spice",
-        "double_tail_sky130A_lvs_report.binarypb",
+        "double_tail_sky130A_lvs_report.binpb",
     ],
     main = "double_tail_coupling_test.py",
     deps = [

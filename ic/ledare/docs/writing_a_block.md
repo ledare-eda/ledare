@@ -11,14 +11,14 @@ ic/blocks/inverter/
   inverter.proto          the types of its parameters and requirements
   inverter.py             schematic generator
   inverter_layout.py      layout generator
-  inverter_layout_golden.textproto
+  inverter_layout_golden.txtpb
                           hashes of what the layout generator draws
   inverter_bench.py       measurements
   inverter_spec.py        what it must do, as tests
-  parameters/sky130A.textproto
-  parameters/gf180mcuD.textproto
-  requirements/sky130A.textproto
-  requirements/gf180mcuD.textproto
+  parameters/sky130A.txtpb
+  parameters/gf180mcuD.txtpb
+  requirements/sky130A.txtpb
+  requirements/gf180mcuD.txtpb
 ```
 
 ## Parameters
@@ -930,12 +930,12 @@ ledare_block(
     layout = "inverter_layout:inverter_layout",
     spec = "inverter_spec:InverterSpec",
     parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
     },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     deps = [
         ":inverter_py_pb2",
@@ -974,13 +974,13 @@ the well bias (`:inverter_sky130A_signoff`; see
 as each spec check, is a build action that writes its report, whether or
 not the layout passes, and a small test that reads it and judges it by
 what the block lists (below): the reports are
-`inverter_sky130A_<check>_report.binarypb` in `bazel-bin`
+`inverter_sky130A_<check>_report.binpb` in `bazel-bin`
 (`:inverter_sky130A_drc_report`, `_lvs_report`, `_signoff_report`,
 `_symmetry_report`, `_matching_report`, `_electromigration_report` and
 `_voltages_report`),
 and each test writes
 its report, marked with what the block lists (DRC's test prints it
-instead), as textproto to its outputs, `<check>_report.textproto` in
+instead), as textproto to its outputs, `<check>_report.txtpb` in
 `bazel-testlogs/ic/blocks/inverter/inverter_sky130A_<check>/test.outputs/`.
 So a change to what the block lists reruns only its tests, and a check
 runs once for its test and whatever else reads its report. `picture_explain`, from the
@@ -1103,7 +1103,7 @@ Three more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
 each strip's width times their number, at the DC states to the PDK's
 figure (`resistor_currents` in its sign-off file,
-`ic/ledare/pdk/<pdk>_signoff.textproto`): GF180MCU's HRES.11, 1 mA per
+`ic/ledare/pdk/<pdk>_signoff.txtpb`): GF180MCU's HRES.11, 1 mA per
 µm, SKY130's 500 µA where `res_high_po`'s models are valid; it reports
 each resistor's peak over the activities unchecked, as neither source
 says whether its figure is an average, an RMS or a peak. A resistor over
@@ -1216,7 +1216,7 @@ with why.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
-`inverter_layout_golden.textproto`, an entry per PDK: the block's own
+`inverter_layout_golden.txtpb`, an entry per PDK: the block's own
 parameters only, as a size that no target declares needn't draw (what
 the picture layouts draw at other sizes is Ledare's, in
 `ic/framework_tests`). It draws nothing itself: it reads what the
@@ -1227,7 +1227,7 @@ devices'. A new block writes that file with
 `bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
 change that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
-Set `layout_golden = "golden/inverter_layout_golden.textproto"` on
+Set `layout_golden = "golden/inverter_layout_golden.txtpb"` on
 `ledare_block` to keep the file in a subdirectory; the test and update command
 use that path, creating its directory when needed. Another layout that
 the block's package keeps, such as the StrongARM's four tracks, has a
@@ -1248,7 +1248,7 @@ Each PDK's parameters, as the block's targets use them, are
 `ledare_block` merges over it (`parameters`, below), and its requirements
 are `:inverter_sky130A_requirements`. A test or binary that reads them
 reads them from the block's parameters library, `:inverter_parameters`,
-never from a runfiles path that it builds to `parameters/<pdk>.textproto`,
+never from a runfiles path that it builds to `parameters/<pdk>.txtpb`,
 which would read the file rather than the parameters that the block's
 targets check. `ledare_block` makes the library, and `ledare_variant` a
 variant's (`//ic/blocks/buffer:inverter_x3_parameters`), with the files in
@@ -1325,7 +1325,7 @@ its `pins: []` sets no values and leaves the base's. No value unsets a
 field (`None` is refused), so a block that needs one unset has files of
 its own.
 `:<name>_<pdk>_parameters` builds the merged parameters
-(`<name>_<pdk>_parameters.textproto`), and `:<name>_<pdk>_requirements`
+(`<name>_<pdk>_parameters.txtpb`), and `:<name>_<pdk>_requirements`
 the requirements, checking them against the message, so that a
 misspelled or ill-typed field fails the build, naming the block, the
 process and the field's path; every target of the block uses them. A
@@ -1408,7 +1408,7 @@ ledare_variant(
         "sky130A": {"ratio": 1},
     },
     known_violations = {...},  # its own reasons (below)
-    layout_golden = "golden/current_mirror_ratio1_layout_golden.textproto",
+    layout_golden = "golden/current_mirror_ratio1_layout_golden.txtpb",
 )
 ```
 
@@ -1485,8 +1485,8 @@ sources.
           },
       },
       requirements_files = {
-          "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
-          "sky130A": "requirements/inverter_x3/sky130A.textproto",
+          "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
+          "sky130A": "requirements/inverter_x3/sky130A.txtpb",
       },
   )
   ```
@@ -1675,7 +1675,7 @@ bazel test //ic/blocks/inverter:all
 Each block/PDK has one schematic spec check and, with a layout, one post-layout
 check. A check is a build action, `:inverter_sky130A_report`, which runs the
 spec on prepared results (ngspice runs in separate Bazel actions) and writes
-its report, `inverter_sky130A_report_0.textproto` in `bazel-bin`, whether or
+its report, `inverter_sky130A_report_0.txtpb` in `bazel-bin`, whether or
 not the block meets its spec. The test, `:inverter_sky130A`, reads the report:
 it prints the worst value and margin of each expectation among its conditions,
 then each failed measurement with its condition, value and limit, and each
@@ -1688,7 +1688,7 @@ raised in a test, which a rerun may not repeat, so that no report caches it.
 Each action uses one CPU, with no deadline of its own, as the simulations'
 actions: a command's outer timeout stops one that hangs. `ledare_block.shard_count` deals a check's methods and conditions to
 that many actions, each writing a report of its own
-(`inverter_sky130A_report_<shard>.textproto`), which the test reads together.
+(`inverter_sky130A_report_<shard>.txtpb`), which the test reads together.
 
 Configure simulation preparation independently of check execution:
 
@@ -1779,7 +1779,7 @@ name with `--sweep-variant`:
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
     --sweep-variant base --output scratch/mirror_qualification.md \
-    scratch/mirror_qualification/{sky130A,gf180mcuD}/report.textproto
+    scratch/mirror_qualification/{sky130A,gf180mcuD}/report.txtpb
 ```
 
 The table includes the point's dimensions, DRC, LVS, geometric matching

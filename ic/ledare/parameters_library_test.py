@@ -36,17 +36,17 @@ class LibraryTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         for process, um in (("gf180mcuD", 3), ("sky130A", 2)):
-            (self.directory / f"{process}.textproto").write_text(
+            (self.directory / f"{process}.txtpb").write_text(
                 f"w {{ um: {um} }} l {{ um: 0.5 }}"
             )
-        (self.directory / "requirements.textproto").write_text("")
+        (self.directory / "requirements.txtpb").write_text("")
         # Absolute paths, which the runfiles give as they are.
         self.parameters = {
-            process: str(self.directory / f"{process}.textproto")
+            process: str(self.directory / f"{process}.txtpb")
             for process in ("gf180mcuD", "sky130A")
         }
         self.requirements = {
-            process: str(self.directory / "requirements.textproto")
+            process: str(self.directory / "requirements.txtpb")
             for process in ("gf180mcuD", "sky130A")
         }
 
@@ -61,11 +61,11 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(units.length_nm(library.parameters("sky130A").w), 2000)
         self.assertIs(type(library.requirements("sky130A")), NoRequirements)
         self.assertEqual(
-            library.parameters_file("sky130A"), self.directory / "sky130A.textproto"
+            library.parameters_file("sky130A"), self.directory / "sky130A.txtpb"
         )
         self.assertEqual(
             library.requirements_file("sky130A"),
-            self.directory / "requirements.textproto",
+            self.directory / "requirements.txtpb",
         )
 
     def test_a_message_of_its_own_each_call(self) -> None:
@@ -98,7 +98,7 @@ class LibraryTest(unittest.TestCase):
 class FilesTest(unittest.TestCase):
     def test_required_fields_are_checked(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "sky130A.textproto"
+            path = Path(directory) / "sky130A.txtpb"
             path.write_text("w { um: 2 }")
             files = parameters_library.Files(
                 "//a:b", "parameters", {"sky130A": str(path)}
@@ -112,7 +112,7 @@ class FilesTest(unittest.TestCase):
         files = parameters_library.Files(
             "//a:b",
             "requirements",
-            {"gf180mcuD": "_main/a/g.textproto", "sky130A": "_main/a/s.textproto"},
+            {"gf180mcuD": "_main/a/g.txtpb", "sky130A": "_main/a/s.txtpb"},
         )
         with self.assertRaises(parameters_library.ProcessError) as raised:
             files.path("sky130B")
@@ -123,9 +123,9 @@ class FilesTest(unittest.TestCase):
 
     def test_a_file_not_in_the_runfiles(self) -> None:
         files = parameters_library.Files(
-            "//a:b", "parameters", {"sky130A": "_main/no/such.textproto"}
+            "//a:b", "parameters", {"sky130A": "_main/no/such.txtpb"}
         )
-        with self.assertRaisesRegex(FileNotFoundError, "_main/no/such.textproto"):
+        with self.assertRaisesRegex(FileNotFoundError, "_main/no/such.txtpb"):
             files.path("sky130A")
 
 

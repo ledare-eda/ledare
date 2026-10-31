@@ -1168,11 +1168,11 @@ class ParseTest(unittest.TestCase):
                 "--unfinishing=drc",
                 "--unchecked=drops|clocked",
                 "--process=gf180mcuD",
-                "--report=spec|a_0.textproto",
-                "--report=spec|a_1.textproto",
+                "--report=spec|a_0.txtpb",
+                "--report=spec|a_1.txtpb",
                 "--known=drc|M1.1||why",
                 "--process=sky130A",
-                "--report=drc|b.binarypb",
+                "--report=drc|b.binpb",
             ]
         )
         self.assertTrue(options.update)
@@ -1185,10 +1185,10 @@ class ParseTest(unittest.TestCase):
             [
                 (
                     "gf180mcuD",
-                    {"spec": ["a_0.textproto", "a_1.textproto"]},
+                    {"spec": ["a_0.txtpb", "a_1.txtpb"]},
                     ["drc|M1.1||why"],
                 ),
-                ("sky130A", {"drc": ["b.binarypb"]}, []),
+                ("sky130A", {"drc": ["b.binpb"]}, []),
             ],
         )
 
@@ -1226,14 +1226,14 @@ class MainTest(unittest.TestCase):
             "preferred_resistor_currents",
             "high_voltage_wells",
         ):
-            path = self.root / f"{check}.binarypb"
+            path = self.root / f"{check}.binpb"
             path.write_bytes(getattr(reports, check).SerializeToString())
             self.arguments.append(f"--report={check}|{path}")
         for check, found in (
             ("spec", reports.spec),
             ("postlayout", reports.postlayout),
         ):
-            path = self.root / f"{check}.textproto"
+            path = self.root / f"{check}.txtpb"
             path.write_text(text_format.MessageToString(found[0]))
             self.arguments.append(f"--report={check}|{path}")
         self.table = self.root / "ic/blocks/toy/toy_signoff.md"

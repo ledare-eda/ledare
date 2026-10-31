@@ -86,7 +86,7 @@ publish enough to check goes on a list of its own. What it proposes:
   PDK, and Ledare never chooses a figure that a PDK doesn't publish.
   Since step 6c the answers are in two files by their readers: the
   descriptor holds those that a program which draws or simulates reads,
-  and the PDK's sign-off file, `<pdk>_signoff.textproto`, every other,
+  and the PDK's sign-off file, `<pdk>_signoff.txtpb`, every other,
   which only the checks and tests that read them load, so that an edit of
   one reruns them alone (decisions/pdks_and_tools.md, "A sign-off answer
   is in a file that only its readers load, ...").
@@ -837,7 +837,7 @@ the preamplifier's M1/M2 run 11.0 µm from its tap at its nearest and
 furthest, which the check takes.
 
 But Ledare's descriptor lets its rows draw NCOMP as close as DF.16's
-0.43 µm to an n-well (gf180mcuD.textproto, `nwell` and `diff`). Wherever
+0.43 µm to an n-well (gf180mcuD.txtpb, `nwell` and `diff`). Wherever
 an NMOS row is that close to a PMOS row's well, y < 1 µm, and LU.3 and
 LU.4 allow 15 µm where the rows allow 20. 5/6 V devices were held to
 20 µm rather than 15 too, though no block uses them, until 2a. The probe
@@ -2016,7 +2016,7 @@ order in which they're built, below the list.
    - the three targets that opt out of the voltage check opt out of both;
    - and, as it reruns every program anyway, the answers that only
      checks and tests read in a file of the PDK's own,
-     `<pdk>_signoff.textproto`, which only those load (decided by the
+     `<pdk>_signoff.txtpb`, which only those load (decided by the
      user, 2026-10-30; decisions/pdks_and_tools.md, "A sign-off answer
      is in a file that only its readers load, ..."). The descriptor
      keeps the tap distance, which the rows draw by, the

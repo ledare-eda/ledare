@@ -24,7 +24,7 @@ drives its clock from above (`ic/blocks/cdac/requirements/sar_adc.bzl`).
 * `dac_comparator_layout_test.py`: that the comparator's inputs meet the
   arrays' top plates by abutment, and that the arrays are mirror images
   about its axis, on each PDK, which the block's checks don't see.
-* `dac_comparator_layout_golden.textproto`: the golden hashes of what the
+* `dac_comparator_layout_golden.txtpb`: the golden hashes of what the
   layout draws from the parameters on each PDK, without variants of the
   comparator's sizes, which its own golden test draws.
 

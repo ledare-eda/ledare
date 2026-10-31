@@ -161,8 +161,8 @@ ledare_variant(
     },
     requirements = _SHARED,
     requirements_files = {
-        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
-        "sky130A": "requirements/inverter_x3/sky130A.textproto",
+        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
+        "sky130A": "requirements/inverter_x3/sky130A.txtpb",
     },
     signoff_table = "signoff/inverter_x3.md",
 )
@@ -208,8 +208,8 @@ ledare_block(
     # test checks that the stages' lifetimes are no cooler than its own.
     requirements = _SHARED,
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     signoff_table = "signoff/buffer.md",
     spec = "buffer_spec:BufferSpec",

@@ -1,5 +1,5 @@
 """Writes a block's parameters on a process as its targets use them,
-`<name>_<pdk>_parameters.textproto`: the process's parameter file, with
+`<name>_<pdk>_parameters.txtpb`: the process's parameter file, with
 the values of ledare_block's `parameters` for the process merged over it
 (`parameters.with_values`), or the values alone where the block has no
 file there, or the file alone, written again, where it states no values,
@@ -30,7 +30,7 @@ checked once the children's are in.
 Usage:
 
     merged_parameters --generator=module:generator [--file=<textproto>]
-                      --values=<json> --source=<name> --out=<out.textproto>
+                      --values=<json> --source=<name> --out=<out.txtpb>
                       [--child=<field>|<target>|<module:generator>|<textproto> ...]
 
 and for a variant, with its block's children as `--child`:

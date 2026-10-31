@@ -169,18 +169,16 @@ def main(argv: Sequence[str]) -> int:
     module.external_spice.spice = spice
     dut = Block(package)
     output.mkdir(parents=True, exist_ok=False)
-    (output / "source_report.textproto").write_text(source.read_text())
-    (output / "source_lvs.textproto").write_text(
-        text_format.MessageToString(variant.lvs)
-    )
-    (output / "parameters.textproto").write_text(variant.parameters)
+    (output / "source_report.txtpb").write_text(source.read_text())
+    (output / "source_lvs.txtpb").write_text(text_format.MessageToString(variant.lvs))
+    (output / "parameters.txtpb").write_text(variant.parameters)
     (output / "source_layout.gds").write_bytes(
         (source.parent / args.variant / "layout.gds").read_bytes()
     )
     (output / "source_extracted.spice").write_text(
         (source.parent / args.variant / "extracted.spice").read_text()
     )
-    (output / "source_pdk.textproto").write_text(
+    (output / "source_pdk.txtpb").write_text(
         text_format.MessageToString(pdk.descriptor)
     )
     (output / "removed_parasitics.spice").write_text("\n".join(removed) + "\n")
@@ -195,7 +193,7 @@ def main(argv: Sequence[str]) -> int:
             selected = passive_corner(pdk, corner)
             directory = output / corner
             directory.mkdir()
-            (directory / "pdk.textproto").write_text(
+            (directory / "pdk.txtpb").write_text(
                 text_format.MessageToString(selected.descriptor)
             )
             report = spec_report_pb2.SpecReport(
@@ -215,7 +213,7 @@ def main(argv: Sequence[str]) -> int:
                     tests=[test],
                     requirements=requirements,
                 )
-                (directory / "report.textproto").write_text(
+                (directory / "report.txtpb").write_text(
                     text_format.MessageToString(report)
                 )
                 print(f"{corner}: {test} complete", flush=True)

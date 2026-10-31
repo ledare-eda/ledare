@@ -19,7 +19,7 @@ package(default_visibility = ["//visibility:public"])
 # 9 exports a source file that a rule here names to every package unless
 # it is declared so.
 exports_files(
-    [pdk + ".textproto" for pdk in PDKS] + [pdk + "_signoff.textproto" for pdk in PDKS],
+    [pdk + ".txtpb" for pdk in PDKS] + [pdk + "_signoff.txtpb" for pdk in PDKS],
     visibility = ["//visibility:private"],
 )
 
@@ -244,7 +244,7 @@ py_library(
 [
     binary_proto(
         name = pdk + "_descriptor_binpb",
-        src = pdk + ".textproto",
+        src = pdk + ".txtpb",
         out = pdk + ".binpb",
         compiler = ":descriptor_compiler",
         message = "ic.ledare.pdk.pdk_pb2.Pdk",
@@ -255,7 +255,7 @@ py_library(
 [
     binary_proto(
         name = pdk + "_signoff_binpb",
-        src = pdk + "_signoff.textproto",
+        src = pdk + "_signoff.txtpb",
         out = pdk + "_signoff.binpb",
         compiler = ":signoff_compiler",
         message = "ic.ledare.pdk.signoff_pb2.Signoff",

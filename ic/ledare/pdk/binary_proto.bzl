@@ -31,6 +31,6 @@ binary_proto = rule(
         "compiler": attr.label(mandatory = True, executable = True, cfg = "exec"),
         "message": attr.string(mandatory = True),
         "out": attr.string(mandatory = True),
-        "src": attr.label(allow_single_file = [".textproto"], mandatory = True),
+        "src": attr.label(allow_single_file = [".txtpb"], mandatory = True),
     },
 )

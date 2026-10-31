@@ -13,7 +13,7 @@ from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.binary_proto import main
 
 _MESSAGE = "ic.ledare.pdk.pdk_pb2.Pdk"
-_SOURCE = "ic/ledare/pdk/toy.textproto"
+_SOURCE = "ic/ledare/pdk/toy.txtpb"
 
 
 class BinaryProtoTest(unittest.TestCase):
@@ -23,7 +23,7 @@ class BinaryProtoTest(unittest.TestCase):
         """The exit status, the output and what was printed of compiling
         `text` as `message`, from `source`."""
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "toy.textproto"
+            path = Path(directory) / "toy.txtpb"
             out = Path(directory) / "toy.binpb"
             path.write_text(text)
             printed = io.StringIO()
@@ -72,9 +72,9 @@ class BinaryProtoTest(unittest.TestCase):
             f'{_SOURCE}:2:3: Message type "ledare.DescriptorSignoff" has no '
             'field named "aging". The descriptor answers only the hazards '
             "that programs which draw or simulate read (`DescriptorSignoff` "
-            "in pdk.proto): answer aging in toy_signoff.textproto.\n",
+            "in pdk.proto): answer aging in toy_signoff.txtpb.\n",
         )
-        signoff = "ic/ledare/pdk/toy_signoff.textproto"
+        signoff = "ic/ledare/pdk/toy_signoff.txtpb"
         status, written, printed = self.compile(
             'aging { unchecked { reason: "toy\'s" } }\n\n'
             'voltages { unchecked { reason: "toy\'s" } }\n',
@@ -86,7 +86,7 @@ class BinaryProtoTest(unittest.TestCase):
         self.assertEqual(
             printed,
             f"{signoff}:3:1: answers voltages, which programs that draw or "
-            "simulate read: answer it in toy.textproto\n",
+            "simulate read: answer it in toy.txtpb\n",
         )
 
 

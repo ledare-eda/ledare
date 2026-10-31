@@ -547,12 +547,12 @@ class PostLayoutRunnerTest(unittest.TestCase):
         layout fails LVS, writing the report or, with planning's arguments,
         planning."""
         name = resistor(NoParameters(), _sky130()).name
-        (directory / "parameters.textproto").write_text("")
+        (directory / "parameters.txtpb").write_text("")
         (directory / "extracted.spice").write_text(
             f"* ledare: extracted from the GDS with sha256 5c1e\n"
             f".subckt {name} a y vss\nR0 a y 1k\n.ends\n"
         )
-        (directory / "lvs.binarypb").write_bytes(
+        (directory / "lvs.binpb").write_bytes(
             verification_pb2.LvsReport(
                 cell=name,
                 result="Netlists do not match.",
@@ -565,11 +565,11 @@ class PostLayoutRunnerTest(unittest.TestCase):
                 [
                     f"--generator={__name__}:resistor",
                     f"--spec={__name__}:_ExampleSpec",
-                    f"--parameters-file={directory / 'parameters.textproto'}",
+                    f"--parameters-file={directory / 'parameters.txtpb'}",
                     "--pdk=sky130A",
                     "--block=//test:resistor",
                     f"--extracted={directory / 'extracted.spice'}",
-                    f"--lvs={directory / 'lvs.binarypb'}",
+                    f"--lvs={directory / 'lvs.binpb'}",
                     *mode,
                 ]
             )
@@ -580,7 +580,7 @@ class PostLayoutRunnerTest(unittest.TestCase):
         test: a generated layout that fails LVS is a gap in what `finish`
         catches, not a spec failure, so no report records it."""
         directory = Path(tempfile.mkdtemp())
-        out = directory / "report.textproto"
+        out = directory / "report.txtpb"
         requests = directory / "requests"
         for mode in (
             (f"--report={out}",),
@@ -804,14 +804,14 @@ class LayoutSizeTest(unittest.TestCase):
     def _main(self, directory: Path, cells: Cell, *planning: str) -> tuple[int, str]:
         """The runner's exit code and what it prints, checking
         `_AreaSpec` on the inverter with `cells` as its layout action's,
-        into the report `spec_report.textproto` in `directory`; or with
+        into the report `spec_report.txtpb` in `directory`; or with
         `planning` arguments, planning its simulations, which take the
         files by their paths."""
-        (directory / "parameters.textproto").write_text("")
+        (directory / "parameters.txtpb").write_text("")
         printed = io.StringIO()
         mode = list(planning)
         if not any(arg.startswith("--simulation-plan-out=") for arg in mode):
-            mode.append(f"--report={directory / 'spec_report.textproto'}")
+            mode.append(f"--report={directory / 'spec_report.txtpb'}")
         with (
             contextlib.redirect_stdout(printed),
             contextlib.redirect_stderr(printed),
@@ -820,7 +820,7 @@ class LayoutSizeTest(unittest.TestCase):
                 [
                     f"--generator={__name__}:inverter",
                     f"--spec={__name__}:_AreaSpec",
-                    f"--parameters-file={directory / 'parameters.textproto'}",
+                    f"--parameters-file={directory / 'parameters.txtpb'}",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
                     f"--cells={_cells(directory, cells)}",
@@ -831,7 +831,7 @@ class LayoutSizeTest(unittest.TestCase):
 
     def _area(self, directory: Path) -> spec_report_pb2.Measurement:
         report = text_format.Parse(
-            (directory / "spec_report.textproto").read_text(),
+            (directory / "spec_report.txtpb").read_text(),
             spec_report_pb2.SpecReport(),
         )
         self.assertEqual(list(report.errors), [])
@@ -942,7 +942,7 @@ class RequirementsTest(unittest.TestCase):
         self.assertNotEqual(identity(1e-15), identity(2e-15))
 
     def _main(self, directory: Path, *requirements_file: str) -> int:
-        (directory / "parameters.textproto").write_text("")
+        (directory / "parameters.txtpb").write_text("")
         with (
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
@@ -951,10 +951,10 @@ class RequirementsTest(unittest.TestCase):
                 [
                     f"--generator={__name__}:inverter",
                     f"--spec={__name__}:_RequirementsSpec",
-                    f"--parameters-file={directory / 'parameters.textproto'}",
+                    f"--parameters-file={directory / 'parameters.txtpb'}",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
-                    f"--report={directory / 'spec_report.textproto'}",
+                    f"--report={directory / 'spec_report.txtpb'}",
                     "--cells="
                     + str(
                         _cells(directory, inverter_layout(NoParameters(), _sky130()))
@@ -965,15 +965,15 @@ class RequirementsTest(unittest.TestCase):
 
     def test_runner_reads_the_requirements_file(self) -> None:
         directory = Path(tempfile.mkdtemp())
-        (directory / "requirements.textproto").write_text(
+        (directory / "requirements.txtpb").write_text(
             "load { farads: 1e-15 } max_area { square_meters: 1.5e-10 }"
         )
         code = self._main(
-            directory, f"--requirements-file={directory / 'requirements.textproto'}"
+            directory, f"--requirements-file={directory / 'requirements.txtpb'}"
         )
         self.assertEqual(code, 0)
         report = text_format.Parse(
-            (directory / "spec_report.textproto").read_text(),
+            (directory / "spec_report.txtpb").read_text(),
             spec_report_pb2.SpecReport(),
         )
         (area,) = report.measurements

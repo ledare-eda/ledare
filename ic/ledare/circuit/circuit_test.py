@@ -15,7 +15,7 @@ from ic.ledare.circuit import canonical, circuit_pb2, devices, validate
 def _load_inverter() -> circuit_pb2.Package:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation("_main/ic/ledare/circuit/testdata/inverter.textproto")
+    path = files.Rlocation("_main/ic/ledare/circuit/testdata/inverter.txtpb")
     assert path is not None
     return text_format.Parse(Path(path).read_text(), circuit_pb2.Package())
 

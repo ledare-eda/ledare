@@ -14,7 +14,7 @@ repository root, using the pinned Bazel version via bazelisk:
 ```sh
 for pdk in gf180mcuD sky130A; do
   timeout -k 60 -s INT 2400 bazelisk run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
-    ic/blocks/mirror_bank/qualification/$pdk.textproto \
+    ic/blocks/mirror_bank/qualification/$pdk.txtpb \
     --out scratch/bank_qualification/$pdk
 done
 ```
@@ -23,7 +23,7 @@ Append `--tests=test_ratios,test_output_range` to run only the two tests
 that state the supply, as the SKY130 points' last run did at the cap
 (below).
 
-Each directory contains `report.textproto` (`ledare.SweepReport`), each
+Each directory contains `report.txtpb` (`ledare.SweepReport`), each
 variant's complete parameters, GDS, extracted SPICE, and DRC and LVS outputs.
 The sweeps run the complete spec before and after layout: all PVT ratio and
 output-range conditions, 100-sample Monte Carlo at each of five matching

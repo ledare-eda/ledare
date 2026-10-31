@@ -171,7 +171,7 @@ decide it and the offset from mismatch, is `SAR_ADC`'s
 takes too, and how late `clkb` may be, the kickback's fifth of the input,
 the offset without mismatch, the energy, the area and the inputs'
 coupling (see [Coupling regression](#coupling-regression)) are in
-`requirements/<pdk>.textproto`. How the tests measure stays in the spec:
+`requirements/<pdk>.txtpb`. How the tests measure stays in the spec:
 the conditions, the outputs' and `fn` and `fp`'s reset within 5 % of the
 supply, the common mode of 0.6 of the supply at which the offset is
 measured, the 176 samples, the coupling's weights, and the gradients'

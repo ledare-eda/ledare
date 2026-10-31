@@ -7,8 +7,8 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
 }
 
 proto_library(
@@ -145,8 +145,8 @@ ledare_block(
     layout = "current_dac_layout:current_dac_layout",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "current_dac_spec:CurrentDacSpec",
     deps = [

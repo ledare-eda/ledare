@@ -121,15 +121,15 @@ which programs load, so that an edit that changes no answer, as a
 comment's, reruns only their compile (asked for by the user, 2026-10-31:
 "It sounds like this textproto, and maybe also others, should be compiled
 to a binary proto and then other actions should read that instead").**
-`binary_proto` (ic/ledare/pdk/binary_proto.bzl) parses `<pdk>.textproto`
-and `<pdk>_signoff.textproto` and writes `<pdk>.binpb` and
+`binary_proto` (ic/ledare/pdk/binary_proto.bzl) parses `<pdk>.txtpb`
+and `<pdk>_signoff.txtpb` and writes `<pdk>.binpb` and
 `<pdk>_signoff.binpb`, deterministically, which `pdk.load`, `signoff.load`
 and the models' action read, so that no program's runfiles hold the
 textprotos. An edit of a comment writes the same bytes, so that no action
 that reads them runs again: in a build of every sign-off table, one in
-gf180mcuD.textproto reran 1,054 actions, 0.98 h of action time, every
+gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every
 layout, planning, DRC, LVS, extraction and check of the PDK, and one in
-gf180mcuD_signoff.textproto 149, every sign-off, matching, resistor
+gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor
 current and high-voltage wells' report, where each now reruns its compile
 alone (!313). A file that doesn't parse fails at its compile, naming the
 textproto, the line and the column, as does a hazard answered in the wrong
@@ -223,7 +223,7 @@ and the step that answers one gives its rules names first).
 **A sign-off answer is in a file that only its readers load, as a report
 is, and its message in a proto that only they import: a PDK's descriptor
 holds the answers that a program which draws or simulates reads, and its
-sign-off file, `<pdk>_signoff.textproto`, every other, which only the
+sign-off file, `<pdk>_signoff.txtpb`, every other, which only the
 checks and tests that read them load (decided by the user, 2026-10-30,
 editing 2a's `Pdk.signoff`).** The descriptor's `signoff` is a
 `DescriptorSignoff` (pdk.proto), whose fields, `IN_DESCRIPTOR` (pdk.py),
@@ -671,7 +671,7 @@ option in `Verification` (the descriptor, which every program loads, and
 the matching test's rules have no options); a hazard per omission (the
 sign-off table would show it unchecked beside the check that covers what
 it qualifies, which "A row of proposals/done/signoff.md's ..." rejects); a
-third file per PDK that only the tables load, `<pdk>_left_out.textproto`
+third file per PDK that only the tables load, `<pdk>_left_out.txtpb`
 (an edit of a reason would rerun the table checks alone, where in the
 sign-off file it reruns seconds' actions and tests of every layout; a file
 and a loader more a PDK for a few reasons, which change about as rarely as

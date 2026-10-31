@@ -157,7 +157,7 @@ from: what the SAR ADC states about the stage, the load, the 8 bits, the
 fractions of it and the phase margin, is `SAR_ADC`'s
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the folded
 cascode takes too, and the supply current and the area are in
-`requirements/<pdk>.textproto`. The least gain, unity-gain frequency and
+`requirements/<pdk>.txtpb`. The least gain, unity-gain frequency and
 slew rate are derived from them, with the 40 % for slewing, the
 amplifier's own split of the settling time, which stays in the spec, and
 the amplifier idles in the middle of the range. How the tests measure
@@ -192,7 +192,7 @@ passive model corners and through extraction.
   (`compensation_gap`), which keeps CC's one-sided output plate from the
   input wiring, so that `inp`'s and `inn`'s couplings to `out` pass the
   symmetry test (see [Layout](#layout), and the restated [spacing
-  sweep](sweeps/sky130A_spacing.textproto)). The rows engine's layout
+  sweep](sweeps/sky130A_spacing.txtpb)). The rows engine's layout
   added 5 µm to its lane's room before the compensation
   (`compensation_extra_gap`): narrower rows had brought the
   compensation's output metal close enough to the input wiring to fail
@@ -272,7 +272,7 @@ limits.
 The fixed selected geometry passes all 5048 functional measurements across
 the four passive corners, before and after layout, with no simulation
 errors, in the picture's layout as in the rows engine's (the
-`sky130_passive_sweep`, `sweeps/sky130A_passives.textproto`). The table
+`sky130_passive_sweep`, `sweeps/sky130A_passives.txtpb`). The table
 gives each quantity's worst value over those 180 PVT conditions, by its
 margin to its limit; offset statistics are the separate nominal-passive,
 50-sample Monte Carlo check. The rows engine's column is of its layout
@@ -338,24 +338,24 @@ reproduction instructions below describe.
 
 ### Reproducing the re-sizing
 
-The checked-in [candidate sweep](sweeps/sky130A_1pf.textproto) retains the
+The checked-in [candidate sweep](sweeps/sky130A_1pf.txtpb) retains the
 original sizing, its RZ-only control, the short-strip and two-strip
 controls, and the selected point. It runs the block's gain, operating-point,
 transient and area tests through layout. The
-[passive sweep](sweeps/sky130A_passives.textproto) checks only the fixed
+[passive sweep](sweeps/sky130A_passives.txtpb) checks only the fixed
 selected geometry. Run the ordinary block tests,
 including nominal-passive mismatch, with `bazel test //ic/blocks/miller_ota:all`.
 For example:
 
 ```sh
-bazel run //ic/blocks/miller_ota:miller_ota_sweep -- ic/blocks/miller_ota/sweeps/sky130A_1pf.textproto --jobs=1 --workers=8
-bazel run //ic/blocks/miller_ota:sky130_passive_sweep -- --passives=ll ic/blocks/miller_ota/sweeps/sky130A_passives.textproto --jobs=1 --workers=8
+bazel run //ic/blocks/miller_ota:miller_ota_sweep -- ic/blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8
+bazel run //ic/blocks/miller_ota:sky130_passive_sweep -- --passives=ll ic/blocks/miller_ota/sweeps/sky130A_passives.txtpb --jobs=1 --workers=8
 ```
 
 Repeat the second command for `lh`, `hl` and `hh`. Limit jobs and workers
 to the available CPU and memory; sweeps run outside Bazel's scheduler.
 Each passive run has a separate default output directory and saves the
-exact selected PDK descriptor in `pdk.textproto`. MOS library sections are
+exact selected PDK descriptor in `pdk.txtpb`. MOS library sections are
 extended from the descriptor's sections, preserving its reversed SKY130
 `fs`/`sf` mapping, rather than inferred from Ledare's corner names.
 
@@ -363,7 +363,7 @@ The conservative overlap check takes a completed physical sweep report and
 its named variant. For example, after the candidate sweep:
 
 ```sh
-bazel run //ic/blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.textproto --variant=selected_three_strip --out=scratch/miller_overlap --workers=8
+bazel run //ic/blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.txtpb --variant=selected_three_strip --out=scratch/miller_overlap --workers=8
 ```
 
 Use the report path printed by the sweep if its output directory differs.
@@ -379,7 +379,7 @@ Its reports check the same gain, phase-margin and midpoint-bandwidth
 limits over all four passive corners, 45 PVT conditions and three output
 levels. The ordinary extracted tests remain the physical acceptance.
 
-The [sensitivity grid](sweeps/sky130A_sensitivity.textproto) separately
+The [sensitivity grid](sweeps/sky130A_sensitivity.txtpb) separately
 varies RZ's resistance and CC's area by approximately −20, −10, 0, +10
 and +20 % at nominal passive models, over all MOS PVT. It is a schematic
 sensitivity study using geometry proxies, including the resistor heads; it does not
@@ -388,7 +388,7 @@ placement's height, so the fixed-layout model corners above are the
 physical validation.
 
 ```sh
-bazel run //ic/blocks/miller_ota:miller_ota_sweep -- ic/blocks/miller_ota/sweeps/sky130A_sensitivity.textproto --jobs=2 --workers=4
+bazel run //ic/blocks/miller_ota:miller_ota_sweep -- ic/blocks/miller_ota/sweeps/sky130A_sensitivity.txtpb --jobs=2 --workers=4
 ```
 
 Each entry below is the minimum midpoint phase margin in degrees / minimum
@@ -706,7 +706,7 @@ What they draw, and why:
 * **sky130A's compensation stands at least 5 µm from the core**
   (`compensation_gap`), which keeps CC's bottom plate, on `out`, from the
   inputs' wiring on the core's right (the [spacing
-  sweep](sweeps/sky130A_spacing.textproto), the core's rows to CC's box;
+  sweep](sweeps/sky130A_spacing.txtpb), the core's rows to CC's box;
   the symmetry test's limit is 0.01 fF and 1 % of the larger):
 
   | `compensation_gap` | Cell | `inn` to `out` | `inp` to `out` | Apart, of the limit |
@@ -795,7 +795,7 @@ preamplifier's do (`drawable` refuses only a PDK without a picture, and
 sizes they draw: the input pair's fingers or length doubled, and the
 bias's length doubled, on both PDKs; every change of the driver's on
 gf180mcuD; and on sky130A every one of the 1 pF sweep's variants
-(`sweeps/sky130A_1pf.textproto`), their compensations CC 19.5 or 20 µm
+(`sweeps/sky130A_1pf.txtpb`), their compensations CC 19.5 or 20 µm
 square over one RZ strip 0.69 to 1 µm long, two of 2.2 µm or three of
 3.9 or 4.3 µm. A mirror with twice the fingers or twice as long,
 and on sky130A a driver, reaches as wide as the tap rows, leaving no room
@@ -905,7 +905,7 @@ at ff and 1.1 of the supply, against 0.67 mA per µm of `m1` to `m4` and
 The pictures drew every wire at its layer's least width, with one cut
 where each landed, and `known_overcurrents` listed 13 shortfalls on
 gf180mcuD, until step 7 of proposals/done/electromigration.md (!262). The
-parameters state the widths now (`parameters/gf180mcuD.textproto`):
+parameters state the widths now (`parameters/gf180mcuD.txtpb`):
 
 * **`wire_width`, 0.9 µm**: `vdd`'s and `vss`'s wires from `m2` up, and
   `out`'s on `m2` and `m3` (`width(("vdd", "vss"), 900)` and
@@ -1429,8 +1429,8 @@ that separate wells can never improve SKY130; the available frame shapes and
 compensation footprint do not improve this particular floorplan.
 
 The composition sweeps that made both comparisons
-(`sweeps/composition_gf180mcuD.textproto` and
-`sweeps/composition_sky130A.textproto`, over `second_stage` and the
+(`sweeps/composition_gf180mcuD.txtpb` and
+`sweeps/composition_sky130A.txtpb`, over `second_stage` and the
 frames' fields) went with the rows engine's layouts; git keeps them.
 
 The selected GF180 composition was qualified at its fixed device sizes. Several

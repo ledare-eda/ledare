@@ -6,7 +6,7 @@ the converter's resolution, the settling time, the capacitors, the
 output's range, the offset as fractions of it and the phase margin) and
 the limits on the supply current and the area, are the requirements
 (`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`, and
-`requirements/<pdk>.textproto`), whose comments say where each comes
+`requirements/<pdk>.txtpb`), whose comments say where each comes
 from. The least gain, unity-gain frequency and slew rate are derived from
 them, with the spec's own split of the settling time.
 """

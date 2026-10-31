@@ -26,12 +26,12 @@ ledare_block(
     generator = "rc_lowpass:rc_lowpass",
     layout = "rc_lowpass_layout:rc_lowpass_layout",
     parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
     },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.textproto",
-        "sky130A": "requirements/sky130A.textproto",
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "rc_lowpass_spec:RcLowpassSpec",
     # Its spec declares no DC state and no activity: a resistor into an

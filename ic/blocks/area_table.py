@@ -92,7 +92,7 @@ def main(argv: Sequence[str]) -> int:
         goldens: dict[str, golden_pb2.GoldenFile] = {}
         for name in args.golden:
             source = path(name)
-            block = source.name.removesuffix("_layout_golden.textproto")
+            block = source.name.removesuffix("_layout_golden.txtpb")
             if block in goldens:
                 raise ValueError(f"duplicate golden for {block}")
             goldens[block] = text_format.Parse(

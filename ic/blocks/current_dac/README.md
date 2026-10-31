@@ -132,7 +132,7 @@ micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 3054 µm².
 
 The receiver's range and resistance and these limits are the block's
-requirements (`requirements/<pdk>.textproto`, `CurrentDacRequirements`),
+requirements (`requirements/<pdk>.txtpb`, `CurrentDacRequirements`),
 which the spec reads, with where each comes from. How the tests measure
 stays in the spec: the codes' transitions, their 1 ns edges, the
 observation a fifth longer than the settling time, the 100 samples, each
@@ -574,8 +574,8 @@ spec tests in a sweep of the parameter files' design, whose report the
 characterization tool reads:
 
 ```sh
-bazel run //ic/blocks/current_dac:current_dac_sweep -- ic/blocks/current_dac/sweeps/gf180mcuD_layout.textproto --jobs=2 --workers=4
-bazel run //ic/blocks/current_dac:current_dac_sweep -- ic/blocks/current_dac/sweeps/sky130A_layout.textproto --jobs=2 --workers=4
+bazel run //ic/blocks/current_dac:current_dac_sweep -- ic/blocks/current_dac/sweeps/gf180mcuD_layout.txtpb --jobs=2 --workers=4
+bazel run //ic/blocks/current_dac:current_dac_sweep -- ic/blocks/current_dac/sweeps/sky130A_layout.txtpb --jobs=2 --workers=4
 ```
 
 These sweeps select area and gradient measurements; the rows engine's
@@ -595,8 +595,8 @@ that origin; helper tests ensure that the selected interventions preserve
 all other circuit elements and cannot be reused as verified extraction.
 
 ```sh
-timeout 1200s bazel run //ic/blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.textproto --phase diagnostics --updates 4:3
-timeout 3600s bazel run //ic/blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_sky130A_layout/report.textproto --phase diagnostics --updates 4:3
+timeout 1200s bazel run //ic/blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.txtpb --phase diagnostics --updates 4:3
+timeout 3600s bazel run //ic/blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_sky130A_layout/report.txtpb --phase diagnostics --updates 4:3
 ```
 
 Use a completed report for the full comparison. `--variant` selects its

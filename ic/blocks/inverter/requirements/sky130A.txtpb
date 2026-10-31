@@ -56,7 +56,7 @@ rate { hertz: 500e6 }
 # voltage check its devices to the PDK's figures. No use states its lifetime
 # or its supply, so these are 90 C, the only temperature that SKY130's
 # source of limits covers (its standard cells' tech LEF;
-# ic/ledare/pdk/sky130A.textproto), a cooler life than the 125 C at which
+# ic/ledare/pdk/sky130A.txtpb), a cooler life than the 125 C at which
 # the gf180mcuD uses are held, the hottest at which any block's spec checks
 # that it works, and the supply's tolerance in `pvt`
 # (ic/ledare/spec/conditions.py), 0.9 of the nominal, up to 1.083 of it,

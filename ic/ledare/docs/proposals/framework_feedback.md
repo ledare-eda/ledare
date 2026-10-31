@@ -8,7 +8,7 @@ history.
 
 - **GF180's resistors have no mismatch** (!191). A resistor's `mis_r`
   is a parameter of its subcircuit, 0 unless an instance sets it
-  (`gf180mcuD.textproto`), so Monte Carlo samples on gf180mcuD vary no
+  (`gf180mcuD.txtpb`), so Monte Carlo samples on gf180mcuD vary no
   resistor. A statistic that depends on resistors alone is refused now
   (decisions/specs.md, "A statistic of samples that don't spread is
   refused"), but one of MOSFETs and resistors together, such as a
@@ -1376,11 +1376,17 @@ history.
   wire format by hand, as no protobuf is installed on the host, for each
   of ten builds of every sign-off table: five edits before and after.
   `--execution_log_json_file` gives each spawn's mnemonic as JSON that
-  stock Python reads, which !313's review used instead. *Proposal:* a
-  binary in tools/ that summarises an execution log, the JSON one or the
-  compact, by mnemonic and target, what ran and what a cache satisfied,
-  with their time, and compares two logs' spawns by digest, which a merge
-  request's "what reruns" cites.
+  stock Python reads, which !313's review used instead. !315 put the
+  action cache to use as well: it built three blocks' tests at the base
+  in a fresh worktree, every spawn a disk cache hit, and then at the head
+  in the same output base, whose log lists only the actions whose keys
+  changed, since the action cache satisfies the rest. The base's JSON log
+  was 12 GB for 14,345 spawns, mostly their inputs' lists, which a script
+  read one object at a time. *Proposal:* a binary in tools/ that
+  summarises an execution log, the JSON one or the compact, by mnemonic
+  and target, what ran and what a cache satisfied, with their time, and
+  compares two logs' spawns by digest, which a merge request's "what
+  reruns" cites.
 - **Which requests a change makes new is in the pools' outputs, which no
   tool compares** (!285). A pool's results are named by their requests'
   hashes (`<pool>_simulations/results_<stage>/<hash>.binpb`), so the
@@ -2000,7 +2006,7 @@ history.
   them all in one command.
 
 - **Nothing draws a block's committed sweeps** (!300). The
-  resistor-load preamplifier's bias sweep (sweeps/bias.textproto) compares
+  resistor-load preamplifier's bias sweep (sweeps/bias.txtpb) compares
   its circuit with 16/1 µm bias devices, whose layout sky130A's 6 µm
   refuses; only its layout test, which happened to draw the same size,
   showed it. A sweep reports a variant's refused layout and goes on, so a

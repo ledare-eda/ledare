@@ -55,7 +55,7 @@ def _loose_requirements() -> Path:
     measure the area, rather than the inverter's limit."""
     requirements = inverter_parameters.requirements("gf180mcuD")
     requirements.max_area.square_meters = 1e-9
-    path = Path(tempfile.mkdtemp()) / "requirements.textproto"
+    path = Path(tempfile.mkdtemp()) / "requirements.txtpb"
     path.write_text(text_format.MessageToString(requirements))
     return path
 
@@ -195,7 +195,7 @@ class SweepInverterTest(unittest.TestCase):
             schematic_area.worst.value / (wide.width_um * wide.height_um * 1e-12), 1
         )
         for name in (
-            "parameters.textproto",
+            "parameters.txtpb",
             "layout.gds",
             "extracted.spice",
             "log.txt",

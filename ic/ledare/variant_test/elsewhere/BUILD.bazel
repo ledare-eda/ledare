@@ -16,9 +16,9 @@ ledare_variant(
     name = "sized_wide",
     block = "//ic/ledare/variant_test:sized",
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
-    parameters_files = {"gf180mcuD": "wide.textproto"},
+    parameters_files = {"gf180mcuD": "wide.txtpb"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
-    requirements_files = {"gf180mcuD": "wide_requirements.textproto"},
+    requirements_files = {"gf180mcuD": "wide_requirements.txtpb"},
     signoff_table = "signoff/sized_wide.md",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
@@ -55,11 +55,11 @@ layout_action_test(
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
     inputs = {
-        "--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.textproto",
-        "--file": "ic/ledare/variant_test/elsewhere/wide.textproto",
+        "--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.txtpb",
+        "--file": "ic/ledare/variant_test/elsewhere/wide.txtpb",
     },
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     target_under_test = ":sized_wide_gf180mcuD_parameters",
 )
 
@@ -75,11 +75,11 @@ layout_action_test(
     environment = {},
     executable = "ic/ledare/variant_test/sized_requirements_check",
     inputs = {
-        "--base": "ic/ledare/variant_test/sized_gf180mcuD_requirements.textproto",
-        "--file": "ic/ledare/variant_test/elsewhere/wide_requirements.textproto",
+        "--base": "ic/ledare/variant_test/sized_gf180mcuD_requirements.txtpb",
+        "--file": "ic/ledare/variant_test/elsewhere/wide_requirements.txtpb",
     },
     mnemonic = "LedareRequirements",
-    outputs = {"--out": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.txtpb"},
     target_under_test = ":sized_wide_gf180mcuD_requirements",
 )
 
@@ -95,9 +95,9 @@ block_info_test(
     block = "//ic/ledare/variant_test/elsewhere:sized_wide",
     generator = "ic.ledare.variant_test.sized:sized",
     layout = "ic.ledare.variant_test.sized:sized_layout",
-    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.textproto"},
+    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.textproto"},
+    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule(planning_batches = 2)),
     sources = [
         "ic/ledare/variant_test/sized.py",
@@ -160,7 +160,7 @@ fails_to_build_test(
 check_arguments_test(
     name = "sized_unfinished_postlayout_arguments_test",
     arguments = [
-        "_main/ic/ledare/variant_test/elsewhere/sized_unfinished_gf180mcuD_postlayout_report_0.textproto",
+        "_main/ic/ledare/variant_test/elsewhere/sized_unfinished_gf180mcuD_postlayout_report_0.txtpb",
         "--known=postlayout|schematic_only: unextracted||a test of a variant's listed post-layout shortfall",
     ],
     files = [],
@@ -187,9 +187,9 @@ layout_action_test(
     ],
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
+    inputs = {"--base": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/variant_test/elsewhere/of_variant_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/elsewhere/of_variant_parameters.txtpb"},
     target_under_test = ":of_variant_parameters",
 )
 
@@ -215,9 +215,9 @@ layout_action_test(
     ],
     environment = {},
     executable = "ic/ledare/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.textproto"},
+    inputs = {"--base": "ic/ledare/variant_test/sized_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/variant_test/elsewhere/of_alias_parameters.textproto"},
+    outputs = {"--out": "ic/ledare/variant_test/elsewhere/of_alias_parameters.txtpb"},
     target_under_test = ":of_alias_parameters",
 )
 

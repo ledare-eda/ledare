@@ -1,8 +1,8 @@
 # proto-file: ic/blocks/strongarm/characterize.proto
 # proto-message: ledare.strongarm.Characterization
 #
-# The picture's thresholds, from its sweep (picture_gf180mcuD.textproto).
-sweep_report: "scratch/sweeps/strongarm_picture_gf180mcuD/report.textproto"
+# The picture's thresholds, from its sweep (picture_sky130A.txtpb).
+sweep_report: "scratch/sweeps/strongarm_picture_sky130A/report.txtpb"
 cases { variant: "picture" corner: "tt" temperature_c: -40 common_mode_fraction: 0.5 }
 cases { variant: "picture" corner: "tt" temperature_c: -40 common_mode_fraction: 0.8 }
 cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 }

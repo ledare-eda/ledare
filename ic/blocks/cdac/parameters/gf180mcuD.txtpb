@@ -6,6 +6,6 @@ bits: 5
 # generator and Magic's DRC for 5 um sides): 54.5 fF, 1.74 pF in all, each
 # unit 1.05 % (sigma) apart from its value by the mismatch that Ledare
 # gives the PDK's MIM capacitors, which its models have none of
-# (ic/ledare/pdk/gf180mcuD.textproto).
+# (ic/ledare/pdk/gf180mcuD.txtpb).
 unit_width { um: 5 }
 unit_length { um: 5 }

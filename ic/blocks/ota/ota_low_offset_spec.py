@@ -11,7 +11,7 @@ mismatch moves with the supply, the corner and the temperature. It drives
 
 What a use requires, the load and the limits on the gain, the bandwidth,
 the offsets and their drift, the output range, the supply current and the
-area, are the requirements (`requirements/ota_low_offset/<pdk>.textproto`),
+area, are the requirements (`requirements/ota_low_offset/<pdk>.txtpb`),
 whose comments say where each comes from. It is a block of its own, not a
 variant of the base OTA, as it measures more (the drift over the supply,
 the offset per unit of a gradient) and draws its own layout.

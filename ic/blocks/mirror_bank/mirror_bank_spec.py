@@ -9,7 +9,7 @@ limits from the present layout rather than from a DAC.
 What that use requires, the range of the outputs' voltages and the limits
 on the ratios, their spread, the input's headroom, the current, the area,
 the output step and the coupling, are the requirements
-(`requirements/<pdk>.textproto`), whose comments say where each comes
+(`requirements/<pdk>.txtpb`), whose comments say where each comes
 from."""
 
 from __future__ import annotations
