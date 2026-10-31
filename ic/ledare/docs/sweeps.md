@@ -2,10 +2,10 @@
 
 A sweep checks many variants of a block's parameters against its spec at
 once: for each variant, the schematic's spec tests and, if the block has a
-layout generator, its layout, DRC, LVS, extraction and the spec tests on the
-extracted netlist. Use it to explore sizing, to see what a change costs
-post-layout, and to find what limits a block, before committing a change to
-its parameter files.
+layout generator, its layout, the sign-off checks, DRC, LVS, extraction and
+the spec tests on the extracted netlist. Use it to explore sizing, to see
+what a change costs post-layout, and to find what limits a block, before
+committing a change to its parameter files.
 
 Every block gets a sweep binary from `ledare_block`, `:<block>_sweep`, and
 every variant of one from `ledare_variant`, which sweeps from the variant's
@@ -34,7 +34,8 @@ bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.textproto
 ```
 
 It prints progress, then a table with one row per variant (this one took
-about three minutes):
+about three minutes, before the sign-off checks' columns, `signoff` and
+`volts`, which a sweep now prints after `em`; see below):
 
 ```
 variant  size µm    DRC  LVS  sym          match  em  area               width            correct_decisions  decision_time  energy          energy_budget    reset_level  offset_3sigma    offset_mean
@@ -104,6 +105,52 @@ their values against their limits and the state or activity, the
 condition and the figure at which each is worst, so a sweep of a supply's
 width shows what each width buys.
 
+`signoff` and `volts` count what the block's sign-off tests would find
+([proposals/signoff.md](proposals/signoff.md)), in two columns, as there
+are two kinds of test. `signoff` is the checks of the variant's cell and
+circuit, as `:<block>_<pdk>_signoff` holds them: the tap distance, the
+well bias, the tap contacts, the contact coverage and the redundant cuts.
+`volts` is the checks that read the electromigration check's simulations
+beside it, as `:<block>_<pdk>_voltages`, `_resistor_currents`,
+`_preferred_resistor_currents` and `_high_voltage_wells` hold them, at
+every condition that `em` simulates: each device's terminals against the
+PDK's voltage figures, and each well on a net above the PDK's voltage
+under its marker, at every DC state and over every activity's period, and
+each resistor's current per µm of its width at the DC states, against the
+PDK's figure and against the current that it prefers, a guideline (its
+peak over an activity's period is reported, unchecked, and not counted).
+Each is `ok`, or how many shortfalls its checks find, as the block's
+`known_violations` keys them, with those that it lists (a sweep doesn't
+read them), as `em` counts its own: a hazard's item, `tap_distance: M3`; a
+node and the cause that put the voltages of devices on it over their
+figures, `y: overshoot`, as a block lists them, or an item that no node
+puts there, `core: supply`; a resistor; a net. It is `-` if nothing was
+measured: no check ran, as the PDK answers each unchecked (which the
+sign-off table rates Unsupported), or, for `volts`, a spec that declares
+no DC state and no activity, which the sign-off table rates Unchecked; and
+`error` if a check couldn't measure, which `report.textproto` explains (a
+use that states no lifetime, say). The inverter on gf180mcuD, at its
+parameters and at 1.5 times its widths, with `tests: "test_delay"` and
+`tests: "test_area"` (about 11 s at `--jobs=1`):
+
+```
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget
+base     3.4x6.5  0    ok   -    -      ok  ok       2      22.2µm^2 / 22.2µm^2  64.5ps / 68.3ps  169fJ / 179fJ  170fJ / 181fJ
+w1.5     3.4x8.3  0    ok   -    -      ok  ok       2      28.3µm^2 / 28.3µm^2  52ps / 55.1ps    196fJ / 209fJ  198fJ / 211fJ
+```
+
+Its 2 are the nodes that the inverter lists on gf180mcuD, `a` and `y`,
+each kicked past a rail by its activity, which put 8 of its devices'
+quantities over 3.63 V; on sky130A it is 3, `y`'s forward bias of the
+PMOS's drain too. With a layout, `volts` simulates nothing more than
+`em`: the variant simulates its DC states and activities once, which `em`
+and each of `volts`' checks read, as their actions read the pool; those
+checks took 0.1 to 0.2 s a variant of the inverter, of about 6 s on
+gf180mcuD and 12.5 s on sky130A, and `signoff` a few milliseconds.
+`report.textproto` has each check's report: the sign-off checks'
+findings, each device's quantities at their worst with the nodes that put
+them there, each resistor's current and each well's net.
+
 A spec that measures its offset under gradients across the die
 (`Gradients`, as the StrongARM's and the other specs of the blocks
 that proposals/done/gradient.md's step 5 lists do) gives what a picture buys in the
@@ -151,7 +198,18 @@ A sweep file is a textproto of `ledare.Sweep`
 * `schematic_only: true`: check only the schematics, for quick screening:
   no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
   measures the layout (`Spec.layout_size`) still draws it, so its area
-  limit is checked.
+  limit is checked. Of the sign-off checks, it runs those that need no
+  layout: in `signoff` the well bias, which reads the circuit (on sky130A,
+  which answers it unchecked, `signoff` is always `-`), and in `volts` all
+  but the high-voltage wells, which read the drawn marker. So a screening
+  sweep of sizes and bias meets the voltage figures before any layout, but
+  it simulates for them what `em` would, the DC states and activities at
+  every MOSFET corner with every passive corner and each supply of the
+  use, as it runs no `em`: 15 more sessions a variant of the inverter, 20
+  where there were 5, which took it from 0.3 to about 1.3 s a variant on
+  gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A, by the
+  machine's load; a block with more DC states or activities pays what they
+  cost `em` (see [Running](#running)).
 
 A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
 axes:
@@ -225,6 +283,8 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   comparator's four activities are 60 sessions a variant, about 12.5
   minutes of CPU on SKY130 before !253 and about 26 s on GF180MCU; the
   inverter's one, 15 sessions, about 2 minutes on SKY130 before !253.
+  `volts` reads what `em` simulated, and simulates nothing more but in a
+  `schematic_only` sweep, which simulates it for `volts` alone.
   A corner's supplies simulate in one session, and a test's DC inputs at
   them, so that a DC state's sessions are a third of its conditions'
   ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
@@ -233,20 +293,21 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   pulses scale with the supply.
 * Variants share their sessions: a variant after the first reads, rather
   than simulates, what an earlier one simulated, its spec before layout,
-  `em`'s DC states and activities and `sym`'s calibration, which a variant
-  that changes its layout alone, as a sweep of widths or of pins' places,
-  leaves as they were; variants checked at once each start from a different
-  part of them and read each other's. Its spec after layout simulates alone,
-  as its sessions are its extraction's, which another variant repeats only
-  where it draws the same cell, and the largest. On SKY130, at four workers,
-  a sweep of the power switch's three wire widths takes 34 s rather than 43
-  at the default `--jobs` (3), 90 s rather than 117 at `--jobs=1`; a sweep
-  of the current DAC's three `vss` widths with `--tests=test_area` 23 s
-  rather than 37, and 56 s rather than 98. Where variants checked at once need the
-  same session at the same moment, they save CPU rather than time: the one
-  waits for the other's result. The variants share them through a directory
-  of the run's own in the output directory, `.ledare_sessions-*`, which it
-  removes as it ends, at most 4 GiB (`LIMIT_BYTES` in
+  `em`'s DC states and activities, which `volts` reads, and `sym`'s
+  calibration, which a variant that changes its layout alone, as a sweep
+  of widths or of pins' places, leaves as they were; variants checked at
+  once each start from a different part of them and read each other's. Its
+  spec after layout simulates alone, as its sessions are its extraction's,
+  which another variant repeats only where it draws the same cell, and the
+  largest. On SKY130, at four workers, a sweep of the power switch's three
+  wire widths takes 34 s rather than 43 at the default `--jobs` (3), 90 s
+  rather than 117 at `--jobs=1`; a sweep of the current DAC's three `vss`
+  widths with `--tests=test_area` 23 s rather than 37, and 56 s rather
+  than 98. Where variants checked at once need the same session at the
+  same moment, they save CPU rather than time: the one waits for the
+  other's result. The variants share them through a directory of the run's
+  own in the output directory, `.ledare_sessions-*`, which it removes as
+  it ends, at most 4 GiB (`LIMIT_BYTES` in
   ic/ledare/sim/session_cache.py), beyond which the least recently used go
   first: a sweep that changes the schematic reads none back. What the disk
   refuses is simulated, so it fails no variant. A run locks its output
@@ -263,8 +324,10 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
 In the output directory:
 
 * `report.textproto`: a `ledare.SweepReport`. For each variant, its complete
-  parameters, layout size, matching, electromigration, DRC, LVS and
-  symmetry reports and two `SpecReport`s (schematic and extracted) with
+  parameters, layout size, matching, electromigration, sign-off, voltages,
+  resistor currents, high-voltage wells, DRC, LVS and symmetry reports
+  (each check that `volts` counts in its field named by its key) and two
+  `SpecReport`s (schematic and extracted) with
   **every measurement at every condition**, not only the worst. To see why a variant fails, look for its
   measurements with `passed: false`, or render a point with
   `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.textproto`.
@@ -311,7 +374,7 @@ their modules with the block's children on the process and the blocks
 that it depends on, which its arguments carry. The table then has a
 column, `undeclared`, of how many such modules each variant places, and
 lists them after it (this sweep took a minute and a half, with
-`--jobs=2 --workers=2`):
+`--jobs=2 --workers=2`, before the sign-off checks' columns):
 
 ```
 variant      size µm   DRC  LVS  sym  match  em  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold

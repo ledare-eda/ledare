@@ -60,6 +60,18 @@ def _loose_requirements() -> Path:
     return path
 
 
+def _pool_checks() -> tuple[sweep.PoolCheck, ...]:
+    """The checks that read the electromigration check's pool beside it, as
+    ledare.bzl gives them to the inverter's sweep, in the file of arguments
+    that its target writes (`--pool-check`)."""
+    arguments = _runfile("_main/ic/blocks/inverter/inverter_sweep_arguments.args")
+    return tuple(
+        sweep.PoolCheck.parse(line.removeprefix("--pool-check="))
+        for line in arguments.read_text().splitlines()
+        if line.startswith("--pool-check=")
+    )
+
+
 def _area(variant: sweep_pb2.VariantReport) -> float:
     """The area of the cell that the inverter's layout generator draws from
     the variant's parameters, in square meters."""
@@ -82,6 +94,18 @@ class SweepInverterTest(unittest.TestCase):
             magic=_runfile(MAGIC),
             netgen=_runfile(NETGEN),
             klayout=_runfile(KLAYOUT),
+            pool_checks=_pool_checks(),
+        )
+        # Among them these four; a check that joins `_POOL_CHECKS` joins
+        # them.
+        self.assertLessEqual(
+            {
+                "high_voltage_wells",
+                "preferred_resistor_currents",
+                "resistor_currents",
+                "voltages",
+            },
+            {check.check for check in block.pool_checks},
         )
         plan = text_format.Parse(
             """
@@ -103,6 +127,25 @@ class SweepInverterTest(unittest.TestCase):
         # The inverter's layout is measured for matching, but has no groups.
         self.assertEqual(
             (wide.matching.pdk, list(wide.matching.groups)), ("gf180mcuD", [])
+        )
+        # The sign-off checks of its cell and circuit, and those that read
+        # the electromigration check's pool beside it, from the simulations
+        # that the variant's electromigration check ran; the high-voltage
+        # wells unchecked, as GF180MCU marks them by their devices, and the
+        # current that a PDK prefers in a resistor, as it states none.
+        self.assertEqual(list(wide.signoff.errors), [])
+        self.assertIn("tap_distance", wide.signoff.checked)
+        self.assertIn("well_bias", wide.signoff.checked)
+        self.assertEqual(wide.voltages.error, "")
+        self.assertEqual(list(wide.voltages.activities), ["cycling"])
+        self.assertEqual(wide.voltages.conditions, wide.electromigration.conditions)
+        self.assertEqual(wide.resistor_currents.error, "")
+        self.assertIn(
+            "gf180mcuD answers it unchecked", wide.high_voltage_wells.unchecked
+        )
+        self.assertIn(
+            "gf180mcuD answers it unchecked",
+            wide.preferred_resistor_currents.unchecked,
         )
         self.assertTrue(wide.lvs.netlists_match and wide.lvs.properties_match)
         self.assertEqual(wide.extracted.netlist, spec_report_pb2.SpecReport.EXTRACTED)
@@ -157,7 +200,7 @@ class SweepInverterTest(unittest.TestCase):
             self.assertTrue((output / "wide" / name).exists(), name)
         # A variant that can't be built is reported, not raised.
         self.assertIn("Error", bad.error)
-        self.assertIn("bad", sweep.table(report))
+        self.assertIn("bad", sweep.table(report, block.pool_checks))
 
     def test_schematic_only_measures_the_layout(self) -> None:
         block = sweep.Block(

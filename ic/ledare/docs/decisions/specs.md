@@ -447,10 +447,11 @@ that isn't; kept as the reason for a choice, it stays, as above).
 **Sweeps run the block's own spec, through layout.** A sweep
 (`:<block>_sweep`, [sweeps.md](../sweeps.md)) checks variants of a block's
 parameters with the spec's tests at all their conditions, before and after
-layout, with DRC and LVS; a sweep of a block without a layout stops before
-layout, as the block's checks do. Exploring the StrongARM by hand showed why each
-part matters: five hand-picked conditions missed the real worst one, so a
-change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
+layout, with DRC, LVS and the sign-off checks (next entry); a sweep of a
+block without a layout stops before layout, as the block's checks do.
+Exploring the StrongARM by hand showed why each part matters: five
+hand-picked conditions missed the real worst one, so a change predicted
+to reach 1.28 ns reached 1.34 ns (with the extraction of
 the time); and without LVS, an extraction can look right and be wrong
 (verification.md, "Post-layout results need a layout that passes LVS").
 Variants are textproto merged over the block's parameter file, after
@@ -480,6 +481,67 @@ spec; a Bazel target per variant, which builds one at a time and can't be
 generated from a grid; counting the wires and cuts over their limits (a
 net's layer that falls short would count once for each, where
 `known_violations` lists it once).
+
+**A sweep has two sign-off columns, as there are two tests: `signoff`,
+the checks of a variant's cell and circuit, and `volts`, the checks that
+read the electromigration check's pool beside it, each counting the
+variant's shortfalls as `known_violations` keys them, with those that the
+block lists; a `schematic_only` sweep runs those that need no layout,
+simulating the pool for `volts` (decided by the user: proposals/signoff.md,
+decision 8).** `signoff` runs the sign-off checks' action's code
+(layout/signoff/main.py) on the variant's cell and circuit. `volts` runs
+each check's program in process as its action runs it (`main`), given the
+variant's pool: the variant simulates its DC states and activities once,
+as a block's pool action does, and the electromigration check and each
+program read that plan and its results, so that no check simulates again
+and each measures as the block's test's action does; a pool that fails to
+simulate is each check's error, which none simulates again. ledare.bzl
+gives the sweep each check of `_POOL_CHECKS` but the one that plans the
+pool (`--pool-check`), with the function that gives its report's
+shortfalls (`shortfalls`, layout/signoff/shortfalls.py), and refuses one
+that reads the parent's children, whose arguments the sweep doesn't give;
+the sweep's record has a field of each report, named by the check's key,
+with the report's cell, process, error and why it had nothing to measure,
+which the sweep refuses to start without; so a check that joins
+`_POOL_CHECKS` joins `volts` with no change to the sweep's code
+(verification.md, "The checks that read the electromigration check's
+pool, ..."). Each column counts as `em` does: a hazard's item for
+`signoff`; for `volts` a resistor, a net, and the voltages by the node and
+the cause that put items over their figures, as a block lists them
+(verification.md, "A switching block lists each node that its activities
+kick past a rail, ..."), a small set that covers them, as
+voltages_reading.py's `cover` chooses it, and by its item an item that no
+node puts there. A column reads `-` where nothing was measured: no check of
+it ran, as the PDK answers each unchecked, or, for `volts`, the spec
+declares no DC state and no activity; as neither reads `known_violations`
+or `unchecked`, each counts what the block lists. A `schematic_only`
+sweep, which draws no layout, runs the well bias, which reads the circuit,
+and the checks that read the pool but the high-voltage wells, which read
+the drawn marker, so that a screening sweep of sizes and bias meets the
+voltage figures before any layout. With a layout, the columns simulate
+nothing more than `em`; a `schematic_only` sweep, which runs no `em`,
+simulates the pool for `volts`, which proposals/signoff.md's step 9
+measured, a cost that the user may reconsider. *Rejected:* one column for
+both, a verdict a variant (decision 8: it doesn't say whether a shortfall
+is drawn or simulated); leaving the cell's checks out (they cost a variant
+milliseconds); a `schematic_only` sweep that runs `volts` only where its
+file asks (a screening sweep would meet the voltage figures only where its
+author knew to ask, where decision 8 has every one meet them); one that
+runs the DC states alone, or only the use's supply against each class,
+which simulates nothing (it leaves the activities' excursions, which the
+switching blocks list, unmet before layout, and reads as a pass where it
+checked a part); `volts` left out of a `schematic_only` sweep (the voltage
+figures met only after layout, which decision 8 rejects); counting the
+items over their figures, as each test names them with nothing listed (8
+for the inverter on gf180mcuD, where it lists 2 nodes: as counting `em`'s
+wires, above); the sweep's own code of each check (it would drift from
+what the actions run); each program simulating its pool in process through
+the run's shared sessions (it planned and read the pool again for each
+check: 0.85 s a variant of the inverter on gf180mcuD, where reading the
+variant's plan took 0.11 s); each check simulating the pool again where it
+failed (each of them would wait out a hung session's timeout, an hour); a
+list of the checks in the sweep (a check that joins `_POOL_CHECKS` would
+have to join it too).
 
 **A sweep's variants share their sessions' results within a run, and its
 spec after layout simulates alone.** A sweep that varies the layout keeps

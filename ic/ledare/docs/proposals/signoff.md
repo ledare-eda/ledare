@@ -38,12 +38,13 @@ PDKs, with as many mcons as fit along a tap row's strips (!303, decision
 guideline, with the voltage dividers lengthened and the resistor-load
 preamplifier listed (!306, decisions 16 and 17), its check a hazard of
 its own, which !306 proposed for the user's answer, 8b-4, GF180MCU's
-MP.9 as the matching test's non-minimum size (!304, decision 20); and,
-beside the steps, the sign-off table's fourth rating, Unsupported, for
-what the PDK or Ledare doesn't support checking, apart from Unchecked,
-which stays for what the block leaves unchecked, as the user asked, its
-word and what it covers as !305 proposed them and the user approved
-(!305, decision 9).
+MP.9 as the matching test's non-minimum size (!304, decision 20), and
+9, the sweep's `signoff` and `volts` columns, with what a
+`schematic_only` sweep checks (!307); and, beside the steps, the
+sign-off table's fourth rating, Unsupported, for what the PDK or Ledare
+doesn't support checking, apart from Unchecked, which stays for what the
+block leaves unchecked, as the user asked, its word and what it covers
+as !305 proposed them and the user approved (!305, decision 9).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -134,9 +135,11 @@ publish enough to check goes on a list of its own. What it proposes:
   block lists and why, what a check left out. A hazard that nothing
   checked has its line too, with the reason.
 - **Columns in a sweep**, so that a search of sizes meets the figures
-  as it goes. The voltages cost a sweep nothing more than `em` does:
-  they come from the same simulations, which a sweep runs once for all
-  its variants since step 10 of done/electromigration.md (!269).
+  as it goes. In a sweep with a layout, the voltages simulate nothing
+  more than `em` does: they come from the same simulations, which a sweep runs once
+  for all its variants since step 10 of done/electromigration.md (!269).
+  A `schematic_only` sweep, which runs no `em`, simulates them for the
+  voltages (step 9).
 
 ## What Ledare checks today
 
@@ -427,8 +430,13 @@ simulation to sign-off.
   - The voltages come from the electromigration check's benches, whose
     results depend on the schematic and the use alone, not on the
     layout. So done/electromigration.md's step 10 (!269) shares them
-    across a sweep's variants with `em`'s, and they cost a sweep
-    nothing more than `em` does.
+    across a sweep's variants with `em`'s, and a sweep with a layout
+    simulates nothing more for them than `em` does. A `schematic_only`
+    sweep runs no `em`, so it simulates them for `volts`: for the
+    inverter, 15 more sessions a variant, which took it from 0.3 to about
+    1.3 s a variant on gf180mcuD and from 2.3 s to between 7 and 9.5 s on
+    sky130A, by the machine's load (step 9), a cost that the user may
+    reconsider.
   - The checks that need no simulation read each variant's cell and
     circuit, in seconds.
   - A hazard that a deck answers counts in `DRC`, as DRC's action runs
@@ -1100,8 +1108,10 @@ block's n-wells would otherwise fall short (decisions/verification.md,
 taps', as `finish` ties a well to them. No block falls short.
 
 **Cost.** Nothing that the electromigration test's pool doesn't
-simulate already, and in a sweep, nothing that `em` doesn't, since
-done/electromigration.md's step 10 shares its simulations across variants.
+simulate already, and in a sweep with a layout, nothing that `em`
+doesn't, since done/electromigration.md's step 10 shares its simulations
+across variants; a `schematic_only` sweep, which runs no `em`, simulates
+them for the voltages (step 9).
 Reading the voltages is negligible, and part 1 costs nothing.
 
 *Rejected:*
@@ -2267,7 +2277,35 @@ order in which they're built, below the list.
      lengthened pair and before the folded cascode's, whose gf180mcuD
      simulations reran once more.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
-   `schematic_only` sweep checks (decision 8).
+   `schematic_only` sweep checks (decision 8). **Built** (!307):
+   - `signoff` runs the sign-off checks' action's code on each variant's
+     cell and circuit; `volts` runs the programs of the checks that read
+     the electromigration check's pool beside it, as their actions run
+     them, given the variant's pool, which the variant simulates once and
+     the electromigration check reads too. Each counts as
+     `known_violations` keys the shortfalls, with those that the block
+     lists: the voltages by the node and the cause, as a block lists them
+     since step 7c, so the inverter's `volts` is 2 on gf180mcuD and 3 on
+     sky130A, the entries that it lists, where 8 and 9 of its devices'
+     quantities are over their figures.
+   - The sweep names no check that reads the pool: ledare.bzl gives it
+     each of `_POOL_CHECKS` but the electromigration check, each entry
+     naming the function that gives its report's shortfalls
+     (`shortfalls`, ic/ledare/layout/signoff/shortfalls.py), and the
+     sweep's record has a field of each report, by the check's key, which
+     a check that joins `_POOL_CHECKS` adds with its entry, as 8b-3's
+     guideline did when the two were merged.
+   - Measured on two variants of the inverter, at its parameters and at
+     1.5 times its widths, with `test_delay` and `test_area`, at
+     `--jobs=1 --workers=4`: with a layout, 25 sessions a variant with
+     the columns and without on both PDKs (5 of `test_delay`, the pool's
+     15 and 5 after layout), and the checks 0.1 to 0.2 s of a variant's
+     6 s on gf180mcuD and 12.5 s on sky130A, about 2 %, within the
+     machine's noise in the sweeps' wall times; `schematic_only`, 20
+     sessions a variant where there were 5, the pool's 15, from 0.3 to
+     about 1.3 s a variant on gf180mcuD and from 2.3 s to between 7 and
+     9.5 s on sky130A, by the machine's load, as decision 8 has it
+     simulate the pool for `volts`, a cost that the user may reconsider.
 
 **The order, and the merge requests.** It follows what each step costs
 the blocks ([What it would find today](#what-it-would-find-today)), what
@@ -2311,7 +2349,7 @@ it reads, and what else is in flight:
 | 8b-3 (!306, built) | 8 | SKY130's preferred 100 µA per µm in the resistor current check, a guideline: the voltage dividers lengthened and their use's area raised (decision 16), the resistor-load preamplifier listed (decision 17), and the tables that it moves; with them the divider's sky130A sweep table and README figures at the capped supply, which 6b-2 left to it | 8b-1, !299 |
 | 8b-4 (!304, built) | 8 | GF180MCU's MP.9, matched devices' L and W against twice the least, in the matching test, a geometric intent of its own from moderate up, gf180mcuD's alone (decision 20): the Miller OTA's and the folded cascode's short groups lengthened, the folded cascode's tail group listing its same metal, the StrongARM's, the double tail's, the preamplifier's and the fast OTA's short groups listed; the renamed modules' goldens and every table that they move | 8b-2 |
 | 8c | 8 | GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, a hazard of its own, held on the cuts of the matched devices, which the rows draw at 0.12 µm there, its cost measured first (decision 15); a chain of its own | 8b-1 |
-| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b-1 to 8b-4 |
+| 9 (!307, built) | 9 | The sweep's `signoff` and `volts` columns, and what a `schematic_only` sweep checks: the well bias, and the checks that read the pool but the high-voltage wells, from the pool that it simulates for them | 5c, 6c, 7b, 8b-1, 8b-2 and 8b-4; built before 8b-3 (!306), whose guideline's field of the sweep's record and `shortfalls` were added when the two were merged |
 
 So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
 comes before step 5 because:
@@ -2456,10 +2494,15 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
    shortfalls with those that the block lists. A `schematic_only`
    sweep, which draws no layout, runs what needs none: `volts` all but
    the high-voltage wells, which read the drawn marker, and `signoff`
-   the well bias. *Rejected:* one column for both, a verdict a variant,
-   which doesn't say whether a shortfall is drawn or simulated; leaving
-   the cell's checks out of a sweep, which would save a variant seconds
-   ([What a block author meets](#what-a-block-author-meets)).
+   the well bias. Step 9 measured what this costs a `schematic_only`
+   sweep, which runs no `em` and so simulates the pool for `volts`: for
+   the inverter, from 0.3 to about 1.3 s a variant on gf180mcuD and from
+   2.3 s to between 7 and 9.5 s on sky130A, by the machine's load, which
+   the user may reconsider; a sweep with a layout simulates nothing more
+   for it than `em` does. *Rejected:* one column for both, a verdict a
+   variant, which doesn't say whether a shortfall is drawn or simulated;
+   leaving the cell's checks out of a sweep, which would save a variant
+   seconds ([What a block author meets](#what-a-block-author-meets)).
 9. **The sign-off table tells a reader who doesn't know Ledare's checks
    what was checked**: a line per check that ran, in words, rather than
    every rule ("Magic's full DRC deck: no violations"), with detail only
