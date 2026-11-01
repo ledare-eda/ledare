@@ -600,6 +600,17 @@ history.
   layout's golden moves for the same metal. *Proposal:* drop the loop
   when the goldens next move for another reason, and with it the shapes
   that it adds where the wire covers the gap.
+- **A hazard's answer cites one source for every class's figures, which
+  every block's sign-off table prints** (!335). `ResistorCurrents.source`
+  is one string per PDK: with `poly_p`, gf180mcuD's reads "GF180MCU
+  design manual, 10.1 (PRES.8) and 10.3 (HRES.11)", and the resistor
+  current line prints it in each of the PDK's tables, those of blocks
+  without resistors too, so adding the class changed the line in 26
+  tables though no measurement moved, and a block of `poly_high` alone
+  now cites PRES.8. The voltage answer's source is one string too.
+  *Proposal:* a source per figure, which a block's line cites for the
+  classes that it has, with or after step 3 of proposals/estimates.md,
+  whose provenance says whose each figure is.
 
 ## Footguns
 
@@ -1747,7 +1758,18 @@ history.
   !313 programs load the descriptor compiled to a binary proto
   (decisions/pdks_and_tools.md, "A PDK's descriptor and sign-off file are
   compiled to binary protos, ..."), so that an edit of a comment reruns
-  its compile alone; the rest stands for an edit of a value.
+  its compile alone; the rest stands for an edit of a value. !335 added
+  a resistor class to gf180mcuD's descriptor and a message to pdk.proto,
+  which every program but the solver kernel imports: 6,980 actions
+  reran in a run of every test, 6.6 h of action time, 2.6 h of it the
+  tests', every layout (67), DRC, LVS, extraction, layout check and
+  planning on both PDKs and every Monte Carlo solver action on
+  gf180mcuD (1,049, 0.52 h), whose copy of the models changed; no
+  extracted part spares a program whose own code changed. Of a class's
+  readers, all but DRC read the resistor classes (the layouts, LVS's
+  netlister, the extraction's heads, planning, and the voltage, resistor
+  current and matched cuts checks), so a DRC part, 0.059 h there, is
+  what an edit of a class alone would spare.
 - **A solver action costs a third of a second beside its session**
   (!267). A profile of the OTA's electromigration pools, their solver
   actions run again (`--modify_execution_info=LedareSimulate=+no-cache`),

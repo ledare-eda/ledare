@@ -285,7 +285,9 @@ class MeasureTargetTest(unittest.TestCase):
             _made_up,
         )
         self.assertEqual(report.error, "")
-        self.assertEqual(report.source, "GF180MCU design manual, 10.3: HRES.11")
+        self.assertEqual(
+            report.source, "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+        )
         self.assertFalse(report.guideline)
         self.assertIn("vdd 2.97, 3.3 and 3.63 V", report.conditions)
         (load,) = report.resistors

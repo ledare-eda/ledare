@@ -146,6 +146,7 @@ py_test(
     srcs = ["pdk_test.py"],
     deps = [
         ":gf180mcuD",
+        ":mismatch_models",
         ":pdk",
         ":pdk_py_pb2",
         ":sections",
@@ -594,6 +595,7 @@ no_dependency_test(
             "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:gradient",
             "//ic/ledare/sim:kernel_lib",
+            "//ic/ledare/sim:mismatch",
             "//ic/ledare/sim:session_py_pb2",
             "//ic/ledare/sim:simulator",
             "//ic/ledare/spec",

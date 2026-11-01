@@ -69,8 +69,10 @@ def _pad(tech: Tech) -> int:
 
 
 def _clearance(tech: Tech) -> int:
-    """The resistors' drawing's clearance: their markers' largest space."""
-    (rules,) = tech.rules.resistors
+    """The resistors' drawing's clearance: their markers' largest space, of
+    `_block`'s class, "poly_high"."""
+    cell = tech.pdk.resistor_class("poly_high").descriptor.cell
+    (rules,) = [r for r in tech.rules.resistors if r.cell == cell]
     return max(tech.layer(m.layer).min_space_nm for m in rules.markers)
 
 

@@ -29,9 +29,21 @@ becomes
     .param c_c0='((c_cox*c_area+c_capsw*c_peri)*(1+mc_c_cox_2p0ff))*(1+5.27e-08/sqrt(c_area*par)*mm_c_c0)'
 
 which a Monte Carlo sample's netlist gives `par`, its units, besides
-`mm_c_c0`. A cell whose mismatch Ledare estimates, as the PDK publishes
-none (`PdkEstimate.mismatch` in estimates.proto), varies by the
-estimate's form alone: GF180MCU's 1 kOhm a square poly resistor's
+`mm_c_c0`. A cell whose mismatch the PDK publishes but its models set to 0
+has it put back (`MismatchCell.restored`), as the PDK's other models draw
+it: GF180MCU's unsalicided p+ poly resistor's
+
+    .subckt ppolyf_u 1 2 3 ... par=1 ... mis_r=0
+
+becomes, as GF's Xyce models have it,
+
+    .subckt ppolyf_u 1 2 3 ... par=1 ... mis_r='0.7071*0.021*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r' mm_mis_r=0
+
+which is how the copy would deal their `agauss(0, var_r, 1)`, and which a
+sample's netlist gives `par` too. A cell whose mismatch Ledare estimates,
+as the PDK publishes none (`PdkEstimate.mismatch` in estimates.proto),
+varies by the estimate's form alone: GF180MCU's 1 kOhm a square poly
+resistor's
 
     .param r_rsh0='rsh_ppolyf_u_1k*(1+...)'
 
@@ -50,9 +62,12 @@ listed, that draws with another function (`gauss`, `aunif`, `unif`,
 file defines, or a parameter that none draws; a definition of a cell with
 an added or estimated mismatch that doesn't assign its parameter once,
 each parameter of its area or its count of units, and one of an
-estimated mismatch that draws a random number; an estimate of a cell that
-the descriptor lists as varying; and a definition of any other cell that
-the descriptor's classes name (`extracted_cell` too) that draws a random
+estimated mismatch that draws a random number; a definition of a cell with
+a restored mismatch that doesn't set its parameter to 0 once, or uses it
+nowhere, or doesn't assign its area or declare its count of units, or uses
+that count, or draws a random number; an estimate of a cell that the
+descriptor lists as varying; and a definition of any other cell that the
+descriptor's classes name (`extracted_cell` too) that draws a random
 number. models.py makes the copy, `--mismatch`, with `Dealing`.
 """
 
@@ -121,6 +136,65 @@ class Added:
         return Added(mismatch.parameter, tuple(mismatch.area), mismatch.parallel, None)
 
 
+@dataclass(frozen=True)
+class Restored:
+    """A mismatch that the PDK publishes but that its models set to 0,
+    which the copy puts back as the PDK's other models draw it: the
+    definition's `parameter=0` becomes 0.7071 * pair / sqrt(parallel *
+    area) * mm_<parameter>, where pair is the pair's coefficient in the
+    netlists' unit of length, `pair_um` times `um`, and area the product of
+    the parameters of `area` (`RestoredMismatch` in pdk.proto)."""
+
+    parameter: str
+    area: tuple[str, ...]
+    parallel: str
+    # The pair's coefficient, in um, as the PDK gives it.
+    pair_um: float
+    # A micrometre in the netlists' unit of length.
+    um: float
+
+    @staticmethod
+    def of(
+        cell: str, restored: pdk_pb2.RestoredMismatch, length_unit_m: float
+    ) -> Restored:
+        """`restored`, the mismatch of `cell`, in netlists whose unit of
+        length is `length_unit_m`."""
+        names = (restored.parameter, restored.parallel)
+        if (
+            not all(names)
+            or not restored.area
+            or not all(restored.area)
+            or restored.pair_coefficient_um <= 0
+            or length_unit_m <= 0
+        ):
+            raise MismatchModelsError(
+                f"{cell}'s restored mismatch needs its parameter, area and "
+                "parallel count named, a positive coefficient, and the netlists' "
+                "unit of length"
+            )
+        return Restored(
+            restored.parameter,
+            tuple(restored.area),
+            restored.parallel,
+            restored.pair_coefficient_um,
+            1e-6 / length_unit_m,
+        )
+
+    def expression(self) -> str:
+        """The value that replaces the parameter's 0, as GF180MCU's Xyce
+        models write theirs, `0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w))`,
+        times mm_<parameter>."""
+        area = "*".join([self.parallel, *(f"({each})" for each in self.area)])
+        return (
+            f"{_UNIT_OF_PAIR}*{self.pair_um:.6g}*{self.um:.6g}/sqrt({area})"
+            f"*mm_{self.parameter.lower()}"
+        )
+
+
+# A unit's coefficient over a pair's, 1 / sqrt(2), to the four digits that
+# GF180MCU's Xyce models write it with.
+_UNIT_OF_PAIR = "0.7071"
+
 # A .param line's value that the copy can multiply: one quoted or braced
 # expression, or a bare one without spaces, and nothing after it.
 _VALUE = re.compile(r"'[^']*'|\{[^{}]*\}|[^\s'{}$]+")
@@ -187,6 +261,79 @@ def _added(lines: list[str], cell: str, added: Added) -> list[str]:
     return out
 
 
+def _restored(lines: list[str], cell: str, restored: Restored) -> list[str]:
+    """The lines of a definition of `cell`, its parameter's one assignment,
+    to 0, replaced by the restored mismatch (`Restored.expression`). The
+    definition must use the parameter elsewhere, assign each parameter of
+    its area, and declare its count of units on the .subckt line and use
+    it nowhere else, as a sample's netlist sets it beside `m`."""
+    name = restored.parameter.lower()
+    assignment = re.compile(
+        rf"(?<![\w.]){re.escape(name)}\s*=\s*('[^']*'|\{{[^{{}}]*\}}|[^\s'{{}}]+)",
+        re.IGNORECASE,
+    )
+    found = [
+        (i, match)
+        for i, line in enumerate(lines)
+        if _code(line)
+        for match in assignment.finditer(line)
+    ]
+    if len(found) != 1:
+        raise MismatchModelsError(
+            f"a definition of {cell} assigns {restored.parameter} {len(found)} "
+            "times; its restored mismatch needs one"
+        )
+    ((index, match),) = found
+    value = match.group(1).strip("'{}").strip()
+    try:
+        zero = float(value) == 0
+    except ValueError:
+        zero = False
+    if not zero:
+        raise MismatchModelsError(
+            f"a definition of {cell} sets {restored.parameter} to {match.group(1)}, "
+            "not 0, which its restored mismatch would replace"
+        )
+    used = re.compile(rf"\b{re.escape(name)}\b", re.IGNORECASE)
+    if sum(len(used.findall(line)) for line in lines if _code(line)) < 2:
+        raise MismatchModelsError(
+            f"a definition of {cell} doesn't use {restored.parameter}, which its "
+            "restored mismatch sets"
+        )
+    parallel = re.compile(rf"\b{re.escape(restored.parallel)}\b", re.IGNORECASE)
+    declared = re.compile(rf"\b{re.escape(restored.parallel)}\s*=", re.IGNORECASE)
+    if not declared.search(lines[0]):
+        raise MismatchModelsError(
+            f"a definition of {cell} doesn't declare {restored.parallel}, which "
+            "counts its units for its restored mismatch"
+        )
+    if sum(len(parallel.findall(line)) for line in lines if _code(line)) > 1:
+        # Its declaration is one; another is in this line, or on the
+        # .subckt line beside it.
+        using = next(
+            (line for line in lines[1:] if _code(line) and parallel.search(line)),
+            lines[0],
+        )
+        raise MismatchModelsError(
+            f"a definition of {cell} uses {restored.parallel}, which a sample's "
+            f"netlist sets to count the units of its restored mismatch: "
+            f"{using.strip()}"
+        )
+    for each in restored.area:
+        area = re.compile(rf"\b{re.escape(each)}\s*=", re.IGNORECASE)
+        if not any(_code(line) and area.search(line) for line in lines):
+            raise MismatchModelsError(
+                f"a definition of {cell} doesn't assign {each}, of the area of "
+                "its restored mismatch"
+            )
+    out = list(lines)
+    line = lines[index]
+    out[index] = (
+        f"{line[: match.start()]}{name}='{restored.expression()}'{line[match.end() :]}"
+    )
+    return out
+
+
 def _arguments(text: str, start: int) -> tuple[list[str], int]:
     """The comma-separated arguments of the call whose "(" is at
     `start` - 1, and the index after its ")"."""
@@ -249,7 +396,7 @@ def _definition(
     cell: str,
     expected: Sequence[str],
     found: set[str],
-    added: Added | None = None,
+    added: Added | Restored | None = None,
 ) -> list[str]:
     """The lines of a definition of `cell` (from its .subckt line to its
     .ends), dealt: each random parameter an instance parameter, declared
@@ -259,8 +406,8 @@ def _definition(
     that this definition doesn't draw (SKY130's NMOS draws `nfactor` in
     some of its files only), so that every instance can give them all; the
     parameters that it draws go into `found`. With `added`, it adds that
-    mismatch, whose parameter is declared too, where the models draw none
-    or others."""
+    mismatch, or puts back a `Restored` one, whose parameter is declared
+    too, where the models draw none or others."""
     drawn: set[str] = set()
     dealt = [_dealt(line, drawn) for line in lines]
     left = _random(dealt)
@@ -278,7 +425,9 @@ def _definition(
         )
     found |= drawn
     names = [*expected, *([added.parameter] if added else [])]
-    if added is not None:
+    if isinstance(added, Restored):
+        dealt = _restored(dealt, cell, added)
+    elif added is not None:
         dealt = _added(dealt, cell, added)
     declared = " ".join(f"mm_{name.lower()}=0" for name in names)
     if "=" in dealt[0]:
@@ -298,14 +447,14 @@ def transform(
     text: str,
     cells: Mapping[str, Sequence[str]],
     others: Collection[str] = (),
-    added: Mapping[str, Added] = {},
+    added: Mapping[str, Added | Restored] = {},
 ) -> tuple[str, dict[str, set[str]]]:
     """`text` with the definitions of `cells` (cell to its random
     parameters) dealt, those of the cells in `added` with that mismatch
-    added, and the parameters that it draws of each cell that it defines. A
-    definition of one of `others`, the cells that the descriptor's classes
-    name but doesn't list as varying, that draws a random number is an
-    error: it would vary in the netlist's order."""
+    added or put back, and the parameters that it draws of each cell that
+    it defines. A definition of one of `others`, the cells that the
+    descriptor's classes name but doesn't list as varying, that draws a
+    random number is an error: it would vary in the netlist's order."""
     lines = text.split("\n")
     out: list[str] = []
     defined: dict[str, set[str]] = {}
@@ -370,12 +519,13 @@ def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
 class Dealing:
     """What the copy of the models deals: the cells that vary, with their
     random parameters, the other cells of the descriptor's classes, which
-    must draw nothing, and the cells whose mismatch it adds (`transform`);
-    and what their definitions draw, in the files dealt so far."""
+    must draw nothing, and the cells whose mismatch it adds or puts back
+    (`transform`); and what their definitions draw, in the files dealt so
+    far."""
 
     cells: Mapping[str, Sequence[str]]
     others: Collection[str] = ()
-    added: Mapping[str, Added] = field(default_factory=dict)
+    added: Mapping[str, Added | Restored] = field(default_factory=dict)
     drawn: dict[str, set[str]] = field(default_factory=dict)
 
     @staticmethod
@@ -388,11 +538,14 @@ class Dealing:
         don't draw, and the other cells of its classes."""
         simulation = descriptor.simulation
         cells = {c.cell: list(c.parameters) for c in simulation.mismatch_cells}
-        added = {
-            c.cell: Added.of(c.cell, c.added, simulation.length_unit_m)
-            for c in simulation.mismatch_cells
-            if c.HasField("added")
-        }
+        added: dict[str, Added | Restored] = {}
+        for c in simulation.mismatch_cells:
+            if c.HasField("added"):
+                added[c.cell] = Added.of(c.cell, c.added, simulation.length_unit_m)
+            elif c.HasField("restored"):
+                added[c.cell] = Restored.of(
+                    c.cell, c.restored, simulation.length_unit_m
+                )
         for estimate in estimated:
             if estimate.WhichOneof("fills") != "mismatch":
                 raise MismatchModelsError(

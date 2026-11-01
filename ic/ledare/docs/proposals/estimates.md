@@ -2,10 +2,11 @@
 
 Status: decided by the user on 2026-10-31, every decision taken
 ([Decisions](#decisions)); steps 1a, the estimate and its names (!319),
-1b, declines and overrides (!322), and 2, the voltage divider's Monte
-Carlo test of its ratio (!323), are built, and the rest isn't, so it
-stays in proposals/; each decision is recorded in decisions/ as the step
-that builds it lands. The proposal is to be implemented as a whole:
+1b, declines and overrides (!322), 2, the voltage divider's Monte Carlo
+test of its ratio (!323), and 6, GF's own matching for its unsalicided
+p+ poly resistor (!335), are built, and the rest isn't, so it stays in
+proposals/; each decision is recorded in decisions/ as the step that
+builds it lands. The proposal is to be implemented as a whole:
 its [Steps](#steps) are an order of merge requests, not of priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things,
@@ -1478,15 +1479,17 @@ merge requests, not of priority. Each estimate's figure is decision 9's.
    pool's planning, and `licon`'s figures, with the uses' temperatures
    (decision 9).
 6. **GF's own matching for a resistor class of the four** (decision 1),
-   under the rule as it stands, which needs no estimate: a class,
-   `ppolyf_u` say, in gf180mcuD's descriptor, with `par_r` as GF's figure
-   and the Xyce file and table 1.4.4 as its source; the copy's third
-   form, which replaces the ngspice definition's `mis_r=0` with the Xyce
-   models' expression times `mm_mis_r`,
+   under the rule as it stands, which needs no estimate: ppolyf_u, the
+   unsalicided p+ poly, as `poly_p` in gf180mcuD's descriptor, with
+   `par_r` as GF's figure and the Xyce file and table 1.4.4 as its
+   source, and drawn, through DRC, LVS and extraction, by a fixture of
+   Ledare's own; the copy's third form, `MismatchCell.restored`, which
+   replaces the ngspice definition's `mis_r=0` with the Xyce models'
+   expression times `mm_mis_r`,
    `0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r`, beside its form
    for a cell that the models deal (`agauss`) and its form for one that
    they don't (`added`); and the conformance test holding the class's
-   spread to `par_r`. It may come before step 1 or after.
+   spread to `par_r` (!335).
 
 The readers that Ledare lacks, a thermal model, SA and SB, a variation of
 the extracted wires, are each a proposal of its own (decision 10).

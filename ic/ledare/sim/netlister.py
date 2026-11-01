@@ -48,21 +48,22 @@ class _Mismatch:
         estimated: Sequence[Estimated] = (),
     ) -> None:
         self.dealer = dealer
+        # The form of each cell's mismatch that the copy of the models adds
+        # (`MismatchCell.added`) or puts back (`MismatchCell.restored`).
+        forms = {
+            c.cell.lower(): getattr(c, form)
+            for c in pdk.simulation.mismatch_cells
+            if (form := c.WhichOneof("form")) is not None
+        }
         self.parameters = {
-            c.cell.lower(): [
-                *c.parameters,
-                *([c.added.parameter] if c.HasField("added") else []),
-            ]
-            for c in pdk.simulation.mismatch_cells
+            c.cell.lower(): list(c.parameters) for c in pdk.simulation.mismatch_cells
         }
+        for cell, form in forms.items():
+            self.parameters[cell].append(form.parameter)
         # The parameter that counts an instance's units, by the cell whose
-        # mismatch the copy of the models adds (`MismatchCell.added`), or
-        # whose mismatch Ledare estimates.
-        self.parallel = {
-            c.cell.lower(): c.added.parallel
-            for c in pdk.simulation.mismatch_cells
-            if c.HasField("added")
-        }
+        # mismatch the copy of the models adds or puts back, or whose
+        # mismatch Ledare estimates.
+        self.parallel = {cell: form.parallel for cell, form in forms.items()}
         # The cells whose mismatch the copy adds, as the descriptor names
         # them, by their names in lower case.
         self.added = {
@@ -112,8 +113,8 @@ class _Mismatch:
         `indices` of `device`, a path of instances: " mm_vth0={...} ...", or
         "" for a cell that doesn't vary, each by its estimate's coefficient
         where Ledare estimates it; and of a cell whose mismatch the copy of
-        the models adds or Ledare estimates, how many units the instance
-        is."""
+        the models adds or puts back, or Ledare estimates, how many units
+        the instance is."""
         indices = list(indices)
         cell = cell.lower()
         estimate = self.estimated.get(cell)

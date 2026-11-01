@@ -1,5 +1,6 @@
-"""Tests that resistors and capacitors drawn from a PDK's layout rules pass
-its DRC deck and LVS, over a few sizes.
+"""Tests that resistors of each class and capacitors drawn from a PDK's
+layout rules pass its DRC deck and LVS, over a few sizes, and that
+extraction leaves each class's heads to its model.
 
 Usage: passives_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>
@@ -172,9 +173,14 @@ class PassivesCheckTest(unittest.TestCase):
         return path
 
     def _resistors(
-        self, length_um: float, count: int = 1, multiplier: int = 1, width_um: float = 0
+        self,
+        length_um: float,
+        count: int = 1,
+        multiplier: int = 1,
+        width_um: float = 0,
+        resistor_class: str = "poly_high",
     ) -> Block:
-        resistor = self.pdk.resistor_class("poly_high").resistor(
+        resistor = self.pdk.resistor_class(resistor_class).resistor(
             l=units.um(length_um),
             w=units.um(width_um) if width_um else None,
             multiplier=multiplier,
@@ -207,36 +213,44 @@ class PassivesCheckTest(unittest.TestCase):
         return netlist.build("capacitor", ports)
 
     def test_resistors(self) -> None:
-        d = self.pdk.resistor_class("poly_high").descriptor
-        shortest = d.min_length_nm / 1000
-        variants: list[tuple[str, Block, Callable[[Layout], list[Devices]]]] = [
-            (
-                "shortest_two_parallel",
-                self._resistors(shortest, multiplier=2),
-                lambda layout: [layout.resistors("R0")],
-            ),
-            (
-                "row_of_three",
-                self._resistors(5, count=3),
-                lambda layout: [layout.resistors("R0", "R1", "R2", flipped=["R1"])],
-            ),
-            (
-                "long_turned",
-                self._resistors(20),
-                lambda layout: [layout.resistors("R0").orient(90)],
-            ),
-        ]
-        if not d.fixed_width_nm:
-            variants.append(
+        """Resistors of each class: two of the least size in parallel, a
+        row of three with the middle one flipped, a long one turned by a
+        quarter, and one twice the least width, unless its class's width
+        is fixed."""
+        for c in self.pdk.descriptor.resistor_classes:
+            shortest = c.min_length_nm / 1000
+            variants: list[tuple[str, Block, Callable[[Layout], list[Devices]]]] = [
                 (
-                    "wide",
-                    self._resistors(3, width_um=2 * d.min_width_nm / 1000),
+                    "shortest_two_parallel",
+                    self._resistors(shortest, multiplier=2, resistor_class=c.name),
                     lambda layout: [layout.resistors("R0")],
+                ),
+                (
+                    "row_of_three",
+                    self._resistors(5, count=3, resistor_class=c.name),
+                    lambda layout: [layout.resistors("R0", "R1", "R2", flipped=["R1"])],
+                ),
+                (
+                    "long_turned",
+                    self._resistors(20, resistor_class=c.name),
+                    lambda layout: [layout.resistors("R0").orient(90)],
+                ),
+            ]
+            if not c.fixed_width_nm:
+                variants.append(
+                    (
+                        "wide",
+                        self._resistors(
+                            3,
+                            width_um=2 * c.min_width_nm / 1000,
+                            resistor_class=c.name,
+                        ),
+                        lambda layout: [layout.resistors("R0")],
+                    )
                 )
-            )
-        for name, block, draw in variants:
-            with self.subTest(name):
-                self._check(f"resistors_{name}", block, draw)
+            for name, block, draw in variants:
+                with self.subTest(resistor_class=c.name, variant=name):
+                    self._check(f"{c.name}_{name}", block, draw)
 
     def test_capacitors(self) -> None:
         d = self.pdk.capacitor_class("mim").descriptor
@@ -366,17 +380,25 @@ class PassivesCheckTest(unittest.TestCase):
             ["a", "b", "n1", "n1", "n2", "n2"],
         )
 
-    def _extract_resistor(self, pdk: pdk_lib.Pdk, name: str, turned: bool) -> str:
-        """Extracts a 5 um resistor from a0 to b0, pinned on its pads, with
-        `pdk`, upright or `turned` by a quarter (its heads then beside the
-        body rather than above and below it). Returns the netlist."""
-        name += "_turned" if turned else ""
+    def _extract_resistor(
+        self,
+        pdk: pdk_lib.Pdk,
+        name: str,
+        turned: bool,
+        resistor_class: str = "poly_high",
+    ) -> str:
+        """Extracts a 5 um resistor of `resistor_class` from a0 to b0,
+        pinned on its pads, with `pdk`, upright or `turned` by a quarter
+        (its heads then beside the body rather than above and below it).
+        Returns the netlist."""
+        name = f"{name}_{resistor_class}" + ("_turned" if turned else "")
 
         def draw(layout: Layout) -> list[Devices]:
             r = layout.resistors("R0")
             return [r.orient(90) if turned else r]
 
-        gds_path = self._check(name, self._resistors(5), draw)
+        block = self._resistors(5, resistor_class=resistor_class)
+        gds_path = self._check(name, block, draw)
         return eda.extract_parasitics(
             self.magic, pdk, gds_path, self.outputs / name / "pex"
         ).read_text()
@@ -414,34 +436,41 @@ class PassivesCheckTest(unittest.TestCase):
             c.heads_in_model = False
         return pdk_lib.Pdk(descriptor)
 
-    def _head_ohms(self) -> float:
+    def _head_ohms(self, resistor_class: str = "poly_high") -> float:
         """A head's share of the model's end resistance, which is both
         ends'."""
-        return self.pdk.resistor_class("poly_high").descriptor.end_resistance.ohms / 2
+        descriptor = self.pdk.resistor_class(resistor_class).descriptor
+        return descriptor.end_resistance.ohms / 2
 
     def test_extraction_leaves_heads_to_the_model(self) -> None:
         """Extraction gives a resistor's heads, their contacts and the poly
         between them and the body, no resistance, as the model has it in its
         end resistance: each end's network has only the wiring above the
-        contacts, 6.9 ohms on SKY130 and 0.16 on GF180MCU. Magic counts
-        SKY130's contact slot as three contacts, 50.7 ohms (and gives a
-        turned head's poly 39.5 more), and GF180MCU's contacts and head poly
-        have 4.0 and 3.1."""
-        for turned in (False, True):
-            spice = self._extract_resistor(self.pdk, "heads", turned)
-            for end, ohms in self._end_networks(spice).items():
-                self.assertLess(ohms, 0.03 * self._head_ohms(), (end, turned))
+        contacts, 6.9 ohms on SKY130, and on GF180MCU 0.16 for poly_high
+        and 0.12 for poly_p. Magic counts SKY130's contact slot as three
+        contacts, 50.7 ohms (and gives a turned head's poly 39.5 more), and
+        GF180MCU's contacts and head poly have 4.0 and 3.1 for poly_high,
+        and 11.1 together for poly_p's single contact at its least
+        width."""
+        for c in self.pdk.descriptor.resistor_classes:
+            for turned in (False, True):
+                spice = self._extract_resistor(self.pdk, "heads", turned, c.name)
+                for end, ohms in self._end_networks(spice).items():
+                    with self.subTest(resistor_class=c.name, turned=turned, end=end):
+                        self.assertLess(ohms, 0.03 * self._head_ohms(c.name))
 
     def test_extraction_keeps_heads_of_other_resistors(self) -> None:
         """Only resistors whose models have their heads (`heads_in_model`)
         have their heads left out: other resistors' terminals may be wiring
         (a metal resistor's are metal), which keeps its resistance."""
-        for turned in (False, True):
-            spice = self._extract_resistor(
-                self._without_heads_in_models(), "other_heads", turned
-            )
-            for end, ohms in self._end_networks(spice).items():
-                self.assertGreater(ohms, 0.03 * self._head_ohms(), (end, turned))
+        for c in self.pdk.descriptor.resistor_classes:
+            for turned in (False, True):
+                spice = self._extract_resistor(
+                    self._without_heads_in_models(), "other_heads", turned, c.name
+                )
+                for end, ohms in self._end_networks(spice).items():
+                    with self.subTest(resistor_class=c.name, turned=turned, end=end):
+                        self.assertGreater(ohms, 0.03 * self._head_ohms(c.name))
 
     def test_extraction_leaves_heads_of_named_devices_only(self) -> None:
         """Heads are left out for the resistor devices named as having them
@@ -465,14 +494,16 @@ class PassivesCheckTest(unittest.TestCase):
         it has when the head keeps its resistance and shares it with the
         nodes of its contacts (on SKY130, 0.31 fF against 0.24; on
         GF180MCU, 0.24 against 0.14)."""
-        heads = self._extract_resistor(self.pdk, "heads_c", False)
-        without = self._extract_resistor(
-            self._without_heads_in_models(), "other_heads_c", False
-        )
-        for c, c_without in zip(
-            self._end_capacitances(heads), self._end_capacitances(without)
-        ):
-            self.assertGreaterEqual(c, c_without)
+        for c in self.pdk.descriptor.resistor_classes:
+            heads = self._extract_resistor(self.pdk, "heads_c", False, c.name)
+            without = self._extract_resistor(
+                self._without_heads_in_models(), "other_heads_c", False, c.name
+            )
+            for end, (with_heads, other) in enumerate(
+                zip(self._end_capacitances(heads), self._end_capacitances(without))
+            ):
+                with self.subTest(resistor_class=c.name, end=end):
+                    self.assertGreaterEqual(with_heads, other)
 
     def test_magic_drc_needs_mask_hints(self) -> None:
         """Magic's DRC checks some layers on shapes it makes up, unless it

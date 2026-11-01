@@ -173,19 +173,20 @@ resistors and capacitors at their sizes from the descriptor's
 between two heads with contacts, and markers around parts of it, each a
 layer grown by an amount past a part (SKY130's RPM, PSDM and NPC around the
 whole strip, GF180MCU's RES_MK and SAB around the body and its PPLUS around
-the heads), widened to its layer's minimum width and area; a MIM capacitor
-is a top plate over a bottom plate, both reached from the metal above. The
-rules are those of the PDKs' own generators (Magic's), with DRC and LVS of
-several sizes on both PDKs as the check. The body is a layer of its own,
-`resistor`, on poly's GDS layer but not a conductor, so that the
-connectivity check doesn't join the ends; the cut from a MIM capacitor's
-top plate is `capm_via`, on the via's GDS layer, so that it joins the plate
-and not the bottom plate under it. *Rejected:* glayout's (it has no poly
-resistor, and its GF180MCU MIM capacitor is option A's, which Magic doesn't
-see on gf180mcuD); the PDKs' generators (Tcl in Magic and Python in
-KLayout, not data, and SKY130's draws RPM too narrow for its own DRC);
-recipes in code per PDK (the rules would be in Python rather than the
-descriptor, and every new PDK would need code).
+the heads of its 1 kOhm a square poly and around the whole strip of its
+unsalicided p+ poly), widened to its layer's minimum width and area; a MIM
+capacitor is a top plate over a bottom plate, both reached from the metal
+above. The rules are those of the PDKs' own generators (Magic's), with DRC
+and LVS of several sizes of each class on both PDKs as the check. The body
+is a layer of its own, `resistor`, on poly's GDS layer but not a
+conductor, so that the connectivity check doesn't join the ends; the cut
+from a MIM capacitor's top plate is `capm_via`, on the via's GDS layer, so
+that it joins the plate and not the bottom plate under it. *Rejected:*
+glayout's (it has no poly resistor, and its GF180MCU MIM capacitor is
+option A's, which Magic doesn't see on gf180mcuD); the PDKs' generators
+(Tcl in Magic and Python in KLayout, not data, and SKY130's draws RPM too
+narrow for its own DRC); recipes in code per PDK (the rules would be in
+Python rather than the descriptor, and every new PDK would need code).
 
 **Resistors are drawn in rows with a substrate tap.** Resistors placed
 together are matched ones, so they are drawn side by side at the space

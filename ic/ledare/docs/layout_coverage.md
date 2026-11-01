@@ -89,8 +89,10 @@ Checks used below:
 * **post**: the block’s spec on the extracted netlist, with wiring R/C
   and junction geometry, limited to what the spec measures.
 * **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
-  coverage also matters: GF180MCU’s poly resistor’s is Ledare’s estimate,
-  which the results that rest on it name.
+  coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
+  (`poly_high`) is Ledare’s estimate, which the results that rest on it
+  name, and its unsalicided p+ poly resistor’s (`poly_p`) is GF’s own
+  figure, from its Xyce models, which its ngspice models set to 0.
 * **grad**: linear MOS threshold/current-factor gradients applied at
   actual finger positions. No passive, higher-order, thermal or mechanical
   stress model. A block benefits from this check only if its spec uses it.
@@ -171,7 +173,7 @@ Checks used below:
 
 | Technique | For | Ledare today | Status | Checks and remaining gaps | Evidence |
 |---|---|---|---|---|---|
-| Unit resistors side by side | Matched resistors of one width and length, as parallel strips at one space, so that ends and edges scale alike | `Layout.resistors` or native `resistors("R1 \| R2", name="loads")`: equal-size strips, one per multiplier, matched spacing and shared markers, with a body tap; pictures route their real terminals. | yes | DRC/LVS and post. Generic passive matching geometry is still unchecked, and GF180MCU resistor mismatch is Ledare’s estimate in Monte Carlo, as GF’s models draw none. | [Passive rows][picture-passives]; [resistor fixtures][resistor-cases]; [Ledare’s estimates][estimates-decisions] |
+| Unit resistors side by side | Matched resistors of one width and length, as parallel strips at one space, so that ends and edges scale alike | `Layout.resistors` or native `resistors("R1 \| R2", name="loads")`: equal-size strips, one per multiplier, matched spacing and shared markers, with a body tap; pictures route their real terminals. | yes | DRC/LVS and post. Generic passive matching geometry is still unchecked. On GF180MCU, Monte Carlo varies `poly_high` by Ledare’s estimate, as GF publishes no mismatch of it, and `poly_p` by GF’s own figure, which its ngspice models set to 0. | [Passive rows][picture-passives]; [resistor fixtures][resistor-cases]; [Ledare’s estimates][estimates-decisions] |
 | Interdigitation and common centroid | Matched resistors' segments alternated or placed about a centre, as for transistors | Choose the order of separately named unit resistors in native rows and place several rows/frames. A device’s multiplier strips stay together; there is no unit-distribution or common-centroid constructor for resistors. | partly: library, check, model | LVS/post for ratios; no generic resistor geometry matching or spatial-gradient model. | [Passive rows][picture-passives]; [matching rules][match] |
 | Dummy resistors | Strips at the ends of a matched row, so that the end strips are etched as the inner ones are | Declare real schematic dummy resistors and draw them at row ends; no layout-only passive dummy mechanism. | partly: library, check, model | LVS compares the devices; no generic dummy-neighbour check or etch model. | [Passives][passives]; [matching rules][match] |
 | Orientation and current direction | Matched strips parallel, in one orientation, so that piezoresistance and etch don't tell them apart; and each resistor's segments in pairs with opposite currents, so that the thermoelectric voltages at its contacts cancel | `flipped` turns chosen resistors end for end; a chain can alternate current directions. `Devices.orient` rotates a separately drawn row, while native rows use their fixed upright orientation. | yes | DRC/LVS for geometry/connections; no thermoelectric/piezoresistive model or generic passive orientation check. | [Passive rows][picture-passives]; [divider][divider] |
@@ -348,8 +350,9 @@ Passive groups still lack generic geometric checks. Linear MOS gradients
 provide a reward for common centroids where the spec measures them, but
 dummy etch/stress, WPE, distributed gate resistance, thermal effects,
 passive gradients and the extracted wires' variation in Monte Carlo
-still lack effective models. GF180MCU’s resistor mismatch is Ledare’s
-estimate, as GF’s models draw none. [Unmodelled matching
+still lack effective models. GF180MCU’s 1 kOhm a square poly resistor’s
+mismatch is Ledare’s estimate, as GF publishes none; its unsalicided p+
+poly resistor’s is GF’s own. [Unmodelled matching
 effects][model-gaps], [deferred verification work][verification-deferred]
 and [framework feedback][feedback] record these gaps.
 

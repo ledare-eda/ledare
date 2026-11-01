@@ -210,11 +210,12 @@ sessions simulate with both is simulated with each.
 Values are written to 12 significant digits, so that
 a machine's last bit of libm doesn't change a request. Each PDK's
 conformance test checks that a sample doesn't depend on ngspice's seed for
-any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor
-and a capacitor as the PDK's models do (a capacitor whose mismatch it adds,
-next entry, by its coefficient, and a resistor whose mismatch Ledare
-estimates by the estimate's), and that a device of several fingers moves
-with its fingers written one at a time.
+any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor of
+each class and a capacitor as the PDK's models do (a capacitor whose
+mismatch it adds by its coefficient, a resistor whose mismatch Ledare
+estimates by the estimate's, and one whose mismatch it puts back by the
+PDK's own; the next two entries), and that a device of several fingers
+moves with its fingers written one at a time.
 *Rejected:* sorting the extracted netlist into a canonical order (a finger
 gained or lost moves every later device's draws); `alter` of each
 instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is
@@ -241,7 +242,8 @@ reruns every simulation: "A solver action runs the kernel alone").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose
-coefficient a sample's netlist writes.** GF180MCU's models vary its MIM
+coefficient a sample's netlist writes.** Where the PDK's other models draw
+it, the copy puts theirs back (next entry). GF180MCU's models vary its MIM
 capacitor with the die alone (`mc_c_cox_2p0ff`), which moves a DAC's gain
 and not its steps, so the CDAC's 3-sigma DNL and INL on gf180mcuD were 0
 and passed, measuring nothing. The descriptor states a Pelgrom
@@ -306,6 +308,45 @@ in the descriptor's `mismatch_cells` (the descriptor would say how to
 vary a cell that its PDK doesn't vary, decision 7); the estimate's
 coefficient in the copy, as `added`'s (an edit of it would rerun every
 Monte Carlo solver action of the PDK).
+
+**A cell whose models set to 0 a mismatch that the PDK's other models draw
+gets theirs back, by their own expression and the PDK's figure, which the
+copy deals as it deals an `agauss` (decided by the user, 2026-10-31:
+proposals/estimates.md, decision 1).** Such a figure is the PDK's
+(pdks_and_tools.md, "A figure that a PDK's own other models and its model
+document give is the PDK's, ...", which gives GF180MCU's facts): its Xyce
+models draw ppolyf_u's body as `mis_r = agauss(0,
+0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1)`, the body's resistance times
+1 + `mis_r`, where its ngspice models declare `mis_r=0`. The descriptor
+states the form and GF's figure (`MismatchCell.restored`: the parameter,
+its area's parameters, the count of units and the pair's coefficient as GF
+gives it), and the copy replaces the definition's `mis_r=0` with the Xyce
+models' expression times `mm_mis_r`,
+`0.7071*0.021*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r` for ppolyf_u,
+gf180mcuD's `poly_p`: what the copy makes of an `agauss(0, var_r, 1)`. A
+sample's netlist deals `mm_mis_r` as a MOSFET's, a standard normal value
+per unit, and writes `par`, as for `added`. The copy fails to build if a
+definition sets the parameter other than once, or to other than 0, uses it
+nowhere, doesn't assign its area or declare its count of units, uses that
+count, or comes to draw the parameter, so that the PDK's two forms never
+add up unnoticed. The figure is the PDK's, so the results that rest on it
+don't name it, as they name no model's own mismatch, and it stays in the
+copy, as an `agauss`'s coefficient does: it changes only with the PDK. The
+descriptor's test holds the figure and the form to the Xyce models' line
+(`pdk_test`), so that a release that changes either shows; the conformance
+test holds how far each sample moves `poly_p`, alone and four in parallel,
+against the value that it dealt the resistor's units, to its body's share
+times a unit's coefficient over the square root of its area, and half that
+for the four. Only a cell that a class names is listed: nplus_u, pplus_u
+and npolyf_u keep their 0 until a class names one. *Rejected:* GF's figure
+as an `added` mismatch, 0.7071 `par_r` on `r_rsh0` (ppolyf_u assigns its
+parameters on its .subckt line, which `added` doesn't multiply, and the
+definition's own `mis_r` would stay beside a second form of the same
+mismatch, which a later release of the models could set); its coefficient
+in a sample's netlist, as an estimate's (the figure changes only with the
+PDK, as the copy does, and a block declines or overrides an estimate, not
+a PDK's figure); an estimate that rests on the Xyce figure, the same PDK's
+figure (decision 1's (b), which the user didn't take).
 
 **Every deck selects the KLU solver, and each analysis its tolerance.** ngspice
 is built with KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is

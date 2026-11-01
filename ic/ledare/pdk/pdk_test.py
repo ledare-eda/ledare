@@ -10,9 +10,14 @@ from google.protobuf.descriptor import FieldDescriptor
 
 from ic.ledare import units
 from ic.ledare.pdk import pdk, pdk_pb2, sections, signoff, signoff_pb2
+from ic.ledare.pdk.mismatch_models import Restored
 from ic.ledare.spec import conditions
 
 _PDKS = ("sky130A", "gf180mcuD")
+
+# The PDKs' models beside the ngspice ones that Ledare simulates, which a
+# mismatch that the copy puts back (`MismatchCell.restored`) is read from.
+_OTHER_MODELS = "libs.tech/xyce"
 
 
 class DescriptorTest(unittest.TestCase):
@@ -91,6 +96,80 @@ class DescriptorTest(unittest.TestCase):
                     pattern = rf"(\.subckt|\.model)\s+{re.escape(cell.lower())}[\s.]"
                     self.assertRegex(model_text, pattern)
 
+    def test_a_restored_mismatch_is_the_one_that_the_pdks_other_models_draw(
+        self,
+    ) -> None:
+        """A mismatch that the copy of the models puts back is what the
+        PDK's other models draw, as `Restored.expression` writes it, its
+        pair's coefficient the descriptor's figure: GF180MCU's Xyce models
+        give ppolyf_u `mis_r='agauss(0,var_r,1)'`,
+        `var_r='0.7071*par_r*1e-06/par_sqrtarea'`,
+        `par_sqrtarea='sqrt(par*(r_l)*(r_w))'` and `par_r=0.021` on its
+        .subckt line, so that a release that changes the figure or the form
+        there fails here, while its ngspice models keep their 0."""
+        for name in _PDKS:
+            loaded = pdk.load(name)
+            simulation = loaded.descriptor.simulation
+            for cell in simulation.mismatch_cells:
+                if not cell.HasField("restored"):
+                    continue
+                restored = cell.restored
+                with self.subTest(pdk=name, cell=cell.cell):
+                    models = pdk.root(loaded) / name / _OTHER_MODELS
+                    pattern = re.compile(
+                        rf"^\.subckt\s+{re.escape(cell.cell)}\s.*$",
+                        re.IGNORECASE | re.MULTILINE,
+                    )
+                    lines = [
+                        match.group(0)
+                        for path in sorted(models.rglob("*"))
+                        if path.is_file()
+                        for match in pattern.finditer(path.read_text(errors="replace"))
+                    ]
+                    self.assertTrue(lines, f"no .subckt {cell.cell} in {models}")
+                    for line in lines:
+                        values = {
+                            key: value.strip("'")
+                            for key, value in re.findall(
+                                r"(\w+)\s*=\s*('[^']*'|[^\s']+)", line
+                            )
+                        }
+                        draw = re.fullmatch(
+                            r"agauss\(\s*0\s*,\s*(\w+)\s*,\s*1\s*\)",
+                            values.get(restored.parameter, ""),
+                        )
+                        assert draw is not None, line
+                        sigma = values[draw.group(1)]
+                        # The coefficient, the one number that it names.
+                        (pair,) = [
+                            key
+                            for key in re.findall(r"[A-Za-z_]\w*", sigma)
+                            if _number(values.get(key, "")) is not None
+                        ]
+                        self.assertEqual(
+                            _number(values[pair]), restored.pair_coefficient_um
+                        )
+                        # The rest by their values, but the area's
+                        # parameters and the count of units, which the
+                        # copy's form names too.
+                        kept = {*restored.area, restored.parallel}
+                        for _ in range(len(values)):
+                            expanded = re.sub(
+                                r"\b[A-Za-z_]\w*\b",
+                                lambda word: _value(values, word.group(0), kept),
+                                sigma,
+                            )
+                            if expanded == sigma:
+                                break
+                            sigma = expanded
+                        form = Restored.of(
+                            cell.cell, restored, simulation.length_unit_m
+                        )
+                        self.assertEqual(
+                            form.expression(),
+                            f"{sigma}*mm_{restored.parameter.lower()}",
+                        )
+
     def test_verification_files_exist(self) -> None:
         for name in _PDKS:
             loaded = pdk.load(name)
@@ -105,6 +184,24 @@ class DescriptorTest(unittest.TestCase):
             )
             if verification.HasField("klayout_drc"):
                 self.assertTrue((root / verification.klayout_drc.deck).is_file())
+
+
+def _number(text: str) -> float | None:
+    """`text` as a number, or None if it isn't one."""
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _value(values: dict[str, str], word: str, kept: set[str]) -> str:
+    """`word` of a .subckt line's expression replaced by its value on the
+    line, a number as the copy of the models writes it, unless it is one
+    of `kept` or none of the line's parameters."""
+    if word in kept or word not in values:
+        return word
+    number = _number(values[word])
+    return values[word] if number is None else f"{number:.6g}"
 
 
 class LookupTest(unittest.TestCase):
