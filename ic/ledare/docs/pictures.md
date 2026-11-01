@@ -1024,10 +1024,12 @@ members (common centroid, dispersion) that stand in several rows, apart
 where the members have unequal shares of their places below it. A
 `mirror_y` or `half_turn` that pairs points keeps the gaps that it derives
 within its lines each other's images, which move the members back as much,
-where each has as many places in a row as in its image. `draw` refuses a
-group whose centroids the gaps it derives could move apart, and names those
-gaps: state them, or place the rows so and declare their symmetry over all
-of them, as the mirror bank does.
+where each has as many places in a row as in its image: `draw` widens each
+such gap with its images, to the widest that any of them needs, as the
+room that a failure names may be one side's (`image_gaps_test.py`).
+`draw` refuses a group whose centroids the gaps it derives could move
+apart, and names those gaps: state them, or place the rows so and declare
+their symmetry over all of them, as the mirror bank does.
 
 ## Techniques
 
@@ -1500,16 +1502,18 @@ that the failing constraints name, by line where it turned them; not at the
 room that the error gives, which counts the orders that it added on the
 nearer rows, some of which the wider ones don't need, but where the
 narrowing of the conflict stopped short of the solve's budget, which counts
-them all, or where that room doesn't widen the rows. The gaps so grow in
-steps, and where the picture first draws they needn't be the least at
-which it draws: a step that an earlier try needed may be more than a
-later one does, and with second cuts the room is the least for the axes
-along which the lowering stands them, not for every axis, though on the
-StrongARM and the preamplifier they are. The
-preamplifier's gaps are all `auto`: on the rows as near as the rules let
-them, its routing needs 160, 1005, 1205, 790 and 1055 nm, where the order
-between its load and its quad fits neither way, which by line needs 1055
-nm between them, where it draws, in six lowerings rather than two.
+them all, or where that room doesn't widen the rows. Gaps that the
+picture's declarations keep each other's images widen together, to the
+widest of them (see [Symmetry](#symmetry)). The gaps so grow in steps,
+and where the picture first draws they needn't be the least at which it
+draws: a step that an earlier try needed may be more than a later one
+does, and with second cuts the room is the least for the axes along
+which the lowering stands them, not for every axis, though on the
+StrongARM and the preamplifier they are. The preamplifier's gaps are
+all `auto`: on the rows as near as the rules let them, its routing needs
+160, 1005, 1205, 790 and 1055 nm, where the order between its load and
+its quad fits neither way, which by line needs 1055 nm between them,
+where it draws, in six lowerings rather than two.
 `Drawn.lowerings` counts them, on every placement, and `Drawn.seconds`
 says how long `draw` took.
 

@@ -125,40 +125,45 @@ COVERED = (
 # (3 lowerings and 7 orders, as on sky130A), a pass of them a lowering;
 # and since !317, the first via1s on the matched rows' metal, and on the
 # tap rails that the routing joins to it, enclose their cuts by 0.12 um,
-# whose pads ask for more (27 lowerings and 37 orders before). With the
-# nets that its parameters state keep single cuts, 41 lowerings on
-# gf180mcuD and 5 on sky130A, 4 and 2 more than when every via was one
-# cut: the second cuts' pads of the other nets' vias need some rows
-# further apart (GAPS).
+# whose pads ask for more (27 lowerings and 37 orders before). With every
+# via two cuts on gf180mcuD, and on sky130A but on the net that its
+# parameters state keeps single cuts, 41 lowerings on gf180mcuD and 5 on
+# sky130A, 4 and 2 more than when every via was one cut: the second cuts'
+# pads need some rows further apart (GAPS).
 DRAWS = {
     "gf180mcuD": (41, 66, "c3da90a2b07419d6"),
     "sky130A": (5, 7, "3aeb9dda31805027"),
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
-# them; the array's are their own images top to bottom (SYMMETRY). On
-# sky130A five of them, among the switches' rows, are 320 to 400 nm wider
-# than when every via was one cut, for the second cuts' pads (DRAWS), the
-# one above the array 90 nm narrower, and the array's as they were; on
-# gf180mcuD, the array's middle channel 2830 nm, from 1290 nm, the rows
-# beside its taps 585 nm, from 385 nm, and the switches' gaps wider too.
+# them; the array's are their own images top to bottom (SYMMETRY), as draw
+# widens a gap with its images. On sky130A five of them, among the
+# switches' rows, are 320 to 400 nm wider than when every via was one cut,
+# for the second cuts' pads (DRAWS), the one above the array 90 nm
+# narrower, and the array's as they were; on gf180mcuD, the array's middle
+# channel 2830 nm, from 1290 nm, and the switches' gaps wider too. There,
+# with ground's landings two cuts, the rows beside the outer tap rows are
+# 625 nm apart from them and beside the inner ones 745 and 1115 nm, and the
+# outer pairs' channels 955 nm, where with those landings one cut they were
+# 585, 585 and 620 nm; widened by the room alone, the inner ones came to
+# 745 and 995 nm above the middle and 625 and 1115 nm below it.
 GAPS = {
     "gf180mcuD": (
         2465,
         1280,
         2465,
         1040,
-        4295,
+        3255,
         2800,
-        585,
-        620,
-        585,
-        585,
+        625,
+        955,
+        745,
+        1115,
         2830,
-        585,
-        585,
-        620,
-        585,
+        1115,
+        745,
+        955,
+        625,
     ),
     "sky130A": (
         2160,

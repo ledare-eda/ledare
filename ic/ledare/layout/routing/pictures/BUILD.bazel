@@ -906,6 +906,27 @@ py_test(
     ],
 )
 
+# Gaps that a declaration keeps each other's images widen together, a
+# pinned one held, and a matched group across them keeps its centroids.
+# Small: it draws five rows' picture at the gaps that it derives and lowers
+# it at the gaps as placed, on each PDK.
+py_test(
+    name = "image_gaps_test",
+    size = "small",
+    srcs = ["image_gaps_test.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # A point that is its own image held on the axis at any gaps. Small: it
 # draws a pair's picture at four gaps on each PDK.
 py_test(

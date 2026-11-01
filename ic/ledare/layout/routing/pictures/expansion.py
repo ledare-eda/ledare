@@ -55,6 +55,7 @@ from ic.ledare.layout.routing.metric import (
     ConstraintError,
     Room,
     RoomUnfound,
+    RowGap,
     Unanchored,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -555,12 +556,15 @@ def draw(
     places them at the least gaps at which the picture's own orders hold
     with those that it added that the failing constraints name (``_needs``),
     a step from which the gaps may grow again; where it first draws, they
-    needn't be the least at which it would. Where frames stand side by side
-    (``place_frames``), the gaps between them widen alike, the layout placing
-    each frame at least the room's gap from the one before, or as far as the
-    rules between their shapes at their new heights ask. Each placement
-    costs a draw, up to ``attempts`` of them. The ``Drawn`` that it returns
-    says how many lowerings it took, and how long."""
+    needn't be the least at which it would. Gaps that the picture's
+    declarations keep each other's images (``_gaps_together``) widen
+    together, each that the layout lets widen to the widest of them
+    (``_alike``), as that room may be one side's. Where frames stand side
+    by side (``place_frames``), the gaps between them widen alike, the
+    layout placing each frame at least the room's gap from the one before,
+    or as far as the rules between their shapes at their new heights ask.
+    Each placement costs a draw, up to ``attempts`` of them. The ``Drawn``
+    that it returns says how many lowerings it took, and how long."""
     start = time.perf_counter()
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
@@ -588,6 +592,8 @@ def draw(
             f"{layout.schematic.name}: draw's rows aren't the layout's "
             "(layout.native_rows), which a lowering may have placed again, wider"
         )
+    picture = expansion.picture
+    together = [] if picture is None else _gaps_together(picture, expansion, native)
     lowerings = 0
     # A draw that fails leaves the rows as they were given.
     with layout._restoring_rows():
@@ -611,7 +617,7 @@ def draw(
                 error = drawn.error.whatever_the_gaps()
                 raise _on_its_axis(replace(expansion, native=native), error)
             native = layout._widened(
-                tuple(g.least for g in room.gaps), tuple(g.least for g in room.frames)
+                _alike(room.gaps, together), tuple(g.least for g in room.frames)
             )
         raise PictureError(
             f"the rows were placed again {attempts} times, each further apart, "
@@ -1178,6 +1184,34 @@ def _gaps_together(
     return list(together.values())
 
 
+def _alike(
+    gaps: Sequence[RowGap], together: Sequence[Sequence[int]]
+) -> tuple[int, ...]:
+    """The gaps between the rows at which ``draw`` places them again: each
+    of ``gaps``, a room's least, but each that the layout lets widen as
+    wide as the widest of those that the picture's declarations keep its
+    images (``together``, from ``_gaps_together``), a pinned one's as
+    placed (as stated, or wider where the rules ask), which it keeps. The
+    room holds the points that the correspondences pair, but a row that no
+    pair's place fixes stands where the room's tie-break puts it, each row
+    as near the bottom (or its frame's aligned row) as it can be, so the
+    room's gaps can be one side's: the current DAC's on gf180mcuD, with
+    ground's landings two cuts, came to 745 against 625 nm and 995 against
+    1115 nm either side of its middle, its tap rows off their images. It
+    reads the room and the picture alone, so it adds nothing that a
+    machine's speed could decide. No declaration pairs gaps between frames
+    (``expand`` refuses symmetry across frames), which widen as the room
+    asks."""
+    # A pinned gap as placed, where the room that draw widens by holds it.
+    least = [g.least if g.free else g.placed for g in gaps]
+    for images in together:
+        widest = max(least[g] for g in images)
+        for g in images:
+            if gaps[g].free:
+                least[g] = widest
+    return tuple(least)
+
+
 def _check_mirrored_rows(
     layout: Layout, expansion: Expansion, native: NativeRows
 ) -> None:
@@ -1186,17 +1220,17 @@ def _check_mirrored_rows(
     against those below, and the members' centroids by each one's share of
     its places below it: apart, where the shares differ. Gaps that a
     declaration keeps each other's images (``_gaps_together``) widen
-    together, by the members' shares below them summed, which a member
-    placed alike in each row and its image gives each the same. A
-    declaration over the mirror bank's middle rows alone let the gaps it
-    derived put its middle pair 35 nm off the array's middle at another
-    size. Where frames stand side by side, a gap between a frame's rows
-    moves the rows away from its aligned row against every other frame's;
-    and a gap between frames moves the frames right of it across, the
-    members' centroids by each one's share of its places there, which no
-    declaration pairs, where the lowering may widen it or any gap that
-    moves it (``_moving_frames``), as a pinned one is set again by the
-    rules between the frames at their new heights."""
+    together, as draw widens them (``_alike``), by the members' shares
+    below them summed, which a member placed alike in each row and its
+    image gives each the same. A declaration over the mirror bank's middle
+    rows alone let the gaps it derived put its middle pair 35 nm off the
+    array's middle at another size. Where frames stand side by side, a gap
+    between a frame's rows moves the rows away from its aligned row against
+    every other frame's; and a gap between frames moves the frames right of
+    it across, the members' centroids by each one's share of its places
+    there, which no declaration pairs, where the lowering may widen it or
+    any gap that moves it (``_moving_frames``), as a pinned one is set
+    again by the rules between the frames at their new heights."""
     picture = expansion.picture
     if picture is None or not native.any_free:
         return

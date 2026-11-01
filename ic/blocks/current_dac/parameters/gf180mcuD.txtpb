@@ -16,16 +16,3 @@ steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
 # layout's 0.00036 and 0.00022; at 0.5 um, 15.1 uV, 0.00027 and
 # 0.00016 LSB, for 0.5 % more area (README.md, "Layout findings", 8).
 vss_width { um: 0.5 }
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
-single_cuts {
-  nets: ["vss"]
-  why: "with two cuts on ground's landings, the array's derived gaps "
-    "aren't their own images top to bottom, 745 against 625 nm and "
-    "995 against 1115 nm about its middle, which the lowering doesn't "
-    "yet hold alike (proposals/framework_feedback.md, 'The gaps that "
-    "a lowering derives aren't held to the picture's symmetry')"
-}
