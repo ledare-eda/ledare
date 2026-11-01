@@ -192,8 +192,8 @@ through `single_cpu_action`, reserving one CPU, with `LEDARE_WORKERS`,
 BLAS and OpenMP at one thread, which the tests got from `--test_env` and
 an action doesn't: numpy's BLAS took up to 31 threads outside a test
 (framework_feedback.md, !271). It reserves 512 MB, and the
-electromigration check's 1024, whose networks of a large layout's nets
-took up to 553 MB (the current DAC's on sky130A). *Rejected:* a deadline
+electromigration check's 1536, whose networks of a large layout's nets
+took up to 1103 MB (the current DAC's on sky130A). *Rejected:* a deadline
 in the check's code (a loaded machine exceeds one that a quiet one meets,
 failing a build for the load, as "... have no deadline of their own" found
 of simulations); the programs capping their own threads (the environment
@@ -2150,48 +2150,65 @@ is held to its limit at its cross-sections.** The limits are an average
 current per µm of drawn width, linear in the width, so what the check
 holds to a metal's limit is the current through a whole cross-section of
 a net's metal on a layer over the section's width: for a straight wire,
-its current over its width. The union of a net's shapes on each layer is
-meshed on the metal's own edges, the grid lines through every shape's
-edge, so that no cell straddles an edge and each piece of metal counts
-once however the shapes were drawn; the intervals between lines are split
-so that no cell is longer, either way, than the layer's least width (its
-narrowest shape's, where the descriptor gives none), and each cell more
-than 3 times as long as wide is split along its length (`MESH_SIZE`,
-`MESH_ASPECT`). It is a finite-volume network: each cell a node,
-neighbours joined by the layer's resistance per square times the
-distance between their centres over the length of their shared edge. A
-cross-section is a maximal span of the union along a grid line, x or y
-constant, crossing it from edge to edge; its figure is the current
-through the span over its length; each line's spans are taken in both
-directions, and a wire's own cross-sections are the spans across it,
-which carry its current. The worst of each net and layer is reported
-with the drawn shapes that it crosses and where, as a wire with its
-width; a wire over its limit is a straight run of metal over it, the
-cross-sections on one axis whose spans overlap with unbroken metal
-between them, at its worst, so that a rail is one wire however its
-shapes were drawn and wherever stubs join it, and an L's arms are two.
+its current over its width. Each piece of a net's metal on each layer,
+its shapes there that overlap or share a stretch of edge, is meshed on
+its own edges and its cuts', the grid lines through each of its shapes'
+edges and each edge of a cut that joins it to another layer, so that no
+cell straddles an edge, each piece of metal counts once however the
+shapes were drawn, each cut covers whole cells, and metal placed level
+with it adds no line; the intervals between lines are split so that no
+cell is longer, either way, than the layer's least width (where the
+descriptor gives none, as for gf180mcuD's `capm` alone, the narrowest of
+the net's shapes there, every piece's, so that a plate isn't meshed
+coarser than the layer's narrow shapes), and each cell more than 3 times
+as long as wide is split along its length (`MESH_SIZE`, `MESH_ASPECT`).
+It is a finite-volume network: each cell a node, neighbours joined by the
+layer's resistance per square times the distance between their centres
+over the length of their shared edge. A cross-section is a maximal span
+of the union along a grid line, x or y constant, crossing it from edge to
+edge; its figure is the current through the span over its length; each
+line's spans are taken in both directions, and a wire's own
+cross-sections are the spans across it, which carry its current. The
+worst of each net and layer is reported with the drawn shapes that it
+crosses and where, as a wire with its width; a wire over its limit is a
+straight run of metal over it, the cross-sections on one axis whose spans
+overlap with unbroken metal between them, at its worst, so that a rail is
+one wire however its shapes were drawn and wherever stubs join it, and an
+L's arms are two.
 The current density at a point isn't checked. Halved, the bounds move
-today's blocks' worst figures by less than 1 % (the proposal's step 2
-gives the figures and the time it takes). Two shapes of a net's metal
-that overlap only at a corner fail the test where the diagonal across
-their overlap is narrower than either shape's least side: staggered
-along both axes, they leave the union two concave corners facing each
-other across the overlap, and the metal narrows to the diagonal between
-them, which no cross-section crosses (two 1.5 µm wires that overlap
-0.3 µm by 0.3 µm would read as 1.5 µm wide where they are 0.42 µm), and
-which DRC bounds only at the least width; another shape that fills a
-corner doesn't change it. A cut or a contact joins the cells that it
-overlaps; each compact array of cuts, no longer than the widest
-conductor that it joins is wide, is one resistor
-whose cuts share its current, and each other cut, as a finger's row of
-contacts, its own; cuts are held to their limit per cut. Diffusion, taps
-and poly join nothing, as no DC current flows through a gate: a contact
-on one is a node of its own, where its share of what enters the shape's
-region (touching shapes of its net, diffusion and taps together)
-enters, by its cuts. Current enters at each MOSFET finger's source and
-drain, the device's shared equally by its fingers (fingers.py), and at
-each resistor strip's heads; a resistor that draws current where the
-cell has none of its strips fails, as a strip that no resistor has does.
+each of today's blocks' worst figures by at most 0.015 of its limit, and
+those at 0.1 of it or more by up to 2.7 %, mostly up, 14 of 473 by more
+than 1 %, with two cuts by default (!325; framework_feedback.md). A
+figure far below its limit can be a small difference of large currents,
+as a pad's sideways current between stacked cuts, and needn't settle,
+though it moves little against the limit, below 0.1 of it by at most
+0.0022 (measure_test's inverter's `vss` `m2`, 0.02 of its limit, moves by
+up to 5.3 % at a halving where its via1s' currents move by 0.05 %). Two
+shapes of a net's metal that overlap only at a corner fail the test where
+the diagonal across their overlap is narrower than either shape's least
+side: staggered along both axes, they leave the union two concave corners
+facing each other across the overlap, and the metal narrows to the
+diagonal between them, which no cross-section crosses (two 1.5 µm wires
+that overlap 0.3 µm by 0.3 µm would read as 1.5 µm wide where they are
+0.42 µm), and which DRC bounds only at the least width; another shape
+that fills a corner doesn't change it. A cut or a contact joins the cells
+under it, as one node, its edges grid lines, as on the metal's edges
+alone a cell that stuck out past a cut joined the metal beyond it, and
+one that straddled two cuts' corners joined the cuts past the metal
+between them: at the preamplifier's `vss` landing on gf180mcuD, where two
+via1s and two via2s alternate corner to corner on an `m2` pad, the pad
+read under 1e-12 mA per µm where it carries 0.16 of its limit. Each
+compact array of cuts, no longer than the widest conductor that it joins
+is wide, is one resistor whose cuts share its current, and each other
+cut, as a finger's row of contacts, its own; cuts are held to their limit
+per cut. Diffusion, taps and poly join nothing, as no DC current flows
+through a gate: a contact on one is a node of its own, where its share of
+what enters the shape's region (touching shapes of its net, diffusion and
+taps together) enters, by its cuts. Current enters at each MOSFET
+finger's source and drain, the device's shared equally by its fingers
+(fingers.py), and at each resistor strip's heads; a resistor that draws
+current where the cell has none of its strips fails, as a strip that no
+resistor has does.
 What enters a region that no contact joins to metal, as series devices
 share, adds up to nothing at each state, within 0.1 % of the sum of the
 sizes of the devices' currents into it at that state, and so does what
@@ -2212,7 +2229,21 @@ without a pin draws what it is fed. A later state, set or exit names the
 worst only where its current is larger beyond rounding, so that in a
 tree the typical set is named. A cell that places others is measured
 flat (below).
-*Rejected:* each rectangle whole, as a chain of resistors along its
+*Rejected:* one grid for a net's metal on a layer, as before (every
+shape's edges crossed every piece, so that a child's figures moved with
+where its siblings stood: measure_test's oriented child's `vss` `m2`,
+0.0148 mA per µm alone, read 0.0144 to 0.0152 level with its sibling); a
+cut over every cell that it overlaps, on the metal's edges alone, as
+before (the currents that it hid, above; the authored double tail's
+`outn` `m1` on sky130A moved by 12.6 % at a halving); a cut's conductance
+shared by the cells under it by their areas, through a node of its own or
+between the cells below and above that overlap under it, as a contact's
+resistance spreads over its area (a pin's end over a cut is then a point
+in the metal, which the cut's cells no longer join: the voltage divider's
+`vin` `m1` on gf180mcuD, whose pin covers a resistor's head's contacts,
+moved by 49.9 % at a halving); half the least width as the bound (on one
+grid for a layer, halved again, the folded cascode's `vss` `m1` still
+moved by 1.7 %); each rectangle whole, as a chain of resistors along its
 longer side, as the proposal's probe built them (overlapping shapes
 become parallel wires and halve the current: the Miller OTA's `vdd`
 track, a strip drawn over two pads, read 0.99 of its limit where it

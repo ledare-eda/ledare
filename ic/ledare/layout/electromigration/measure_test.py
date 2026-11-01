@@ -292,6 +292,34 @@ class MeasureTest(unittest.TestCase):
         self.assertIn("; 2 wires over the limit", summary(report))
         self.assertIn("2 wires and 0 cuts over their limits", summary(report))
 
+    def test_cuts_that_meet_at_a_corner_on_a_pad(self) -> None:
+        """Two via1s, left and right, and two via2s, below and above, alternate
+        corner to corner on an m2 pad, as at the preamplifier's vss landing
+        on gf180mcuD: the current crosses the pad from each via1 to the
+        via2s, half of the 0.1 mA that the rail below brings across the
+        0.8 um pad at the via2s' sides, at every size of the mesh. A cut
+        joins only the cells under it, as its edges are grid lines, so no
+        cell that straddles two cuts' corners joins them past the pad."""
+        cell = Cell("landing")
+        region = diffusion(cell, "a", Rect.centered(-4000, 400, 360, 360))
+        cell.add("m1", Rect(-4500, 150, 1020, 650), "a")
+        cell.add("m2", Rect(0, 0, 1020, 800), "a")
+        for x in (120, 640):
+            cell.add("via1", Rect(x, 270, x + 260, 530), "a")
+        for y in (10, 530):
+            cell.add("via2", Rect(380, y, 640, y + 260), "a")
+        cell.add("m3", Rect(370, -50, 650, 10000), "a")
+        cell.pin("a", "m3", Rect(370, 9000, 650, 10000))
+        for size in (1.0, 0.5):
+            with self.subTest(size=size):
+                report, problems = measure_entering(
+                    cell, TECH, 125, {At("on", TT): _state({region: 0.1 * MA})}, size
+                )
+                self.assertEqual(problems, [])
+                m2 = layer_of(report, "a", "m2").worst
+                self.assertAlmostEqual(m2.value_ma, 0.05 / 0.8, places=9)
+                self.assertEqual(m2.width_um, 0.8)
+
     def test_a_cooler_junction_takes_a_hotter_column(self) -> None:
         cell, package = drawn_inverter()
         on = {At("on", TT): through_inverter(MA)}
@@ -306,7 +334,8 @@ class FlatTest(unittest.TestCase):
 
     def test_an_oriented_child_carries_what_it_does_alone(self) -> None:
         """The chain's second stage, turned and mirrored every way, carrying
-        what the inverter alone does, puts the same through each wire."""
+        what the inverter alone does, puts the same through each wire, beside
+        the first stage, level with it, as alone."""
         p = units.um(2)
         drawn = inverter_layout.draw(p, GF180)
         leaf = drawn.cell
@@ -323,13 +352,9 @@ class FlatTest(unittest.TestCase):
                     parent = Cell(block.name)
                     parent.place("X1", leaf)
                     x2 = parent.place("X2", leaf).orient(rotation, mirror)
-                    # Clear of X1 along both axes: a net's mesh on a layer
-                    # has a line through every shape's edge (mesh.py), so
-                    # X1's edges level with X2 would split X2's metal more
-                    # finely, which moves how its vias' two cuts share the
-                    # current, and the little that the pad between them
-                    # carries, by more than the tolerance here.
-                    x2.move(60000 - x2.bbox.x0, 60000 - x2.bbox.y0)
+                    # Level with X1, whose edges cross X2's along x: each
+                    # piece of a net's metal is meshed on its own edges.
+                    x2.move(60000 - x2.bbox.x0, 0)
                     _placed(parent, block.package)
                     report, problems = measure(
                         parent, block.package, TECH, 125, {at: through_chain(0, MA)}

@@ -2544,8 +2544,8 @@ _POOL_CHECKS = {
         cells = True,
         children = True,
         # Its networks of a large layout's nets, the current DAC's on
-        # sky130A, took 553 MB.
-        memory = 1024,
+        # sky130A, took 1103 MB, each cut's edges grid lines of its meshes.
+        memory = 1536,
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
         shortfalls = None,

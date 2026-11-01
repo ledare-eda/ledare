@@ -1,11 +1,12 @@
 """A net's resistor network, built from a cell's shapes and pins
-(`networks`, `Network`): its metal on each layer meshed (`meshed`), each
-face between two cells an edge of the layer's resistance per square times
-its geometry; each cut, or compact array of cuts, a resistor (`Cut`); the
-nodes where currents enter, the contacts on diffusion, taps and poly by
-their region and the cells of a capacitor's plates; the cross-sections
-that the check holds to the limits (`Section`); and the points where the
-current leaves at each pin (`Exit`)."""
+(`networks`, `Network`): each piece of its metal on each layer meshed on
+its own edges and its cuts' (`meshed`), each face between two cells an
+edge of the layer's resistance per square times its geometry; each cut,
+or compact array of cuts, a resistor (`Cut`); the nodes where currents
+enter, the contacts on diffusion, taps and poly by their region and the
+cells of a capacitor's plates; the cross-sections that the check holds
+to the limits (`Section`); and the points where the current leaves at
+each pin (`Exit`)."""
 
 from __future__ import annotations
 
@@ -232,6 +233,25 @@ def networks(
     }
 
 
+def _pieces(rects: Sequence[Rect]) -> list[list[Rect]]:
+    """`rects` by piece of metal: those that overlap or share a stretch of
+    edge are one (`Rect.touches`), as those that touch only at a corner
+    share no face of a mesh; each piece's in their order."""
+    sets = Sets()
+    index = Index()
+    for k, rect in enumerate(rects):
+        sets.new()
+        index.add(k, rect)
+    for k, rect in enumerate(rects):
+        for j in index.near(rect):
+            if j > k and rect.touches(rects[j]):
+                sets.union(k, j)
+    found: dict[int, list[Rect]] = defaultdict(list)
+    for k, rect in enumerate(rects):
+        found[sets.find(k)].append(rect)
+    return list(found.values())
+
+
 class _Builder:
     """Builds one net's network."""
 
@@ -269,9 +289,11 @@ class _Builder:
                 self.rects[shapes[k].layer].append(shapes[k].rect)
                 self.held[shapes[k].layer].append(owners[k])
         self.nodes = Sets()
-        # Each layer's mesh, and the node of its first cell: a cell's node
-        # is the first's plus its index.
-        self.meshes: dict[str, tuple[Mesh, int]] = {}
+        # Each layer's meshes, one for each piece of the net's metal there
+        # (`_pieces`), each with the node of its first cell: a cell's node
+        # is the first's plus its index; and the pieces by where they are.
+        self.meshes: dict[str, list[tuple[Mesh, int]]] = {}
+        self.where: dict[str, Index] = defaultdict(Index)
         for layer, rects in sorted(self.rects.items()):
             for a, b, overlap in narrow_corners(rects):
                 raise ElectromigrationError(
@@ -285,28 +307,74 @@ class _Builder:
             least = tech.layer(layer).min_width_nm or min(
                 min(r.width, r.height) for r in rects
             )
-            mesh = meshed(rects, least * size, aspect)
-            first = [self.nodes.new() for _ in mesh.cells][0]
-            self.meshes[layer] = (mesh, first)
+            joining = Index()
+            cuts = self._joining(layer)
+            for k, cut in enumerate(cuts):
+                joining.add(k, cut)
+            self.meshes[layer] = []
+            for piece in _pieces(rects):
+                under = {
+                    k for r in piece for k in joining.near(r) if cuts[k].overlaps(r)
+                }
+                mesh = meshed(
+                    piece, least * size, aspect, [cuts[k] for k in sorted(under)]
+                )
+                first = [self.nodes.new() for _ in mesh.cells][0]
+                self.where[layer].add(len(self.meshes[layer]), Rect.bounding(piece))
+                self.meshes[layer].append((mesh, first))
         self.cuts: list[Cut] = []
         self.ends: list[tuple[int, int]] = []
         self.contacts: dict[int, list[tuple[int, float]]] = defaultdict(list)
 
-    def _joined(self, layer: str, cells: Sequence[int]) -> int | None:
-        """One node for `cells` of `layer`'s mesh, joined; None for none."""
-        if not cells:
+    def _joining(self, layer: str) -> list[Rect]:
+        """The net's cuts that join wire layer `layer` to another, whose
+        edges are grid lines of its mesh, so that each covers whole cells
+        and joins only those under it."""
+        found: list[Rect] = []
+        for k in self.members:
+            layer_of = self.shapes[k].layer
+            if self.tech.is_cut(layer_of):
+                cut = self.tech.cut(layer_of)
+                if layer == cut.above or layer in cut.below:
+                    found.append(self.shapes[k].rect)
+        return found
+
+    def _joined(self, nodes: Sequence[int]) -> int | None:
+        """One node for the cells' `nodes`, joined; None for none."""
+        if not nodes:
             return None
-        first = self.meshes[layer][1]
-        for k in cells[1:]:
-            self.nodes.union(first + cells[0], first + k)
-        return first + cells[0]
+        for node in nodes[1:]:
+            self.nodes.union(nodes[0], node)
+        return nodes[0]
+
+    def _near(self, layer: str, rect: Rect) -> list[tuple[Mesh, int]]:
+        """The meshes of wire layer `layer`'s pieces near `rect`, with the
+        node of each one's first cell."""
+        meshes = self.meshes.get(layer, [])
+        return [meshes[k] for k in self.where[layer].near(rect)] if meshes else []
+
+    def _at(self, layer: str, x: float, y: float) -> list[int]:
+        """The nodes of the cells of wire layer `layer`'s meshes whose closed
+        rectangles hold (x, y)."""
+        x0, y0 = math.floor(x), math.floor(y)
+        near = Rect(x0, y0, x0 + 1, y0 + 1)
+        return [
+            first + k for mesh, first in self._near(layer, near) for k in mesh.at(x, y)
+        ]
+
+    def _under(self, layer: str, rect: Rect) -> list[int]:
+        """The nodes of the cells of wire layer `layer`'s meshes that `rect`
+        overlaps."""
+        return [
+            first + k
+            for mesh, first in self._near(layer, rect)
+            for k in mesh.over(rect)
+        ]
 
     def point(self, layer: str, x: float, y: float) -> int | None:
-        """A node joining the cells of wire layer `layer`'s mesh that hold
+        """A node joining the cells of wire layer `layer`'s meshes that hold
         (x, y); None if none does."""
-        if layer not in self.meshes:
-            return None
-        return self._joined(layer, self.meshes[layer][0].at(x, y))
+        return self._joined(self._at(layer, x, y))
 
     def build(self) -> Network:
         self._cuts()
@@ -326,16 +394,25 @@ class _Builder:
         rows: list[int] = []
         columns: list[int] = []
         signs: list[float] = []
-        for layer, (mesh, first) in self.meshes.items():
-            offset = len(face_layer)
+        for layer, pieces in self.meshes.items():
             layers.append(layer)
-            face_layer += [len(layers) - 1] * len(mesh.a)
-            factors += mesh.factor
-            a += [number(first + k) for k in mesh.a]
-            b += [number(first + k) for k in mesh.b]
-            for axis, at, low, high, faces in mesh.sections:
+            # The layer's cross-sections, its pieces' together, in the order
+            # of their lines and their places along them, as one mesh of the
+            # layer would give them.
+            found: list[tuple[Axis, float, float, float, list[int]]] = []
+            for mesh, first in pieces:
+                offset = len(face_layer)
+                face_layer += [len(layers) - 1] * len(mesh.a)
+                factors += mesh.factor
+                a += [number(first + k) for k in mesh.a]
+                b += [number(first + k) for k in mesh.b]
+                found += [
+                    (axis, at, low, high, [offset + face for face in faces])
+                    for axis, at, low, high, faces in mesh.sections
+                ]
+            for axis, at, low, high, faces in sorted(found, key=lambda s: s[:3]):
                 rows += [len(sections)] * len(faces)
-                columns += [offset + face for face in faces]
+                columns += faces
                 signs += [1.0] * len(faces)
                 sections.append(Section(layer, axis, at, low, high))
         crossing = sparse.csr_matrix(
@@ -372,12 +449,14 @@ class _Builder:
         the cells of the plate's mesh over the area where it faces the other
         plate, each a share of it by its area there."""
         for face in self.faces:
-            mesh, first = self.meshes[face.layer]
             r = face.rect
-            for k in mesh.over(r):
-                x0, y0, x1, y1 = mesh.cells[k]
-                area = (min(x1, r.x1) - max(x0, r.x0)) * (min(y1, r.y1) - max(y0, r.y0))
-                self.contacts[face.key].append((first + k, area))
+            for mesh, first in self._near(face.layer, r):
+                for k in mesh.over(r):
+                    x0, y0, x1, y1 = mesh.cells[k]
+                    area = (min(x1, r.x1) - max(x0, r.x0)) * (
+                        min(y1, r.y1) - max(y0, r.y0)
+                    )
+                    self.contacts[face.key].append((first + k, area))
 
     def _over(self, k: int, layers: Sequence[str]) -> list[int]:
         """The net's shapes on `layers` that cut `k` overlaps."""
@@ -464,11 +543,12 @@ class _Builder:
         return [[k] for k in cluster]
 
     def _side(self, layer: str, array: list[int]) -> int:
-        """One node on wire layer `layer` for `array`: the cells of its mesh
-        that its cuts overlap, joined."""
-        mesh = self.meshes[layer][0]
-        cells = sorted({c for k in array for c in mesh.over(self.shapes[k].rect)})
-        node = self._joined(layer, cells)
+        """One node on wire layer `layer` for `array`: the cells of its
+        meshes that its cuts overlap, joined."""
+        cells = sorted(
+            {c for k in array for c in self._under(layer, self.shapes[k].rect)}
+        )
+        node = self._joined(cells)
         assert node is not None, (
             f"{self.net}'s cuts at {self.shapes[array[0]].rect} are on no {layer}"
         )
@@ -521,8 +601,7 @@ class _Builder:
         else:
             ends = [((x, r.y0 + half), "lower end"), ((x, r.y1 - half), "upper end")]
         where = f"pin {pin.layer} {r}"
-        mesh = self.meshes.get(pin.layer)
-        if mesh is None or not mesh[0].over(r):
+        if not self._under(pin.layer, r):
             raise ElectromigrationError(
                 f"the {where} of {self.net} has no {pin.layer} of its net under it"
             )

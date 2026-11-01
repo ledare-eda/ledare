@@ -46,20 +46,23 @@ and the child whose cell holds it (`check.mark_children`), which the test
 marks where that child's own target lists it too (`report.mark_inner`).
 
 Each net's current is split over its drawn metal by a resistor network built
-from the cell's shapes (`network.networks`). The union of the net's shapes
-on each layer is meshed into cells on the grid of the lines through every
-shape's edge, so that no cell straddles an edge and each piece of metal
-counts once however the shapes were drawn, refined within bounds of size and
-aspect (`mesh.MESH_SIZE`, `mesh.MESH_ASPECT`); neighbouring cells are joined
-by their layer's resistance per square times the distance between their
+from the cell's shapes (`network.networks`). Each piece of the net's metal
+on each layer, the shapes that overlap or share a stretch of edge, is
+meshed into cells on the grid of the lines through every edge of its
+shapes and of the cuts that join it to another layer, its own and no other
+piece's, so that no cell straddles an edge, each piece of metal counts once
+however the shapes were drawn, each cut covers whole cells and metal placed
+level with it adds no line, refined within bounds of size and aspect
+(`mesh.MESH_SIZE`, `mesh.MESH_ASPECT`); neighbouring cells are joined by
+their layer's resistance per square times the distance between their
 centres over the length of their shared edge, a finite-volume network
 (`mesh.meshed`). Two shapes that overlap only at a corner, narrowly, are
 refused (`mesh.narrow_corners`): the metal narrows there along a diagonal,
-which no cross-section crosses. A cut or a contact joins the cells that it
-overlaps. Each compact array of cuts (no longer than the widest conductor
-that it joins is wide) is one resistor, of its cut's resistance over its
-cuts, whose current they share, and each other cut, as a finger's row of
-contacts, its own. Diffusion, taps and poly (`tech.NODE_LAYERS`) join
+which no cross-section crosses. A cut or a contact joins the cells under
+it, as one node. Each compact array of cuts (no longer than the widest
+conductor that it joins is wide) is one resistor, of its cut's resistance
+over its cuts, whose current they share, and each other cut, as a finger's
+row of contacts, its own. Diffusion, taps and poly (`tech.NODE_LAYERS`) join
 nothing, as no DC current flows through a gate: a contact on one is a node
 of its own, where its share of the current that enters the shape enters, by
 its cuts. A sparse LU factorization of each net's network gives every face's

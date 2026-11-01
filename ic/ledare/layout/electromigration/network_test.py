@@ -6,11 +6,19 @@ holds its shapes, and what it refuses."""
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.network import Cut, Section, networks
+from ic.ledare.layout.electromigration.network import (
+    Cut,
+    Network,
+    Section,
+    _Builder,
+    _pieces,
+    networks,
+)
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.solving import flows
 from ic.ledare.layout.electromigration.testing import (
@@ -241,6 +249,42 @@ class PartsTest(unittest.TestCase):
 class BuiltTest(unittest.TestCase):
     """What a network is built of."""
 
+    def test_each_piece_is_meshed_on_its_own_edges(self) -> None:
+        """Two pieces of a net's m1, apart, the second's edges level with the
+        first's middle: the first is meshed on its own edges, as alone, and
+        the second's add no grid line across it."""
+        wire = Rect(0, 0, 10000, 400)
+        other = [Rect(0, 2000, 10000, 2400), Rect(3010, 2400, 3530, 3000)]
+
+        def sections(rects: list[Rect]) -> list[tuple[str, float, float, float]]:
+            cell = Cell("pieces")
+            for rect in rects:
+                cell.add("m1", rect, "a")
+            return sorted(
+                (s.axis, s.at, s.low, s.high)
+                for s in networks(cell, TECH)["a"].sections
+                if wire.y0 <= s.middle[1] <= wire.y1
+            )
+
+        alone = sections([wire])
+        self.assertEqual(sections([wire, *other]), alone)
+        self.assertNotIn(3010, [at for axis, at, _, _ in alone if axis == "x"])
+
+    def test_a_layers_pieces(self) -> None:
+        """Shapes that overlap or share a stretch of edge are one piece; those
+        that touch only at a corner, or not at all, are pieces apart."""
+        a = Rect(0, 0, 1000, 400)
+        for other, joined in (
+            (Rect(500, 200, 1500, 600), True),
+            (Rect(1000, 0, 1400, 2000), True),
+            (Rect(1000, 400, 1400, 2000), False),
+            (Rect(1200, 0, 1400, 400), False),
+        ):
+            with self.subTest(other=str(other)):
+                self.assertEqual(len(_pieces([a, other])), 1 if joined else 2)
+        bridged = [a, Rect(1200, 0, 1400, 400), Rect(900, 100, 1300, 300)]
+        self.assertEqual(_pieces(bridged), [bridged])
+
     def test_a_pins_exits(self) -> None:
         """A pin's current leaves at its middle, and alone at either end of
         it, as far in as half its width: each a node of its net's metal."""
@@ -305,6 +349,93 @@ class BuiltTest(unittest.TestCase):
                     f"diffusion with {found}, not one",
                 ):
                     networks(cell, TECH)
+
+
+def _cut_cells(cell: Cell) -> list[dict[str, list[tuple[float, float, float, float]]]]:
+    """For each cut of net a's network, the cells of each layer's mesh that
+    its nodes join, as built."""
+    kept: list[_Builder] = []
+    build = _Builder.build
+
+    def keep(builder: _Builder) -> Network:
+        kept.append(builder)
+        return build(builder)
+
+    with mock.patch.object(_Builder, "build", keep):
+        networks(cell, TECH)
+    (builder,) = kept
+    found = []
+    for ends in builder.ends:
+        roots = {builder.nodes.find(node) for node in ends}
+        found.append(
+            {
+                layer: [
+                    mesh.cells[k]
+                    for mesh, first in pieces
+                    for k in range(len(mesh.cells))
+                    if builder.nodes.find(first + k) in roots
+                ]
+                for layer, pieces in builder.meshes.items()
+            }
+        )
+    return found
+
+
+class CutTest(unittest.TestCase):
+    """The cells that a cut joins: those under it, and no others."""
+
+    def _within(
+        self, found: dict[str, list[tuple[float, float, float, float]]], cut: Rect
+    ) -> None:
+        """That the cut joins cells of m1 and m2, all under it."""
+        for layer in ("m1", "m2"):
+            self.assertTrue(found[layer], layer)
+            for x0, y0, x1, y1 in found[layer]:
+                self.assertTrue(
+                    cut.x0 <= x0 and x1 <= cut.x1 and cut.y0 <= y0 and y1 <= cut.y1,
+                    f"{layer} ({x0}, {y0})-({x1}, {y1}) outside {cut}",
+                )
+
+    def test_a_cut_past_its_metals_edge(self) -> None:
+        """A via1 that overhangs its m1 and m2 joins the metal under it
+        alone, not a cell that reaches past the cut."""
+        cell = Cell("overhang")
+        for layer in ("m1", "m2"):
+            cell.add(layer, Rect(0, 0, 2000, 400), "a")
+        cut = Rect(1850, 70, 2110, 330)
+        cell.add("via1", cut, "a")
+        (cells,) = _cut_cells(cell)
+        self._within(cells, cut)
+
+    def test_two_cuts_that_abut(self) -> None:
+        """Two via1s side by side, each its own resistor along a wire
+        narrower than them, join each the cells under it, none of the
+        other's."""
+        cell = Cell("abutting")
+        for layer in ("m1", "m2"):
+            cell.add(layer, Rect(0, 0, 3000, 400), "a")
+        cuts = [Rect(1000, 70, 1260, 330), Rect(1260, 70, 1520, 330)]
+        for cut in cuts:
+            cell.add("via1", cut, "a")
+        found = _cut_cells(cell)
+        self.assertEqual(len(found), 2)
+        for cells, cut in zip(found, cuts):
+            self._within(cells, cut)
+        self.assertFalse(set(found[0]["m1"]) & set(found[1]["m1"]))
+
+    def test_a_cut_across_two_shapes(self) -> None:
+        """A via1 across the gap between two m1 shapes joins both, by the
+        cells under it alone."""
+        cell = Cell("across")
+        cell.add("m1", Rect(0, 0, 1000, 400), "a")
+        cell.add("m1", Rect(1100, 0, 2000, 400), "a")
+        cell.add("m2", Rect(0, 0, 2000, 400), "a")
+        cut = Rect(900, 70, 1160, 330)
+        cell.add("via1", cut, "a")
+        (cells,) = _cut_cells(cell)
+        self._within(cells, cut)
+        self.assertTrue(any(c[2] <= 1000 for c in cells["m1"]))
+        self.assertTrue(any(c[0] >= 1100 for c in cells["m1"]))
 
 
 if __name__ == "__main__":
