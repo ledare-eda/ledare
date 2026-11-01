@@ -307,6 +307,19 @@ simulated at it, which the spec's report states.
 [figures](decisions/pdks_and_tools.md#sign-off);
 [tests' supplies](decisions/specs.md#expectations).
 
+**Every connection is two cuts at least, unless the block states that
+its nets keep single cuts, with a reason.** The lowering makes room for a
+second cut at each via that it draws, keeping one where it finds none,
+which the check then holds, and the rows' gate heads hold two;
+direct drawing draws what its call asks (`cuts=2`); the redundant cuts'
+check holds every single cut, and those on the nets that the block's
+parameters state (`single_cuts`, each variant its own) are shortfalls
+that it accepts, which the sign-off table rates Not OK with the reason.
+[Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
+[the lowering](decisions/authored_routing.md#routing-statements),
+[the rows](decisions/rows.md#rows),
+[the statement](decisions/blocks.md#all-blocks).
+
 **The extracted netlist retains schematic net names and wiring
 parasitics.** Benches probe the circuit alike before and after layout;
 extraction retains coupling capacitance and wire resistance.

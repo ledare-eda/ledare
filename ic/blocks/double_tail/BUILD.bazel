@@ -274,6 +274,56 @@ py_test(
 # (//ic/framework_tests:double_tail_authored_variants_check_test_<pdk>).
 _AUTHORED_SIZES = {"sky130A": {"switches": {"fingers": 1}}}
 
+# The nets whose connections keep one cut at its own routes, each with
+# what a second cut would cost there, measured (routing.md, "Single
+# cuts"), in place of the block's.
+_AUTHORED_SINGLE_CUTS = {
+    "gf180mcuD": [
+        {
+            "nets": [
+                "fn",
+                "fp",
+            ],
+            "why": "another net's native metal stands in the lane of the precharge's access to fn and fp, beside a second cut's pad; the room for the rest makes the cell 248.84 um^2 rather than 224.82 um^2",
+        },
+        {
+            "nets": [
+                "outn",
+                "outp",
+            ],
+            "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+        },
+        {
+            "nets": ["tail2"],
+            "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+        },
+    ],
+    "sky130A": [
+        {
+            "nets": [
+                "fn",
+                "fp",
+            ],
+            "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+        },
+        {
+            "nets": [
+                "outn",
+                "outp",
+            ],
+            "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+        },
+        {
+            "nets": ["tail1"],
+            "why": "another net's native metal stands in the lanes of tail1's vias, or their pads can't be proven apart from it",
+        },
+        {
+            "nets": ["tail2"],
+            "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+        },
+    ],
+}
+
 # What it falls short of at its own sizes.
 _AUTHORED_SHORTFALLS = {
     "gf180mcuD": _SHORTFALLS["gf180mcuD"],
@@ -307,7 +357,13 @@ ledare_variant(
         for pdk in _AUTHORED_SHORTFALLS
     },
     layout_golden = "golden/double_tail_authored_layout_golden.txtpb",
-    parameters = {pdk: {"routing": "AUTHORED"} | _AUTHORED_SIZES.get(pdk, {}) for pdk in _PARAMETERS_FILES},
+    parameters = {
+        pdk: {
+            "routing": "AUTHORED",
+            "single_cuts": _AUTHORED_SINGLE_CUTS[pdk],
+        } | _AUTHORED_SIZES.get(pdk, {})
+        for pdk in _PARAMETERS_FILES
+    },
     signoff_table = "signoff/double_tail_authored.md",
     # One planning batch a stage, where the block plans its Monte Carlo
     # population in sixteen: without it, each of the variant's checks, of

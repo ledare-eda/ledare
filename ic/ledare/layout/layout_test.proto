@@ -1,0 +1,20 @@
+// Parameters for layout_test's blocks whose parameters state single cuts,
+// as a block's do: an inverter's width and its statements, and a message
+// that holds statements in two fields, which the layout refuses.
+
+edition = "2023";
+
+package ledare.layout_test;
+
+import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
+
+message Stated {
+  ledare.Length w = 1;
+  repeated ledare.SingleCuts single_cuts = 2;
+}
+
+message TwiceStated {
+  repeated ledare.SingleCuts first = 1;
+  repeated ledare.SingleCuts second = 2;
+}

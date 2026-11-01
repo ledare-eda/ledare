@@ -25,7 +25,7 @@ from ic.blocks.ota.ota_layout import (
     place_ota,
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing import (
     Bundle,
     Collector,
@@ -333,6 +333,9 @@ class OtaPictureTest(unittest.TestCase):
                 pdk = pdks.load(name)
                 p = params(name)
                 target = Layout(ota(p, pdk), pdk)
+                # The nets that keep single cuts, stated as the block's
+                # layout states them, before the rows are placed.
+                target.state(*parameters_single_cuts(p))
                 native = place_ota(target)
                 before = tuple(target.cell.shapes)
                 self.assertFalse(target.cell.pins)

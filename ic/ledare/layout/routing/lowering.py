@@ -9,6 +9,7 @@ metric solve chooses as it chooses a coordinate.
 
 from __future__ import annotations
 
+import re
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import (
@@ -24,6 +25,7 @@ from functools import partial
 from itertools import combinations, pairwise
 from math import gcd
 
+from ic.ledare.circuit import symmetry
 from ic.ledare.layout import abutment, cut_room, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect, union_area
@@ -366,7 +368,7 @@ def lower(
             made: list[_Made] = []
             native = layout.native_rows
             try:
-                return _lower(
+                return _lower_doubled(
                     layout,
                     graph,
                     pins,
@@ -495,10 +497,18 @@ def _lower(
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     build_only: bool = False,
+    doubled: Mapping[str, Mapping[str, str]] | None = None,
+    dry: bool = False,
 ) -> DrawnGraph:
     """``lower``, which puts its constraints in ``made`` once it has made
     them, but for the accesses' bounds; and with ``build_only`` raises
-    _Built then, rather than solve them."""
+    _Built then, rather than solve them. The vias of ``doubled`` are two
+    cuts at least at each of their cuts that it names, side by side along
+    the axis that it gives, "x" or "y" (`_two_cuts`); every other via is one
+    cut, as ``_contact_cuts`` fills it after the solve. With ``dry`` it
+    raises _Dried once it has solved and placed the cuts, rather than draw
+    them, with what it would draw (`_FirstPass`)."""
+    doubled = doubled or {}
     tech = layout.tech
     objects = objects or {}
     object_layers = object_layers or {}
@@ -752,6 +762,12 @@ def _lower(
                 left_out.get(nets[n.name], frozenset()),
                 around.get(n.name),
             )
+            stated_regions = regions
+            if n.name in doubled:
+                regions = _two_cuts(
+                    tech, n, regions, doubled[n.name], around.get(n.name)
+                )
+                _within_two(tech, n, terminals, doubled[n.name], within)
             pads = primitives.via(
                 tech,
                 n.bottom,
@@ -763,9 +779,9 @@ def _lower(
                 regions=regions,
                 around=around.get(n.name),
             )
-            if regions:
+            if stated_regions:
                 # Its arrays' pads, which a width makes, as a conflict says.
-                across = max(max(r.width, r.height) for r in regions.values())
+                across = max(max(r.width, r.height) for r in stated_regions.values())
                 widened_by[n.name] = (
                     f"its cuts arrays, its pads up to {_um(across)} um across by "
                     f"{_named(graph.widths, nets[n.name])}"
@@ -997,6 +1013,21 @@ def _lower(
         and n.at in terminals
         and n.name in widened_by
     }
+    # The rails that a via of two cuts lands on, which its pads, made for
+    # the two, may not fill across, as its one cut's did: it stands at the
+    # rail's middle across it, so that the images of a picture stand alike
+    # there whatever the solve's tie-breaks (two tap rows' landings, which
+    # no correspondence pairs, at the same side of their rails would move
+    # the rows that the room derives off each other's images).
+    centred = {
+        n.at
+        for n in graph.nodes
+        if isinstance(n, Via)
+        and n.at in rails
+        and n.at in terminals
+        and n.name in doubled
+        and n.name not in widened_by
+    }
     for name, terminal in terminals.items():
         native = [s.rect for s in caps[name] if s.layer == terminal.layer]
         if not native and name not in exported:
@@ -1026,6 +1057,8 @@ def _lower(
             ),
         ):
             at = rows_at.get(base, 0)
+            if name in centred and axis == "y" and low < high:
+                low = high = tech.snap_down((low + high) // 2)
             # Where what lands on the pin is wider than its window, the two
             # contradict whatever else holds: say both sizes.
             why = held.get(name, "")
@@ -1356,9 +1389,15 @@ def _lower(
                 for own in own_pads
             ]
             for shape in drawn_by_layer.get(terminal.layer, ()):
-                if shape.net == terminal.net:
-                    continue
                 r = shape.rect
+                if shape.net == terminal.net and not _unjoinable(
+                    tech,
+                    terminal.layer,
+                    r,
+                    terminal.rect,
+                    (low_x + landing.x0, low_x + landing.x1),
+                ):
+                    continue
                 # Metal outside the landing's lane needn't be proven clear:
                 # the bound is for what it lands between. As the proof would
                 # first, check the differences, whose cycle is the error.
@@ -1655,12 +1694,30 @@ def _lower(
             else ""
         )
         raise Unproven(lacks[0][1] + more, [lack for lack, _ in lacks])
-    # A contact's via is as many cuts as fit within the native metal that
-    # it lands on and the segment that it joins, as the redundant cuts'
-    # check reads room for them, now that both are where they are drawn.
+    # A via's first cut is as many cuts as fit within the shapes of its
+    # net that it lands on, now that they are where they are drawn.
     footprints = _contact_cuts(
         tech, graph, nodes, nets, footprints, base_shapes, at, around
     )
+    if dry:
+        raise _Dried(
+            _FirstPass(
+                points={
+                    name: (coordinates[name + ".x"], coordinates[name + ".y"])
+                    for name in nodes
+                    if name + ".x" in coordinates and name + ".y" in coordinates
+                },
+                drawn=tuple((f.owner, at(f)) for f in footprints),
+                base=tuple(base_shapes),
+                nets=dict(nets),
+                incident={
+                    n.name: tuple(incident.get(alias[n.name], ()))
+                    for n in graph.nodes
+                    if isinstance(n, Via)
+                },
+                terminals=dict(terminals),
+            )
+        )
     segment_names = {s.name for s in graph.segments}
     ports = {p.name for p in layout.schematic.module.ports}
     for export in graph.exports:
@@ -3539,6 +3596,21 @@ def _own_space(
     return 0, ""
 
 
+def _unjoinable(
+    tech: Tech, layer: str, metal: Rect, window: Rect, lane: tuple[int, int]
+) -> bool:
+    """Whether native ``metal`` of an access's net, above or below its
+    ``window``, overlaps the access's ``lane`` across by less than its
+    layer's least width: a landing that comes within the space of it could
+    join it by no fill (``_native_notches``), so it keeps the space from it,
+    as from another net's. A gate's head whose second row of contacts
+    reaches down may stand so beside another head's landing."""
+    if window.overlaps(metal) or not (metal.y1 <= window.y0 or metal.y0 >= window.y1):
+        return False
+    across = min(metal.x1, lane[1]) - max(metal.x0, lane[0])
+    return 0 < across < tech.width(layer)
+
+
 def _native_notches(
     tech: Tech,
     access: NativeAccess,
@@ -3582,7 +3654,8 @@ def _native_notches(
         else:
             continue
         name = f"$native_notch:{access.name}:{len(fills)}"
-        if right - left < tech.width(layer):
+        least = tech.width(layer)
+        if right - left < least:
             # A fill as narrow would trade the notch for a width violation.
             raise LayoutError(
                 f"{name}: {access.name}'s pad and native {layer} ({s.net}) {r} "
@@ -4142,6 +4215,735 @@ def _arrays(
     return regions
 
 
+class _Dried(Exception):
+    """A lowering solved and its cuts placed, not drawn (``_lower``'s
+    ``dry``): ``first``, what it would draw."""
+
+    def __init__(self, first: _FirstPass) -> None:
+        super().__init__("solved, not drawn")
+        self.first = first
+
+
+@dataclass(frozen=True)
+class _FirstPass:
+    """A lowering solved with its vias as `_lower` draws them without
+    ``doubled``, before it draws: each node's point, by name; the shapes
+    that it would draw, each with its owner; what was drawn before it; each
+    node's net; the segments that meet each via's point; and the native
+    pins' shapes, by node."""
+
+    points: Mapping[str, tuple[int, int]]
+    drawn: tuple[tuple[str, Shape], ...]
+    base: tuple[Shape, ...]
+    nets: Mapping[str, str]
+    incident: Mapping[str, tuple[Segment, ...]]
+    terminals: Mapping[str, Shape]
+
+
+# How many times a lowering draws again with the vias that a failure names
+# turned, then kept at one cut, before it draws every via as it would
+# without making room (`_lower_doubled`).
+_ATTEMPTS = 200
+
+
+def _lower_doubled(
+    layout: Layout,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    made: list[_Made],
+    *,
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+) -> DrawnGraph:
+    """``_lower``, each via that would make a connection by one cut made two
+    cuts at least, room made for the second (decisions/authored_routing.md,
+    "The lowering makes room for a second cut at every via ..."): the
+    graph is solved first with every via one cut, as `_contact_cuts` fills
+    it, which finds the vias whose cut a connection has alone, but on the
+    nets that the block states keep single cuts (`Layout.single_cuts`);
+    each such via's two cuts stand along the axis that leaves the most
+    room around it as that solve placed it, the vias that are mirror images
+    of each other alike (`_mirror_groups`); and it is solved again with
+    them. Where that fails, the vias that the failure names, with their
+    mirror images, are turned the other way, and it is solved again; where
+    that fails too, a failure that rows placed wider would mend is raised,
+    for ``lower``, or ``draw``, to place them so, and for another the vias
+    are kept at one cut. A failure that names no via draws every via as the
+    first solve did, which the redundant cuts' check reports, but one that
+    rows placed wider would mend, which is raised."""
+    tech = layout.tech
+    try:
+        _lower(
+            layout,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            made,
+            object_spaces=object_spaces,
+            dry=True,
+        )
+    except _Dried as dried:
+        first = dried.first
+    else:  # pragma: no cover - _lower raises _Dried when dry
+        raise AssertionError("a dry lowering drew")
+    nodes = {n.name: n for n in graph.nodes}
+    targets = _targets(tech, first, nodes, layout._single_nets())
+    if not targets:
+        made.clear()
+        return _lower(
+            layout,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            made,
+            object_spaces=object_spaces,
+        )
+    groups, unpaired = _mirror_groups(layout, graph, first, nodes, targets)
+    # The solve holds the images that no correspondence paired to mirrored
+    # places too, as their pairs (`_mirror_groups`).
+    imaged = replace(
+        graph,
+        correspondences=tuple(
+            replace(c, pairs=(*c.pairs, *unpaired.get(c.name, ())))
+            for c in graph.correspondences
+        ),
+    )
+    axes, stuck, unfit = _axes(tech, first, nodes, graph, targets, groups)
+    rank = _graph_rank(graph, first, objects)
+    # What this lowering turned ("flip") or kept at one cut ("one"), by
+    # group, and why it kept each: afresh each time, so that rows that
+    # ``draw`` placed wider draw what they draw stated.
+    overrides: dict[str, str] = {}
+    kept: dict[str, str] = dict(unfit)
+    # The groups that any failure named, which one that names none keeps at
+    # one cut, before every via is drawn as the first solve drew it.
+    implicated: set[str] = set()
+    cornered = False
+    for _ in range(_ATTEMPTS):
+        plan = {
+            via: {
+                cut: _turned(axis) if overrides.get(groups[via]) == "flip" else axis
+                for cut, axis in axes[via].items()
+            }
+            for via in sorted(axes)
+            if overrides.get(groups[via]) != "one"
+        }
+        made.clear()
+        widens = False
+        try:
+            drawn = _lower(
+                layout,
+                imaged,
+                pins,
+                objects,
+                object_layers,
+                made,
+                object_spaces=object_spaces,
+                doubled=plan,
+            )
+            layout._cuts_kept.update(kept)
+            return drawn
+        except ConstraintError as error:
+            widens = _widens(layout, made, error)
+            failure: LayoutError = error
+        except LayoutError as error:
+            failure = error
+        named = {
+            groups[v]
+            for v in _named_vias(
+                failure, graph, nodes, plan, _ordered_conflict(failure, made, rank)
+            )
+        }
+        implicated |= named
+        if widens and (not named or all(overrides.get(g) or g in stuck for g in named)):
+            # Turned already, or nothing to turn: the rows placed wider
+            # make the room.
+            raise failure
+        if not named:
+            if cornered or not implicated:
+                break
+            # Moved by what else was made two cuts: those that failures
+            # named keep one cut.
+            cornered = True
+            for group in implicated:
+                overrides[group] = "one"
+                kept.setdefault(group, _kept_why(failure))
+            continue
+        # Every named group not yet turned is turned; where all are, one of
+        # them keeps one cut, so that a failure among several vias keeps as
+        # many two cuts as it can.
+        fresh = sorted(g for g in named if not overrides.get(g) and g not in stuck)
+        if fresh:
+            for group in fresh:
+                overrides[group] = "flip"
+        else:
+            # The lowest, then leftmost, by where its vias stand, not by
+            # name (renaming.py).
+            group = min(
+                (g for g in named if overrides.get(g) != "one"),
+                key=lambda g: min(
+                    _place(first, nodes, v) for v, h in groups.items() if h == g
+                ),
+            )
+            overrides[group] = "one"
+            kept[group] = _kept_why(failure)
+    made.clear()
+    drawn = _lower(
+        layout,
+        graph,
+        pins,
+        objects,
+        object_layers,
+        made,
+        object_spaces=object_spaces,
+    )
+    layout._cuts_kept.update(
+        {g: "no way of drawing them two cuts held" for g in set(groups.values())}
+    )
+    return drawn
+
+
+def _graph_rank(
+    graph: Graph, first: _FirstPass, objects: Mapping[str, Rect] | None
+) -> Callable[[str], tuple[object, ...]]:
+    """An order of a lowering's coordinates that their names don't change:
+    by where the first solve placed what they are coordinates of, lowest
+    first, then leftmost, each by its axis: a node at its point, a segment
+    between its ends', an access at its landing's, a placed object at its
+    box; then the rest, the origin and the like, by name."""
+    order: dict[str, tuple[int, ...]] = {}
+    for name, (x, y) in first.points.items():
+        order[name] = (0, y, x, y, x)
+    for segment in graph.segments:
+        ends = [first.points.get(segment.start), first.points.get(segment.end)]
+        if None not in ends:
+            (ax, ay), (bx, by) = sorted((p[1], p[0]) for p in ends if p is not None)
+            order.setdefault(segment.name, (1, ax, ay, bx, by))
+    for access in graph.accesses:
+        if access.landing in first.points:
+            x, y = first.points[access.landing]
+            order.setdefault(access.name, (2, y, x, y, x))
+    for name, r in (objects or {}).items():
+        order.setdefault(name, (3, r.y0, r.x0, r.y1, r.x1))
+
+    def rank(variable: str) -> tuple[object, ...]:
+        owner, _, axis = variable.rpartition(".")
+        if owner in order:
+            return (*order[owner], axis, "")
+        return (9, 0, 0, 0, 0, "", variable)
+
+    return rank
+
+
+def _ordered_conflict(
+    error: BaseException,
+    made: Sequence[_Made],
+    rank: Callable[[str], tuple[object, ...]],
+) -> Conflict | None:
+    """Where ``error`` is a contradiction among the last lowering's
+    constraints (``made``), relations that can't all hold among them found
+    in the order of ``rank`` (`Constraints.ordered_conflict`), which name
+    the same objects whatever they are called, as the conflict that the
+    error reports, found in the order that the constraints were added, may
+    not: else None."""
+    if not isinstance(error, ConstraintError) or not made:
+        return None
+    return made[-1][0].ordered_conflict(rank)
+
+
+def _place(
+    first: _FirstPass, nodes: Mapping[str, Node], via: str
+) -> tuple[int, int, str, str]:
+    """Where the first solve placed ``via``, lowest first, then leftmost,
+    with its layers, an order of vias that their names don't change."""
+    node = nodes[via]
+    assert isinstance(node, Via)
+    x, y = first.points[via]
+    return y, x, node.bottom, node.top
+
+
+def _kept_why(error: BaseException) -> str:
+    """Why a lowering kept a via at one cut, from the failure that its
+    second cut met, in a few words (`Layout._cuts_kept`)."""
+    text = str(error)
+    if "lack a proven separation" in text:
+        return "its pads can't be proven apart from another shape"
+    if "obstructs the selected access lane" in text:
+        return "another net's native metal stands in its access's lane"
+    if "taller than the window" in text or "wider than the window" in text:
+        return "its pad is larger than the native terminal it stands on"
+    if "latch-up distance" in text:
+        return "its rows are held within the latch-up distance of their taps"
+    if re.search(r"pin window (lower|upper) [xy]", text):
+        return "it stands between native pins that the rows fix"
+    return "its constraints contradict"
+
+
+def _turned(axis: str) -> str:
+    return "y" if axis == "x" else "x"
+
+
+def _widens(layout: Layout, made: Sequence[_Made], error: ConstraintError) -> bool:
+    """Whether placing the native rows wider, as far as the layout lets
+    them widen, mends ``error``, as ``lower`` and ``draw`` place them so."""
+    native = layout.native_rows
+    conflict = error.conflict
+    if (
+        not made
+        or not made[0][0].pinned
+        or conflict is None
+        or native is None
+        or not native.any_free
+    ):
+        return False
+    fit = _room(*made[0], native, conflict, hold=True)
+    return fit is not None and fit.widens and fit.gaps is not None
+
+
+def _targets(
+    tech: Tech,
+    first: _FirstPass,
+    nodes: Mapping[str, Node],
+    single: Collection[str],
+) -> dict[str, set[str]]:
+    """The vias whose cut, of a cut layer, a connection has alone in the
+    first solve's drawing, with what was drawn before it, by name, each
+    with those cut layers: but on the nets of ``single``. A connection is
+    read as the redundant cuts' check reads one (`cut_room.connections`)."""
+    shapes = [*first.base, *(shape for _, shape in first.drawn)]
+    by_layer: dict[str, list[Shape]] = {}
+    for shape in shapes:
+        by_layer.setdefault(shape.layer, []).append(shape)
+    owners = {
+        (shape.layer, shape.rect): owner
+        for owner, shape in first.drawn
+        if isinstance(nodes.get(owner), Via)
+    }
+    found: dict[str, set[str]] = {}
+    for cut in tech.rules.cuts:
+        cuts = [s for s in by_layer.get(cut.name, ()) if (s.layer, s.rect) in owners]
+        if not cuts:
+            continue
+        drawn = by_layer.get(cut.name, [])
+        lows = {
+            layer: [(s.rect, s.net) for s in by_layer.get(layer, ())]
+            for layer in cut.below
+        }
+        highs = [(s.rect, s.net) for s in by_layer.get(cut.above, ())]
+        for _, members in cut_room.connections([s.rect for s in drawn], lows, highs):
+            if len(members) != 1:
+                continue
+            shape = drawn[members[0]]
+            via = owners.get((shape.layer, shape.rect))
+            if via is None or shape.net in single:
+                continue
+            found.setdefault(via, set()).add(cut.name)
+    return found
+
+
+def _mirror_groups(
+    layout: Layout,
+    graph: Graph,
+    first: _FirstPass,
+    nodes: Mapping[str, Node],
+    targets: Collection[str],
+) -> tuple[dict[str, str], dict[str, list[tuple[str, str]]]]:
+    """Each of ``targets``, vias, with the name of its group: the vias that
+    are mirror images of each other, which take their cuts alike. Two are
+    images where a correspondence pairs them, or where, as the first solve
+    placed them, one stands at the other's image about the rows' axis,
+    x = 0, or about a centre that a correspondence's pairs stand about, on
+    the same layers, on nets that are each other's images in the
+    schematic's symmetry (`symmetry.partial`), or on one net. And, by
+    correspondence, the images about its centre that it doesn't pair, so
+    that the solve holds them to mirrored places as it holds its pairs
+    (a via with two cuts may have room to stand anywhere on a rail, where
+    its one cut's pad filled it)."""
+    parent = {v: v for v in targets}
+
+    def find(v: str) -> str:
+        while parent[v] != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    def join(a: str, b: str) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+
+    centres: set[tuple[str, int, int]] = {("mirror_x", 0, 0)}
+    # The correspondence whose centre a centre is, by its transform and the
+    # coordinates that the transform reflects.
+    owner: dict[tuple[str, int | None, int | None], str] = {}
+    paired: set[frozenset[str]] = set()
+    for c in graph.correspondences:
+        for a, b in c.pairs:
+            paired.add(frozenset((a, b)))
+            if a in parent and b in parent:
+                join(a, b)
+            pa, pb = first.points.get(a), first.points.get(b)
+            if pa is None or pb is None or a == b:
+                continue
+            centres.add((c.transform, pa[0] + pb[0], pa[1] + pb[1]))
+            owner.setdefault(
+                _reflected(c.transform, pa[0] + pb[0], pa[1] + pb[1]), c.name
+            )
+    modules = {m.name: m for m in layout.schematic.package.modules}
+    try:
+        images = symmetry.partial(modules, layout.schematic.module.name)
+    except symmetry.SymmetryError:
+        images = {}
+    at: dict[tuple[int, int, str, str], list[str]] = {}
+    for v in targets:
+        node, point = nodes[v], first.points.get(v)
+        if isinstance(node, Via) and point is not None:
+            at.setdefault((*point, node.bottom, node.top), []).append(v)
+    extra: dict[str, list[tuple[str, str]]] = {}
+    for v in sorted(targets, key=lambda v: _place(first, nodes, v)):
+        node, point = nodes[v], first.points.get(v)
+        if not isinstance(node, Via) or point is None:
+            continue
+        net = first.nets[v]
+        image = images.get(net, net)
+        x, y = point
+        for transform, cx, cy in sorted(centres):
+            if transform == "mirror_x":
+                there = (cx - x, y)
+            elif transform == "mirror_y":
+                there = (x, cy - y)
+            else:
+                there = (cx - x, cy - y)
+            for w in at.get((*there, node.bottom, node.top), ()):
+                if w != v and first.nets[w] in (image, net):
+                    join(v, w)
+                    name = owner.get(_reflected(transform, cx, cy))
+                    if name is not None and frozenset((v, w)) not in paired:
+                        paired.add(frozenset((v, w)))
+                        extra.setdefault(name, []).append(
+                            (v, w)
+                            if _place(first, nodes, v) <= _place(first, nodes, w)
+                            else (w, v)
+                        )
+    return {v: find(v) for v in targets}, extra
+
+
+def _reflected(transform: str, cx: int, cy: int) -> tuple[str, int | None, int | None]:
+    """A centre by the coordinates that ``transform`` reflects about it."""
+    if transform == "mirror_x":
+        return transform, cx, None
+    if transform == "mirror_y":
+        return transform, None, cy
+    return transform, cx, cy
+
+
+def _axes(
+    tech: Tech,
+    first: _FirstPass,
+    nodes: Mapping[str, Node],
+    graph: Graph,
+    targets: Mapping[str, Collection[str]],
+    groups: Mapping[str, str],
+) -> tuple[dict[str, dict[str, str]], set[str], dict[str, str]]:
+    """The axis along which each of ``targets``' cuts stand two side by
+    side; the groups that can't stand the other way, a pad on a pin wider
+    than the pin's window; and those that fit neither way, which keep one
+    cut, each with why. For each group of mirror images (``groups``), the
+    axis along which their pads, about their points as the first solve
+    placed them, come the least short of their layers' space from other
+    nets' shapes there, and reach the least past the box of what that
+    solve draws, which they would grow, summed over the group; where both
+    come as short, the one that the wires meeting the via run along
+    (`_wire_axis`)."""
+    index: dict[str, cut_room.Index] = {}
+    shapes: dict[str, list[Shape]] = {}
+    for shape in (*first.base, *(s for _, s in first.drawn)):
+        shapes.setdefault(shape.layer, []).append(shape)
+    for layer, on in shapes.items():
+        index[layer] = cut_room.Index([s.rect for s in on])
+    access = {a.landing: a.pin for a in graph.accesses}
+    every = [*first.base, *(s for _, s in first.drawn)]
+    box = Rect.bounding(s.rect for s in every) if every else None
+    short: dict[tuple[str, str], dict[str, int]] = {}
+    for via, cuts in targets.items():
+        node = nodes[via]
+        assert isinstance(node, Via)
+        point = first.points[via]
+        net = first.nets[via]
+        bottom = node.bottom
+        for cut in tech.stack(node.bottom, node.top):
+            low, high = bottom, cut.above
+            bottom = cut.above
+            if cut.name not in cuts:
+                continue
+            inset = max(
+                tech.enclosure(layer, cut.name).ends
+                for layer in (low, high)
+                if layer in tech.conductors
+            )
+            along = 2 * cut.size_nm + cut.space_nm + 2 * inset
+            across = cut.size_nm + 2 * inset
+            scores: dict[str, int] = {}
+            for axis in ("x", "y"):
+                w, h = (along, across) if axis == "x" else (across, along)
+                pad = Rect.centered(point[0], point[1], w, h)
+                total = 0
+                for layer in (low, high):
+                    if layer not in tech.metals or layer not in index:
+                        continue
+                    need = tech.space(layer)
+                    for i in index[layer].near(pad.grown(need)):
+                        other = shapes[layer][i]
+                        if other.net == net:
+                            continue
+                        o = other.rect
+                        gap = max(
+                            0,
+                            o.x0 - pad.x1,
+                            pad.x0 - o.x1,
+                            o.y0 - pad.y1,
+                            pad.y0 - o.y1,
+                        )
+                        total += max(0, need - gap)
+                pin = first.terminals.get(node.at) if node.at is not None else None
+                if pin is not None and pin.layer in (low, high):
+                    # Its pad on the pin's layer stays within the pin's
+                    # window (`_lower`'s pin windows): a pad wider than it
+                    # can't stand there.
+                    enclosure = tech.enclosure(pin.layer, cut.name)
+                    figure = tech.snap_up(tech.matched_enclosure(pin.layer, cut.name))
+                    ends = max(enclosure.ends, figure)
+                    sides = max(enclosure.sides, figure)
+                    long = 2 * cut.size_nm + cut.space_nm + 2 * ends
+                    short_side = cut.size_nm + 2 * sides
+                    pw, ph = (long, short_side) if axis == "x" else (short_side, long)
+                    if pw > pin.rect.width or ph > pin.rect.height:
+                        total += _UNFIT
+                if box is not None:
+                    # Past the drawing's box, a pad grows the cell.
+                    total += (
+                        max(0, box.x0 - pad.x0)
+                        + max(0, pad.x1 - box.x1)
+                        + max(0, box.y0 - pad.y0)
+                        + max(0, pad.y1 - box.y1)
+                    )
+                scores[axis] = total
+            short[via, cut.name] = scores
+    members: dict[str, list[str]] = {}
+    for via, group in groups.items():
+        members.setdefault(group, []).append(via)
+    out: dict[str, dict[str, str]] = {}
+    stuck: set[str] = set()
+    unfit: dict[str, str] = {}
+    for group, vias in members.items():
+        # By where they stand, not by name: a layout is the same whatever
+        # its objects are called (renaming.py).
+        vias.sort(key=lambda v: _place(first, nodes, v))
+        cuts_ = sorted({c for v in vias for c in targets[v]})
+        for cut in cuts_:
+            total = {"x": 0, "y": 0}
+            for v in vias:
+                for axis in total:
+                    total[axis] += short.get((v, cut), {}).get(axis, 0)
+            if min(total.values()) >= _UNFIT:
+                # Neither way fits a pin's window: one cut.
+                unfit[group] = "a second cut's pad fits its pin's window neither way"
+                continue
+            if max(total.values()) >= _UNFIT:
+                stuck.add(group)
+            if total["x"] != total["y"]:
+                axis = "x" if total["x"] < total["y"] else "y"
+            else:
+                axis = _wire_axis(tech, nodes[vias[0]], cut, first, access)
+            for v in vias:
+                if cut in targets[v]:
+                    out.setdefault(v, {})[cut] = axis
+    return out, stuck, unfit
+
+
+# What a way that can't fit, as a pad wider than its pin's window, scores.
+_UNFIT = 1 << 40
+
+
+def _wire_axis(
+    tech: Tech,
+    via: Node,
+    cut_name: str,
+    first: _FirstPass,
+    access: Mapping[str, str],
+) -> str:
+    """The axis that ``via``'s wires lead two cuts of ``cut_name`` along:
+    an access's landing along its escape, up or down; one at a pin, along
+    the pin's longer side; one on a track, along it; else along the wires
+    that meet it on the cut's lower layer, or on its upper, where they run
+    one way, or the lower layer's usual way."""
+    assert isinstance(via, Via)
+    cut = tech.cut(cut_name)
+    low = next(layer for layer in cut.below if layer in tech.conductors)
+    high = cut.above
+    if via.name in access and low == via.bottom:
+        return "y"
+    if via.at is not None and via.at in first.terminals:
+        pin = first.terminals[via.at]
+        if pin.layer in (low, high):
+            return "x" if pin.rect.width >= pin.rect.height else "y"
+    if via.on is not None and low == via.bottom:
+        return "x"
+    meeting = first.incident.get(via.name, ())
+    for layer in (low, high):
+        axes = {"x" if s.horizontal else "y" for s in meeting if s.layer == layer}
+        if len(axes) == 1:
+            return axes.pop()
+    return "x" if primitives._default_horizontal(tech, low) else "y"
+
+
+def _two_cuts(
+    tech: Tech,
+    via: Via,
+    regions: Mapping[str, Rect],
+    axes: Mapping[str, str],
+    around: Mapping[str, Mapping[str, int]] | None,
+) -> dict[str, Rect]:
+    """``regions`` (``_arrays``) with a region for two cuts side by side,
+    along the axis that ``axes`` gives, for each cut of ``via``'s stack that
+    it names, whose region holds fewer: as wide as the two cuts, their
+    space and the inset that their pads hold them by (`array_inset`), the
+    PDK's figure for a matched device's first via where ``around`` gives
+    it, about the via's point."""
+    out = dict(regions)
+    bottom = via.bottom
+    for cut in tech.stack(via.bottom, via.top):
+        low, high = bottom, cut.above
+        bottom = cut.above
+        axis = axes.get(cut.name)
+        if axis is None:
+            continue
+        joined = [layer for layer in (low, high) if layer in tech.conductors]
+        inset = primitives.array_inset(
+            tech, cut.name, joined, (around or {}).get(cut.name)
+        )
+        size, space = cut.size_nm, cut.space_nm
+        region = out.get(cut.name)
+        if region is not None:
+            w, h = region.width - 2 * inset, region.height - 2 * inset
+            if (
+                w >= size
+                and h >= size
+                and primitives.cut_count(tech, cut.name, w)
+                * primitives.cut_count(tech, cut.name, h)
+                >= 2
+            ):
+                continue
+        along = 2 * size + space + 2 * inset
+        across = size + 2 * inset
+        w, h = (along, across) if axis == "x" else (across, along)
+        out[cut.name] = Rect(-w // 2, -h // 2, w - w // 2, h - h // 2)
+    return out
+
+
+def _within_two(
+    tech: Tech,
+    via: Via,
+    terminals: Mapping[str, Shape],
+    axes: Mapping[str, str],
+    within: dict[str, list[Rect]],
+) -> None:
+    """For a via at a matched resistor's terminal, whose metal encloses its
+    cut by the PDK's figure (`_matched_vias`' ``within``), the two cuts
+    that ``axes`` stands there, enclosed alike."""
+    if via.at is None or via.at not in within or via.at not in terminals:
+        return
+    cut = tech.stack(via.bottom, via.top)[0]
+    axis = axes.get(cut.name)
+    if axis is None or terminals[via.at].layer != via.bottom:
+        return
+    least = tech.snap_up(tech.matched_enclosure(via.bottom, cut.name))
+    if not least:
+        return
+    size, pitch = cut.size_nm, cut.size_nm + cut.space_nm
+    w, h = (size + pitch, size) if axis == "x" else (size, size + pitch)
+    within[via.at].append(Rect(-w // 2, -h // 2, w - w // 2, h - h // 2).grown(least))
+
+
+def _named_vias(
+    error: BaseException,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    plan: Collection[str],
+    conflict: Conflict | None = None,
+) -> set[str]:
+    """The vias of ``plan``, made two cuts, that ``error`` names, through
+    the objects that hold them: a separation's two owners, else the objects
+    of ``conflict``'s rows, where it is given, else the names in its
+    message, a via's own, an access's for its landing and envelope, a
+    segment's for the vias at its ends, a pin's or a junction's for the vias
+    at it."""
+    lacks = getattr(error, "lacks", None)
+    if lacks:
+        owners = {lack.first for lack in lacks} | {lack.second for lack in lacks}
+        found = {v for v in plan if v in owners}
+        if found:
+            return found
+    text = ""
+    seen: BaseException | None = error
+    while seen is not None:
+        text += " " + str(seen)
+        seen = seen.__cause__ or seen.__context__
+    # Without what the messages say in parentheses, a shape's layer and
+    # net, "(m1, vdd)", and its coordinates: a pin called as its net is, as
+    # renaming.py's names aren't, would be named by its net's metal.
+    text = re.sub(r"\([^()]*\)", " ", text)
+    holding: dict[str, set[str]] = {}
+    at_point: dict[str, set[str]] = {}
+    for node in graph.nodes:
+        if isinstance(node, Via):
+            at_point.setdefault(node.name, set()).add(node.name)
+            if node.at is not None:
+                at_point.setdefault(node.at, set()).add(node.name)
+    for name, vias in at_point.items():
+        holding.setdefault(name, set()).update(vias)
+    for access in graph.accesses:
+        group = {access.landing, *access.envelope}
+        for name in (access.name, access.landing):
+            holding.setdefault(name, set()).update(group)
+    for segment in graph.segments:
+        ends = at_point.get(segment.start, set()) | at_point.get(segment.end, set())
+        if ends:
+            holding.setdefault(segment.name, set()).update(ends)
+    # The vias that it names themselves, where it names any: through a
+    # segment, it would name the vias at its far end too, which an order
+    # that draw completed may give either of a column's segments (draw
+    # completes them by name).
+    if conflict is not None:
+        objects = {n for row in conflict.rows for n in row.names}
+        objects |= {v.rpartition(".")[0] for row in conflict.rows for v, _ in row.terms}
+
+        def says(name: str) -> bool:
+            return name in objects
+
+    else:
+
+        def says(name: str) -> bool:
+            # A name whole, not part of a longer one, which joins words
+            # with ".", "+" and "-", so that what is named doesn't depend
+            # on how the objects are called (renaming.py): "a.access"
+            # doesn't name "a.access.2.via", nor "via.I.cc" "via.I.cc+2".
+            whole = r"(?<![\w.+\-])" + re.escape(name) + r"(?![\w]|[.+\-]\w)"
+            return re.search(whole, text) is not None
+
+    direct = {v for v in plan if says(v)}
+    if direct:
+        return direct
+    named: set[str] = set()
+    for name, vias in holding.items():
+        if vias & set(plan) and says(name):
+            named |= vias & set(plan)
+    return named
+
+
 def _matched_vias(
     layout: Layout,
     graph: Graph,
@@ -4304,15 +5106,17 @@ def _contact_cuts(
     at: Callable[[Footprint], Shape],
     around: Mapping[str, Mapping[str, Mapping[str, int]]] | None = None,
 ) -> list[Footprint]:
-    """``footprints`` with each contact's via, an access's landing, as many
-    cuts between its native layer and the next as fit (``cut_room.places``)
-    within the shapes that its one cut lands on, as the solve placed them,
-    of each layer: below, the native metal that the rows drew, which the
-    cut must land on, and the via's pad and escape; above, the segment that
-    it joins and the via's pad. Each keeps the layer's space from every cut
-    drawn before the lowering and every one cut that the lowering drew,
-    contacts' vias' included. Where fewer than two fit, or the cut lands on
-    no native metal, its one cut stays where it was.
+    """``footprints`` with each via's first cut, between its bottom layer
+    and the next, as many cuts as fit (``cut_room.places``) within the
+    shapes of its net that its one cut lands on, as the solve placed them,
+    of each layer: below, the native metal that the rows drew, for a
+    contact's via, an access's landing, which must land on it, and the
+    wires and the via's pad; above, the segment that it joins and the via's
+    pad. Each keeps the layer's space from every cut drawn before the
+    lowering and every one cut that the lowering drew. Where fewer than two
+    fit, or a landing's cut lands on no native metal, its one cut stays
+    where it was. The vias that ``_lower_doubled`` makes room for are drawn
+    two cuts already, which this leaves.
 
     The first via above a matched device's metal (``around``,
     `_matched_vias`) holds every cut that it fills to the PDK's figure on
@@ -4345,7 +5149,8 @@ def _contact_cuts(
     for f in footprints:
         routed.setdefault(f.layer, []).append(f)
     contacts: list[_Contact] = []
-    for via in dict.fromkeys(nodes[a.landing] for a in graph.accesses):
+    landings = {a.landing for a in graph.accesses}
+    for via in graph.nodes:
         if not isinstance(via, Via):
             continue
         cut = tech.stack(via.bottom, via.top)[0]
@@ -4355,7 +5160,7 @@ def _contact_cuts(
             continue
         (single,) = own
         r = at(single).rect
-        if not any(
+        if via.name in landings and not any(
             s.net == net and s.rect.overlaps(r) for s in base.get(via.bottom, ())
         ):
             continue

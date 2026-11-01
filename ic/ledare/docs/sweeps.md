@@ -498,6 +498,15 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   sweep imports it from. To try a layout that none of them draws, change
   a layout generator, or add one to the block's library, and sweep
   again.
+* A variant draws every connection two cuts but on the nets that its
+  parameters state keep single cuts (`single_cuts`, the base's unless it
+  sets its own; see [routing.md](routing.md#single-cuts)). A size that
+  leaves a connection by one cut on another net fails the redundant cuts'
+  check, which names the via: that is the default working, as the user
+  decided it, not a gap of the sweep. Where the trade-off is the
+  variant's to make, state it in the variant, `single_cuts { nets: "x"
+  why: "..." }`, which replaces the base's statements, so repeat those
+  that it keeps; `clear: "single_cuts"` states none.
 * A sweep reads some of the block's sources as it goes, through runfiles
   that link into the source tree: each variant reads its parameter file
   when it starts, and each worker imports the layout generator at its

@@ -3,7 +3,7 @@ with its source tied to the bulk, at the sizes of its parameters."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout, row, tap
+from ic.ledare.layout.layout import Layout, layout, row, single_cuts, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
@@ -39,6 +39,13 @@ def sized(p: SizedParameters, pdk: Pdk, netlist: Netlist) -> None:
 @layout(schematic=sized)
 def sized_layout(p: SizedParameters, layout: Layout) -> None:
     """The transistor below the tap of its source, which is its bulk,
-    routed from `ROUTING`, of any fingers."""
+    routed from `ROUTING`, of any fingers. On gf180mcuD, s's vias one cut,
+    where the lowering finds no room for a second on the wide variant."""
+    if layout.pdk.name == "gf180mcuD":
+        layout.state(
+            single_cuts(
+                "s", why="the lowering finds no room for a second cut at its vias"
+            )
+        )
     native = layout.place_rows(tap("s", name="s"), row("M1", name="m1", sd="up"))
     draw(layout, expand(parse(ROUTING), native, name="sized"), native)

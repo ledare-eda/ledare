@@ -63,3 +63,19 @@ latch_n { w { um: 1 } l { um: 0.15 } }
 # rail on an m1 extension.
 latch_p { w { um: 7 } l { um: 0.15 } fingers: 2 }
 tail2 { w { um: 28 } l { um: 0.15 } fingers: 8 }
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["outn", "outp"]
+  why: "the latch's accesses to the outputs stand between native pins "
+    "that the rows fix or with another net's native metal in their "
+    "lanes, and fn's and fp's vias beside them lose their room too"
+}
+single_cuts {
+  nets: ["tail1"]
+  why: "another net's native metal stands in the lanes of the input "
+    "pair's tail1 vias, or their pads can't be proven apart from it"
+}

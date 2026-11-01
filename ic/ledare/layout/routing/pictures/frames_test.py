@@ -25,6 +25,7 @@ from ic.ledare.layout.layout import (
     frame,
     resistors,
     row,
+    single_cuts,
     tap,
 )
 from ic.ledare.layout.routing.lowering import room
@@ -404,13 +405,25 @@ class RailTest(unittest.TestCase):
 
 # A placement and a picture of the fixtures' frames.
 def _placed(
-    name: str = "top", pdk: str = "gf180mcuD", gaps: Sequence[Gap] | None = None
+    name: str = "top",
+    pdk: str = "gf180mcuD",
+    gaps: Sequence[Gap] | None = None,
+    single: Sequence[str] = (),
 ) -> tuple[Layout, NativeRows]:
+    """Case `name` placed, the nets of `single` keeping single cuts."""
     loaded = pdks.load(pdk)
     layout = Layout(CASES[name].block(loaded), loaded)
+    if single:
+        layout.state(
+            single_cuts(single, why="the test's subject is the frames, not the cuts")
+        )
     if gaps is None:
         return layout, CASES[name].place(layout)
     return layout, frame_cases.PLACES[name](layout, list(gaps))
+
+
+# The nets of the cases' block (frame_cases.two_stages).
+_NETS = ("inp", "x", "bias", "out", "z", "vdd", "vss")
 
 
 def _expanded(
@@ -506,29 +519,31 @@ class ExpandTest(unittest.TestCase):
         self.assertEqual(order.direction, "bottom_to_top")
 
 
-# The gaps between TOP's and BOTTOM's frames and rows, as DERIVED gives
-# them, at composition.md's step 5's pinned gaps between the frames
-# (frame_cases.PINNED), at which they draw as they did: the rules set the
-# first on gf180mcuD, 2260 nm.
+# The gaps between TOP's and BOTTOM's frames and rows at composition.md's
+# step 5's pinned gaps between the frames (frame_cases.PINNED): the rules
+# set the first on gf180mcuD, 2260 nm; the rows' are as the lowering
+# derives them there, where it makes room for the vias' second cuts that
+# it can.
 PINNED = {
-    ("top", "gf180mcuD"): ((2260, 2500), (625, 665, 625, 655, 1915, 625, 1200)),
-    ("bottom", "gf180mcuD"): ((2260, 2500), (625, 1720, 625, 625, 1250, 625, 1200)),
-    ("top", "sky130A"): ((2000, 2500), (500, 480, 500, 525, 1550, 500, 1200)),
-    ("bottom", "sky130A"): ((2000, 2500), (500, 1480, 500, 500, 940, 500, 1200)),
+    ("top", "gf180mcuD"): ((2260, 2500), (625, 775, 1125, 680, 2520, 865, 1200)),
+    ("bottom", "gf180mcuD"): ((2260, 2500), (625, 2240, 625, 625, 2290, 625, 1200)),
+    ("top", "sky130A"): ((2000, 2500), (660, 450, 500, 700, 1520, 700, 1200)),
+    ("bottom", "sky130A"): ((2000, 2500), (500, 1080, 690, 660, 410, 660, 1200)),
 }
 
 # The gaps that the lowering derives between each case's frames, left to
 # right, and between each frame's rows, frame by frame, on each PDK, from
-# the frames placed as near as the rules allow, or BOTTOM's stated least.
+# the frames placed as near as the rules allow, or BOTTOM's stated least,
+# where it makes room for the vias' second cuts that it can.
 DERIVED = {
-    ("top", "gf180mcuD"): ((2260, 1725), (625, 665, 625, 655, 1915, 625, 1200)),
-    ("bottom", "gf180mcuD"): ((2500, 1655), (625, 1720, 625, 625, 1250, 625, 1200)),
-    ("wide", "gf180mcuD"): ((2260, 650), (625, 665, 625, 655, 1915, 625, 1200)),
-    ("top", "sky130A"): ((1620, 1550), (500, 480, 500, 525, 1550, 500, 1200)),
-    ("bottom", "sky130A"): ((2500, 2180), (500, 1480, 500, 500, 940, 500, 1200)),
-    ("wide", "sky130A"): ((1620, 960), (500, 480, 500, 525, 1550, 500, 1200)),
-    ("level", "gf180mcuD"): ((2260, 1725), (625, 665, 3905, 655, 1915, 625, 1200)),
-    ("level", "sky130A"): ((1620, 1550), (500, 480, 3595, 525, 1550, 500, 1200)),
+    ("top", "gf180mcuD"): ((2260, 2105), (625, 775, 625, 680, 2190, 865, 1200)),
+    ("bottom", "gf180mcuD"): ((2500, 2105), (625, 2240, 625, 680, 1770, 625, 1200)),
+    ("wide", "gf180mcuD"): ((2260, 650), (625, 775, 1125, 680, 2520, 865, 1200)),
+    ("top", "sky130A"): ((1620, 1950), (660, 450, 650, 885, 1855, 1110, 1200)),
+    ("bottom", "sky130A"): ((2500, 2980), (900, 1270, 660, 860, 880, 660, 1200)),
+    ("wide", "sky130A"): ((1620, 1300), (660, 450, 650, 885, 1855, 1110, 1200)),
+    ("level", "gf180mcuD"): ((2260, 2105), (625, 775, 4165, 680, 2260, 625, 1200)),
+    ("level", "sky130A"): ((1620, 1950), (660, 450, 4340, 885, 1655, 910, 1200)),
 }
 
 
@@ -795,10 +810,16 @@ class FreeGapsTest(unittest.TestCase):
         # the wide resistor below the capacitor, which the rules keep
         # further from them. The frames are placed again by the rules at
         # those heights, further apart than the room that the lowering
-        # found: a grid step nearer, they would break a rule.
+        # found: a grid step nearer, they would break a rule. On sky130A
+        # the block's nets keep single cuts, as the subject is the frames'
+        # placement, not the cuts: there the second stage's rows, their
+        # gates' heads two cuts tall, face the resistor as placed first,
+        # and with the heads alone of one cut, the room that the vias'
+        # second cuts need, not the rules, sets the gap.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                layout, native = _placed("wide", pdk)
+                single = _NETS if pdk == "sky130A" else ()
+                layout, native = _placed("wide", pdk, single=single)
                 expansion = _expanded("wide", pdk, native=native)
                 found = room(
                     layout,
@@ -873,7 +894,7 @@ class FreeGapsTest(unittest.TestCase):
         layout, native = _placed("top", "gf180mcuD", gaps=(2000, auto))
         self.assertEqual(native.frames_free, (False, True))
         drawn = draw(layout, _expanded(native=native), native)
-        self.assertEqual(_gaps(drawn.native)[0], (2260, 1725))
+        self.assertEqual(_gaps(drawn.native)[0], (2260, 2105))
         for (name, pdk), pinned in PINNED.items():
             with self.subTest(name=name, pdk=pdk):
                 layout, native = _placed(name, pdk, gaps=frame_cases.PINNED)

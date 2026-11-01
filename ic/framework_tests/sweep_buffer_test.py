@@ -3,8 +3,9 @@ it, from the file of arguments that the buffer's target writes: a variant
 that widens the second stage past `inverter_x3` places a cell that no
 target declares, which the sweep reports, as the buffer's children test
 would name it, and checks all the same; one whose first stage is at
-`inverter_x3`'s parameters, its widths and its well tap between the rows on
-sky130A, places a declared child's cell, and reports none. And, as a
+`inverter_x3`'s parameters, its widths, its well tap between the rows and
+its statements of single cuts on sky130A, places a declared child's cell,
+and reports none. And, as a
 schematic_only sweep runs what needs no layout of the sign-off checks, the
 voltages and the resistor currents from the pool that it simulates for them,
 the electromigration check's, which ledare.bzl gives it (`--pool-check`),
@@ -24,6 +25,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ic.blocks.buffer import inverter_x3_parameters
 from ic.ledare.sweep import sweep, sweep_pb2
 
 # The buffer's sweep's arguments, in the runfiles of `:buffer_sweep`,
@@ -37,18 +39,22 @@ _BINARY = "_main/ic/blocks/buffer/buffer_sweep"
 # The schematics only, and the one test that simulates nothing, the area
 # of the layout that the layout generator draws; and of the sign-off checks
 # those that need no layout, which simulate the pool of the buffer's
-# activity.
-_SWEEP = """
-pdk: "sky130A"
-tests: "test_area"
-schematic_only: true
-variants { name: "base" }
-variants { name: "second_wide" parameters: "second { wn { um: 3.0 } wp { um: 7.5 } }" }
-variants {
-  name: "first_x3"
-  parameters: "first { wn { um: 2.52 } wp { um: 6.3 } well_tap_between_rows: true }"
-}
-"""
+# activity. The first stage at inverter_x3's parameters takes all of them,
+# its statements of single cuts too, which a declared child's are.
+_PLAN = sweep_pb2.Sweep(pdk="sky130A", tests=["test_area"], schematic_only=True)
+_PLAN.variants.add(name="base")
+_PLAN.variants.add(
+    name="second_wide", parameters="second { wn { um: 3.0 } wp { um: 7.5 } }"
+)
+_PLAN.variants.add(
+    name="first_x3",
+    parameters="first { "
+    + text_format.MessageToString(
+        inverter_x3_parameters.parameters("sky130A"), as_one_line=True
+    )
+    + " }",
+)
+_SWEEP = text_format.MessageToString(_PLAN)
 
 
 class SweepBufferTest(unittest.TestCase):

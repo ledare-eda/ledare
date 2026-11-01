@@ -793,9 +793,10 @@ bottom                ↓                      ↓
 # which the buffer needs and no lowering of the inverter derives: in a
 # wide NMOS, the drain's via, which y's column pulls up, pushes the gates'
 # via up (by 20 nm at 4.95 times the parameters' widths), and with it the
-# bottom of a's pin; the 20 nm keep the buffer's stages' pins overlapping
-# for a second stage up to 4.95 times as wide as the first
-# (decisions/blocks.md, "Inverter"), rather than 4.9. Elsewhere the routing
+# bottom of a's pin; the 20 nm kept the buffer's stages' pins overlapping
+# for a second stage up to 4.95 times as wide as the first, rather than
+# 4.9, when the gates' heads held one contact; with two, up to 5.5 times
+# (decisions/blocks.md, "Inverter"). Elsewhere the routing
 # fits as near as the rules let the rows be.
 _GAPS: dict[str, list[Gap]] = {"gf180mcuD": [at_least(180), auto, auto]}
 
@@ -1758,7 +1759,7 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   and its supplies' straps, from edge to edge, as the voltage divider's
   "vin" and "vss" are. The wire is at a height that every pin it joins
   reaches: the first inverter's output and the second's input overlap for
-  any second inverter that the inverter draws, up to 4.95 times as wide as
+  any second inverter that the inverter draws, up to 5.5 times as wide as
   the first on gf180mcuD and, with the well tap between its rows that
   `inverter_x3` has there, 5.1 times on sky130A. Each via's pad on a pin
   must fit within the pin's height, which an "m1" run of the least width,
@@ -1973,8 +1974,9 @@ what it accepts and why, or why a check has nothing to read in it
 ```
 
 A check is OK where it identified no issue; Not OK where it identified
-one, also one that the block's BUILD.bazel accepts, or that leaves the
-block unfinished; Unchecked where the block leaves it unchecked, as it
+one, also one that the block accepts, in its BUILD.bazel or as the single
+cuts that its parameters state, or that leaves the block unfinished;
+Unchecked where the block leaves it unchecked, as it
 could change: its BUILD.bazel's `unchecked` names it, its `unsimulated`
 leaves out some of its spec's tests (the Spec line), or it has no spec or
 no layout; and Unsupported where Ledare can't check it yet in what

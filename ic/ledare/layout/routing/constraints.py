@@ -1,7 +1,7 @@
 """Metric relations and separation proofs for a chosen routing topology."""
 
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.layout import LayoutError
@@ -464,7 +464,11 @@ class Constraints:
         )
         return {n: v * self.grid for n, v in solved.items()}
 
-    def _metric(self) -> IntegerMetric:
+    def _metric(
+        self, order: Callable[[Row], tuple[object, ...]] | None = None
+    ) -> IntegerMetric:
+        """The metric solve of the relations, its rows in the order that
+        they were added, or sorted by ``order``."""
         rows = [
             Row(
                 ((e.after, 1), (e.before, -1)),
@@ -477,6 +481,8 @@ class Constraints:
         ]
         rows.extend(self.sums)
         rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
+        if order is not None:
+            rows.sort(key=order)
         choices = {binary for choice in self.choices for _, binary in choice.options}
         choices |= self.auxiliary
         return IntegerMetric(
@@ -528,6 +534,66 @@ class Constraints:
                 )
             )
         self._differences_checked = True
+
+    def ordered_cycle(
+        self, rank: Callable[[str], tuple[object, ...]]
+    ) -> Conflict | None:
+        """A cycle of differences that adds up to more than nothing, found
+        as ``check_differences`` finds one, but with the variables and the
+        edges taken in the order of ``rank`` rather than as they were
+        added, so that it is the same cycle whatever the variables are
+        called where ``rank`` doesn't read their names; None where the
+        differences hold."""
+        names = sorted(self.variables, key=rank)
+        index = {n: i for i, n in enumerate(names)}
+        order = sorted(
+            range(len(self.edges)),
+            key=lambda k: (
+                rank(self.edges[k].before),
+                rank(self.edges[k].after),
+                self.edges[k].distance,
+            ),
+        )
+        found = _positive_cycle(
+            names,
+            [index[self.edges[k].before] for k in order],
+            [index[self.edges[k].after] for k in order],
+            [self.edges[k].distance for k in order],
+        )
+        if found is None:
+            return None
+        parents, last = found
+        return self._cycle(
+            {names[i]: self.edges[order[k]] for i, k in enumerate(parents) if k >= 0},
+            names[last],
+        )
+
+    def ordered_conflict(
+        self, rank: Callable[[str], tuple[object, ...]]
+    ) -> Conflict | None:
+        """Relations that can't all hold, found in the order of ``rank``, as
+        ``ordered_cycle`` finds a cycle of differences, or else, where a
+        reflection or the cell's extent relates them, as the metric solve
+        narrows its rows to a conflict, but with its rows taken in that
+        order (``IntegerMetric.conflict``, a deletion filter, keeps what it
+        can't drop in the order that it tries them), its choices' binaries
+        and determined variables as the solve's; None where they hold."""
+        cycle = self.ordered_cycle(rank)
+        if cycle is not None or not (self.sums or self.extent):
+            return cycle
+        metric = self._metric(
+            lambda r: (
+                sorted((rank(n), c) for n, c in r.terms),
+                r.lower,
+                r.upper is None,
+                r.upper or 0,
+            )
+        )
+        try:
+            metric.solve(self.objective, self.extent, rest=False)
+        except ConstraintError as error:
+            return error.conflict
+        return None
 
     def _cycle(self, parents: dict[str, Edge], last: str) -> Conflict:
         """The cycle that the predecessors lead to from ``last``, which a

@@ -588,24 +588,32 @@ li is measured from its nearest cut around the corner. The rows contact
 every source and drain along it and draw li only over cuts, so today's
 blocks meet both by far.
 
-The redundant cuts hold each connection by one cut, between a piece of its
-conductor below and one above, where the shapes that it lands on have
-room for two, the single one moved if need be: SKY130's x.18, "Use
-redundant mcon, via, via2, via3 and via4", and GF180MCU's notes on single
-contacts and vias, recommendations, by a net and the cut's layer:
+The redundant cuts hold each connection by one cut, between a piece of
+its conductor below and one above, whether or not a second would fit:
+SKY130's x.18, "Use redundant mcon, via, via2, via3 and via4", and
+GF180MCU's notes on single contacts and vias, recommendations, by a net
+and the cut's layer. A single cut on a net that the block states keeps
+single cuts (its parameters' `single_cuts`, [routing.md, Single
+cuts](routing.md#single-cuts)) is a shortfall that the block accepts
+instead, which the report lists apart and the sign-off table rates Not
+OK, naming what the block accepts and why; any other fails the check:
 
 ```text
-  redundant_cuts: vss: mcon: breaks the rule, at (0.00, 0.09) um; a connection by one mcon, between li and m1, with room for two
+  redundant_cuts: vss: mcon: breaks the rule, at (0.00, 0.09) um; a connection by one mcon, between li and m1
     (SkyWater's periphery rules, x.18, a guideline)
 ```
 
-The rows fill a tap's strips with as many cuts as fit, so they leave
-none of their own, and the lowering draws as many cuts as fit at a
-contact's via, by this check's rule, on the shapes that it sees, which
-the finished cell may add to: a matched head's pad on gf180mcuD holds its
-gate access's via1s under the track that runs along it. Beside a matched
-device's cut, a second fits where the metal that the matched cuts ask for
-fits around it too, as the lowering holds the cuts that it fills there.
+The rows fill a tap's strips with as many cuts as fit and give a gate's
+head two contacts and two cuts up its straps, and the lowering makes
+room for a second cut at every via that would make a connection by one,
+so they leave none of their own but on stated nets, and where the
+lowering finds no room: there the check names the via, which the block
+states, or draws otherwise. Direct drawing (`Layout.via`, `route`,
+`connect`) draws one cut unless the call asks for more (`cuts=2`). A
+source's or a drain's contacts are as many as its width holds, so a
+finger too narrow for two keeps one, which the block states. Beside a
+matched device's cut, the lowering fills another only where the metal
+that the matched cuts ask for fits around it too.
 
 The matched cuts hold each matched device's contacts, a transistor's on
 its sources, drains and gates and a resistor's on its heads, the cuts of

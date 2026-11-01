@@ -114,15 +114,16 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # Where the whole tail runs through one load, as with the inputs
         # held apart (the spec's steered states), a cut of via1 would carry
         # 1.40 of SKY130's limit and an m1 run from the terminal 1.04: so
-        # each load's terminals are left on m2 by two landings, a cut of
-        # via1 each, which share their current (README.md,
-        # "Electromigration"), and the loads' nets have no m1 but their
-        # terminals' and the landings' pads.
+        # each load's terminals are left on m2 by two landings, which share
+        # their current (README.md, "Electromigration"), and the loads'
+        # nets have no m1 but their terminals' and the landings' pads. Each
+        # landing is two cuts of via1, as the lowering draws them by
+        # default.
         drawn = resistor_preamp_layout.draw(params(), pdks.load(PDK))
         native = drawn.native_rows
         assert native is not None
         (loads,) = [r.envelope for r in native.rows if r.declaration.name == "loads"]
-        for net, landings in (("vdd", 4), ("outn", 2), ("outp", 2)):
+        for net, count in (("vdd", 8), ("outn", 4), ("outp", 4)):
             with self.subTest(net=net):
                 terminals = Rect.bounding(
                     s.rect
@@ -139,7 +140,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
                     all(terminals.contains(r) for r in m1), [str(r) for r in m1]
                 )
                 cuts = [s.rect for s in near if s.layer == "via1"]
-                self.assertEqual(len(cuts), landings)
+                self.assertEqual(len(cuts), count)
                 self.assertTrue(all(terminals.contains(r) for r in cuts))
 
     def test_heads_joins_vdds_run_from_strap_to_strap(self) -> None:
@@ -241,14 +242,14 @@ class ResistorPreampLayoutTest(unittest.TestCase):
     def test_refuses_the_bias_sweeps_longer_bias_devices(self) -> None:
         # The bias sweep's longer bias devices, 16/1 um
         # (sweeps/bias.txtpb), set the replica's and the reference's
-        # rows so tall that the replica's furthest point is 6.901 um from the
-        # tap rows either side of them, beyond sky130A's 6 um, which the rows
-        # refuse (README.md, "Reproducing comparisons").
+        # rows so tall that the replica's furthest point is 7.075 um from
+        # the tap rows either side of them, beyond sky130A's 6 um, which
+        # the rows refuse (README.md, "Reproducing comparisons").
         p = params()
         p.bias.w.CopyFrom(units.um(16))
         p.bias.l.CopyFrom(units.um(1))
         with self.assertRaisesRegex(
-            LayoutError, r"is 6\.901 um from .* sky130A allows 6 um"
+            LayoutError, r"is 7\.075 um from .* sky130A allows 6 um"
         ):
             resistor_preamp_layout.draw(p, pdks.load(PDK))
 

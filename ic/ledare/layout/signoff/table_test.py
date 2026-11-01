@@ -441,6 +441,34 @@ class LinesTest(unittest.TestCase):
         cuts = line("redundant_cuts", answers.redundant_cuts)
         self.assertEqual(cuts.result, "None falls short")
 
+    def test_stated_single_cuts_are_accepted_shortfalls(self) -> None:
+        """A single cut on a net that the block states keeps single cuts is
+        a connection by one cut that the block accepts, with its reason:
+        Not OK, as an accepted shortfall is, its result saying what it
+        accepts, each item with how many single cuts it has, a sentence a
+        reason (decisions/verification.md, "A line of the sign-off table is
+        rated OK, Not OK, ...")."""
+        answer = signoff_lib.load(pdk_lib.load("gf180mcuD")).redundant_cuts
+        found = report_pb2.SignoffReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            checked=["redundant_cuts"],
+            stated=[
+                report_pb2.StatedSingleCuts(item="vdd: via2", cuts=2, why="room"),
+                report_pb2.StatedSingleCuts(item="out: via1", cuts=1, why="coupling"),
+                report_pb2.StatedSingleCuts(item="vdd: via1", cuts=3, why="room"),
+            ],
+        )
+        cuts = table.signoff_line(
+            "redundant_cuts", answer, found, table.Listed((), (), _UNFINISHING)
+        )
+        self.assertEqual(
+            cuts.result,
+            "Every other connection holds two cuts. Accepts `out: via1` (1): "
+            "coupling. Accepts `vdd: via1` (3) and `vdd: via2` (2): room",
+        )
+        self.assertEqual(cuts.status, table.NOT_OK)
+
     def test_a_least_reads_as_the_value_s_ratio_to_it(self) -> None:
         """A figure that is the least that a value may be, GF180MCU's LU.7:
         the worst value's ratio to it, below 1 where it falls short, and the

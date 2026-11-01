@@ -591,27 +591,27 @@ contacts, which one check reads in one pass); the cuts in the answer (the
 descriptor's cuts already say which reach a layer).
 
 **A PDK's redundant cuts are the cuts that it names, each connection by
-one of them held to room for two: SKY130's x.18, mcon and via1 to via4
-with capm_via, a guideline; GF180MCU's every contact and via, by the notes
-of its contact and via pages, a guideline (decided by the user,
-2026-10-30).** `RedundantCuts.limits` (`RedundantCutRules.cuts`), each a
-cut of the descriptor's layout by its name. sky130A's are from SkyWater's
-periphery rules' x.18, "Use redundant mcon, via, via2, via3 and via4",
-flagged RR, "Recommended rule at any IP level", and capm_via, which is
-drawn on via3's layer (70/44). gf180mcuD's are its contact, via1 to via4
-and capm_via, from the design manual's 7.12, note 2, "For better yield and
-reliability try to avoid single contacts on any layer", and 7.14, note 3,
-"... try to avoid single vias on any layer (put multiple)", notes that no
-rule numbers and the deck doesn't code. Both set `guideline`; neither
-states a figure, and what fits is the descriptor's cuts' sizes and spaces
-and its enclosures (verification.md, "The redundant cuts hold each
-connection by one cut ..."). `DescriptorTest` requires an answer by them
-to name cuts of the layout, each once, whose conductors' enclosures of
-them the layout gives. It is in the PDK's sign-off file. *Rejected:* a
+one of them held to two cuts: SKY130's x.18, mcon and via1 to via4 with
+capm_via, a guideline; GF180MCU's every contact and via, by the notes of
+its contact and via pages, a guideline (decided by the user, 2026-10-30;
+two cuts, not room for two, 2026-10-31).** `RedundantCuts.limits`
+(`RedundantCutRules.cuts`), each a cut of the descriptor's layout by its
+name. sky130A's are from SkyWater's periphery rules' x.18, "Use redundant
+mcon, via, via2, via3 and via4", flagged RR, "Recommended rule at any IP
+level", and capm_via, which is drawn on via3's layer (70/44). gf180mcuD's
+are its contact, via1 to via4 and capm_via, from the design manual's 7.12,
+note 2, "For better yield and reliability try to avoid single contacts on
+any layer", and 7.14, note 3, "... try to avoid single vias on any layer
+(put multiple)", notes that no rule numbers and the deck doesn't code.
+Both set `guideline`; neither states a figure, and the check holds each
+connection by one of the cuts named to a second, but on the nets that a
+block states keep single cuts (verification.md, "The redundant cuts hold
+every connection to two cuts ..."). `DescriptorTest` requires an answer by
+them to name cuts of the layout, each once, whose conductors' enclosures
+of them the layout gives. It is in the PDK's sign-off file. *Rejected:* a
 hazard per cut layer (one rule, which one check reads in one pass);
 gf180mcuD unchecked, as the proposal first had it (its notes ask what x.18
-asks, and none of its 25 layouts has a single contact or via with room for
-two); sky130A's licon (x.18 names mcon and the vias, not licon).
+asks); sky130A's licon (x.18 names mcon and the vias, not licon).
 
 **A PDK's matched cuts are each cut of a matched device's, its conductors
 and the least metal around it on every side: GF180MCU's 0.12 um, CO.6iii

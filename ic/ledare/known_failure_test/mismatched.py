@@ -5,7 +5,7 @@ side, which no common centroid is."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout, row, tap
+from ic.ledare.layout.layout import Layout, layout, row, single_cuts, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
@@ -55,6 +55,15 @@ def mismatched(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 @layout(schematic=mismatched)
 def mismatched_layout(p: NoParameters, layout: Layout) -> None:
     """The transistors side by side, sharing their source, above its tap,
-    routed from `ROUTING`."""
+    routed from `ROUTING`; on gf180mcuD, a's and b's vias one cut, where the
+    lowering finds no room for a second (its subject is the known
+    failures, not the cuts)."""
+    if layout.pdk.name == "gf180mcuD":
+        layout.state(
+            single_cuts(
+                ("a", "b"),
+                why="the lowering finds no room for a second cut at their vias",
+            )
+        )
     native = layout.place_rows(row("M1 M2", name="pair", sd="down"), tap("s", name="s"))
     draw(layout, expand(parse(ROUTING), native, name="mismatched"), native)

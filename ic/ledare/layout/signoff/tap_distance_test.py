@@ -76,11 +76,14 @@ class FindingsTest(unittest.TestCase):
                     finding.source, pdk.descriptor.signoff.tap_distance.source
                 )
                 # The inverter's NMOS is beside the PMOS's well, at the
-                # rows' least space, under 1 um on gf180mcuD, whose LU.3 and
-                # LU.4 step by it; sky130A's flat 6 um asks no space.
+                # rows' least space, their gates' heads between them: on
+                # gf180mcuD from 1 um to 2 um, where LU.3 and LU.4 step to
+                # 30 um, so that DF.13 and DF.14's 20 um holds it; sky130A's
+                # flat 6 um asks no space.
                 if name == "gf180mcuD":
-                    self.assertEqual(finding.limit, 15)
-                    self.assertLess(finding.well_space_um, 1)
+                    self.assertEqual(finding.limit, 20)
+                    self.assertGreaterEqual(finding.well_space_um, 1)
+                    self.assertLess(finding.well_space_um, 2)
                     self.assertEqual(
                         finding.context,
                         f"n-well {finding.well_space_um:.2f} um from n-diffusion",

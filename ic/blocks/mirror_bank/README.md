@@ -442,12 +442,12 @@ shows what each of its elements expands to:
 `outa`'s and `outb`'s pins are their crossing tracks, on `m2` across the
 middle of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are
 lengths of their columns, on `m3` at its right edge. The cell is
-71.94 × 23.52 µm (1692 µm²) on gf180mcuD and 70.14 × 21.39 µm
-(1500 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
+74.015 × 28.88 µm (2138 µm²) on gf180mcuD and 72.54 × 21.7 µm
+(1574 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
 with the schematic and the dummies that its cell reports. The members'
-centroids are within 10 nm of each other. The symmetry test compares 266
-parasitics on each PDK with their mirror images' (by the symmetric
-pair, `outa`'s with `outb`'s), and none differ.
+centroids are within 10 nm of each other. The symmetry test compares 265
+parasitics on gf180mcuD and 266 on sky130A with their mirror images' (by
+the symmetric pair, `outa`'s with `outb`'s), and none differ.
 
 Before and after layout, the range over each test's conditions:
 

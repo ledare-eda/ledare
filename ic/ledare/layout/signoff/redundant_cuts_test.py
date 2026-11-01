@@ -1,8 +1,9 @@
 """Tests the redundant cuts' check of finished cells (redundant_cuts.py) and
-the sign-off report that the action writes with it (main.py): where two
-cuts fit in the shapes that a single one lands on, on shapes made up for it
-by sky130A's via1, and the inverter of Ledare's layout tests drawn on both
-PDKs, each held to its PDK's answer."""
+the sign-off report that the action writes with it (main.py): every
+connection by one cut, whether or not a second would fit, but on the nets
+that a cell states keep single cuts, its answer, which the report lists
+apart; on shapes made up for it by sky130A's via1, and the inverter of
+Ledare's layout tests drawn on both PDKs, each held to its PDK's answer."""
 
 from __future__ import annotations
 
@@ -47,10 +48,16 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     return block, layout.finish()
 
 
-def _pad(length: int, cuts: int = 1, gap: int = SPACE) -> Cell:
+def _pad(
+    length: int,
+    cuts: int = 1,
+    gap: int = SPACE,
+    stated: tuple[tuple[tuple[str, ...], str], ...] = (),
+) -> Cell:
     """m1 and m2 over each other, `length` long and a via1 and its ends'
     enclosures tall, of net a, with `cuts` via1s from its left end, `gap`
-    apart, each enclosed by the ends along x."""
+    apart, each enclosed by the ends along x; `stated`, the cell's
+    statements of nets that keep single cuts."""
     cell = Cell("pad")
     height = SIZE + 2 * SIDES
     for layer in ("m1", "m2"):
@@ -58,94 +65,29 @@ def _pad(length: int, cuts: int = 1, gap: int = SPACE) -> Cell:
     for i in range(cuts):
         x = ENDS + i * (SIZE + gap)
         cell.add("via1", Rect(x, SIDES, x + SIZE, SIDES + SIZE), "a")
+    cell.single_cuts = list(stated)
     cell.freeze()
     return cell
 
 
 def _items(cell: Cell) -> list[str]:
-    found = redundant_cuts.findings(cell, circuit_pb2.Package(), TECH, RULES)
+    found, _ = redundant_cuts.findings(cell, circuit_pb2.Package(), TECH, RULES)
     return [f.item for f in found]
 
 
-class FitsTest(unittest.TestCase):
-    """Whether two cuts fit where a single one lands, by the enclosures and
-    the space of sky130A's via1."""
+class ConnectionsTest(unittest.TestCase):
+    """Which connections are by one cut, by sky130A's via1."""
 
-    def test_a_pad_two_cuts_long(self) -> None:
-        """Two cuts fit in a pad as long as both, their space and its ends'
-        enclosures, and not in one a grid step shorter."""
+    def test_one_cut_is_held_whether_or_not_two_fit(self) -> None:
+        """A pad long enough for two cuts and one a grid step too short for
+        them each have a single cut, which the check holds alike."""
         enough = 2 * ENDS + 2 * SIZE + SPACE
         self.assertEqual(_items(_pad(enough)), ["a: via1"])
-        self.assertEqual(_items(_pad(enough - 5)), [])
-
-    def test_a_matched_device_s_cut_holds_a_second_to_its_figure(self) -> None:
-        """Beside a matched device's cut, by its layer and place, a second
-        fits where it would have the metal that the matched cuts' figure
-        asks of each conductor: a pad long enough for two at the layers'
-        enclosures but not at a figure 50 nm larger has no room for two
-        there, and one long enough at the figure has."""
-        enough = 2 * ENDS + 2 * SIZE + SPACE
-        cell = _pad(enough)
-        (cut,) = [s.rect for s in cell.shapes if s.layer == "via1"]
-        figure = ENDS + 50
-        matched = {("via1", cut): {"m1": figure, "m2": figure}}
-        found = redundant_cuts.findings(
-            cell, circuit_pb2.Package(), TECH, RULES, matched
-        )
-        self.assertEqual(found, [])
-        room = 2 * figure + 2 * SIZE + SPACE
-        cell = _pad(room)
-        (cut,) = [s.rect for s in cell.shapes if s.layer == "via1"]
-        tall = Cell("tall_pad")
-        for shape in cell.shapes:
-            rect = shape.rect
-            if shape.layer != "via1":
-                rect = Rect(rect.x0, rect.y0 - figure, rect.x1, rect.y1 + figure)
-            tall.add(shape.layer, rect, shape.net)
-        tall.freeze()
-        matched = {("via1", cut): {"m1": figure, "m2": figure}}
-        found = redundant_cuts.findings(
-            tall, circuit_pb2.Package(), TECH, RULES, matched
-        )
-        self.assertEqual([f.item for f in found], ["a: via1"])
+        self.assertEqual(_items(_pad(enough - 5)), ["a: via1"])
 
     def test_a_pad_that_has_two_already(self) -> None:
         """A connection by two cuts is redundant already, however long."""
         self.assertEqual(_items(_pad(10_000, cuts=2)), [])
-
-    def test_the_sides_enclosure_either_way_round(self) -> None:
-        """A pad as tall as two cuts and their space with the sides'
-        enclosure, and as long as one with the ends', fits the second above
-        the first, the ends then along y."""
-        cell = Cell("tall")
-        width = SIZE + 2 * SIDES
-        height = 2 * SIZE + SPACE + 2 * ENDS
-        for layer in ("m1", "m2"):
-            cell.add(layer, Rect(0, 0, width, height), "a")
-        cell.add("via1", Rect(SIDES, ENDS, SIDES + SIZE, ENDS + SIZE), "a")
-        cell.freeze()
-        self.assertEqual(_items(cell), ["a: via1"])
-
-    def test_another_cut_near_takes_the_room(self) -> None:
-        """A cut of another connection beside the pad's end, within the space
-        of where the second would go, leaves no room for it. The other's
-        metal is nearer than DRC would pass, as legal metal keeps its cuts
-        further, to test the space alone."""
-        length = 2 * ENDS + 2 * SIZE + SPACE
-        cell = Cell("crowded")
-        height = SIZE + 2 * SIDES
-        for layer in ("m1", "m2"):
-            cell.add(layer, Rect(0, 0, length, height), "a")
-        cell.add("via1", Rect(ENDS, SIDES, ENDS + SIZE, SIDES + SIZE), "a")
-        # Another net's m1 and m2 a grid step beyond the pad's right end,
-        # its via1 at their left end, closer than the space to where the
-        # second would go.
-        x = length + 5
-        for layer in ("m1", "m2"):
-            cell.add(layer, Rect(x, 0, x + 1000, height), "b")
-        cell.add("via1", Rect(x + SIDES, SIDES, x + SIDES + SIZE, SIDES + SIZE), "b")
-        cell.freeze()
-        self.assertEqual(_items(cell), ["b: via1"])
 
     def test_a_piece_of_touching_shapes_is_one_conductor(self) -> None:
         """Two m2 shapes that touch are one piece, and two via1s between it
@@ -168,47 +110,10 @@ class FitsTest(unittest.TestCase):
         cell.freeze()
         self.assertEqual(_items(cell), [])
 
-
-class FindingsTest(unittest.TestCase):
-    def test_an_item_per_net_and_cut_at_its_first(self) -> None:
-        """Two pads of one net, each a connection by one via1 with room for
-        two: one finding, at the lower pad's cut, that counts both."""
-        length = 2 * ENDS + 2 * SIZE + SPACE
-        cell = Cell("two")
-        height = SIZE + 2 * SIDES
-        for y in (0, 2000):
-            for layer in ("m1", "m2"):
-                cell.add(layer, Rect(0, y, length, y + height), "a")
-            cell.add("via1", Rect(ENDS, y + SIDES, ENDS + SIZE, y + SIDES + SIZE), "a")
-        cell.freeze()
-        (found,) = redundant_cuts.findings(cell, circuit_pb2.Package(), TECH, RULES)
-        self.assertEqual(found.hazard, "redundant_cuts")
-        self.assertEqual(found.item, "a: via1")
-        self.assertEqual((found.value, found.limit, found.ratio), (0, 0, 0))
-        self.assertAlmostEqual(found.y_um, (SIDES + SIZE / 2) / 1000)
-        self.assertIn("2 connections by one via1", found.context)
-        self.assertIn("with room for two", found.context)
-        self.assertTrue(found.guideline)
-        self.assertEqual(found.source, RULES.source)
-
-    def test_the_inverter_s_taps_hold_as_many_cuts_as_fit(self) -> None:
-        """The rows fill a tap's strips with as many cuts as fit, so the
-        inverter of Ledare's layout tests has no single cut with room for
-        two, on either PDK, by its answer."""
-        for name in PDKS:
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                block, cell = _inverter(pdk)
-                answer = signoff_lib.load(pdk).redundant_cuts
-                self.assertEqual(
-                    redundant_cuts.findings(cell, block.package, Tech(pdk), answer),
-                    [],
-                )
-
     def test_shapes_of_two_nets_that_touch_are_two_pieces(self) -> None:
         """Two pads of two nets that touch, each m1 under m2 with one via1,
-        are two connections, each with room for two, not one by two cuts: a
-        conductor's piece is one net's."""
+        are two connections, not one by two cuts: a conductor's piece is
+        one net's."""
         length = 2 * ENDS + 2 * SIZE + SPACE
         cell = Cell("touching_nets")
         height = SIZE + 2 * SIDES
@@ -220,6 +125,65 @@ class FindingsTest(unittest.TestCase):
         cell.freeze()
         self.assertEqual(_items(cell), ["a: via1", "b: via1"])
 
+
+class FindingsTest(unittest.TestCase):
+    def test_an_item_per_net_and_cut_at_its_first(self) -> None:
+        """Two pads of one net, each a connection by one via1: one finding,
+        at the lower pad's cut, that counts both."""
+        cell = Cell("two")
+        height = SIZE + 2 * SIDES
+        for y in (0, 2000):
+            for layer in ("m1", "m2"):
+                cell.add(layer, Rect(0, y, 1000, y + height), "a")
+            cell.add("via1", Rect(ENDS, y + SIDES, ENDS + SIZE, y + SIDES + SIZE), "a")
+        cell.freeze()
+        found, stated = redundant_cuts.findings(
+            cell, circuit_pb2.Package(), TECH, RULES
+        )
+        self.assertEqual(stated, [])
+        (finding,) = found
+        self.assertEqual(finding.hazard, "redundant_cuts")
+        self.assertEqual(finding.item, "a: via1")
+        self.assertEqual((finding.value, finding.limit, finding.ratio), (0, 0, 0))
+        self.assertAlmostEqual(finding.y_um, (SIDES + SIZE / 2) / 1000)
+        self.assertIn("2 connections by one via1", finding.context)
+        self.assertTrue(finding.guideline)
+        self.assertEqual(finding.source, RULES.source)
+
+    def test_a_stated_net_s_single_cuts_are_its_answer(self) -> None:
+        """A cell that states its net keeps single cuts has no finding of
+        it: the report lists the net and the cut's layer apart, with how
+        many and the reason."""
+        cell = _pad(1000, stated=((("a",), "a reason"),))
+        found, stated = redundant_cuts.findings(
+            cell, circuit_pb2.Package(), TECH, RULES
+        )
+        self.assertEqual(found, [])
+        (answer,) = stated
+        self.assertEqual(
+            (answer.item, answer.cuts, answer.why), ("a: via1", 1, "a reason")
+        )
+
+    def test_a_statement_holds_in_the_cell_that_makes_it(self) -> None:
+        """A placed cell's statement answers for its own single cuts, which
+        its parent's flat reading finds by the parent's net; another net's
+        is held."""
+        child = _pad(1000, stated=((("a",), "the child's reason"),))
+        parent = Cell("parent")
+        parent.place("X1", child)
+        height = SIZE + 2 * SIDES
+        for layer in ("m1", "m2"):
+            parent.add(layer, Rect(0, 2000, 1000, 2000 + height), "b")
+        parent.add(
+            "via1", Rect(ENDS, 2000 + SIDES, ENDS + SIZE, 2000 + SIDES + SIZE), "b"
+        )
+        parent.freeze()
+        found, stated = redundant_cuts.findings(
+            parent, circuit_pb2.Package(), TECH, RULES
+        )
+        self.assertEqual([f.item for f in found], ["b: via1"])
+        self.assertEqual([s.why for s in stated], ["the child's reason"])
+
     def test_a_pdk_that_doesn_t_answer_by_its_cuts_finds_nothing(self) -> None:
         unchecked = signoff_pb2.RedundantCuts()
         unchecked.unchecked.reason = "made up"
@@ -227,7 +191,7 @@ class FindingsTest(unittest.TestCase):
             redundant_cuts.findings(
                 _pad(10_000), circuit_pb2.Package(), TECH, unchecked
             ),
-            [],
+            ([], []),
         )
 
 
@@ -235,7 +199,10 @@ class ReportTest(unittest.TestCase):
     def test_it_runs_on_both_pdks(self) -> None:
         """The report of the sign-off checks' action says that the check ran
         on both PDKs, which answer it by the cuts that they hold, sky130A by
-        x.18 and gf180mcuD by its notes, and found nothing."""
+        x.18 and gf180mcuD by its notes, and that the inverter of Ledare's
+        layout tests, its rows' heads two cuts and its lowering's vias two
+        where it has room, holds its single cuts on the nets that its
+        drawing states keep them, or none."""
         for name in PDKS:
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
@@ -243,7 +210,9 @@ class ReportTest(unittest.TestCase):
                 found = main.measure(cell.library(pdk.name), block.package, pdk)
                 self.assertIn("redundant_cuts", found.checked)
                 self.assertNotIn("redundant_cuts", [u.hazard for u in found.unchecked])
-                self.assertNotIn("redundant_cuts", [f.hazard for f in found.findings])
+                stated = {s.item.partition(":")[0] for s in found.stated}
+                held = [f.item for f in found.findings if f.hazard == "redundant_cuts"]
+                self.assertEqual(held, [], (held, stated))
 
 
 if __name__ == "__main__":

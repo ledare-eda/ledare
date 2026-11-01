@@ -37,7 +37,13 @@ from ic.blocks.strongarm.strongarm_layout import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout.layout import Gap, Layout, NativeRows, auto
+from ic.ledare.layout.layout import (
+    Gap,
+    Layout,
+    NativeRows,
+    auto,
+    parameters_single_cuts,
+)
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -259,7 +265,7 @@ class StrongArmPictureTest(unittest.TestCase):
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK,
         # once it has widened the rows, whose gaps are auto, and drawn again
-        # (9 lowerings on gf180mcuD and 18 on sky130A): 26 on gf180mcuD (24
+        # (8 lowerings on gf180mcuD and 11 on sky130A): 26 on gf180mcuD (24
         # before the first via1s on the matched rows' metal enclosed their
         # cuts by 0.12 um, !317) and 32 on sky130A, most of them the
         # outputs' drains' vias and tracks below the internal nodes'
@@ -289,7 +295,14 @@ class StrongArmPictureTest(unittest.TestCase):
         # top below vdd's landing, on m3, and the latch's outn drain below
         # its source, on m2, which doesn't keep the trunk's foot clear too.
         # All of them, by a digest of the sorted list, which the failure
-        # lists to re-pin.
+        # lists to re-pin. The lowerings, with the nets that keep single
+        # cuts stated as the block's layout states them: on gf180mcuD 2
+        # more than when every via was one cut, as the inputs' vias,
+        # which it states only on sky130A, are two cuts each, whose second
+        # cuts' pads need the tail's channel wider (stated single there
+        # too, they draw in 6); on sky130A 7 fewer than when a landing
+        # could stand nearer native metal of its own net that it can't
+        # join than the layer's space (lowering.py's _unjoinable).
         clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
             ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
@@ -297,7 +310,7 @@ class StrongArmPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                6,
+                8,
                 26,
                 [
                     *everywhere,
@@ -310,7 +323,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                18,
+                11,
                 32,
                 [
                     clock_input,
@@ -335,6 +348,9 @@ class StrongArmPictureTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(strongarm(params(pdk_name), pdk), pdk)
+                # As the block's layout draws it, with the nets that keep
+                # single cuts stated.
+                layout.state(*parameters_single_cuts(params(pdk_name)))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
                     wraps=lowering.lower,
@@ -355,21 +371,25 @@ class StrongArmPictureTest(unittest.TestCase):
         # adds by line; some contradict the rows' gaps, and draw turns them
         # left to right, which holds for some and not for the last ones. The
         # error gives the room that the last turned orders need by line,
-        # with the turns that held, in which the picture draws: on sky130A
-        # the gates' and the tail's channels. On gf180mcuD, since the
-        # matched rows' taller heads and straps (step 8c of
-        # proposals/done/signoff.md), the rows' own constraints, before any
-        # order that draw adds, need the tail's channel 50 nm wider, where
-        # before the turned orders needed the gates' channel 5 nm wider; and
-        # since the first via1s on the matched rows' metal enclose their
-        # cuts by 0.12 um (!317), 160 nm wider, with the jog's channel at
-        # the 1110 nm that its first via1s' pads need too. The room of the
-        # first turned orders, which counts orders that a later pass turned
-        # and that hold so, asked 100 nm more of two other channels on
-        # gf180mcuD before step 8c and 370 nm on sky130A. The room is the
+        # with the turns that held, in which the picture draws, or that the
+        # rows' own constraints need before any order that draw adds. On
+        # gf180mcuD, since the matched rows' taller heads and straps (step
+        # 8c of proposals/done/signoff.md), the rows' own constraints need
+        # the tail's channel 50 nm wider, where before the turned orders
+        # needed the gates' channel 5 nm wider; and since the first via1s on
+        # the matched rows' metal enclose their cuts by 0.12 um (!317),
+        # 160 nm wider, with the jog's channel at the 1110 nm that its first
+        # via1s' pads need too. On sky130A they need the gates' channel
+        # 45 nm wider, as a landing keeps the layer's space from native
+        # metal of its own net that it can't join (lowering.py's
+        # _unjoinable), where before the turned orders needed the gates'
+        # and the tail's channels wider, and the picture drew with the
+        # tail's channel 5 nm narrower than they asked, as the room is the
         # least for the orders that draw added on the nearer rows, which
-        # wider rows don't all need: on sky130A the picture draws with the
-        # tail's channel 5 nm narrower than it asks.
+        # wider rows don't all need. The room of the first turned orders,
+        # which counts orders that a later pass turned and that hold so,
+        # asked 100 nm more of two other channels on gf180mcuD before step
+        # 8c and 370 nm on sky130A.
         cases = {
             "gf180mcuD": (
                 (160, 1545, 1110, 160, 715, 160),
@@ -378,15 +398,15 @@ class StrongArmPictureTest(unittest.TestCase):
             ),
             "sky130A": (
                 (65, 980, 695, 65, 370, 65),
-                (65, 1020, 695, 65, 395, 65),
-                ((65, 1020, 695, 65, 390, 65),),
+                (65, 1025, 695, 65, 370, 65),
+                (),
             ),
         }
         # How the error's last line starts: the room by line of the turned
         # orders, or of the rows' own constraints alone.
         starts = {
             "gf180mcuD": "More room between the rows would let them all hold",
-            "sky130A": "Kept by line rather than turned left to right",
+            "sky130A": "More room between the rows would let them all hold",
         }
         for pdk_name, (near, room, less) in cases.items():
             start = starts[pdk_name]
@@ -395,6 +415,7 @@ class StrongArmPictureTest(unittest.TestCase):
 
             def drawn_at(gaps: Sequence[int]) -> Layout:
                 layout = Layout(strongarm(p, pdk), pdk)
+                layout.state(*parameters_single_cuts(p))
 
                 def placed(at: Layout) -> NativeRows:
                     rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
@@ -422,19 +443,26 @@ class StrongArmPictureTest(unittest.TestCase):
         # added that the conflict names need, and draws from scratch; the
         # room of every order that it added on the nearer rows would widen
         # the pair's channel 100 nm more on gf180mcuD and 25 nm on sky130A
-        # than the picture draws in. The derived gaps are the least that
-        # draw: with the gates' channel a grid step narrower, pinned, the
-        # picture doesn't (the others are as near as the constraints let
-        # them be, the first room's from the rules' gaps). On gf180mcuD,
-        # where the gates' channel was bound to at least 1100 nm while the
-        # latch's matched outp head left a notch at the 1000 nm that auto
-        # derived (step 8c of proposals/done/signoff.md), the first via1s'
-        # pads on the matched rows' metal, which enclose their cuts by
-        # 0.12 um (!317), widen it to 1410 nm, so it has no bound; the
-        # narrower one there is the tail's channel, which is derived too.
+        # than the picture draws in. On gf180mcuD, where the gates' channel
+        # was bound to at least 1100 nm while the latch's matched outp head
+        # left a notch at the 1000 nm that auto derived (step 8c of
+        # proposals/done/signoff.md), the first via1s' pads on the matched
+        # rows' metal, which enclose their cuts by 0.12 um (!317), widen it
+        # to 1410 nm, so it has no bound. With the nets that its parameters
+        # state keep single cuts, the derived gaps are the least that draw
+        # every via two cuts: the gates' channel a grid step narrower,
+        # pinned, doesn't draw (the others are as near as the constraints
+        # let them be, the first room's from the rules' gaps), and on
+        # gf180mcuD the tail's channel a grid step narrower draws with the
+        # clock's via one cut. The decision allows gaps that aren't the
+        # least (decisions/authored_routing.md, "A gap between native rows
+        # is pinned, or at least a value, ..."): with M1's and M10's drains
+        # two cuts, the channel between the pair and the ground tap row
+        # above it on gf180mcuD derived 235 nm, where the rules' 160 nm
+        # drew too.
         derived = {
-            "gf180mcuD": (100, 1410, 1110, 160, 875, 160),
-            "sky130A": (65, 1020, 695, 65, 370, 65),
+            "gf180mcuD": (100, 1410, 1110, 160, 1285, 160),
+            "sky130A": (65, 1025, 695, 65, 370, 65),
         }
         for pdk_name, gaps_derived in derived.items():
             with self.subTest(pdk=pdk_name):
@@ -444,6 +472,7 @@ class StrongArmPictureTest(unittest.TestCase):
 
                 def drawn_at(gaps: Sequence[Gap]) -> Layout:
                     layout = Layout(strongarm(p, pdk), pdk)
+                    layout.state(*parameters_single_cuts(p))
 
                     def placed(at: Layout) -> NativeRows:
                         rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
@@ -458,7 +487,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 assert native is not None
                 self.assertEqual(tuple(gaps(native)), gaps_derived)
                 narrower = list(gaps_derived)
-                narrower[4 if pdk_name == "gf180mcuD" else 1] -= grid
+                narrower[1] -= grid
                 with self.assertRaises(ConstraintError):
                     drawn_at(narrower)
 
@@ -493,15 +522,20 @@ class StrongArmPictureTest(unittest.TestCase):
         # the gates' channel to 1410 nm, from 1130 nm without it, and the
         # jog's to 1110 nm, from 830 nm, as the first via1s on the matched
         # rows' metal, whose pads enclose their cuts by 0.12 um (!317),
-        # stand there. With the spacing and without, top to bottom:
+        # stand there. With every via two cuts but on the nets that its
+        # parameters state keep single cuts, the tail's channel on
+        # gf180mcuD and the gates' on sky130A are wider than with single
+        # cuts (875 nm on gf180mcuD), as the derived gaps are
+        # (test_auto_gaps_derive_the_least_that_draw). With the spacing and
+        # without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (100, 1410, 1110, 160, 875, 160),
-                (100, 1130, 830, 160, 875, 160),
+                (100, 1410, 1110, 160, 1285, 160),
+                (100, 1130, 830, 160, 1285, 160),
             ),
             "sky130A": (
-                (65, 1020, 695, 65, 370, 65),
-                (65, 880, 555, 65, 370, 65),
+                (65, 1025, 695, 65, 370, 65),
+                (65, 885, 555, 65, 370, 65),
             ),
         }
         for pdk_name, expected in derived.items():
@@ -511,6 +545,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 found = []
                 for techniques in (TECHNIQUES, ()):
                     layout = Layout(strongarm(p, pdk), pdk)
+                    layout.state(*parameters_single_cuts(p))
                     with (
                         mock.patch.object(layout_module, "TECHNIQUES", techniques),
                         mock.patch.object(layout_module, "_LATCH_TO_TAP", {}),
@@ -670,7 +705,9 @@ class FourTracksPictureTest(unittest.TestCase):
         # (22 on gf180mcuD before !317),
         # where they were 83 and 81 before the tap row vss2 stood between the
         # clock's jog and the pair's collectors, whose vias the proof then
-        # lacked below the jog.
+        # lacked below the jog. It lowers 8 times on gf180mcuD and 11 on
+        # sky130A, as the three levels' picture does, for the same reasons
+        # (6 and 18 before).
         clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
             (
@@ -681,7 +718,7 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                6,
+                8,
                 24,
                 [
                     *everywhere,
@@ -694,7 +731,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                18,
+                11,
                 30,
                 [
                     clock_input,
@@ -719,6 +756,9 @@ class FourTracksPictureTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(strongarm(params(pdk_name), pdk), pdk)
+                # As the block's layout draws it, with the nets that keep
+                # single cuts stated.
+                layout.state(*parameters_single_cuts(params(pdk_name)))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
                     wraps=lowering.lower,

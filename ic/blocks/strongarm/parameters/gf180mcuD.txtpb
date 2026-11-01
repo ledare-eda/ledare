@@ -52,3 +52,31 @@ reset { w { um: 1 } l { um: 0.28 } }
 # apart; at 0.5 um the lowering is infeasible.
 pins { port: "inp" at { nm: -560 } }
 pins { port: "inn" at { nm: 560 } }
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["M1.d", "M10.d"]
+  why: "with two cuts on the vias of M1's and M10's drains the clock "
+    "couples 0.577 fF into each output, past the 0.57 fF that the "
+    "spec allows (0.563 fF with one), and with the four-track "
+    "crossing 0.610 fF, past its 0.60 fF (0.596 fF)"
+}
+single_cuts {
+  nets: ["clk"]
+  why: "two cuts on the clock's vias put its metal over the input "
+    "pair's gates, M1/M2's no unrelated metal 8 % against 1 %"
+}
+single_cuts {
+  nets: ["outn", "outp"]
+  why: "another net's native metal stands in the lanes of the outputs' "
+    "accesses in the latch, beside a second cut's pads, or their "
+    "constraints contradict with two cuts"
+}
+single_cuts {
+  nets: ["vdd"]
+  why: "two cuts' pads on the supply's vias can't be proven apart from "
+    "the shapes beside them"
+}

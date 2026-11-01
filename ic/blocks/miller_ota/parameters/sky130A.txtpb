@@ -47,3 +47,20 @@ rz_multiplier: 3
 # README.md, "Layout".
 compensation_gap { um: 5 }
 bias_current { amperes: 20e-6 }
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["inn", "inp"]
+  why: "with two cuts on the inputs' vias their capacitances to vss "
+    "differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the "
+    "0.0167 fF that the symmetry test allows"
+}
+single_cuts {
+  nets: ["y"]
+  why: "with second cuts on y's vias the routing's constraints "
+    "contradict across both stages, and the lowering keeps one cut "
+    "on vias of y, ibias, out, vdd, x and tail"
+}

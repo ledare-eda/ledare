@@ -24,7 +24,7 @@ from ic.blocks.double_tail.double_tail_layout import (
     routing,
 )
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -183,7 +183,11 @@ class DoubleTailPictureTest(unittest.TestCase):
         # enclose their cuts by 0.12 um (!317), their pads stand where the
         # clkb access's orders against N's and P's lows were, and draw keeps
         # the low tracks below the outputs' gate accesses and the fn and fp
-        # gate accesses below N's and P's lows instead, on m2, by line.
+        # gate accesses below N's and P's lows instead, on m2, by line; and
+        # with fn's and fp's vias two cuts, which its parameters no longer
+        # state keep one, N's and P's highs, their tracks and the columns N
+        # and P below the clkb accesses and the risers K and L that land on
+        # them, by line, rather than beside them.
         beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
@@ -192,12 +196,12 @@ class DoubleTailPictureTest(unittest.TestCase):
         t, u = "wire.F+21.high-low", "wire.L+3.high-low"
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
             "gf180mcuD": [
-                (beside, (access, "via.N.high")),
-                (beside, (access, "wire.high.N-N+3")),
-                (beside, (access, n)),
-                (beside, ("via.P.high", access2)),
-                (beside, ("wire.high.N+19-P", access2)),
-                (beside, (p, access2)),
+                (above, ("via.N.high", access)),
+                (above, ("wire.high.N-N+3", access)),
+                (above, (n, access)),
+                (above, ("via.P.high", access2)),
+                (above, ("wire.high.N+19-P", access2)),
+                (above, (p, access2)),
                 (above, ("wire.low+1.F-N+3", "latch_n.outn.gate.access.via")),
                 (above, ("wire.low+1.N+19-G", "latch_n.outp.gate.access.via")),
                 (above, ("latch_n.fn.gate.access.via", "via.N.low")),
@@ -205,13 +209,13 @@ class DoubleTailPictureTest(unittest.TestCase):
                 (above, ("latch_n.fp.gate.access.via", "via.P.low")),
                 (above, ("latch_n.fp.gate.access.via", "wire.low.P-L")),
                 (beside, ("via.O.high", t)),
-                (beside, (k, "via.N.high")),
-                (beside, ("via.P.high", l)),
+                (above, ("via.N.high", k)),
+                (above, ("via.P.high", l)),
                 (beside, (u, "via.Q.high")),
                 (beside, ("via.O.low", t)),
                 (beside, (u, "via.Q.low")),
-                (beside, (k, n)),
-                (beside, (p, l)),
+                (above, (n, k)),
+                (above, (p, l)),
             ],
             "sky130A": [
                 (
@@ -246,6 +250,9 @@ class DoubleTailPictureTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(double_tail(params(pdk_name), pdk), pdk)
+                # As the block's layout draws it, with the nets that keep
+                # single cuts stated.
+                layout.state(*parameters_single_cuts(params(pdk_name)))
                 result = draw_double_tail(params(pdk_name), layout)
                 self.assertEqual(
                     [(o.direction, o.items) for o in result.completed], orders

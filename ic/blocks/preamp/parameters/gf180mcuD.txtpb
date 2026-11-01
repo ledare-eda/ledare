@@ -29,3 +29,32 @@ bias { w { um: 4 } l { um: 1 } fingers: 2 }
 # mode of 1.54 V).
 tail_ratio: 6
 bias_current { amperes: 24e-6 }
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["ibias"]
+  why: "the tail's gate access and its via to ibias, and vss's "
+    "landing, have no room for a second cut: their pads can't be "
+    "proven apart from the shapes beside them, or native pins that "
+    "the rows fix stand either side"
+}
+single_cuts {
+  nets: ["inn", "inp"]
+  why: "second cuts on the quad's gate accesses contradict the "
+    "routing's constraints, and the room for the rest makes the "
+    "cell 642.04 um^2 rather than 577.69 um^2"
+}
+single_cuts {
+  nets: ["outn", "outp"]
+  why: "the quads' accesses to the outputs have no room for a second "
+    "cut's pads, and the room for the rest makes the cell "
+    "650.59 um^2 rather than 577.69 um^2"
+}
+single_cuts {
+  nets: ["tail"]
+  why: "another net's native metal stands in the lanes of the quads' "
+    "tail vias, or native pins that the rows fix stand either side"
+}

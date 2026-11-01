@@ -556,6 +556,7 @@ def place(
     stated: Sequence[Gap] | None = None,
     rail_widths: Mapping[str, int] | None = None,
     matched: Collection[str] = (),
+    single: Collection[str] = (),
 ) -> NativeRows:
     """Place a flat named picture top down, with minimum adjacent gaps in nm.
 
@@ -571,7 +572,9 @@ def place(
     `_resistor_row`), and a capacitor row ``capacitors`` (see
     `_capacitor_row`). The transistors of ``matched``, the schematic's
     matched ones, have their cuts enclosed as the PDK asks for a matched
-    transistor's (`mos.Group.matched`).
+    transistor's (`mos.Group.matched`). A gate's head holds two cuts at
+    least, but on the nets of ``single``, those that the block states keep
+    single cuts (`Layout.single_cuts`), one (`mos.mos_row`).
     """
     try:
         return _place(
@@ -584,6 +587,7 @@ def place(
             stated=stated,
             rail_widths=rail_widths or {},
             matched=matched,
+            single=single,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -602,6 +606,7 @@ def place_frames(
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
     matched: Collection[str] = (),
+    single: Collection[str] = (),
 ) -> NativeRows:
     """Place ``frames`` side by side, left to right: each frame's rows as
     `place` places one frame's, about an axis of its own, with its gaps;
@@ -639,6 +644,7 @@ def place_frames(
             at=at,
             apart=apart,
             matched=matched,
+            single=single,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -672,6 +678,7 @@ def _place_frames(
     at: Sequence[Sequence[int]] | None,
     apart: Sequence[int] | None,
     matched: Collection[str] = (),
+    single: Collection[str] = (),
 ) -> NativeRows:
     """Validate and place frames side by side (see `place_frames`)."""
     if any(not isinstance(f, Frame) for f in frames):
@@ -755,6 +762,7 @@ def _place_frames(
                 frame=f.name,
                 index=k,
                 matched=matched,
+                single=single,
             )
         )
     # The least gap between each two frames: as pinned, else as a lowering
@@ -1074,6 +1082,7 @@ def _place(
     frame: str = "",
     index: int = 0,
     matched: Collection[str] = (),
+    single: Collection[str] = (),
 ) -> NativeRows:
     """Validate and construct native geometry before Layout emits any shapes:
     the rows of one frame, named ``frame``, the ``index``th of them, where
@@ -1159,7 +1168,7 @@ def _place(
     if cells:
         device_image, net_image = mirroring.mirror_map(cells, devices)
         planned = planning.plan(cells, devices, net_image, device_image, matched)
-        built_cells = building.facing(planned, building.upright(tech, planned))
+        built_cells = building.facing(planned, building.upright(tech, planned, single))
         # The taps span the transistor rows, not the 1 um placeholders that
         # building.upright makes for them from x = 0, which would reach
         # further right than left of a mirrored row narrower than that.

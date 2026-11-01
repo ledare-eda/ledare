@@ -31,7 +31,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ic.ledare.layout.layout import Layout, NativeRows, row, tap
+from ic.ledare.layout.layout import Layout, NativeRows, row, single_cuts, tap
 from ic.ledare.layout.routing.pictures import (
     Picture,
     Symmetry,
@@ -559,6 +559,21 @@ def _two_quads_rows(layout: Layout) -> NativeRows:
         "gf180mcuD": (840, 2670, 3280, 840, 1450, 3280, 1830, 840),
         "sky130A": (600, 2600, 3100, 600, 1100, 3100, 1760, 600),
     }
+    if layout.pdk.name == "sky130A":
+        # Two cuts at the tail's gate head and at the outputs' vias make the
+        # cell taller, and bias's column on m3, its height, reaches past
+        # sky130A's antenna ratio of 400 at the tail's gate (408 with bias
+        # alone stated, the cell 1.6 um taller than with these).
+        layout.state(
+            single_cuts(
+                ("bias", "o1", "o2"),
+                why=(
+                    "bias's column on m3 runs the cell's height to the tail's "
+                    "gate, which two cuts there and at the outputs' vias make "
+                    "taller, past the antenna ratio"
+                ),
+            )
+        )
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row("M3 | M4", name="load", sd="down"),

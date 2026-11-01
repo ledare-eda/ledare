@@ -29,7 +29,12 @@ from ic.blocks.current_dac.current_dac_layout import (
 )
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    parameters_single_cuts,
+)
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -120,39 +125,48 @@ COVERED = (
 # (3 lowerings and 7 orders, as on sky130A), a pass of them a lowering;
 # and since !317, the first via1s on the matched rows' metal, and on the
 # tap rails that the routing joins to it, enclose their cuts by 0.12 um,
-# whose pads ask for more (27 lowerings and 37 orders before).
+# whose pads ask for more (27 lowerings and 37 orders before). With the
+# nets that its parameters state keep single cuts, 41 lowerings on
+# gf180mcuD and 5 on sky130A, 4 and 2 more than when every via was one
+# cut: the second cuts' pads of the other nets' vias need some rows
+# further apart (GAPS).
 DRAWS = {
-    "gf180mcuD": (37, 66, "c3da90a2b07419d6"),
-    "sky130A": (3, 7, "3aeb9dda31805027"),
+    "gf180mcuD": (41, 66, "c3da90a2b07419d6"),
+    "sky130A": (5, 7, "3aeb9dda31805027"),
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
-# them; the array's are their own images top to bottom (SYMMETRY).
+# them; the array's are their own images top to bottom (SYMMETRY). On
+# sky130A five of them, among the switches' rows, are 320 to 400 nm wider
+# than when every via was one cut, for the second cuts' pads (DRAWS), the
+# one above the array 90 nm narrower, and the array's as they were; on
+# gf180mcuD, the array's middle channel 2830 nm, from 1290 nm, the rows
+# beside its taps 585 nm, from 385 nm, and the switches' gaps wider too.
 GAPS = {
     "gf180mcuD": (
-        2065,
+        2465,
+        1280,
+        2465,
         1040,
-        2065,
-        1040,
-        2735,
-        1710,
-        385,
+        4295,
+        2800,
+        585,
         620,
-        385,
-        385,
-        1290,
-        385,
-        385,
+        585,
+        585,
+        2830,
+        585,
+        585,
         620,
-        385,
+        585,
     ),
     "sky130A": (
-        1760,
-        1140,
-        1760,
-        1140,
-        2390,
-        1680,
+        2160,
+        1460,
+        2160,
+        1460,
+        2790,
+        1590,
         310,
         710,
         520,
@@ -301,6 +315,9 @@ class BDrawTest(unittest.TestCase):
                 pdk = pdks.load(name)
                 p = params(name)
                 layout = Layout(current_dac(p, pdk), pdk)
+                # As the block's layout draws it, with the nets that keep
+                # single cuts stated.
+                layout.state(*parameters_single_cuts(p))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
                     wraps=lowering.lower,

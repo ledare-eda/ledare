@@ -142,14 +142,45 @@ the row of the stack's cuts, within both strips by the cut's enclosures,
 where more fit than the stack's: sky130A's mcons between `li` and `m1`,
 which the stack drew over the contacts alone, so that a tap one contact
 long had one mcon in strips with room for two, which the redundant cuts'
-check finds (verification.md, "The redundant cuts hold each connection by
-one cut ..."). gf180mcuD's taps contact `m1` directly, with no cut between
-straps. The layouts that it moved are proposals/done/signoff.md's step 8b-2.
-*Rejected:* more cuts only where the stack put one (it would leave a long
-strip with fewer cuts than fit, against the proposal's "as many as fit",
-which the user confirmed after !303's review); redrawing every strip's
-cuts (it would re-centre cuts in layouts that gain none); a second row of
-cuts (the strips are one cut tall).
+check found (verification.md, "The redundant cuts hold every connection to
+two cuts ..."). gf180mcuD's taps contact `m1` directly, with no cut
+between straps. The layouts that it moved are proposals/done/signoff.md's
+step 8b-2. *Rejected:* more cuts only where the stack put one (it would
+leave a long strip with fewer cuts than fit, against the proposal's "as
+many as fit", which the user confirmed after !303's review); redrawing
+every strip's cuts (it would re-centre cuts in layouts that gain none); a
+second row of cuts (the strips are one cut tall).
+
+**A gate's head holds two cuts at least, a second row of contacts below
+the first where its gates' span holds one, its straps' pads reaching down
+for two cuts between them, but on the nets that the block states keep
+single cuts (two cuts by default decided by the user, 2026-10-31; the
+second row below the first, the author's call, pending the user's
+review).** The redundant cuts hold
+every connection to two cuts (verification.md, "The redundant cuts hold
+every connection to two cuts ..."), and the user asked that the rows'
+heads draw two by default. A head (mos.py, `_head`) draws its contacts
+along its gates' span, as many as fit; where they are one, a single
+gate's, it draws them two tall instead, the second row below the first,
+the head's poly and its straps reaching down, and `_strap_stack` reaches
+each strap's pad down until the cuts between two straps are two (sky130A's
+mcons, 0.53 um of `li` for two where two licons give 0.51 um), so that the
+heads' tops, and so the rows' spacing from their diffusion, stay where
+they were (`_head_contact_top`). Down, not along the row: a single gate's
+neighbours on other gates stand a gate's pitch away, where two contacts
+side by side (0.83 um of poly on gf180mcuD) would push every group apart;
+two tall cost the row one contact's pitch once, below its heads. A
+source's or a drain's contacts are as many as its width holds, as before:
+a finger too narrow for two is a size that the block chose. On a net that
+the block states keeps single cuts (`Layout.single_cuts`) a head keeps one
+cut: `place_rows` reads the statements made before it, and a statement
+made after it places the rows again where they stood, as a lowering that
+widens them does (`Layout._replaced`), so that a picture's statement,
+which `draw` makes, reaches its rows. *Rejected:* two contacts along the
+row (above); a head as it was, its single cut stated by every block (the
+default would be the exception that the user's reason rules out); the rows
+deciding by room alone (a row has no room to measure before the routing
+that it serves).
 
 **A matched device's contacts are enclosed by the PDK's figure on every
 side: the rows draw a matched transistor's sources' and drains' straps and
@@ -192,7 +223,7 @@ groups (`intents.matched_members`), which `Layout` gives `place_rows`,
   it, the via1 and the figure each side, 0.50 um on gf180mcuD
   (`Dimensions.room`, which `_apart` and a mirrored row's axis read), as
   the lowering draws that pad by the figure, wider than the 0.46 um strap
-  (authored_routing.md, "A contact's via is as many cuts as fit ..."): the
+  (authored_routing.md, "A matched device's first vias, ..."): the
   StrongARM's two `outp` collectors on neighbouring PMOS straps, 0.69 um
   apart, were 0.04 um short of their pads and Metal1's space; and a
   mirrored row's halves keep the Metal2 pads of those vias, 0.50 um, their

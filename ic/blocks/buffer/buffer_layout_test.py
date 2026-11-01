@@ -1,12 +1,14 @@
 """The buffer's stages join at its middle node, where the first's output
 pin overlaps the second's input pin at their top edges, over the range of
 second stages that decisions/blocks.md ("Inverter") states: from the
-narrowest that the inverter draws up to 4.95 times the first's widths on
+narrowest that the inverter draws up to 5.5 times the first's widths on
 gf180mcuD and 5.1 times on sky130A, where the second stage has a well tap
 between its rows, as inverter_x3 has there. On gf180mcuD the pins don't
-meet at 5.05 times, where the second's gates stand above the first's top,
-and the upper end holds by the 20 nm that the inverter's PMOS stands
-further below its tap (ic/blocks/inverter/inverter_layout.py). On sky130A
+meet at 5.55 times, where the second's gates stand above the first's top
+(4.95 and 5.05 when the gates' heads held one contact). The buffer joins
+the stages by two cuts at each via where every wire has room for them,
+and by one where any hasn't, as at sky130A's ends of the range and past 5
+times on gf180mcuD. On sky130A
 the rows' reach rule refuses the second stage at 5.15 times, at sky130A's
 6 um, before its pins are compared. A second stage at the first's own
 widths with the well tap is the first's module with another layout, which
@@ -27,7 +29,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 # first's widths (sky130A's least NMOS width; on gf180mcuD, the narrowest
 # whose picture fits), and the widest whose input pin meets the first's
 # output pin and, on sky130A, that its rows draw.
-_RANGE = {"gf180mcuD": (0.6, 4.95), "sky130A": (0.5, 5.1)}
+_RANGE = {"gf180mcuD": (0.6, 5.5), "sky130A": (0.5, 5.1)}
 
 # The narrowest second stage beyond the range, on the grid of 0.05 that it
 # is stated on, and why the buffer refuses it: on gf180mcuD its input pin
@@ -35,7 +37,7 @@ _RANGE = {"gf180mcuD": (0.6, 4.95), "sky130A": (0.5, 5.1)}
 # (decisions/rows.md, "As a lowering spreads the rows, ...") holds its PMOS
 # between its tap rows within 6 um, which no place of the rows meets.
 _BEYOND = {
-    "gf180mcuD": (5.05, "the pins of mid don't overlap vertically"),
+    "gf180mcuD": (5.55, "the pins of mid don't overlap vertically"),
     "sky130A": (5.15, "within sky130A's latch-up distance, 6 um"),
 }
 

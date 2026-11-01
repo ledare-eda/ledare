@@ -13,7 +13,7 @@
 
 entries { name: "gf180mcuD unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
 entries { name: "gf180mcuD unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "gf180mcuD unit length*2" drawn { sha256: "f143577a5d4d67a03c961ebbaeeb7ac50f4fc4859c2699fb1a6b1208b43bab45" shapes: 4234 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 69.445 y1: 23.36 } description_sha256: "023a0909384b53006eef717bc8901daa6091b3e762677bf4ce62119ee722c051" completed: 12 completed_sha256: "ad085a8b2cce1bf4eab00290e666c1d8cbda25ddb52204498ae92ec60665ce9f" } }
+entries { name: "gf180mcuD unit length*2" drawn { sha256: "8307ff92d3c37cdcdc6d216c40050b41424ecda7fa36434c485b98cb791c4993" shapes: 4302 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 71.525 y1: 28.72 } description_sha256: "e40cc2807a4942a0dd1cb2683deec4edba6c9519a970afe4453131434f127906" completed: 12 completed_sha256: "ad085a8b2cce1bf4eab00290e666c1d8cbda25ddb52204498ae92ec60665ce9f" } }
 entries { name: "sky130A unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
 entries { name: "sky130A unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "sky130A unit length*2" drawn { sha256: "de8fb6dc2c2e7f2abb21c83a58104c482be0b67e49479766663302558f38b76e" shapes: 8782 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.125 x1: 68.77 y1: 21.265 } description_sha256: "036862a90014b86f1fe4ee12bafc05893c2e0070a58f75b663236e9b9df98551" } }
+entries { name: "sky130A unit length*2" drawn { sha256: "561fd475892069d1f49b5d10560cce79bec1596404347113791a4f72d84aea41" shapes: 8866 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.28 x1: 71.17 y1: 21.42 } description_sha256: "036862a90014b86f1fe4ee12bafc05893c2e0070a58f75b663236e9b9df98551" } }

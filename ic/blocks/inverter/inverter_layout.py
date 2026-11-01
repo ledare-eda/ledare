@@ -4,16 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.inverter.inverter import inverter
 from ic.blocks.inverter.inverter_pb2 import InverterParameters
-from ic.ledare.layout.layout import (
-    Gap,
-    Layout,
-    NativeRows,
-    at_least,
-    auto,
-    layout,
-    row,
-    tap,
-)
+from ic.ledare.layout.layout import Layout, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 
 # The gates strap on m1 to one via between the rows, from which a steps
@@ -84,19 +75,6 @@ bottom                ↓                      ↓
 """
 
 
-# ROUTING's rows' gaps, top to bottom, auto but on gf180mcuD, where the
-# PMOS stands at least 180 nm below its tap, 20 nm more than the rules ask,
-# which the buffer needs and no lowering of the inverter derives: in a
-# wide NMOS, the drain's via, which y's column pulls up, pushes the gates'
-# via up (by 20 nm at 4.95 times the parameters' widths), and with it the
-# bottom of a's pin; the 20 nm keep the buffer's stages' pins overlapping
-# for a second stage up to 4.95 times as wide as the first
-# (decisions/blocks.md, "Inverter"), rather than 4.9. Elsewhere the routing
-# fits as near as the rules let the rows be, and WELL_TAP's rows are all
-# `auto`: no stage that the buffer joins draws them on gf180mcuD.
-_GAPS: dict[str, list[Gap]] = {"gf180mcuD": [at_least(180), auto, auto]}
-
-
 def place_inverter(p: InverterParameters, layout: Layout) -> NativeRows:
     """The PMOS above the NMOS, each beside the tap of its bulk, and with
     `well_tap_between_rows` a well tap between them as well, which
@@ -114,7 +92,6 @@ def place_inverter(p: InverterParameters, layout: Layout) -> NativeRows:
         row("MP", name="pmos", sd="up"),
         row("MN", name="nmos", sd="down"),
         tap("vss", name="vss"),
-        gaps=_GAPS.get(layout.pdk.name, ()),
     )
 
 

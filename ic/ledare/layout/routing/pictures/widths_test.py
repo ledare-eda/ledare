@@ -88,7 +88,7 @@ class WidthsTest(unittest.TestCase):
                     self.assertLess(min(shape.rect.width, shape.rect.height), 2 * least)
                 layout.finish()
 
-    def test_wide_wires_meet_through_arrays_and_contacts_keep_one_cut(self) -> None:
+    def test_wide_wires_meet_through_arrays_and_contacts_keep_two_cuts(self) -> None:
         for pdk, count in (("gf180mcuD", 16), ("sky130A", 36)):
             with self.subTest(pdk=pdk):
                 layout, drawn = _drawn(pdk, CASES["arrays"])
@@ -97,9 +97,10 @@ class WidthsTest(unittest.TestCase):
                     s.rect for s in cell.shapes if s.layer == "via2" and s.net == "out"
                 ]
                 self.assertEqual(len(via2), count)
-                # The drains' vias, one a contact, as before widths.
+                # The drains' vias, two cuts a contact, as without widths:
+                # no array.
                 via1 = [s for s in cell.shapes if s.layer == "via1" and s.net == "out"]
-                self.assertEqual(len(via1), 16)
+                self.assertEqual(len(via1), 32)
                 if pdk == "gf180mcuD":
                     # A 4 x 4 array keeps V*.2b's 0.36 um between its cuts.
                     xs = sorted({r.x0 for r in via2})
@@ -153,8 +154,9 @@ class WidthsTest(unittest.TestCase):
                 layout.finish()
 
     def test_without_widths_nothing_changes(self) -> None:
-        # The rows and the picture without a statement draw single cuts
-        # at least widths, as before widths.
+        # The rows and the picture without a statement draw two cuts, as
+        # every via of the lowering's, at least widths, as before widths:
+        # no array.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 p = pdks.load(pdk)
@@ -169,7 +171,7 @@ class WidthsTest(unittest.TestCase):
                 )
                 cell = layout.finish()
                 via2 = [s for s in cell.shapes if s.layer == "via2" and s.net == "out"]
-                self.assertEqual(len(via2), 1)
+                self.assertEqual(len(via2), 2)
 
 
 def _cuts(
@@ -200,9 +202,10 @@ def _widths_by_layer(
 class LayersTest(unittest.TestCase):
     def test_a_width_on_some_metals_sizes_those_alone(self) -> None:
         # On m3 alone: the columns 2.4 um wide, out's track on m2 at its
-        # least, the via where out's column meets it one cut; vss's column
-        # lands on the rail through one cut at each level too, as its only m2,
-        # the landing's pad, is on a layer that the width leaves out.
+        # least, the via where out's column meets it two cuts, as without
+        # the width; vss's column lands on the rail through two cuts at each
+        # level too, as its only m2, the landing's pad, is on a layer that
+        # the width leaves out.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 layout, drawn = _drawn(pdk, CASES["layers"])
@@ -219,23 +222,21 @@ class LayersTest(unittest.TestCase):
                 self.assertEqual(
                     _cuts(cell.shapes, ("out", "vss"), ("via1", "via2")),
                     {
-                        ("out", "via1"): 16,  # the drains' vias, a contact each
-                        ("out", "via2"): 1,
-                        ("vss", "via1"): 1,
-                        ("vss", "via2"): 1,
+                        ("out", "via1"): 32,  # the drains' vias, two a contact
+                        ("out", "via2"): 2,
+                        ("vss", "via1"): 2,
+                        ("vss", "via2"): 2,
                     },
                 )
 
-    def test_a_stacked_vias_pad_on_a_layer_left_out_is_one_cuts(self) -> None:
+    def test_a_stacked_vias_pad_on_a_layer_left_out_is_two_cuts(self) -> None:
         # out's column on m4 over its track on m2, the via between them
         # with only its own pad on m3: on a layer that the width leaves out,
-        # that pad stays one cut's, and so do the cuts on both its sides;
-        # with every metal sized (no layers named), every cut there is an
-        # array.
+        # that pad stays two cuts', as every via of the lowering's is, and
+        # so do the cuts on both its sides; with every metal sized (no
+        # layers named), every cut there is an array.
         p = pdks.load("gf180mcuD")
         tech = Tech(p)
-        least = primitives.via(tech, "m2", "m4", 0, 0, "out")
-        pad = max(max(s.rect.width, s.rect.height) for s in least if s.layer == "m3")
         for layers, arrays in (
             (("m2",), False),
             (("m4",), False),
@@ -260,8 +261,25 @@ class LayersTest(unittest.TestCase):
                 if arrays:
                     self.assertEqual(cuts, {("out", "via2"): 16, ("out", "via3"): 16})
                 else:
-                    self.assertEqual(cuts, {("out", "via2"): 1, ("out", "via3"): 1})
-                    self.assertEqual(max(max(r.width, r.height) for r in pads), pad)
+                    self.assertEqual(cuts, {("out", "via2"): 2, ("out", "via3"): 2})
+                    # The pad of the via of two cuts at each level, along
+                    # the axis that the lowering stood them on.
+                    regions: dict[str, Rect] = {}
+                    for low, high, cut in (("m2", "m3", "via2"), ("m3", "m4", "via3")):
+                        ys = {
+                            s.rect.y0
+                            for s in cell.shapes
+                            if s.layer == cut and s.net == "out"
+                        }
+                        along = "x" if len(ys) == 1 else "y"
+                        regions |= primitives.row_regions(tech, low, high, 2, along)
+                    least = primitives.via(
+                        tech, "m2", "m4", 0, 0, "out", regions=regions
+                    )
+                    (pad,) = [s.rect for s in least if s.layer == "m3"]
+                    self.assertEqual(
+                        [(r.width, r.height) for r in pads], [(pad.width, pad.height)]
+                    )
 
     def test_the_statement_reads_one_way(self) -> None:
         # Its layers sorted, whatever collection names them, one bare.
@@ -431,8 +449,9 @@ class LayersTest(unittest.TestCase):
 
     def test_a_column_on_a_metal_left_out_stays_narrow(self) -> None:
         # STACKED_ROUTING, out sized on m2 and m3: out's track wide, the via
-        # from it to out's column on m4 an array to its pad on m3 and one
-        # cut above it, the column at its least.
+        # from it to out's column on m4 an array to its pad on m3 and two
+        # cuts above it, as every via of the lowering's, the column at its
+        # least.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 layout, drawn = _drawn(pdk, CASES["stacked_pads"])
@@ -444,8 +463,8 @@ class LayersTest(unittest.TestCase):
                 self.assertEqual(_widths_by_layer(layout, drawn)[("out", "m2")], {2400})
                 cell = layout.finish()
                 cuts = _cuts(cell.shapes, ("out",), ("via2", "via3"))
-                self.assertGreater(cuts[("out", "via2")], 1)
-                self.assertEqual(cuts[("out", "via3")], 1)
+                self.assertGreater(cuts[("out", "via2")], 2)
+                self.assertEqual(cuts[("out", "via3")], 2)
 
     def test_a_net_that_a_width_sizes_no_wire_of_is_refused(self) -> None:
         # vss's only m2 and m3 are its landing's pads, which no sized wire
@@ -702,10 +721,13 @@ class RefusalsTest(unittest.TestCase):
         )
         self.assertIn("native.vss.rail 0.38 um tall", message)
 
-    def test_a_via_at_a_terminal_keeps_one_cut_there(self) -> None:
+    def test_a_via_at_a_terminal_has_no_widths_array_there(self) -> None:
         # Authored routing's via at a terminal that isn't a rail, whose
-        # metal isn't the routing's: one cut at the terminal's layer, an
-        # array above it, where only stated widths meet.
+        # metal isn't the routing's: at the terminal's layer, no array of
+        # the width's but the cuts that fit where the terminal's pad and the
+        # via's pad on m2 overlap, 2 x 2, as at any via of the lowering's
+        # (`lowering._contact_cuts`); an array above it, where only stated
+        # widths meet.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)
         native = layout.place_rows(
@@ -729,7 +751,7 @@ class RefusalsTest(unittest.TestCase):
             layout, d.finish().graph(), pins, native.objects, native.object_layers
         )
         cuts = [shape.layer for owner, shape in drawn.shapes if owner == "v"]
-        self.assertEqual(cuts.count("via1"), 1)
+        self.assertEqual(cuts.count("via1"), 4)
         self.assertEqual(cuts.count("via2"), 16)
 
     def test_the_expansion_refuses_a_net_not_drawn_from_m2_up(self) -> None:

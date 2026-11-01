@@ -32,7 +32,6 @@ from ic.ledare.layout import cell_pb2
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.fingers import Finger, FingerError
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import (
     contact_coverage,
     matched_cuts,
@@ -114,8 +113,6 @@ def measure(
         )
     )
     _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)
-    # The matched devices' cuts, found once, which the redundant cuts read
-    # beside the matched cuts' own check.
     held: list[matched_cuts.Cut] | None = None
     strip_error: matched_cuts.StripError | None = None
     if finger_error is None and matched_cuts.figures(signoff.matched_cuts):
@@ -123,15 +120,11 @@ def measure(
             held = matched_cuts.cuts(cell, package, Tech(pdk), fingers)
         except matched_cuts.StripError as error:
             strip_error = error
-    found.findings.extend(
-        redundant_cuts.findings(
-            cell,
-            package,
-            Tech(pdk),
-            signoff.redundant_cuts,
-            _matched(signoff.matched_cuts, held),
-        )
+    singles, stated = redundant_cuts.findings(
+        cell, package, Tech(pdk), signoff.redundant_cuts
     )
+    found.findings.extend(singles)
+    found.stated.extend(stated)
     _checked(found, redundant_cuts.HAZARD, signoff.redundant_cuts)
     if finger_error is not None and _runs(signoff.matched_cuts):
         found.errors.add(hazard=matched_cuts.HAZARD, reason=str(finger_error))
@@ -150,25 +143,6 @@ def measure(
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
     return found
-
-
-def _matched(
-    answer: pdk_pb2.MatchedCuts, held: Sequence[matched_cuts.Cut] | None
-) -> dict[tuple[str, Rect], dict[str, int]]:
-    """The matched devices' cuts `held` (`matched_cuts.cuts`), by layer and
-    place, each with the figures by which the PDK's answer to the matched
-    cuts, `answer`, holds it, by conductor: what the redundant cuts hold a
-    second cut beside one of them to. None where the matched cuts' check
-    couldn't find them, which reports why."""
-    figures = matched_cuts.figures(answer)
-    if not figures or held is None:
-        return {}
-    by_cut: dict[tuple[str, Rect], dict[str, int]] = {}
-    for cut in held:
-        by_cut[cut.layer, cut.rect] = {
-            layer: nm for (name, layer), nm in figures.items() if name == cut.layer
-        }
-    return by_cut
 
 
 _Answer = (

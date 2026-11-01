@@ -24,6 +24,11 @@ message OtaParameters {
   ledare.MatchGroup.Level input_matching = 6 [features.field_presence = LEGACY_REQUIRED];
   // How well the load M3 and M4 must match.
   ledare.MatchGroup.Level load_matching = 7 [features.field_presence = LEGACY_REQUIRED];
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 8 [(ledare.variant) = true];
 }
 
 // What a use requires of the OTA, the `ota` block and its variant

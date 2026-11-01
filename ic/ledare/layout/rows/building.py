@@ -26,7 +26,7 @@ width, so tap rows are drawn across the rows only once those are placed
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 
 from ic.ledare.circuit import circuit_pb2
@@ -72,22 +72,26 @@ def _unique(shapes: list[Shape]) -> list[Shape]:
     return out
 
 
-def upright(tech: Tech, rows: Sequence[Row]) -> list[mos.Row]:
+def upright(
+    tech: Tech, rows: Sequence[Row], single: Collection[str] = ()
+) -> list[mos.Row]:
     """Each of `rows` drawn in its own coordinates: transistor rows
-    centred on x = 0 with their sources and drains up (`build_mos`), and
-    tap rows 1 um wide from x = 0."""
+    centred on x = 0 with their sources and drains up (`build_mos`), their
+    heads on the nets of `single` one cut, and tap rows 1 um wide from
+    x = 0."""
     return [
-        build_mos(tech, row)
+        build_mos(tech, row, single)
         if isinstance(row, MosRow)
         else mos.tap_row(tech, row.kind, row.net, 0, 1000)
         for row in rows
     ]
 
 
-def build_mos(tech: Tech, row: MosRow) -> mos.Row:
-    """A transistor row, centred on x = 0, sources and drains up."""
+def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
+    """A transistor row, centred on x = 0, sources and drains up, its heads
+    on the nets of `single` one cut (`mos.mos_row`)."""
     if not row.symmetric:
-        built = mos.mos_row(tech, row.groups, dummies=row.dummies)
+        built = mos.mos_row(tech, row.groups, dummies=row.dummies, single=single)
         shift = -tech.snap_down((built.active.x0 + built.active.x1) // 2)
         return shifted(built, shift)
     # Each half from its own devices, the right one mirrored: the halves'
@@ -110,7 +114,13 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     halves = []
     for groups in (row.groups, row.images):
         half = mos.mos_row(
-            tech, groups, axis=axis, join=join, clearance=clearance, dummies=row.dummies
+            tech,
+            groups,
+            axis=axis,
+            join=join,
+            clearance=clearance,
+            dummies=row.dummies,
+            single=single,
         )
         halves.append(shifted(half, -half.end))
     left, right = halves
@@ -125,12 +135,21 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     ):
         shapes = [s for s in shapes if s.layer != "npc"]
         shapes.append(Shape("npc", Rect.bounding(cuts)))
-    terminals = list(left.terminals)
-    for t in right.terminals:
+    # A half whose heads hold their two cuts in a row ends higher than one
+    # whose heads hold them in two (`mos._head`): its gates' straps reach
+    # down to the row's edge all the same, as each half's do to its own.
+    bottom = min(left.bottom, right.bottom)
+    terminals: list[mos.Terminal] = []
+    for t, sign in [
+        *((t, 1) for t in left.terminals),
+        *((t, -1) for t in right.terminals),
+    ]:
         r = t.strap
-        mirrored = replace(t, strap=Rect(-r.x1, r.y0, -r.x0, r.y1))
-        if mirrored not in terminals:
-            terminals.append(mirrored)
+        x0, x1 = (r.x0, r.x1) if sign == 1 else (-r.x1, -r.x0)
+        y0 = bottom if t.side == "gate" else r.y0
+        placed = replace(t, strap=Rect(x0, y0, x1, r.y1))
+        if placed not in terminals:
+            terminals.append(placed)
     fingers: dict[str, int] = defaultdict(int)
     for half in halves:
         for device, count in half.fingers.items():
@@ -144,7 +163,7 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     return mos.Row(
         shapes=shapes,
         terminals=terminals,
-        bottom=min(left.bottom, right.bottom),
+        bottom=bottom,
         top=max(left.top, right.top),
         active=active,
         kind=left.kind,

@@ -7,14 +7,15 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from typing import Literal, assert_type, cast
+from typing import Any, Literal, assert_type, cast
+from unittest import mock
 
 from ic.ledare.layout import cut_room, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing import segment_cases
+from ic.ledare.layout.routing import lowering, segment_cases
 from ic.ledare.layout.routing.authoring import (
     Access,
     Collector,
@@ -420,12 +421,13 @@ def _notch(
 
 class ContactCutsTest(unittest.TestCase):
     """A contact's via, an access's landing, is as many cuts as fit within
-    the native metal that it lands on and the segment that it joins, as the
-    redundant cuts' check reads room for them (`lowering._contact_cuts`,
-    `cut_room.places`): a gate's head of the tests' own, as tall as a track
-    of m2 along it and m1's enclosure of a via1's ends either side, on
-    sky130A over the li and mcons under it that the rows draw, its accesses
-    up to the track."""
+    the native metal that it lands on and the segment that it joins
+    (`lowering._contact_cuts`, `cut_room.places`), and two where only one
+    fits there, the lowering making room for the second
+    (`lowering._lower_doubled`): a gate's head of the tests' own, as tall
+    as a track of m2 along it and m1's enclosure of a via1's ends either
+    side, on sky130A over the li and mcons under it that the rows draw, its
+    accesses up to the track."""
 
     def test_a_head_with_room_for_two_under_a_track_along_it_holds_two(
         self,
@@ -453,13 +455,26 @@ class ContactCutsTest(unittest.TestCase):
                 # The rows' mcons under the head stay as they were drawn.
                 self.assertEqual(drawn.native_cuts, drawn.native_cuts_drawn)
 
-    def test_a_head_a_grid_step_short_of_two_keeps_one_cut(self) -> None:
+    def test_a_head_a_grid_step_short_of_two_holds_two_past_it(self) -> None:
+        """A head a grid step short of two cuts holds one within it, which
+        the lowering makes two in a row along the track about the access,
+        the landing's own pads holding them past the head; on a net that
+        keeps single cuts (`single_cuts`), the one."""
         for name in PDKS:
-            with self.subTest(name):
-                tech = Tech(pdks.load(name))
-                drawn = _head(pdks.load(name), _room(tech, 2) - tech.grid, [0])
-                ((cut,),) = drawn.cuts.values()
-                self.assertEqual((cut.cx, cut.cy), (0, drawn.track.cy))
+            for single in (False, True):
+                with self.subTest(name, single=single):
+                    tech = Tech(pdks.load(name))
+                    drawn = _head(
+                        pdks.load(name),
+                        _room(tech, 2) - tech.grid,
+                        [0],
+                        single=single,
+                    )
+                    (cuts,) = drawn.cuts.values()
+                    self.assertEqual(len(cuts), 1 if single else 2)
+                    box = Rect.bounding(cuts)
+                    self.assertEqual((box.cx, box.cy), (0, drawn.track.cy))
+                    self.assertEqual(box.height, drawn.via1.size_nm)
 
     def test_two_gates_accesses_on_one_head_share_it_by_no_order(self) -> None:
         """Two accesses on one head under one track fill it each to its side
@@ -497,6 +512,162 @@ class ContactCutsTest(unittest.TestCase):
                     pdk, 14 * pitch, [-at, at], other=at + 3 * pitch, reverse=True
                 )
                 self.assertEqual(reversed_.cuts, drawn.cuts)
+
+
+class SecondCutsTest(unittest.TestCase):
+    """The lowering makes room for a second cut at every via that would
+    make a connection by one (`lowering._lower_doubled`;
+    decisions/authored_routing.md, "The lowering makes room for a second
+    cut at every via ..."): its two cuts stand along the axis that leaves
+    the most room, mirror images alike, turned where the solve fails, and
+    one cut kept where neither way holds."""
+
+    def test_a_vias_cuts_stand_along_the_pin_that_it_stands_on(self) -> None:
+        # A pin as wide as one cut's pad across and three two cuts' pads
+        # long: the cuts stand along it, upright or level.
+        for name in PDKS:
+            for shape in ("upright", "level"):
+                with self.subTest(name, shape=shape):
+                    layout, cuts = _at_pin(pdks.load(name), shape)
+                    self.assertGreaterEqual(len(cuts), 2)
+                    if shape == "upright":
+                        self.assertEqual(len({c.cx for c in cuts}), 1)
+                    else:
+                        self.assertEqual(len({c.cy for c in cuts}), 1)
+                    self.assertEqual(layout._cuts_kept, {})
+
+    def test_a_via_that_the_solve_cant_hold_is_turned(self) -> None:
+        # Its cuts stood first across the pin, whose window their pads
+        # don't fit: the solve fails, naming the via, which stands the
+        # other way, and holds.
+        for name in PDKS:
+            with self.subTest(name), mock.patch.object(lowering, "_axes", _across):
+                layout, cuts = _at_pin(pdks.load(name), "upright")
+                self.assertGreaterEqual(len(cuts), 2)
+                self.assertEqual(len({c.cx for c in cuts}), 1)
+                self.assertEqual(layout._cuts_kept, {})
+
+    def test_a_via_that_fits_neither_way_keeps_one_cut(self) -> None:
+        # On a pin as wide as one cut's pad either way, a second cut's pad
+        # fits neither way: the via keeps one cut, which the check
+        # reports, with why.
+        for name in PDKS:
+            with self.subTest(name):
+                layout, cuts = _at_pin(pdks.load(name), "square")
+                self.assertEqual(len(cuts), 1)
+                self.assertEqual(
+                    layout._cuts_kept,
+                    {"v": "a second cut's pad fits its pin's window neither way"},
+                )
+
+    def test_a_via_that_the_solve_holds_neither_way_keeps_one_cut(self) -> None:
+        # Stood across the pin, then turned to stand as it stood, the via
+        # fails the solve both times, and keeps one cut, with why.
+        for name in PDKS:
+            with (
+                self.subTest(name),
+                mock.patch.object(lowering, "_axes", _across),
+                mock.patch.object(lowering, "_turned", lambda axis: axis),
+            ):
+                layout, cuts = _at_pin(pdks.load(name), "square")
+                self.assertEqual(len(cuts), 1)
+                self.assertEqual(
+                    layout._cuts_kept,
+                    {"v": "its pad is larger than the native terminal it stands on"},
+                )
+
+    def test_mirror_images_take_mirrored_cuts(self) -> None:
+        # Two accesses on one head, at each other's images about the
+        # native pins' middle: paired by the correspondence, or not, where
+        # it pairs only the track's ends, their cuts are mirror images.
+        for name in PDKS:
+            pdk = pdks.load(name)
+            tech = Tech(pdk)
+            via1 = tech.cut_between("m1", "m2")
+            pitch = via1.size_nm + via1.space_nm
+            at = 2 * pitch
+            for pairs in (
+                (("west", "east"), ("landing0", "landing1")),
+                (("west", "east"),),
+            ):
+                with self.subTest(name, pairs=pairs):
+                    drawn = _head(pdk, 14 * pitch, [-at, at], mirrored=pairs)
+                    left, right = drawn.cuts["landing0"], drawn.cuts["landing1"]
+                    self.assertGreaterEqual(len(left), 2)
+                    self.assertEqual(
+                        sorted((-c.x1, c.y0, -c.x0, c.y1) for c in left),
+                        sorted((c.x0, c.y0, c.x1, c.y1) for c in right),
+                    )
+
+
+_AXES = lowering._axes
+
+
+def _across(*args: Any) -> tuple[dict[str, dict[str, str]], set[str], dict[str, str]]:
+    """`lowering._axes`, each via's cuts across the way that it chose, or
+    along x where it chose none, as none fits, none of them stuck to it
+    and every one fitting."""
+    axes, _, _ = _AXES(*args)
+    targets: dict[str, set[str]] = args[4]
+    turned = {
+        via: {cut: "y" if axes.get(via, {}).get(cut) == "x" else "x" for cut in cuts}
+        for via, cuts in targets.items()
+    }
+    return turned, set(), {}
+
+
+def _at_pin(
+    pdk: pdks.Pdk, shape: Literal["upright", "level", "square"]
+) -> tuple[Layout, list[Rect]]:
+    """A via from m1 up to m2 at a pin of m1, upright or level, as wide as
+    one via1's pad across and three two via1s' pads long, or square, as
+    wide as one via1's pad either way, at the origin,
+    which a wire on m2 joins to a pin far to its right: the layout, and
+    the via's cuts, from the left and the bottom, as many as fit along the
+    pin where it stands two or more."""
+    fixture = segment_cases.prepare(pdk, "bend")
+    tech = fixture.layout.tech
+    grid = tech.grid
+    via1 = tech.cut_between("m1", "m2")
+    m1 = tech.enclosure("m1", via1.name)
+    m2 = tech.enclosure("m2", via1.name)
+    # A pad's enclosure of its cut, as the pin's window holds it, the PDK's
+    # figure for a matched device's cuts at least (`lowering._axes`).
+    enclosure = max(
+        m1.sides, m1.ends, tech.snap_up(tech.matched_enclosure("m1", via1.name))
+    )
+    across = -(-(via1.size_nm + 2 * enclosure) // (2 * grid)) * 2 * grid
+    along = 3 * (2 * via1.size_nm + via1.space_nm + 2 * enclosure)
+    along = -(-along // (2 * grid)) * 2 * grid
+    w, h = {
+        "upright": (across, along),
+        "level": (along, across),
+        "square": (across, across),
+    }[shape]
+    wide = -(-max(tech.width("m2"), via1.size_nm + 2 * m2.sides) // (2 * grid)) * (
+        2 * grid
+    )
+    far = 4 * along
+    pins = {
+        "pin": Shape("m1", Rect.centered(0, 0, w, h), "link"),
+        "far": Shape("m2", Rect.centered(far, 0, wide, wide), "link"),
+    }
+    layout = Layout(fixture.block, pdk)
+    layout.add("m1", pins["pin"].rect, "link")
+    graph = core.Graph(
+        (
+            core.Pin("pin", "pin"),
+            core.Via("v", "m1", "m2", at="pin"),
+            core.Pin("far", "far"),
+        ),
+        (core.Segment("v-far", "m2", "v", "far", "right", width=wide),),
+    )
+    drawn = lower(layout, graph, pins)
+    cuts = sorted(
+        (s.rect for n, s in drawn.shapes if s.layer == via1.name and n.startswith("v")),
+        key=lambda r: (r.x0, r.y0),
+    )
+    return layout, cuts
 
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -538,6 +709,8 @@ def _head(
     *,
     other: int | None = None,
     reverse: bool = False,
+    single: bool = False,
+    mirrored: Sequence[tuple[str, str]] | None = None,
 ) -> _Drawn:
     """A gate's head of m1 `length` long, centred on x = 0, and as tall as
     a track of m2 along it that encloses a via1 across and m1's enclosure of
@@ -545,8 +718,10 @@ def _head(
     rows draw a head; an access up from it at each of `xs` to a landing on
     the track, which runs through the landings to either side, beyond the
     head; with another via1 of the net on the head at `other`, drawn before
-    the lowering; and the graph's nodes, segments and accesses in reverse
-    order if `reverse`."""
+    the lowering; the graph's nodes, segments and accesses in reverse
+    order if `reverse`; its net keeping single cuts if `single`; and with
+    `mirrored`, a correspondence that mirrors x about the first and last
+    native pins' middle, pairing those nodes."""
     fixture = segment_cases.prepare(pdk, "bend")
     tech = fixture.layout.tech
     grid = tech.grid
@@ -562,6 +737,8 @@ def _head(
     head = Rect(x0, 0, x0 + length, height)
     y = height // 2
     layout = Layout(fixture.block, pdk)
+    if single:
+        layout.state(single_cuts("link", why="the test's subject is the cuts' room"))
     native_cuts: list[Rect] = []
     if tech.conductors[0] == "li":
         mcon = tech.cut_between("li", "m1")
@@ -600,7 +777,22 @@ def _head(
         segments.append(core.Segment(f"{a}-{b}", "m2", b, a, "left", width=wide))
     if reverse:
         nodes, segments, accesses = nodes[::-1], segments[::-1], accesses[::-1]
-    graph = core.Graph(tuple(nodes), tuple(segments), accesses=tuple(accesses))
+    correspondences: tuple[core.Correspondence, ...] = ()
+    if mirrored is not None:
+        correspondences = (
+            core.Correspondence(
+                "mirror",
+                tuple(mirrored),
+                ("native0", f"native{len(xs) - 1}"),
+                "mirror_x",
+            ),
+        )
+    graph = core.Graph(
+        tuple(nodes),
+        tuple(segments),
+        accesses=tuple(accesses),
+        correspondences=correspondences,
+    )
     drawn = lower(layout, graph, pins)
     track = Rect.bounding(
         s.rect

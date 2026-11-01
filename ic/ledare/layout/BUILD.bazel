@@ -80,7 +80,10 @@ py_library(
 proto_library(
     name = "cell_proto",
     srcs = ["cell.proto"],
-    deps = ["//ic/ledare/circuit:circuit_proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare/circuit:circuit_proto",
+    ],
 )
 
 py_proto_library(
@@ -1031,12 +1034,28 @@ py_test(
         ":places",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/signoff:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
     ],
+)
+
+# Parameters that state single cuts, for layout_test.
+proto_library(
+    name = "layout_test_proto",
+    srcs = ["layout_test.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "layout_test_py_pb2",
+    deps = [":layout_test_proto"],
 )
 
 py_test(
@@ -1047,6 +1066,7 @@ py_test(
         ":cells",
         ":inverter_case",
         ":layout",
+        ":layout_test_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
@@ -1091,6 +1111,7 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/layout/signoff:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",

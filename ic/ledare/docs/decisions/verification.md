@@ -3022,10 +3022,12 @@ block isn't listed or counted, nor has what is the chip's a line.** Its
 columns are "Check | Result | What checked it", the check rated after
 its name, "DRC: OK", as the user decided on 2026-10-30
 (proposals/done/signoff.md, decision 9): OK where the check identified no
-issue; Not OK where it identified one, also one that the block's
-BUILD.bazel accepts, whose result says what it accepts and why, or that
-leaves the block unfinished; Unchecked where the block leaves the line
-unchecked, as it could change: what its BUILD.bazel's `unchecked` lists,
+issue; Not OK where it identified one, also one that the block accepts,
+in its BUILD.bazel or as the single cuts that its parameters state ("The
+redundant cuts hold every connection to two cuts ..."), whose result
+says what it accepts and why, or that leaves the block unfinished;
+Unchecked where the block leaves the line unchecked, as it could change:
+what its BUILD.bazel's `unchecked` lists,
 the spec's tests that its spec checks leave out (`unsimulated`; specs.md,
 "A target may leave its spec's tests of Monte Carlo samples ..."), a
 block without a spec or without a layout; and Unsupported where Ledare
@@ -3333,9 +3335,10 @@ device whose body breaks its rule ("The well bias is held on the circuit,
 ..."); and, since 8b, of the tap contacts and of the contact coverage,
 each region and each net's layer that falls short, or the nearest ("The
 tap contacts are held per region, ...", "The contact coverage reads each
-net's runs without a cut, ..."), and of the redundant cuts, each net's cut
-layer with a connection by one cut where two fit ("The redundant cuts hold
-each connection by one cut ..."), and, since 8c, of the matched cuts, each
+net's runs without a cut, ..."), and of the redundant cuts, each net's
+cut layer with a connection by one cut, but those that the block states
+keep single cuts, which it lists apart ("The redundant cuts hold every
+connection to two cuts ..."), and, since 8c, of the matched cuts, each
 matched device's cut layer that the metal over it encloses by less than
 the PDK's figure ("The matched cuts hold each matched device's contacts
 ..."). Its program is Ledare's, the same for every block, with every PDK's
@@ -3577,78 +3580,76 @@ far from one); the old KLayout deck's licon.12, every diffusion wider than
 5.7 µm beside a gate whatever its contacts (sky130A.lydrc, which reads no
 contact, and isn't the deck that Ledare runs).
 
-**The redundant cuts hold each connection by one cut where the shapes
-that it lands on have room for two, the single one moved if need be, and
-beside a matched device's cut room for one that the matched cuts' figure
-holds too, Ledare's reading of "a second cut fits": SKY130's x.18 and
-GF180MCU's notes on single cuts (proposals/done/signoff.md, step 8;
-gf180mcuD's decided by the user, 2026-10-30; the matched devices' since
-!317).** x.18, flagged RR, "Recommended rule at any IP
-level", reads: "Use redundant mcon, via, via2, via3 and via4"; "Locations
-where additional vias/contacts can be added to existing single
-vias/contacts will be identified by this rule"; "Single via under
-areaid.core and areaid.standarc are excluded from the single via check",
-markers that Ledare draws neither of. GF180MCU's contact and via pages
-advise the same without a rule, 7.12's note 2, "For better yield and
-reliability try to avoid single contacts on any layer", and 7.14's note 3,
-of vias. Neither states a figure; each PDK's answer names the cuts that it
-holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it
-names, ..."). A redundant cut is a second beside the first, a double via.
-ic/ledare/layout/signoff/redundant_cuts.py, in the sign-off checks'
-action, reads the cell flat:
+**The redundant cuts hold every connection to two cuts: a connection by
+one cut breaks the rule whether or not a second would fit, and on a net
+that the block states keeps single cuts (`single_cuts`) it is a shortfall
+that the block accepts, which the report lists apart and the sign-off
+table rates Not OK, naming it with its reason (two cuts by default, with
+a stated opt-out, decided by the user, 2026-10-31, proposals/done/
+signoff.md's decision 19; Not OK as decision 9 rates every accepted
+shortfall; the statement's name and form, and no maximum count, the
+author's calls, pending the user's review).** x.18, flagged RR,
+"Recommended rule at any IP level", reads: "Use redundant mcon, via,
+via2, via3 and via4"; "Locations where
+additional vias/contacts can be added to existing single vias/contacts
+will be identified by this rule"; "Single via under areaid.core and
+areaid.standarc are excluded from the single via check", markers that
+Ledare draws neither of. GF180MCU's contact and via pages advise the same
+without a rule, 7.12's note 2, "For better yield and reliability try to
+avoid single contacts on any layer", and 7.14's note 3, of vias. Neither
+states a figure; each PDK's answer names the cuts that it holds
+(pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it names,
+..."). The user held every connection to two by default, on both PDKs:
+"'trying to avoid single contacts' is likely to not actually happen if the
+framework happily lets you do a single via with no complaint anywhere. The
+framework can still allow single vias for space constrained blocks, if you
+use an opt-out and a suitable technique/routing annotation." So the
+lowering and the rows' gate heads draw two cuts by default
+(authored_routing.md, "The lowering makes room for a second cut at every
+via ..."; rows.md, "A gate's head holds two cuts at least, ..."), a
+block's direct drawing as its author draws it (layout_library.md, "Direct
+drawing draws one cut unless it asks for more, ..."), and the statement is
+the opt-out, made in the open where space or a spec forbids the second cut
+(routing.md, "Single cuts"). ic/ledare/layout/signoff/redundant_cuts.py,
+in the sign-off checks' action, reads the cell flat:
 - a connection is a piece of the cut's conductor below and one of its
   conductor above, each the layer's shapes of one net that touch, with the
-  cuts between them; one by a single cut is held;
-- two cuts fit where each lies within one of the shapes that the single
-  cut lands on, of each conductor, by the descriptor's enclosures of the
-  cut, its ends on either pair of opposite sides, the layer's space apart
-  along x or along y and as far from every other cut of the layer: room
-  for the single cut and a second, by the descriptor's cut sizes, spaces
-  and enclosures. That the single cut may move is Ledare's reading of "can
-  be added to": a tap's strip one cut long centres its cut, leaving room
-  for two and none beside it. Beside a cut that the matched cuts hold, a
-  matched device's contact or first via ("The matched cuts hold each
-  matched device's contacts ..."), each conductor encloses the two by the
-  larger of its enclosure and the PDK's figure there, as a second cut
-  there would be held to it too, so that the two guidelines agree: the
-  sign-off checks' action finds those cuts once, for both;
+  cuts between them (`cut_room.connections`, by which the lowering finds
+  the vias that make one alone); one by a single cut is held;
+- a single cut on a net that the cell that holds it states keeps single
+  cuts, as the cell records its statements (`Cell.single_cuts`), is a
+  shortfall that the block accepts: the report lists it apart, by item,
+  with how many and the reason (`SignoffReport.stated`), and the sign-off
+  table rates the line Not OK and names it among what the block accepts,
+  "Accepts `vdd: via1` (2): ...", as the matching's and the voltages'
+  lines name theirs ("A line of the sign-off table is rated OK, Not OK,
+  ..."), so that the trade-off is read where the block's sign-off is. The
+  statement isn't a `known_violations` entry, as it tells the lowering
+  and the rows not to make room too;
 - an item is a net and the cut's layer, "vdd: mcon", as the contact
   coverage names its items, at its first such connection from the bottom
   left, with how many it has; a finding has no value, as the rule states
   no figure, and a listed one is a trade-off, as both are recommendations.
 
-What the probe found and the check found when it was built is
-proposals/done/signoff.md's step 8b-2. A matched transistor's head pad on
-gf180mcuD, 0.46 um tall to enclose its contacts by 0.12 um ("The matched
-cuts hold each matched device's contacts ..."), can hold a picture's gate
-access via1 under its m2 track with room for a second, and the lowering
-draws as many cuts as fit at a contact's via, by this check's rule, on the
-shapes that it sees (authored_routing.md, "A contact's via is as many cuts
-as fit ..."): !308 listed 14 such items, a net and via1 each, in five
-blocks, for 25 such cuts, until !310 drew them. Since !317 the lowering
-holds those cuts to 0.12 um of Metal2 too, and where the track ends beside
-the via, two such cuts don't fit where two at Metal2's own enclosure do:
-read by the layers' enclosures alone, 7 items, a net and via1 each, in
-the current DAC, the folded cascode and the preamplifier, would be single
-cuts with room for two, which no second cut at the figure would fill
-without Metal2 past the track's end. *Rejected:* a second cut
-beside the single one where it stands (the tap strips that the probe found
-would pass); a second cut anywhere in the two pieces' overlap (12 of the
-current DAC's `vss` via1s on sky130A join an m1 and an m2 that cross again
-elsewhere, with room for one cut there: another path, not a second cut
-beside the single one); a place across two shapes of a conductor, or
-nearer another cut on a diagonal than along x or y, which DRC may pass and
-the check doesn't measure (it would merge shapes and measure corners);
-gf180mcuD unchecked, as the proposal first had it (its notes ask for what
-x.18 asks, without a rule ID; no gf180mcuD layout had a single cut with
-room for two when the check was built, but 8c's matched heads left 25 such
-cuts, of the 14 items, until the lowering drew them); beside a matched
-device's cut, room by the layers' enclosures alone (the second cut that it
-asks for would fall short of the matched cuts' figure, which a matched
-device's cut is held to: the two guidelines would ask for opposite cuts);
-the lowering drawing Metal2 past a track's end for a second cut (more
-metal where the picture ends the track, beside other nets' wires; a later
-improvement, proposals/framework_feedback.md).
+A statement takes no maximum count: its single cuts are counted where the
+sign-off table names them, whose check fails until the table is made
+again, so that a new single cut on a stated net is a change that review
+reads; a count in the statement would be one more figure per PDK and
+variant, as the statement is the layout's, which draws both. What the
+stricter reading cost each layout, with the nets that each block states,
+is the merge request's (!325). *Rejected:* "a second cut fits", each
+connection by one cut held where its shapes have room for two, as the
+check read from !303 to !317 (a block's single vias drew no complaint
+wherever the routing left no room, which was 2,523 of the layouts' cuts,
+almost every routing via: the user's argument above); "fits" redefined,
+the pads grown into free space with nothing moved (it would still pass
+every via whose neighbours leave no free space, the same complaint unmade,
+where making room moves what the lowering may move); direct drawing
+doubled by default (its author draws it to control every shape, so the API
+makes two cuts one argument and the check holds the result, as the user
+decided); a maximum count in the statement (above); listing the single
+cuts under `known_violations` alone (the lowering and the rows would still
+make room on the listed nets, which the statement tells them not to).
 
 **The matched cuts hold each matched device's contacts, the cuts of the
 straps over them up to "m1", and its first vias, every cut on the "m1" of

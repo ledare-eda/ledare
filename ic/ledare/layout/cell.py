@@ -132,6 +132,9 @@ class Cell:
         # The dummy transistors that the shapes draw, which the module's
         # netlist doesn't have: MOSFETs of its nets (see cell.proto).
         self.dummies: list[circuit_pb2.Device] = []
+        # The nets whose connections the block states keep single cuts,
+        # each statement with its reason (see cell.proto).
+        self.single_cuts: list[tuple[tuple[str, ...], str]] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         self._frozen = False
@@ -246,6 +249,8 @@ class Cell:
             )
         geometry.pins.extend(pins)
         geometry.dummies.extend(self.dummies)
+        for nets, why in self.single_cuts:
+            geometry.single_cuts.add(nets=nets, why=why)
         return cell
 
     def cells(self) -> dict[str, Cell]:
@@ -376,6 +381,10 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 )
             for device in proto.geometry.dummies:
                 cell.dummy(device)
+            cell.single_cuts = [
+                (tuple(stated.nets), stated.why)
+                for stated in proto.geometry.single_cuts
+            ]
             cell.pins = pins
             cell.freeze()
         made[name] = cell

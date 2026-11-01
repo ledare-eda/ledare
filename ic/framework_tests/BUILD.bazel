@@ -390,9 +390,14 @@ py_test(
 # pictures library, 277 s of its 286 s. Run side by side at a load average
 # of 34 to 36 on 32 threads, the unsplit check took 448 s, and its two
 # shards 281 s (the edits of lines and columns) and 178 s (the moves and
-# swaps); at that load the draws' shards took 22 to 25 s. Enormous still:
-# in a full run under a heavier load, when the current DAC's picture test
-# took 387 s rather than its usual 64 to 122 s, the longer shard took
+# swaps); at that load the draws' shards took 22 to 25 s, before two cuts
+# by default (!325), since which the block's draw takes about 160 s alone.
+# The five run side by side on 2026-11-01, at a load average of 2 to 5 on
+# 32 threads, took 140 s (the edits), 82 s (the moves), 166 s (the
+# block's draw), 116 s (the relabelled picture) and 169 s (the reversed
+# names); in a full run the block's draw took 190 s. Enormous still: in a
+# full run under a heavier load, when the current DAC's picture test took
+# 387 s rather than its usual 64 to 122 s, the longer edits' shard took
 # 470 s, half of the 900 s that a large test gets.
 py_test(
     name = "folded_cascode_picture_test",
@@ -551,7 +556,12 @@ py_test(
 # sky130A. The Miller OTA's two pictures took 23 s at a load average below
 # 10 and over 60 s at 45 to 50, so they are in four shards. The
 # StrongARM's two pictures took 61 and 86 s, in two shards each, so they
-# are medium.
+# are medium. The current DAC's took over its 60 s once the lowering made
+# room for second cuts, solving again for each via that it turns: in three
+# shards, the longest took 49 s alone and over 60 s in a run of Ledare's,
+# the framework's and the blocks' tests, so it is medium. The double
+# tail's took 29 s a shard at a load average of 7 and over 60 s in such a
+# run at 28 to 31, so it is medium too.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",
@@ -585,10 +595,12 @@ layout_golden_test(
 
 layout_golden_test(
     name = "current_dac_size_variants_golden",
+    size = "medium",
     block = "//ic/blocks/current_dac",
     changes = _SIZE_CHANGES,
     golden = "golden/current_dac_size_variants_golden.txtpb",
     processes = _PDKS,
+    shard_count = 3,
 )
 
 layout_golden_test(
@@ -646,6 +658,7 @@ layout_golden_test(
 
 layout_golden_test(
     name = "double_tail_size_variants_golden",
+    size = "medium",
     block = "//ic/blocks/double_tail",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.txtpb",
@@ -862,6 +875,7 @@ py_test(
     data = ["//ic/blocks/buffer:buffer_sweep"],
     deps = [
         "//ic/blocks/buffer",
+        "//ic/blocks/buffer:inverter_x3_parameters",
         "//ic/ledare/layout/signoff:high_voltage_wells_main",
         "//ic/ledare/layout/signoff:report_py_pb2",
         "//ic/ledare/layout/signoff:resistor_currents_main",

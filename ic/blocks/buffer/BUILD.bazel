@@ -154,6 +154,19 @@ ledare_variant(
             "wp": {"um": 7.5},
         },
         "sky130A": {
+            # The nets whose connections keep one cut at its sizes, each
+            # with what a second cut would cost, measured (routing.md,
+            # "Single cuts"); the inverter's own keep none here.
+            "single_cuts": [
+                {
+                    "nets": ["a"],
+                    "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                },
+                {
+                    "nets": ["vdd"],
+                    "why": "the supply's landing stands between native pins that the rows fix, with no room for a second cut's pad",
+                },
+            ],
             "well_tap_between_rows": True,
             "wn": {"um": 2.52},
             "wp": {"um": 6.3},

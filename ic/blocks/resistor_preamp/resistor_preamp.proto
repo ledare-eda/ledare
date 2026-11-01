@@ -19,6 +19,11 @@ message ResistorPreampParameters {
   // lowering a width under m3's least, the straps' (0.3 um on sky130A), or
   // of an odd number of grid steps.
   ledare.Length vdd_width = 10;
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 11 [(ledare.variant) = true];
 }
 
 // What a use requires of the preamplifier: what the SAR ADC states about

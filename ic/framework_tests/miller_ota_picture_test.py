@@ -32,7 +32,12 @@ from ic.blocks.miller_ota.miller_ota_layout import (
 )
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    parameters_single_cuts,
+)
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -130,22 +135,27 @@ ASYMMETRIC = {
 # lacks what it completes. On gf180mcuD, its supplies' and out's wires
 # 0.9 um wide (wire_width) and its rails as tall (rail_width), and out's
 # lane to CC (K) on m4, and the second stage's middle well tap (well_mid):
-# 7, completing 14, since every first via1 on its matched devices' metal,
-# and on the tap rails that its routing joins to them, encloses its cuts by
+# 9, completing 14, two lowerings more since its vias are two cuts each but
+# on the nets that its parameters state keep single cuts: the second cuts'
+# pads of tail's vias need the core's rows further apart (GAPS). 7,
+# completing 14, since every first via1 on its matched devices' metal, and
+# on the tap rails that its routing joins to them, encloses its cuts by
 # 0.12 um (!317): its pads and the rails' arrays of cuts, which fit along
 # them by the figure, ask for more room and more orders. 3, completing 4,
 # before, where without the tap it made 5, completing 5, as with the lane
-# 0.9 um wide on m2 and m3. One of them keeps two pieces of one
-# conductor apart:
+# 0.9 um wide on m2 and m3. One of them keeps two pieces of one conductor
+# apart:
 # via.Q+13.well left of wire.K.tail-well (on m4), the via up to the lane
 # from M6's drains' track and K's column, which the lane's m4 feed and its
 # bend at K join (ic/ledare/docs/proposals/framework_feedback.md, "A
 # completion spaces a column from the via at the end of its own hop"). 17
 # while the frames aligned at their tops, the core's gaps growing to the
-# second stage's height step by step.
+# second stage's height step by step. On sky130A 5, completing 1, two
+# lowerings more than while every via was one cut, for the second cuts'
+# pads (GAPS).
 DRAWS = {
-    "gf180mcuD": (7, 14, "6694e15902505a78"),
-    "sky130A": (3, 1, "d0274ddbdc5612b7"),
+    "gf180mcuD": (9, 14, "6694e15902505a78"),
+    "sky130A": (5, 1, "d0274ddbdc5612b7"),
 }
 
 # By PDK: the gaps between the frames' envelopes, left to right, and
@@ -159,13 +169,18 @@ DRAWS = {
 # lane's via up from M6's drains' track from K costs none of it, as the
 # via stands 4.15 um left of K; each frame's rows as near as the routing
 # lets them, the frames aligned at their bottom rails; on sky130A the
-# compensation at compensation_gap, 5 um.
+# compensation at compensation_gap, 5 um. On gf180mcuD the second cuts'
+# pads stand the core's top rows 1205 and 835 nm apart and its input row
+# 2395 nm from its well tap (685, 730 and 2135 nm while every via was one
+# cut), and the second stage's rows 1025 to 1130 nm apart (510 to 965 nm);
+# on sky130A, with y's and the inputs' stated, six of its gaps 200 to
+# 680 nm wider than while every via was one cut.
 GAPS = {
     "gf180mcuD": (
         (5860, 1580),
-        (685, 730, 2135, 340, 1285, 230, 965, 730, 510, 965, 460, 915, 345, 1200),
+        (1205, 835, 2395, 340, 1285, 230, 1025, 1130, 1030, 1025, 460, 915, 345, 1200),
     ),
-    "sky130A": ((5000,), (340, 975, 310, 310, 1760, 870, 1135, 370, 500, 1200)),
+    "sky130A": ((5000,), (540, 1655, 670, 310, 2320, 870, 1535, 370, 860, 1200)),
 }
 
 TECHNIQUES_STATED = {
@@ -292,6 +307,9 @@ class MillerOtaPictureTest(unittest.TestCase):
                 pdk = pdks.load(name)
                 p = params(name)
                 layout = Layout(miller_ota(p, pdk), pdk)
+                # As the block's layout draws it, with the nets that keep
+                # single cuts stated.
+                layout.state(*parameters_single_cuts(p))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
                     wraps=lowering.lower,

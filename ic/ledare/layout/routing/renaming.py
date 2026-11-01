@@ -10,9 +10,10 @@ also catches a graph whose order follows the names."""
 
 from __future__ import annotations
 
+import dataclasses
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
@@ -98,11 +99,43 @@ def reversing(
     return renamed, {new[k]: v for k, v in objects.items()}, layers, spaces
 
 
+@dataclass(frozen=True)
+class Drawn(Graph):
+    """A graph that draw() lowered last, with the gaps between the rows
+    that it lowered it on, top to bottom, and between their frames, left
+    to right, where it placed them again wider (`Layout._widened`), so that
+    `fingerprints` lowers it on rows placed so too: a second cut that a
+    lowering makes room for may widen them."""
+
+    gaps: tuple[int, ...] | None = None
+    apart: tuple[int, ...] = ()
+
+
 def drawn(layout: Layout, expansion: Expansion, native: NativeRows) -> Graph:
     """The graph that draw() lowers last: the expansion's, with the orders
-    that it completes."""
+    that it completes, and the gaps of the rows that it lowers it on, where
+    it placed them again (`Drawn`)."""
     completed = draw(layout, expansion, native).completed
-    return replace(expansion.graph, orders=(*expansion.graph.orders, *completed))
+    graph = replace(expansion.graph, orders=(*expansion.graph.orders, *completed))
+    final = layout.native_rows
+    fields = {f.name: getattr(graph, f.name) for f in dataclasses.fields(Graph)}
+    if final is None or final is native:
+        return Drawn(**fields)
+    return Drawn(**fields, gaps=_gaps(final), apart=_apart(final))
+
+
+def _gaps(native: NativeRows) -> tuple[int, ...]:
+    return tuple(
+        native.rows[i].envelope.y0 - native.rows[j].envelope.y1
+        for i, j in native.adjacent
+    )
+
+
+def _apart(native: NativeRows) -> tuple[int, ...]:
+    return tuple(
+        native.frames[k].envelope.x0 - native.frames[k - 1].envelope.x1
+        for k in range(1, len(native.frames))
+    )
 
 
 def fingerprints(
@@ -113,6 +146,8 @@ def fingerprints(
     found: list[str] = []
     for rename in (False, True):
         layout, native = placed()
+        if isinstance(graph, Drawn) and graph.gaps is not None:
+            native = layout._widened(graph.gaps, graph.apart)
         objects: Mapping[str, Rect] = native.objects
         layers: Mapping[str, Sequence[str]] = native.object_layers
         spaces: Mapping[str, Mapping[str, int]] = native.object_spaces

@@ -138,11 +138,13 @@ from ic.ledare.layout.techniques import (
     Cleared,
     SameMetal,
     Shielded,
+    SingleCuts,
     Spaced,
     Stated,
     Widened,
 )
 from ic.ledare.parameters_pb2 import EdgePin
+from ic.ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
@@ -259,7 +261,47 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
     return _written(SameMetal(tuple(members), coverage))
 
 
-_S = TypeVar("_S", Shielded, Cleared, Spaced, Widened, SameMetal)
+def single_cuts(nets: str | Sequence[str], *, why: str) -> SingleCuts:
+    """A statement for `Layout.state`: nets `nets` (a net, or nets) whose
+    connections keep one cut where the layout would draw two, for `why`, a
+    reason, which the sign-off table names: the routing lowering and the
+    rows' gate heads don't make room for a second cut on them, and the
+    redundant cuts' check takes their single cuts as the block's stated
+    answer (decisions/verification.md, "The redundant cuts hold every
+    connection to two cuts ..."). A LayoutError if it names no net or gives
+    no reason."""
+    return _written(techniques.single_cut_nets(nets, why))
+
+
+_S = TypeVar("_S", Shielded, Cleared, Spaced, Widened, SameMetal, SingleCuts)
+
+
+def _single_cuts_problem(
+    statement: SingleCuts,
+    stated: Sequence[Stated],
+    nets: Collection[str],
+    name: str,
+) -> str:
+    """Why `statement` isn't stated with `stated`, which includes it, in
+    `name`, whose nets are `nets`: a net that isn't one of them, or one
+    that another statement names; "" if it can be stated."""
+    unknown = sorted(set(statement.nets) - set(nets))
+    if unknown:
+        return (
+            f"{statement}: {' and '.join(unknown)} "
+            f"{'is not a net' if len(unknown) == 1 else 'are not nets'} of {name}"
+        )
+    for other in stated:
+        if (
+            other is statement
+            or not isinstance(other, SingleCuts)
+            or other == statement
+        ):
+            continue
+        both = sorted(set(other.nets) & set(statement.nets))
+        if both:
+            return f"{statement}: {' and '.join(both)} already keep single cuts, by {other}"
+    return ""
 
 
 def _width_problem(
@@ -386,6 +428,12 @@ class Layout:
         # The techniques that authored routing on the native rows states
         # (`state`), which `finish` checks from the drawn cell.
         self._stated: list[Stated] = []
+        # Why the routing lowerings that drew kept vias at one cut, by group
+        # of mirror images (`routing.lowering._lower_doubled`), each from
+        # the try that drew, not those that failed before it. Nothing in
+        # Ledare reads it: it is for tests and probes that look for which
+        # nets to state, as the check names only the cuts.
+        self._cuts_kept: dict[str, str] = {}
         # The sides on which the cell abuts its neighbours (`abut`), where
         # `finish` checks the boundary rule.
         self._abutting: frozenset[Edge] = frozenset()
@@ -538,6 +586,7 @@ class Layout:
                 gaps=gaps,
                 rail_widths=rail_widths or {},
                 matched=self._matched(),
+                single=self._single_nets(),
             )
             self._check_pairs(
                 [r for r in rows if not isinstance(r, PassiveRow)],
@@ -599,6 +648,7 @@ class Layout:
                 align=align,
                 rail_widths=rail_widths or {},
                 matched=self._matched(),
+                single=self._single_nets(),
             )
             self._check_pairs(
                 [r for r in rows if not isinstance(r, PassiveRow)],
@@ -703,6 +753,7 @@ class Layout:
                     stated=native.stated,
                     rail_widths=native.rail_widths,
                     matched=self._matched(),
+                    single=self._single_nets(),
                 )
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
@@ -764,6 +815,7 @@ class Layout:
             at=at,
             apart=list(apart),
             matched=self._matched(),
+            single=self._single_nets(),
         )
 
     @contextmanager
@@ -793,23 +845,33 @@ class Layout:
         (`shield`), rows kept clear of other nets' metal (`clear`), nets'
         metal kept a distance from other nets' (`spacing`), nets' wires
         drawn wider than their layers' least (`width`), and no metal over a
-        matched group's gates (`same_metal`). A routing picture's `draw`
-        states its own so (see ic/ledare/docs/pictures.md, "Techniques").
+        matched group's gates (`same_metal`); and nets whose connections
+        keep single cuts (`single_cuts`), which may be stated before
+        `place_rows` too, so that the rows' heads on them hold one cut, or
+        after it, before anything else is drawn, which places the rows
+        again where they stood with such heads (`_replaced`). A layout
+        generator states the parameters' own first
+        (`parameters_single_cuts`). A routing picture's `draw` states its
+        own so (see ic/ledare/docs/pictures.md, "Techniques").
         Raises a LayoutError, and states none of them, if one can't hold
-        here: before `place_rows` or after `finish`; rows that aren't
-        placed; a shield that isn't a supply or ground port, or a net
-        shielded by two; a spacing of a net that isn't the schematic's, or
-        of a net from its own shield, which must stand beside it; a width of
-        a net that isn't the schematic's, or of a net stated another width;
-        the same metal over devices that aren't one of the schematic's
-        matched groups that asks for it (`EqualMetalCoverage`)."""
+        here: but single cuts, before `place_rows`; after `finish`; rows
+        that aren't placed; a shield that isn't a supply or ground port, or
+        a net shielded by two; a spacing of a net that isn't the
+        schematic's, or of a net from its own shield, which must stand
+        beside it; a width of a net that isn't the schematic's, or of a net
+        stated another width; the same metal over devices that aren't one
+        of the schematic's matched groups that asks for it
+        (`EqualMetalCoverage`); single cuts of a net that isn't the
+        schematic's, that another statement names, whose image under the
+        schematic's symmetry keeps two cuts, or stated after something
+        other than the rows is drawn."""
         if not statements:
             return
         name = self.schematic.name
         native = self._native_rows
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
-        if native is None:
+        if native is None and not all(isinstance(s, SingleCuts) for s in statements):
             raise LayoutError(f"{name}: state techniques after place_rows")
         power = {
             p.name
@@ -833,6 +895,7 @@ class Layout:
                         f"{statement}: {statement.net} is already shielded by {held_by}"
                     )
             elif not wrong and isinstance(statement, Cleared):
+                assert native is not None
                 # Where frames stand side by side, the rows of the frame of
                 # the first that it names that is placed, which are next to
                 # each other; where it names none that is, every row.
@@ -868,11 +931,114 @@ class Layout:
                 wrong = _spaced_from_shield(statement, stated)
             if not wrong and isinstance(statement, SameMetal):
                 wrong = self._same_metal_problem(statement)
+            if not wrong and isinstance(statement, SingleCuts):
+                wrong = _single_cuts_problem(statement, stated, nets, name)
             if wrong:
                 raise LayoutError(f"{name}: {wrong}")
+        wrong = self._single_images_problem(stated)
+        if wrong:
+            raise LayoutError(f"{name}: {wrong}")
+        single = self._single_nets()
+        before = list(self._stated)
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
+        if native is not None and self._single_nets() != single:
+            # The rows' heads on the stated nets keep one cut.
+            try:
+                self._replaced()
+            except LayoutError:
+                self._stated = before
+                raise
+
+    def _single_images_problem(self, stated: Sequence[Stated]) -> str:
+        """Why the single cuts of `stated` can't hold: a stated net whose
+        image under the schematic's symmetry (`symmetry.partial`) keeps two
+        cuts, as mirror images take their cuts alike; "" if none is."""
+        single = {
+            net: statement
+            for statement in stated
+            if isinstance(statement, SingleCuts)
+            for net in statement.nets
+        }
+        if not single:
+            return ""
+        modules = {m.name: m for m in self.schematic.package.modules}
+        try:
+            images = symmetry.partial(modules, self.schematic.module.name)
+        except symmetry.SymmetryError:
+            return ""
+        for net, statement in sorted(single.items()):
+            image = images.get(net, net)
+            if image != net and image not in single:
+                return (
+                    f"{statement}: {net}'s image under the schematic's symmetry, "
+                    f"{image}, keeps two cuts: state it too, as mirror images "
+                    "take their cuts alike"
+                )
+        return ""
+
+    def _single_nets(self) -> frozenset[str]:
+        """The nets that keep single cuts, as the block states them
+        (`single_cuts`): the rows' heads and the lowering make no room for
+        a second cut on them."""
+        return frozenset(
+            net
+            for statement in self._stated
+            if isinstance(statement, SingleCuts)
+            for net in statement.nets
+        )
+
+    def single_cuts(self) -> tuple[SingleCuts, ...]:
+        """The block's statements of nets that keep single cuts, as stated."""
+        return tuple(s for s in self._stated if isinstance(s, SingleCuts))
+
+    def _replaced(self) -> NativeRows:
+        """The native rows placed again where they stand, at the gaps
+        between them as placed, their heads drawn again for the nets that
+        keep single cuts (`_single_nets`). Refused once anything else is
+        drawn, before place_rows or after it, as `_widened` refuses."""
+        native = self._native_rows
+        name = self.schematic.name
+        assert native is not None
+        if self._drawn_counts() != self._after_rows or any(self._before_rows):
+            raise LayoutError(
+                f"{name}: state single_cuts before drawing anything but the "
+                "rows, whose heads it draws again"
+            )
+        gaps = tuple(
+            native.rows[i].envelope.y0 - native.rows[j].envelope.y1
+            for i, j in native.adjacent
+        )
+        try:
+            if native.frames:
+                apart = tuple(
+                    native.frames[k].envelope.x0 - native.frames[k - 1].envelope.x1
+                    for k in range(1, len(native.frames))
+                )
+                moved = self._frames_widened(native, gaps, apart)
+            else:
+                moved = native_rows.place(
+                    self.tech,
+                    [r.declaration for r in native.rows],
+                    self._mosfets(),
+                    resistors=self._resistors(),
+                    capacitors=self._capacitors(),
+                    gaps=gaps,
+                    stated=native.stated,
+                    rail_widths=native.rail_widths,
+                    matched=self._matched(),
+                    single=self._single_nets(),
+                )
+        except RowsError as error:
+            raise LayoutError(f"{name}: {error}") from error
+        start, _, description = self._native_at
+        self.cell.shapes[start : self._native_at[1]] = list(moved.shapes)
+        self._native_at = (start, start + len(moved.shapes), description)
+        self._descriptions[description] = moved.description
+        self._native_rows = moved
+        self._after_rows = self._drawn_counts()
+        return moved
 
     def _routed_spacing_problem(self, statement: Spaced) -> str:
         """Why the routing lowering can't keep `statement` here (a spacing of
@@ -1416,7 +1582,15 @@ class Layout:
             box = box.union(instance.bbox)
         return box
 
-    def connect(self, net: str, y: int | None = None, width: int | None = None) -> int:
+    def connect(
+        self,
+        net: str,
+        y: int | None = None,
+        width: int | None = None,
+        *,
+        cuts: int = 1,
+        along: str | None = None,
+    ) -> int:
         """Joins the pins of `net` on the placed blocks with a horizontal
         wire on "m4" at `y` (by default, the lowest place where it and its
         vias keep clear of other nets), with vias down to each pin. If `net`
@@ -1435,8 +1609,11 @@ class Layout:
         `out`, on its resistors' heads), which a picture's pins on "m3"
         avoid, and which connect refuses, naming the pin and both heights.
         `width` defaults to the minimum. Connect a port's pins after placing
-        every block, so that its wire spans them all.
+        every block, so that its wire spans them all. Each via's cuts are
+        `cuts` cuts in a row along `along`, "x" or "y", along x unless given
+        (`via`); along y, the row stands along an upright pin.
         """
+        axis = _cut_axis(cuts, along)
         owned = [
             (instance.name, port, pin)
             for instance in self.cell.instances
@@ -1472,6 +1649,7 @@ class Layout:
                     y,
                     net,
                     landed=(pin.layer, "m4"),
+                    regions=primitives.row_regions(tech, pin.layer, "m4", cuts, axis),
                 )
             ]
             pads = [shape.rect for shape in vias if shape.layer == "m4"]
@@ -1495,6 +1673,7 @@ class Layout:
                 0,
                 net,
                 landed=(pin.layer, "m4"),
+                regions=primitives.row_regions(tech, pin.layer, "m4", cuts, axis),
             )
             rects = [shape.rect for shape in stack if shape.layer == pin.layer]
             bottom, top = min(r.y0 for r in rects), max(r.y1 for r in rects)
@@ -1707,10 +1886,21 @@ class Layout:
                 width = max(width, pad.width)
         return -(-width // (2 * self.tech.grid)) * 2 * self.tech.grid
 
-    def route(self, net: str, start: Shape, x: int, layer: str = "m3") -> None:
+    def route(
+        self,
+        net: str,
+        start: Shape,
+        x: int,
+        layer: str = "m3",
+        *,
+        cuts: int = 1,
+        along: str | None = None,
+    ) -> None:
         """Joins `start`, a shape of `net` (e.g. a device's terminal), to a
         column of `net` at x on `layer`: a wire on the shape's layer from its
-        centre straight across to x, and vias there to `layer`."""
+        centre straight across to x, and vias there to `layer`, each cut
+        `cuts` cuts in a row along `along` (`via`)."""
+        axis = _cut_axis(cuts, along)
         if start.net != net:
             raise LayoutError(f"{start.layer} {start.rect} is {start.net}, not {net}")
         y = self.tech.snap_down(start.rect.cy)
@@ -1719,7 +1909,7 @@ class Layout:
         conductors = self.tech.conductors
         low, high = sorted((start.layer, layer), key=conductors.index)
         if low != high:
-            self.via(net, x, y, low, high)
+            self.via(net, x, y, low, high, cuts=cuts, along=axis if cuts > 1 else None)
 
     def via(
         self,
@@ -1730,12 +1920,22 @@ class Layout:
         top: str,
         horizontal: Mapping[str, bool] | None = None,
         landed: Collection[str] = (),
+        *,
+        cuts: int = 1,
+        along: str | None = None,
     ) -> None:
         """A stack of vias at (x, y) from conductor `bottom` up to `top`, with
         their pads. `horizontal` says, by conductor, whether a pad's long
         side runs along x (by default along y on "m1", "m3", ...); pads on
         the conductors in `landed` are on wires of the net, so they needn't
-        have the metal's minimum area themselves."""
+        have the metal's minimum area themselves. Each cut is `cuts` cuts in
+        a row about (x, y), along `along`, "x" or "y", along x unless given:
+        one unless the call asks for more, as direct drawing draws what its
+        author asks, which the redundant cuts' check holds
+        (decisions/layout_library.md, "Direct drawing draws one cut unless
+        it asks for more, ..."). A LayoutError for fewer than one cut, an
+        axis with one cut, or another axis."""
+        axis = _cut_axis(cuts, along)
         try:
             shapes = primitives.via(
                 self.tech,
@@ -1746,6 +1946,7 @@ class Layout:
                 net,
                 None if horizontal is None else dict(horizontal),
                 landed,
+                regions=primitives.row_regions(self.tech, bottom, top, cuts, axis),
             )
         except TechError as error:
             raise LayoutError(str(error)) from error
@@ -1981,6 +2182,9 @@ class Layout:
             )
         for device in self._named_dummies():
             self.cell.dummy(device)
+        # What the block states keeps single cuts, which the redundant cuts'
+        # check reads in the cell.
+        self.cell.single_cuts = [(s.nets, s.why) for s in self.single_cuts()]
         self.cell.freeze()
         return self.cell
 
@@ -2269,7 +2473,14 @@ class LayoutGenerator(Generic[P]):
         doesn't place pins where parameters state them refuses them rather
         than ignoring them. Such a field in a nested message, such as a
         child block's parameters, is the child's, which drawing the child
-        checks."""
+        checks.
+
+        The parameters state the nets whose connections keep single cuts
+        in their one top-level repeated `ledare.SingleCuts` field, if any,
+        which the framework finds by its type and states before the layout
+        draws (`parameters_single_cuts`), so that each variant states what
+        it needs (decisions/layout_library.md, "A block's parameters state
+        its single cuts, ...")."""
         names = _stated_fields(parameters)
         if len(names) > 1:
             raise LayoutError(
@@ -2278,6 +2489,7 @@ class LayoutGenerator(Generic[P]):
                 "in one top-level repeated ledare.EdgePin field"
             )
         layout = Layout(self.schematic(parameters, pdk), pdk)
+        layout.state(*parameters_single_cuts(parameters))
         try:
             self._build(parameters, layout)
         except (CellError, TechError) as error:
@@ -2295,6 +2507,51 @@ class LayoutGenerator(Generic[P]):
             )
         layout.finish()
         return layout
+
+
+def _cut_axis(cuts: int, along: str | None) -> str:
+    """The axis along which `cuts` cuts of a direct drawing's via stand,
+    `along` or x: a LayoutError for fewer than one cut, an axis given with
+    one cut, which has none, or an axis that is neither x nor y."""
+    if isinstance(cuts, bool) or not isinstance(cuts, int) or cuts < 1:
+        raise LayoutError(f"cuts={cuts!r}: draw one cut or more")
+    if along is not None and cuts < 2:
+        raise LayoutError(f"along={along!r} stands cuts in a row: give cuts=2 or more")
+    if along is None:
+        return "x"
+    if along not in ("x", "y"):
+        raise LayoutError(f"along={along!r}: cuts stand along x or y")
+    return along
+
+
+def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
+    """The statements of nets that keep single cuts that `params`, a
+    block's parameters, hold in their one top-level repeated
+    `ledare.SingleCuts` field, for `Layout.state`, as a layout generator
+    states them before it draws: none where the message has no such field
+    or leaves it empty. A LayoutError for a message with two such fields,
+    or a statement that names no net or gives no reason."""
+    descriptor = params.DESCRIPTOR
+    wanted = ParametersSingleCuts.DESCRIPTOR
+    assert descriptor is not None and wanted is not None
+    fields = [
+        field.name
+        for field in descriptor.fields
+        if field.is_repeated
+        and field.message_type is not None
+        and field.message_type.full_name == wanted.full_name
+    ]
+    if len(fields) > 1:
+        raise LayoutError(
+            f"the parameters have {len(fields)} fields of single cuts "
+            f"({', '.join(fields)}): a block states them in one top-level "
+            "repeated ledare.SingleCuts field"
+        )
+    return tuple(
+        single_cuts(tuple(stated.nets), why=stated.why)
+        for name in fields
+        for stated in getattr(params, name)
+    )
 
 
 def _stated_fields(params: Message) -> list[str]:

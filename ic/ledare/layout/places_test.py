@@ -21,6 +21,7 @@ from ic.ledare.layout import places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.layout import Layout, Native, row, tap
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -38,6 +39,11 @@ from ic.ledare.sim.gradient import Place
 
 PDKS = ("gf180mcuD", "sky130A")
 
+# The pair as a quad: its upper row is 6.03 um from the tap on sky130A,
+# beyond the descriptor's 6 um, so the tests draw it at `fixture_pdk`'s
+# tap distance, as the fingers' places are their subject
+# (decisions/rows.md, "A fixture of Ledare's whose subject isn't the tap
+# distance ...").
 QUAD = (
     row("M1 M2 | M1 M2", name="quad1", sd="up"),
     row("M2 M1 | M2 M1", name="quad2", sd="up"),
@@ -157,9 +163,9 @@ def _extracted(
 class DrawnTest(unittest.TestCase):
     def test_places_are_the_channels_centres_from_the_cells(self) -> None:
         for name in PDKS:
-            pdk = pdk_lib.load(name)
-            block = _pair(pdk)
             for picture, items in (("plain", PLAIN), ("quad", QUAD)):
+                pdk = fixture_pdk(name) if picture == "quad" else pdk_lib.load(name)
+                block = _pair(pdk)
                 cell = _drawn(block, pdk, *items)
                 found = places.drawn(cell, block.package)
                 with self.subTest(pdk=name, picture=picture):
@@ -246,8 +252,8 @@ class ExtractedTest(unittest.TestCase):
     def test_a_resistors_and_a_capacitors_units_are_found_by_their_nets(self) -> None:
         """On SKY130, whose resistors and capacitors vary: each extracted
         unit by the schematic device on its nets, ranked in the netlist's
-        order."""
-        pdk = pdk_lib.load("sky130A")
+        order. The quad draws at `fixture_pdk`'s tap distance."""
+        pdk = fixture_pdk("sky130A")
         block = loaded_pair(NoParameters(), pdk)
         pair_block = _pair(pdk)
         cell = _drawn(pair_block, pdk, *QUAD)

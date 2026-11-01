@@ -2,8 +2,8 @@
 (ic/blocks/power_switch), whose picture states its supplies' widths: the
 widths draw the same graph but for the segments' widths, the lowering
 draws arrays of cuts where the wide wires meet and keeps the contacts'
-vias single, every edit that the edit tools accept keeps its routing, and
-it draws the same under other names, on both PDKs.
+vias at two cuts, every edit that the edit tools accept keeps its
+routing, and it draws the same under other names, on both PDKs.
 """
 
 import unittest
@@ -92,18 +92,28 @@ class PowerSwitchPictureTest(unittest.TestCase):
                     }
                     for cell in cells
                 )
-                # One cut where a column meets a track or a rail at least
+                # Two cuts where a column meets a track or a rail at least
                 # width, vdd's V on the rail between the rows and W on it
-                # and the two tap rows beyond them; arrays with the widths,
-                # on m2 and m3, but at the contacts, whose vias stay single,
-                # and at W's landings, as W, on m4, keeps its least: V's
-                # landing's pads on m2 are sized though vdd has no run there.
-                self.assertEqual(least[("via2", "vvdd")], 2)
-                self.assertEqual(least[("via2", "vdd")], 4)
+                # and the two tap rows beyond them, and at each of vvdd's
+                # contacts; arrays with the widths, on m2 and m3, but at
+                # the contacts, whose vias stay two cuts, and at W's
+                # landings, as W, on m4, keeps its least: V's landing's
+                # pads on m2 are sized though vdd has no run there. On
+                # sky130A, at least width, the lowering keeps most of
+                # vvdd's 60 contacts' vias at one cut (54 of them): it
+                # can't prove a second cut's pads apart from another shape
+                # there.
+                contacts = {"gf180mcuD": 26, "sky130A": 60}[pdk_name]
+                self.assertEqual(least[("via2", "vvdd")], 2 * 2)
+                self.assertEqual(least[("via2", "vdd")], 4 * 2)
                 self.assertGreaterEqual(stated[("via2", "vvdd")], 2 * 9)
-                self.assertGreaterEqual(stated[("via2", "vdd")], 9 + 3)
+                self.assertGreaterEqual(stated[("via2", "vdd")], 9 + 3 * 2)
                 self.assertGreater(stated[("via1", "vdd")], least[("via1", "vdd")])
-                self.assertEqual(stated[("via1", "vvdd")], least[("via1", "vvdd")])
+                self.assertEqual(stated[("via1", "vvdd")], contacts * 2)
+                self.assertEqual(
+                    least[("via1", "vvdd")],
+                    {"gf180mcuD": 26 * 2, "sky130A": 54 + 6 * 2}[pdk_name],
+                )
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         for pdk_name in PDKS:

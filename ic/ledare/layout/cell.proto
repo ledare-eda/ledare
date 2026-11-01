@@ -20,6 +20,7 @@ syntax = "proto3";
 package ledare;
 
 import "ic/ledare/circuit/circuit.proto";
+import "ic/ledare/parameters.proto";
 
 message Library {
   // Sorted by name; names are unique.
@@ -61,6 +62,11 @@ message Geometry {
   // and the checks that compare the cell's devices with the schematic's
   // take a device on a dummy's nets as one (see layout.md, "Checks").
   repeated Device dummies = 4;
+  // The nets whose connections the block states keep single cuts, each
+  // statement with its reason (`Layout.single_cuts`): the redundant cuts'
+  // check takes a single cut on one of them, in this cell, as the block's
+  // stated answer, which the sign-off table names.
+  repeated SingleCuts single_cuts = 5;
 }
 
 // An axis-aligned rectangle, x0 < x1 and y0 < y1, in nm.

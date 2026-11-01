@@ -28,9 +28,12 @@ from ic.ledare.layout.layout import (
     auto,
     frame,
     layout,
+    parameters_single_cuts,
     row,
+    single_cuts,
     tap,
 )
+from ic.ledare.layout.layout_test_pb2 import Stated, TwiceStated
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import RowsError
@@ -132,6 +135,19 @@ def other_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     """Another layout of `inverter`, with the PMOS a micron below its tap."""
     pmos = row("MP", name="pmos", sd="up")
     _routed(layout, pmos, row("MN", name="nmos", sd="down"), top=at_least(1000))
+
+
+@generator(parameters=Stated, ports=_PORTS)
+def stated_inverter(p: Stated, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter at `p.w`, whose parameters state single cuts too."""
+    _inverter(p.w, pdk, netlist)
+
+
+@layout(schematic=stated_inverter)
+def stated_inverter_layout(p: Stated, layout: Layout) -> None:
+    """The inverter's picture, after its parameters' single cuts, which
+    the layout generator states."""
+    inverter_case.draw_inverter(layout)
 
 
 @generator(
@@ -797,6 +813,195 @@ class ShapesTest(unittest.TestCase):
             self.layout.pin("a", "poly", Rect(0, 0, 100, 100))
         self.layout.pin("a", "m2", Rect(0, 0, 100, 100))
         self.assertEqual(self.layout.cell.pins, [Pin("a", "m2", Rect(0, 0, 100, 100))])
+
+
+class CutsTest(unittest.TestCase):
+    """Direct drawing draws one cut unless its call asks for more: `via`,
+    `route` and `connect` take `cuts=2` for two in a row about the point,
+    along `along`, x unless given (decisions/layout_library.md, "Direct
+    drawing draws one cut unless it asks for more, ...")."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+
+    def cuts(self, layout: Layout, layer: str, net: str = "a") -> list[Rect]:
+        return sorted(
+            (s.rect for s in layout.cell.shapes if s.layer == layer and s.net == net),
+            key=lambda r: (r.x0, r.y0),
+        )
+
+    def test_a_via_draws_one_cut_unless_asked(self) -> None:
+        self.layout.via("a", 1000, 2000, "m1", "m3")
+        for layer in ("via1", "via2"):
+            self.assertEqual(len(self.cuts(self.layout, layer)), 1, layer)
+
+    def test_a_via_draws_its_cuts_in_a_row_along_x_unless_given(self) -> None:
+        grid = self.layout.tech.grid
+        for along, axis in ((None, "x"), ("x", "x"), ("y", "y")):
+            with self.subTest(along=along):
+                layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+                layout.via("a", 1000, 2000, "m1", "m3", cuts=2, along=along)
+                for layer, below, above in (
+                    ("via1", "m1", "m2"),
+                    ("via2", "m2", "m3"),
+                ):
+                    first, second = self.cuts(layout, layer)
+                    if axis == "x":
+                        self.assertEqual(first.cy, second.cy)
+                        self.assertGreater(second.x0, first.x1)
+                    else:
+                        self.assertEqual(first.cx, second.cx)
+                        self.assertGreater(second.y0, first.y1)
+                    both = Rect.bounding((first, second))
+                    self.assertLessEqual(abs(both.cx - 1000), grid)
+                    self.assertLessEqual(abs(both.cy - 2000), grid)
+                    # The pads on either side hold both.
+                    for metal in (below, above):
+                        (pad,) = self.cuts(layout, metal)
+                        self.assertTrue(pad.contains(both), (metal, pad, both))
+
+    def test_route_and_connect_draw_the_cuts_asked_for(self) -> None:
+        start = Shape("m1", Rect(0, 0, 2000, 400), "a")
+        self.layout.route("a", start, 4000, "m3", cuts=2, along="y")
+        for layer in ("via1", "via2"):
+            first, second = self.cuts(self.layout, layer)
+            self.assertEqual((first.cx, second.cx), (4000, 4000), layer)
+        layout = Layout(two(units.um(2), self.pdk), self.pdk)
+        x1 = layout.instance("X1", inverter_layout)
+        x2 = layout.instance("X2", inverter_layout)
+        x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
+        layout.connect("a", cuts=2, along="y")
+        # Two cuts on each via down to each block's pin.
+        drawn = [
+            r
+            for r in self.cuts(layout, "via3")
+            if any(i.bbox.x0 <= r.cx <= i.bbox.x1 for i in (x1, x2))
+        ]
+        self.assertEqual(len(drawn), 4)
+        for left, right in ((drawn[0], drawn[1]), (drawn[2], drawn[3])):
+            self.assertEqual(left.cx, right.cx)
+
+    def test_cuts_and_axes_that_it_refuses(self) -> None:
+        start = Shape("m1", Rect(0, 0, 2000, 400), "a")
+        refused: list[tuple[int, str | None, str]] = [
+            (0, None, r"cuts=0: draw one cut or more"),
+            (1, "y", r"along='y' stands cuts in a row: give cuts=2 or more"),
+            (2, "z", r"along='z': cuts stand along x or y"),
+        ]
+        for cuts, along, message in refused:
+            with self.subTest(cuts=cuts, along=along):
+                with self.assertRaisesRegex(LayoutError, message):
+                    self.layout.via("a", 0, 0, "m1", "m2", cuts=cuts, along=along)
+                with self.assertRaisesRegex(LayoutError, message):
+                    self.layout.route("a", start, 4000, "m3", cuts=cuts, along=along)
+                layout = Layout(two(units.um(2), self.pdk), self.pdk)
+                layout.instance("X1", inverter_layout)
+                with self.assertRaisesRegex(LayoutError, message):
+                    layout.connect("a", cuts=cuts, along=along)
+        # A refused call draws nothing.
+        self.assertEqual(self.layout.cell.shapes, [])
+
+
+class SingleCutsTest(unittest.TestCase):
+    """A block states the nets whose connections keep single cuts
+    (`single_cuts`), before `place_rows` or after it, which places the rows
+    again where they stood with their heads on those nets one cut
+    (`_replaced`); its parameters state them for its layout generator
+    (`parameters_single_cuts`); and the layout refuses a statement that
+    can't hold, stating none of those that it is given (routing.md, "Single
+    cuts")."""
+
+    def setUp(self) -> None:
+        # The inverter's picture states no single cuts on sky130A.
+        self.pdk = pdk_lib.load("sky130A")
+
+    def heads(self, layout: Layout) -> list[tuple[str, Rect]]:
+        """The cuts on a, its gates' heads', from poly up to m1."""
+        layers = {c.name for c in layout.tech.stack("poly", "m1")}
+        return sorted(
+            (s.layer, s.rect)
+            for s in layout.cell.shapes
+            if s.layer in layers and s.net == "a"
+        )
+
+    def test_heads_on_a_stated_net_hold_one_cut(self) -> None:
+        heads: dict[str, list[tuple[str, Rect]]] = {}
+        gaps: dict[str, list[int]] = {}
+        for when in ("unstated", "before", "after"):
+            layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+            if when == "before":
+                layout.state(single_cuts("a", why="the test's subject"))
+            native = inverter_case.place_inverter(layout)
+            if when == "after":
+                layout.state(single_cuts("a", why="the test's subject"))
+                native = layout.native_rows
+                assert native is not None
+            heads[when] = self.heads(layout)
+            gaps[when] = [
+                native.rows[i].envelope.y0 - native.rows[j].envelope.y1
+                for i, j in native.adjacent
+            ]
+        self.assertEqual(heads["after"], heads["before"])
+        self.assertLess(len(heads["before"]), len(heads["unstated"]))
+        # Placed again at the gaps at which they stood.
+        self.assertEqual(gaps["after"], gaps["unstated"])
+
+    def test_stated_after_other_drawing_is_refused(self) -> None:
+        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        inverter_case.place_inverter(layout)
+        layout.via("a", 0, 0, "m1", "m2")
+        with self.assertRaisesRegex(
+            LayoutError, "state single_cuts before drawing anything but the rows"
+        ):
+            layout.state(single_cuts("a", why="the test's subject"))
+        self.assertEqual(layout.single_cuts(), ())
+
+    def test_statements_that_it_refuses_state_none(self) -> None:
+        layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
+        stated = single_cuts("bias", why="the test's subject")
+        layout.state(stated)
+        for statement, message in (
+            (single_cuts("nosuch", why="w"), r"nosuch is not a net of"),
+            (single_cuts(("t", "bias"), why="w"), r"bias already keep single cuts"),
+            (
+                single_cuts("x", why="w"),
+                r"x's image under the schematic's symmetry, y, keeps two cuts",
+            ),
+        ):
+            with self.subTest(str(statement)):
+                with self.assertRaisesRegex(LayoutError, message):
+                    layout.state(single_cuts("vss", why="w"), statement)
+                self.assertEqual(layout.single_cuts(), (stated,))
+        for nets, why, message in (
+            ((), "w", r"name a net, or nets, that keep single cuts"),
+            ("t", " ", r"say why the nets keep single cuts"),
+        ):
+            with self.subTest(nets=nets, why=why):
+                with self.assertRaisesRegex(LayoutError, message):
+                    single_cuts(nets, why=why)
+        # A net and its image together hold.
+        layout.state(single_cuts(("x", "y"), why="the test's subject"))
+
+    def test_parameters_state_their_single_cuts(self) -> None:
+        p = Stated(w=units.um(1))
+        p.single_cuts.add(nets=["a"], why="the test's subject")
+        stated = (single_cuts("a", why="the test's subject"),)
+        self.assertEqual(parameters_single_cuts(p), stated)
+        self.assertEqual(parameters_single_cuts(Stated()), ())
+        self.assertEqual(parameters_single_cuts(NoParameters()), ())
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"the parameters have 2 fields of single cuts \(first, second\)",
+        ):
+            parameters_single_cuts(TwiceStated())
+        # The layout generator states them before it draws.
+        drawn = stated_inverter_layout.draw(p, self.pdk)
+        self.assertEqual(drawn.single_cuts(), stated)
+        self.assertEqual(drawn.cell.single_cuts, [(("a",), "the test's subject")])
+        unstated = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        inverter_case.draw_inverter(unstated)
+        self.assertLess(len(self.heads(drawn)), len(self.heads(unstated)))
 
 
 class PassivesTest(unittest.TestCase):

@@ -119,16 +119,18 @@ ground        [─║─── s ───────────────�
 bottom          ↓                           ↓     ↓
 """
 
-# STAGE, but g's pin only G's top wire. With g's pin the whole strap, on
-# sky130A, Magic's extraction with resistor networks gave g 0.80 fF to s,
-# and the extraction without them 0.62 fF, which
+# STAGE, but g's and y's pins only G's and Y's top wires. With g's pin the
+# whole strap, on sky130A, Magic's extraction with resistor networks gave
+# g 0.80 fF to s, and the extraction without them 0.62 fF, which
 # test_extraction_keeps_every_nets_capacitance finds; the straps of
-# inverter_case.py do so too (vdd's 0.90 against 0.80 fF to vss), why is
-# yet to be found.
+# inverter_case.py do so too (vdd's 0.90 against 0.80 fF to vss). With
+# y's pin the whole strap and its vias two cuts, it gave y 1.09 fF to s
+# against 1.02 fF on gf180mcuD, and 1.38 against 1.30 fF on sky130A; with
+# them one cut, the two extractions agree. Why is yet to be found.
 CHAIN = """
                 G               X           Y     S
 top             ↑                           ↑     ↑
-                ║@g                         ║@y↕  ║@s↕
+                ║@g                         ║@y   ║@s↕
                 •━━━━• g.g↑     • x.g↑      ║     ║
                 ║               ║           ║     ║
 nmos          [ ║     s.sd↓     ║        ]  ║     ║  # M1 M2

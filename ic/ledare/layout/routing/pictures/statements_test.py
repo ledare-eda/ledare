@@ -207,12 +207,20 @@ def _block(pdk: pdks.Pdk, *, vdd: bool = False) -> Block:
     return netlist.build("stated", ports + ([supply("vdd")] if vdd else []))
 
 
-def _placed(pdk_name: str, *, vdd: bool = False) -> tuple[Layout, NativeRows]:
+def _placed(
+    pdk_name: str, *, vdd: bool = False, single: Sequence[str] = ()
+) -> tuple[Layout, NativeRows]:
     # Its rows are 7.79 um from their tap on sky130A, which draws them at
     # Magic's 15 um (decisions/rows.md, "A fixture of Ledare's whose subject
-    # isn't the tap distance ...").
+    # isn't the tap distance ..."). The nets of `single` keep single cuts.
     pdk = fixture_pdk(pdk_name)
     layout = Layout(_block(pdk, vdd=vdd), pdk)
+    if single:
+        layout.state(
+            layout_lib.single_cuts(
+                single, why="the test's subject is the routing, not the cuts"
+            )
+        )
     native = layout.place_rows(
         tap("vss", name="top"),
         row("M1", name="pair", sd="down"),
@@ -499,12 +507,16 @@ class SpacingTest(unittest.TestCase):
 
     def test_the_lowering_keeps_the_distance_where_the_nets_face(self) -> None:
         # Without the statement, A stands a spacing from S and T; with it,
-        # twice that, on m2 and m3 alike, in a cell as large.
+        # twice that, on m2 and m3 alike, in a cell as large. ina and vss
+        # keep single cuts, as the subject is the distance, not the cuts:
+        # their second cuts take room that the spacing moves the columns
+        # into, so that with them the spacing widens the cell, and on
+        # sky130A keeps some of their vias at one cut.
         for pdk_name in _PDKS:
             with self.subTest(pdk_name):
                 found = {}
                 for stated in ((), (spacing("ina", "vss", times=2),)):
-                    layout, native = _placed(pdk_name)
+                    layout, native = _placed(pdk_name, single=("ina", "vss"))
                     expansion = _expanded(SHIELDED, stated, native)
                     draw(layout, expansion, native)
                     layout.finish()
@@ -796,13 +808,21 @@ class FinishTest(unittest.TestCase):
 
                 missing = [s for s in shapes if not of_t(s)]
                 found = techniques.unshielded_columns(tech, missing, pins, stated)
-                self.assertTrue(found, found)
+                self.assertTrue(
+                    any("has no m3 on its right" in problem for problem in found),
+                    found,
+                )
+                # On gf180mcuD, the pad on m3 of V's via to the line that
+                # joins it to S and T, its two cuts one above the other,
+                # reaches into A's span, further right than a shield stands.
                 for problem in found:
                     self.assertRegex(
                         problem,
                         r"^shield\(\"ina\", by=\"vss\"\): ina's m3 column at x = \S+ "
-                        r"um has no m3 on its right from y = \S+ to \S+ um, where "
-                        r"vss's should be$",
+                        r"um has (no m3 on its right from y = \S+ to \S+ um, where "
+                        r"vss's should be|vss's m3 on its right, at x = \S+ um, from "
+                        r"y = \S+ to \S+ um, \S+ um from it, where another m3 wire "
+                        r"fits between \(from \S+ um\))$",
                     )
                 # T moved right by room for another wire, landed by a pin.
                 room = tech.width("m3") + 2 * tech.space("m3")
@@ -936,7 +956,9 @@ class FinishTest(unittest.TestCase):
 
     def test_metal_of_a_placed_block_over_a_row_kept_clear(self) -> None:
         # The inverter's z and vdd, which aren't the pair's nets, as the
-        # parent names them.
+        # parent names them: centred on the pair, the span holds the
+        # inverter's m3 columns of them, between its rows, beside its gates'
+        # straps of a, which the parent names ina, the pair's net.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(_parent(pdk), pdk)
         native = layout.place_rows(
@@ -949,10 +971,7 @@ class FinishTest(unittest.TestCase):
         child.move((pair.cx - box.cx) // grid * grid, (pair.cy - box.cy) // grid * grid)
         with self.assertRaisesRegex(
             LayoutError,
-            re.escape(
-                'clear("pair"): m1 of vdd and z and m2 of z and m3 of vdd and z '
-                "crosses its span, its rows"
-            ),
+            re.escape('clear("pair"): m3 of vdd and z crosses its span, its rows\''),
         ):
             layout.finish()
 

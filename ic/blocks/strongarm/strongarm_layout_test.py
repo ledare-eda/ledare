@@ -36,7 +36,7 @@ from ic.blocks.strongarm.strongarm_layout import (
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, parameters_single_cuts
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     clear,
@@ -173,7 +173,8 @@ class FourTracksLayoutTest(unittest.TestCase):
     def test_the_layout_draws_it_where_the_parameters_choose_it(self) -> None:
         # The layout's generator draws the three levels at the parameter
         # files' crossing and the four tracks where `output_crossing`
-        # chooses them, as the variant strongarm_four_tracks does.
+        # chooses them, as the variant strongarm_four_tracks does, with the
+        # nets that it states keep single cuts.
         pdk = pdks.load("sky130A")
         p = params("sky130A")
         self.assertEqual(p.output_crossing, StrongArmParameters.THREE_LEVELS)
@@ -183,6 +184,7 @@ class FourTracksLayoutTest(unittest.TestCase):
         for chosen, draw in ((p, draw_strongarm), (four, draw_four_tracks)):
             with self.subTest(crossing=chosen.output_crossing):
                 layout = Layout(strongarm(chosen, pdk), pdk)
+                layout.state(*parameters_single_cuts(chosen))
                 draw(chosen, layout)
                 self.assertEqual(
                     strongarm_layout.draw(chosen, pdk).cell.shapes,

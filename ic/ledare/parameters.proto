@@ -79,6 +79,23 @@ message MosfetSize {
   int32 multiplier = 4 [default = 1];
 }
 
+// Nets of a block whose connections keep one cut where its layout would
+// draw two, and why, as a block's parameters state them for its variant
+// (decisions/verification.md, "The redundant cuts hold every connection to
+// two cuts ..."): the trade-off made in the open where space or a spec
+// forbids the second cut, which the sign-off table names. A block's
+// parameters hold them in one top-level repeated field, which the layout
+// generator finds by its type and states before it draws
+// (`Layout.state`): the rows' heads and the routing lowering make no room
+// for a second cut on those nets, and the redundant cuts' check takes their
+// single cuts as the block's answer.
+message SingleCuts {
+  // The block's nets.
+  repeated string nets = 1;
+  // Why they keep single cuts.
+  string why = 2;
+}
+
 // Where a port's pin stands along the edge where a parent joins the port
 // (the schematic's `edge` on it): part of the block's layout, stated before
 // any parent exists, so that a parent can place the block for its pins to

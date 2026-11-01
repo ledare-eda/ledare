@@ -69,6 +69,7 @@ from ic.ledare.layout import (
     operating_point,
     verification_pb2,
 )
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import (
     catalogue,
     fixtures,
@@ -370,29 +371,69 @@ class ConformanceTest(unittest.TestCase):
         self.assertGreaterEqual(found["b: diff"], fixtures.UNCONTACTED_NM / 1000)
         self.assertGreaterEqual(found[f"b: {lowest}"], fixtures.STUB_WIDTHS)
 
-    def test_the_redundant_cuts_are_the_pad_s(self) -> None:
-        """The redundant cuts' fixture's one connection by a single cut where
-        more fit is its pad's, between m1 and m2, where Ledare's check
-        answers the hazard: sky130A's x.18, and gf180mcuD's notes on single
-        cuts."""
+    def test_the_redundant_cuts_are_every_single_cut_s(self) -> None:
+        """The redundant cuts' fixture's connections by one cut, where
+        Ledare's check answers the hazard, sky130A's x.18 and gf180mcuD's
+        notes on single cuts, each held whether or not a second fits: its
+        pad's, between m1 and m2, where more fit, and its least NMOS's
+        source's and drain's, a cut each up to m1; its gate's head, two
+        cuts, passes. A second cut on the pad passes it, and the cell's
+        statement that their net keeps single cuts is the answer to them
+        all, which the report lists apart, with no finding."""
         _, signoff, _ = self._reports("redundant_cuts")
-        found = [f for f in signoff.findings if f.hazard == "redundant_cuts"]
+        found = {
+            f.item: f.context for f in signoff.findings if f.hazard == "redundant_cuts"
+        }
         answer = self.answers.redundant_cuts
         if answer.WhichOneof("answer") != "limits":
-            self.assertEqual(found, [])
+            self.assertEqual(found, {})
             self.assertIn("redundant_cuts", [u.hazard for u in signoff.unchecked])
             return
-        via = Tech(self.pdk).cut_between("m1", "m2").name
-        (finding,) = found
-        self.assertEqual(finding.item, f"b: {via}")
-        self.assertIn(f"a connection by one {via}", finding.context)
+        tech = Tech(self.pdk)
+        via = tech.cut_between("m1", "m2")
+        (contact,) = [c for c in answer.limits.cuts if tech.cut(c).above == "m1"]
+        self.assertEqual(sorted(found), sorted([f"b: {via.name}", f"b: {contact}"]))
+        self.assertIn(f"a connection by one {via.name}", found[f"b: {via.name}"])
+        self.assertIn(f"2 connections by one {contact}", found[f"b: {contact}"])
+        self.assertEqual(list(signoff.stated), [])
+        # The fixture's cell with a second cut on the pad, a pitch in from
+        # its one, and with the statement that b keeps single cuts.
+        fixture = fixtures.redundant_cuts(self.pdk)
+        two, stated = (fixture.cell.library(self.pdk.name) for _ in range(2))
+        (top,) = [c for c in two.cells if c.name == two.top]
+        (cut,) = [s for s in top.geometry.shapes if s.layer == via.name]
+        moved = Rect.of(cut.rect).moved(-(via.size_nm + via.space_nm), 0)
+        top.geometry.shapes.add(layer=via.name, net=cut.net, rect=moved.proto())
+        (top,) = [c for c in stated.cells if c.name == stated.top]
+        top.geometry.single_cuts.add(nets=["b"], why="a test's")
+        reports = [
+            main.measure(library, fixture.circuit, self.pdk)
+            for library in (two, stated)
+        ]
+        # With two cuts, the pad's connection passes and the NMOS's are
+        # held; stated, none is held, and the report lists each item apart,
+        # with how many and the statement's reason.
+        self.assertEqual(
+            [
+                [f.item for f in r.findings if f.hazard == "redundant_cuts"]
+                for r in reports
+            ],
+            [[f"b: {contact}"], []],
+        )
+        self.assertEqual(list(reports[0].stated), [])
+        self.assertEqual(
+            [(s.item, s.cuts, s.why) for s in reports[1].stated],
+            sorted(
+                [(f"b: {via.name}", 1, "a test's"), (f"b: {contact}", 2, "a test's")]
+            ),
+        )
 
     def test_the_matched_cuts_are_the_matched_pair_s(self) -> None:
         """The matched cuts' fixture's pair, drawn with the descriptor's
         own metal over its contacts, falls short where Ledare's check answers
-        the hazard, gf180mcuD's CO.6iii: each device's worst contact 20 nm
-        against 0.12 um; the same pair unmatched isn't held; sky130A answers
-        it unchecked."""
+        the hazard, gf180mcuD's CO.6iii: each device's worst contact 5 nm,
+        CO.6's least, against 0.12 um; the same pair unmatched isn't held;
+        sky130A answers it unchecked."""
         _, signoff, _ = self._reports("matched_cuts")
         found = [f for f in signoff.findings if f.hazard == "matched_cuts"]
         answer = self.answers.matched_cuts
@@ -402,9 +443,9 @@ class ConformanceTest(unittest.TestCase):
             return
         self.assertEqual(sorted(f.item for f in found), ["M1: contact", "M2: contact"])
         for finding in found:
-            self.assertAlmostEqual(finding.value, 0.02)
+            self.assertAlmostEqual(finding.value, 0.005)
             self.assertAlmostEqual(finding.limit, 0.12)
-            self.assertAlmostEqual(finding.ratio, 6)
+            self.assertAlmostEqual(finding.ratio, 24)
             self.assertTrue(finding.at_least and finding.may_equal)
         unmatched = fixtures.matched_cuts(self.pdk, matched=False)
         report = main.measure(

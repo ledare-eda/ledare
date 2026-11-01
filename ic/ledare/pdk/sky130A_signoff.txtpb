@@ -125,8 +125,9 @@ contact_coverage {
 # x.18, flagged RR, "Recommended rule at any IP level": "Use redundant mcon,
 # via, via2, via3 and via4"; "Locations where additional vias/contacts can
 # be added to existing single vias/contacts will be identified by this
-# rule". Ledare's check holds each connection by one cut whose two
-# conductors have room for two (ic/ledare/layout/signoff/redundant_cuts.py).
+# rule". Ledare's check holds each connection by one cut, those on the
+# nets that a block states keep single cuts accepted shortfalls (decided by
+# the user, 2026-10-31; ic/ledare/layout/signoff/redundant_cuts.py).
 # capm_via is drawn on via3's layer (70/44), so x.18's via3 holds it too.
 redundant_cuts {
   source: "SkyWater's periphery rules, x.18"

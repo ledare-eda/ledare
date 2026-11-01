@@ -39,6 +39,21 @@ message SignoffReport {
   // So a check of a rule that finds nothing reads as passed, not as one
   // that didn't run.
   repeated string checked = 7;
+  // The redundant cuts' stated answers: the single cuts on nets that the
+  // block states keep them (`single_cuts`), by item, which the check takes
+  // as the block's answer rather than as findings, and the sign-off table
+  // names with the reason.
+  repeated StatedSingleCuts stated = 8;
+}
+
+message StatedSingleCuts {
+  // A net and a cut's layer, as the redundant cuts name their items
+  // ("inn: via1").
+  string item = 1;
+  // How many connections by one cut it has.
+  int32 cuts = 2;
+  // The statement's reason.
+  string why = 3;
 }
 
 // Why a check couldn't measure the cell.

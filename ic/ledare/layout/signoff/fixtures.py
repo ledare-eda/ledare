@@ -392,18 +392,21 @@ def contact_coverage(pdk: Pdk) -> Fixture:
 
 # How long the redundant cuts' fixture draws its pad of m1 and m2, beyond
 # the one cut that joins them and its ends' enclosures, in pitches of that
-# cut: room for as many more.
+# cut: room for as many more, which the check holds the one cut to as it
+# would without it.
 PAD_PITCHES = 3
 
 
 def redundant_cuts(pdk: Pdk) -> Fixture:
-    """A connection by one cut where more fit: the least NMOS over its
-    substrate tap, as the tap contacts' fixture draws it, and its tap's rail
-    run on beyond the tap's end on m1 as a pad, under a pad of m2 as long,
-    the two joined by one cut at the far end, the pads as tall as the rail,
-    which holds a via's pad either way, and as long as the cut, its ends'
-    enclosures and PAD_PITCHES of its pitches. All of the tap's net, so that
-    nothing floats."""
+    """Connections by one cut: the least NMOS over its substrate tap, as
+    the tap contacts' fixture draws it, whose source and drain each join
+    their straps' m1 by one cut (a contact on gf180mcuD, an mcon on
+    sky130A), and its tap's rail run on beyond the tap's end on m1 as a
+    pad, under a pad of m2 as long, the two joined by one cut at the far
+    end, the pads as tall as the rail, which holds a via's pad either way,
+    and as long as the cut, its ends' enclosures and PAD_PITCHES of its
+    pitches, room for more. All of the tap's net, so that nothing
+    floats."""
     netlist = Netlist()
     netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
     block = netlist.build("redundant_cuts", [inp("g")])
@@ -483,9 +486,10 @@ def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
     tap, M1 and M2, moderately matched where `matched`, their sources and
     the tap's rail on one net, their drains and gates ports; drawn as a PDK
     that holds no figure for a matched transistor's cuts draws them, so that
-    the metal over their contacts is the descriptor's own enclosure, 20 nm
-    on gf180mcuD's narrowest side. Both PDKs draw it at `fixture_pdk`'s tap
-    distance, as the tap distance isn't its subject."""
+    the metal over their contacts is the descriptor's own enclosure, 5 nm
+    on gf180mcuD's narrowest side, at a gate head's lower contact. Both
+    PDKs draw it at `fixture_pdk`'s tap distance, as the tap distance isn't
+    its subject."""
     drawn = _unheld(fixture_pdk(pdk.name))
     netlist = Netlist()
     netlist.add("M1", _least(drawn), d="d1", g="g1", s="b", b="b")

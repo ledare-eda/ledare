@@ -16,7 +16,7 @@ top.
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, NativeRows, row, tap
+from ic.ledare.layout.layout import Layout, NativeRows, row, single_cuts, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 
 # The gates strap on m1 to one via between the rows, from which a steps
@@ -69,7 +69,21 @@ bottom          ↓     ↓                      ↓
 
 def place_inverter(layout: Layout) -> NativeRows:
     """The inverter's rows: vdd's tap, MP, MN and vss's tap, from the top,
-    their gaps auto."""
+    their gaps auto. On gf180mcuD, vdd's connections keep single cuts, as
+    the inverter block's do there: the lowering can't prove two cuts' pads
+    at vdd's landing and at y's access on the PMOS apart, and with vdd's
+    one cut, y's hold two."""
+    if layout.pdk.name == "gf180mcuD":
+        layout.state(
+            single_cuts(
+                "vdd",
+                why=(
+                    "the supply's landing and the output's access on the PMOS "
+                    "stand too near for the lowering to prove two cuts' pads "
+                    "apart on both: with vdd's one cut, y's vias hold two"
+                ),
+            )
+        )
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row("MP", name="pmos", sd="up"),

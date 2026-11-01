@@ -103,7 +103,10 @@ picture_explain(
 # //ic/framework_tests:resistor_preamp_picture_test.
 py_test(
     name = "resistor_preamp_layout_test",
-    size = "small",
+    # 46 s alone on 2026-11-01, 29 s of it drawing three other sizes
+    # (test_draws_other_sizes), each lowered again for second cuts: past
+    # small's 60 s under load.
+    size = "medium",
     srcs = ["resistor_preamp_layout_test.py"],
     deps = [
         ":resistor_preamp",

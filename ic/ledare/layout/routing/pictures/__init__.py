@@ -23,5 +23,6 @@ from ic.ledare.layout.routing.pictures.statements import Verdict as Verdict
 from ic.ledare.layout.routing.pictures.statements import clear as clear
 from ic.ledare.layout.routing.pictures.statements import same_metal as same_metal
 from ic.ledare.layout.routing.pictures.statements import shield as shield
+from ic.ledare.layout.routing.pictures.statements import single_cuts as single_cuts
 from ic.ledare.layout.routing.pictures.statements import spacing as spacing
 from ic.ledare.layout.routing.pictures.statements import width as width

@@ -387,7 +387,9 @@ class PlacementTest(unittest.TestCase):
         # frame beside it: the second stage's lower rows reach down to face
         # the wide resistor below the capacitor, which keeps them further
         # than the capacitor keeps its upper rows, so the frames stand
-        # further apart than the gap that the lowering found (apart).
+        # further apart than the gap that the lowering found (apart). Its
+        # gates' heads keep one cut (`single`): two make the stage's rows
+        # taller, which face the resistor as first placed.
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
@@ -400,6 +402,7 @@ class PlacementTest(unittest.TestCase):
                     resistors=resistors,
                     capacitors=capacitors,
                     align="top",
+                    single=("bias", "x"),
                 )
                 gaps = [
                     first.rows[u].envelope.y0 - first.rows[v].envelope.y1
@@ -415,6 +418,7 @@ class PlacementTest(unittest.TestCase):
                     align="top",
                     at=taller,
                     apart=_between(first),
+                    single=("bias", "x"),
                 )
                 self.assertGreater(_between(again)[1], _between(first)[1])
 

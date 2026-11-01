@@ -12,10 +12,10 @@
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
 entries { name: "gf180mcuD bend" drawn { sha256: "a08cdcd08c8932ae2fa7244214e516ab2f6e372ff9417d47b0576abc889a4312" shapes: 61 pins: 4 cells: 1 bbox { x0: -2.5 y0: 0.0 x1: 6.48 y1: 19.92 } } }
-entries { name: "gf180mcuD transition" drawn { sha256: "679ce4817ede0ec07bc1d9f34228b5a56d3f39cd00c21db1182a388cd9b7f830" shapes: 73 pins: 4 cells: 1 bbox { x0: -2.5 y0: 0.0 x1: 6.48 y1: 19.92 } } }
+entries { name: "gf180mcuD transition" drawn { sha256: "df51b30be1914dd6fe920b82b2a10abe904775f5d7c4a75b0714715f7cc71bd7" shapes: 77 pins: 4 cells: 1 bbox { x0: -2.5 y0: 0.0 x1: 6.48 y1: 19.92 } } }
 entries { name: "gf180mcuD branch" drawn { sha256: "19fe6626377bc3f783600fbba38026af3b1ab1466b225c713cc64eaae3355ab1" shapes: 90 pins: 5 cells: 1 bbox { x0: -6.86 y0: 0.0 x1: 6.48 y1: 19.92 } } }
 entries { name: "gf180mcuD dogleg" drawn { sha256: "81d9ff3583b01666fe8e190cdee4de5d2835065de2fb824167e8718e4a479489" shapes: 62 pins: 4 cells: 1 bbox { x0: -2.5 y0: 0.0 x1: 6.48 y1: 19.92 } } }
 entries { name: "sky130A bend" drawn { sha256: "e2dc58d3cd5be5d59d5395a1bc8d29a1c0124966fff5bda3cfd21074e80226fb" shapes: 89 pins: 4 cells: 1 bbox { x0: -2.705 y0: -0.155 x1: 5.56 y1: 24.79 } } }
-entries { name: "sky130A transition" drawn { sha256: "1d6268282fbfd3cbf4e06c477a27d008fe19a2c7dbc755e42b16c54d1e6430bc" shapes: 101 pins: 4 cells: 1 bbox { x0: -2.705 y0: -0.155 x1: 5.56 y1: 24.79 } } }
+entries { name: "sky130A transition" drawn { sha256: "36dd47a605065b9c0bb1dae525ccb13b56ce5e0acdae4c2d3675feb4c47d17a9" shapes: 105 pins: 4 cells: 1 bbox { x0: -2.705 y0: -0.155 x1: 5.56 y1: 24.79 } } }
 entries { name: "sky130A branch" drawn { sha256: "08ddb43783849f8304f0fab38f7683ab76bd72e9784cbcd7c4e5c52bb7872e46" shapes: 132 pins: 5 cells: 1 bbox { x0: -6.745 y0: -0.155 x1: 5.56 y1: 24.79 } } }
 entries { name: "sky130A dogleg" drawn { sha256: "a00ae7bf560bf5e1b99aca84ae22b4141bf3872475f770242506f4059dd1020c" shapes: 90 pins: 4 cells: 1 bbox { x0: -2.705 y0: -0.155 x1: 5.56 y1: 24.79 } } }

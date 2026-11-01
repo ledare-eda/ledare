@@ -88,6 +88,7 @@ from ic.ledare.layout.rows.native import (
 )
 from ic.ledare.layout.techniques import (
     SameMetal,
+    SingleCuts,
     Spaced,
     Stated,
     Widened,
@@ -563,7 +564,14 @@ def draw(
     start = time.perf_counter()
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
+    given = layout.native_rows
     layout.state(*(verdict.statement for verdict in expansion.techniques))
+    replaced = layout.native_rows
+    if native is given and replaced is not None and replaced is not given:
+        # Nets stated to keep single cuts: the rows placed again where they
+        # stood, their heads on those nets one cut (``Layout.state``).
+        native = replaced
+        expansion = replace(expansion, native=native)
     # A spacing's distance on each layer, by this layout's rules, which
     # explain lists.
     expansion = replace(
@@ -1881,6 +1889,12 @@ class _Expander:
                 net: s
                 for s in techniques
                 if isinstance(s, Widened) and not stated_problem(s)
+                for net in s.nets
+            },
+            {
+                net: s
+                for s in techniques
+                if isinstance(s, SingleCuts) and not stated_problem(s)
                 for net in s.nets
             },
         )

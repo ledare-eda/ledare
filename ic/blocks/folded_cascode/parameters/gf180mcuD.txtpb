@@ -100,3 +100,58 @@ bias_current { amperes: 20e-6 }
 # the straps would carry 2.0 mA per um, and 1.0 joined at both alike
 # (README.md, finding 6).
 supply_width { um: 0.9 }
+
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["f1", "f2"]
+  why: "with two cuts on their vias, HiGHS 1.8 calls a solve "
+    "infeasible though the point before it met every row, at every "
+    "seed (proposals/framework_feedback.md, 'HiGHS 1.8 calls some "
+    "feasible solves infeasible')"
+}
+single_cuts {
+  nets: ["nb"]
+  why: "the bias stack's sources and drains on nb are fingers too "
+    "narrow for two contacts"
+}
+single_cuts {
+  nets: ["out"]
+  why: "with two cuts on its vias, HiGHS 1.8 calls a solve infeasible "
+    "though the point before it met every row, at every seed "
+    "(proposals/framework_feedback.md, 'HiGHS 1.8 calls some "
+    "feasible solves infeasible')"
+}
+single_cuts {
+  nets: ["p1", "p2"]
+  why: "two cuts' pads on their vias can't be proven apart from the "
+    "shapes beside them, and the room for the rest makes the cell "
+    "3540.51 um^2 rather than 3417.68 um^2"
+}
+single_cuts {
+  nets: ["pb"]
+  why: "two cuts' pads on its vias can't be proven apart from the "
+    "shapes beside them"
+}
+single_cuts {
+  nets: ["tail"]
+  why: "two cuts' pads on its vias can't be proven apart from the "
+    "shapes beside them, nor then the inputs' and bp's"
+}
+single_cuts {
+  nets: ["vss"]
+  why: "with two cuts on its vias, HiGHS 1.8 calls a solve infeasible "
+    "though the point before it met every row, at every seed "
+    "(proposals/framework_feedback.md, 'HiGHS 1.8 calls some "
+    "feasible solves infeasible')"
+}
+single_cuts {
+  nets: ["x"]
+  why: "with two cuts on its vias, HiGHS 1.8 calls a solve infeasible "
+    "though the point before it met every row, at every seed "
+    "(proposals/framework_feedback.md, 'HiGHS 1.8 calls some "
+    "feasible solves infeasible')"
+}
