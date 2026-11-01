@@ -109,7 +109,10 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
     """The same metal over the gates of matched devices ``members``, a
     group of the schematic's that asks for it, by ``coverage``: "none", no
     metal of any net over any member's gate, which the lowering keeps its
-    metal off: ``Layout``'s ``same_metal``, refused with a PictureError."""
+    metal off; "equal", the same share of each member's gate area under
+    each metal, which it places the columns and tracks that cross them
+    for:
+    ``Layout``'s ``same_metal``, refused with a PictureError."""
     try:
         return layout_lib.same_metal(*members, coverage=coverage)
     except layout_lib.LayoutError as error:
@@ -548,8 +551,11 @@ def _same_metal(traced: Traced, statement: SameMetal) -> Verdict:
     """The same metal holds in a picture if each member is a device of its
     rows of transistors: the picture shows no gate, nor where along a row a
     column crosses it, so the lowering keeps its metal off the members'
-    gates, and finish checks the cell. What the picture draws within those
-    rows' brackets, which the lowering keeps off the gates, is listed."""
+    gates, or with equal coverage places the columns and tracks that cross
+    their rows so that each member's share under each metal is the same,
+    and finish checks the cell. What the picture draws within those rows'
+    brackets, which the lowering keeps off the gates or places over them,
+    is listed."""
     p, native = traced.picture, traced.native
     bands = {band.name: band for band in p.bands}
     held: dict[str, list[str]] = {}
@@ -563,10 +569,13 @@ def _same_metal(traced: Traced, statement: SameMetal) -> Verdict:
                 held.setdefault(member, []).append(declaration.name)
     rows = list(dict.fromkeys(name for names in held.values() for name in names))
     members = _listed(list(statement.members))
+    where = f", in {_listed(rows)}," if rows else ""
     asks = (
-        f"no metal of any net over the gates of {members}"
-        + (f", in {_listed(rows)}," if rows else "")
-        + " which the lowering keeps its metal off"
+        f"no metal of any net over the gates of {members}{where} which the "
+        "lowering keeps its metal off"
+        if statement.coverage == "none"
+        else f"the same share of the gates of {members}{where} under each metal, "
+        "which the lowering places the columns and tracks across them for"
     )
     problems = [
         f"{member} is in no row of transistors"

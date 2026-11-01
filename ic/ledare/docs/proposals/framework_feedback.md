@@ -473,52 +473,38 @@ history.
   group states its preset by name and version, which the checkers expand,
   so that a rule added to a level reruns the matching checks alone; or
   intents that no netlist reads kept out of a module's hash.
-- **Where metal must cross a matched group's gates, nothing holds each
-  member's coverage alike** (!304; narrowed by !320, which keeps metal off
-  a group's gates, `same_metal(..., coverage="none")`). The matching
-  test's same metal holds the fractions of each member's gate area under
-  each metal to 1 % of each other, and where the picture's columns must
-  cross the members' rows, no place keeps them off, so what covers each
-  member is wherever the columns fall. The folded cascode's tail diode
-  MB3, two fingers without `m3` of their own, is 42.9 % covered, by
-  `bnc`'s column over 0.24 µm of each finger's 0.56 µm, and M0 21.3 %, all
-  `m3`: `vss`'s straps 8.04 %, `vdd`'s 5.65 %, `ibias`'s 2.38 %, `inn`'s
-  and `inp`'s 2.08 % each, `tail`'s columns 0.74 %, `x`'s and `out`'s
-  0.15 % each; `coverage="none"` refuses it, as the supplies' straps,
-  0.9 µm wide, fit between none of M0's gates and the picture holds them
-  over its row. Wider straps bring M0 nearer, not to it: at 1.43 µm, the
-  widest that draws, it is 29.6 %, for 3.8 % more area, and matching MB3
-  would take about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm,
-  which needs the straps beyond the mirror's and the NMOS cascodes' drain
-  accesses. *Proposal:* `coverage="equal"`, each member covered by the
-  same fraction on each layer, within the test's 1 %, the lowering placing
-  the columns that must cross, and the picture drawing any metal that
-  balances them, as the lowering moves metal but never adds it.
-- **A conflict of the same metal's choices that no one choice shows is
-  the solver's to narrow, to its budget's end** (!320). Before its solve,
-  the lowering propagates the choices that keep metal off a matched
-  group's gates over the differences, an option that they rule out left
-  out and a choice left one option taking it, which finds a choice that
-  no option holds at once, with each option's rows and what rules each
-  out: the StrongARM's clock column on sky130A, 9 lines in 0.3 s. Where
-  no choice is left without an option, the solver narrows the conflict by
-  deletion, every choice's binaries among the rows, and the room between
-  the rows, which since !320's review replays every choice whole, solves
-  them again: the mirror bank's refusal, whose ground collectors run
-  along its rows and whose outputs' vias stand over its gates either side
-  of the axis, took 172 s and 177 CPU s on sky130A and 156 s and 177 CPU s
-  on gf180mcuD, the solver's 60 CPU s budget running out with 636 of
-  1625 and 239 of 1325 rows left (before the review's fix, 81.5 s on
-  sky130A for 83 lines, and on gf180mcuD 112.7 s, the budget out with 282
-  rows left, or, at a load of 2 to 10, 76.5 s and 128 CPU s for 176
-  lines: the figures depend on the machine and its load). Propagating
-  over the mirror images' sums too, by each variable's least and greatest
-  (tried for !320's sequel, not kept), rules out none of the bank's 392
-  options beyond the 264 that the differences do: its conflict is
-  combinatorial, several per-gate choices of its outputs' vias, joined by
-  mirror images and half turns, none forced alone. *Proposal:* probe each
-  option, taking it and propagating, or search, either at a cost not yet
-  measured.
+- **A conflict of the same metal's choices that no one choice shows is the
+  solver's to narrow, to its budget's end** (!320). Before its solve, the
+  lowering propagates the choices that keep metal off a matched group's
+  gates over the differences, an option that they rule out left out and a
+  choice left one option taking it, which finds a choice that no option
+  holds at once, with each option's rows and what rules each out: the
+  StrongARM's clock column on sky130A, 9 lines in 0.3 s. Where no choice
+  is left without an option, the solver narrows the conflict by deletion,
+  every choice's binaries among the rows, and the room between the rows,
+  which since !320's review replays every choice whole, solves them again:
+  the mirror bank's refusal, whose ground collectors run along its rows
+  and whose outputs' vias stand over its gates either side of the axis,
+  took 172 s and 177 CPU s on sky130A and 156 s and 177 CPU s on
+  gf180mcuD, the solver's 60 CPU s budget running out with 636 of 1625 and
+  239 of 1325 rows left (before the review's fix, 81.5 s on sky130A for
+  83 lines, and on gf180mcuD 112.7 s, the budget out with 282 rows left,
+  or, at a load of 2 to 10, 76.5 s and 128 CPU s for 176 lines: the
+  figures depend on the machine and its load). Propagating over the mirror
+  images' sums too, by each variable's least and greatest (tried for
+  !320's sequel, not kept), rules out none of the bank's 392 options
+  beyond the 264 that the differences do: its conflict is combinatorial,
+  several per-gate choices of its outputs' vias, joined by mirror images
+  and half turns, none forced alone. Replaying whole, for the room, only
+  the choices whose options relate a y (weighed for !324, not built) isn't
+  sound where a choice relates both: one side of each gate, left, right,
+  below or above, ties its x options to its y ones by its binaries' sum,
+  so a choice of x alone can rule out another's x options and leave it a y
+  one, which the room then needs. Nor would it shorten the bank's refusal,
+  whose choices all relate a y: on gf180mcuD 46 of its 52 one side of each
+  gate and 6 below or above its rows, on sky130A 106 and 6 of 112.
+  *Proposal:* probe each option, taking it and propagating, or search,
+  either at a cost not yet measured.
 - **Where the differences contradict as the rows stand, the room leaves
   the same metal out** (!320; by reading, not measured). The lowering
   finds the shapes that could cover a matched group's gates, and the
@@ -526,9 +512,27 @@ history.
   without an answer, so it then states no choice, and the room that the
   error asks for is the least for the rest: the rows are placed again
   there, and the next lowering, which states the choices, may need more
-  room, and a lowering more. *Proposal:* for the room alone, the choices
-  of every shape that its extent could stand over a gate, found without
-  the differences.
+  room, and a lowering more. Equal coverage's shares (!324) the room
+  leaves out always, as `Constraints.transient` states them for the solve
+  alone, so a refusal of the shares that more room would lift reports the
+  room that the rest needs. *Proposal:* for the room alone, the choices of
+  every shape that its extent could stand over a gate, found without the
+  differences; and the shares' rows made again on the freed rows.
+- **HiGHS 1.8 calls some feasible solves infeasible** (!324). With equal
+  coverage's rows on the folded cascode, its presolve, and without it the
+  cuts at its root, called four tie-breaks infeasible though the point
+  before them met every row, which a check of that point alone confirmed,
+  at its own seed every time, whichever of three forms held the shares; at
+  other seeds it found the point. A solve after the first is now tried
+  again with five other seeds, which can't change the layout, but a later
+  solve could fail at every seed, and a first solve that it wrongly called
+  infeasible would be narrowed as a conflict, which no such check catches.
+  HiGHS 1.10.0, 1.11.0, 1.12.0 and 1.15.1 (through highspy) solve all four
+  at their own seed and at seeds 1 to 5, with and without presolve; 1.9.0
+  still fails with presolve; scipy 1.16.1 vendors 1.8.0 and 1.18.1, the
+  latest, 1.12.0. *Proposal:* highspy from 1.10 up for `metric.py` alone,
+  or scipy 1.18.1, a wider bump that reaches the simulations, measured on
+  every block either way; the seeds dropped if none needs them.
 - **A tap row draws one row of contacts** (!301). GF180MCU's LU.7 holds a
   region's tap contacts against its channels' area, which grows with a
   row's width as well as its length, where a tap's contacts grow with its

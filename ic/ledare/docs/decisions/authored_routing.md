@@ -58,13 +58,14 @@ adopting blocks without their own qualification.
 spatial orders, transforms, metric constraints and geometry lowering. Explicit
 metal layers, topology and obstacle-side choices stay above lowering, but
 for the side of a matched device's gate that a shape stands on where a
-statement of the same metal keeps the routing off the gates, which the
+statement of the same metal keeps the routing off the gates, and where
+along a row of them a shape crosses where it covers them alike, which the
 metric solve chooses as it chooses a coordinate ("A statement of the same
-metal over a matched group's gates, ..."); bounded
-metric solving assigns coordinates, and clearance proofs use the original
-constraints, with each such choice's option that the solve's point stands
-in (`Constraints.settle`), rather than an optimizer's selected solution.
-Names remain inspectable
+metal over a matched group's gates, ...", and "... by equal coverage,
+..."); bounded metric solving assigns coordinates, and clearance proofs
+use the original constraints, with each such choice's option that the
+solve's point stands in (`Constraints.settle`), rather than an optimizer's
+selected solution. Names remain inspectable
 while layout Python uses typed object references. Thin imports preserve the active
 research entry points, but the production dependency graph excludes experiments,
 blocks, baseline-generation workflows and private row reconstruction. *Rejected:*
@@ -562,23 +563,38 @@ or compaction to avoid a timeout, or treating scheduling failures as stable
 unsupported parameter cases in goldens.
 
 **Only the solver without presolve calls a metric solve infeasible or
-unbounded.** HiGHS's presolve can call feasible rows infeasible, depending on
-the objective: with layered orders, it did so for one of the SKY130 bank's
-tie-breaks, though the tie-break before it had found a point that met every
-row, and without presolve the solver found the optimum. So a solve that
-presolve calls infeasible or unbounded is solved again without it, as an
-ambiguous verdict already was, and only that verdict counts: infeasible raises
-`ConstraintError`, and unbounded leaves a clearance unproven, for which `draw`
-adds an order. It costs a second solve only then; no picture block's lowering
-gets an unbounded verdict from presolve. Every solve after the first, and every
-clearance query, has rows that a point already found meets: the extent's solve
-and each tie-break the point before it, a query the chosen coordinates. So an
-infeasible verdict there is the solver's fault, and raises a `LayoutError`
-naming the solve or the query, not `ConstraintError`. *Rejected:* presolve off
-for every solve (every lowering slower, for a rare failure);
-taking the previous tie-break's point when the next one fails (the solver's
-path would fix the coordinates, not the tie-break); changing the bank's
-picture or orders to avoid it (its constraints held).
+unbounded, and a solve after the first that it calls infeasible is tried
+again with other seeds of its own.** HiGHS's presolve can call feasible
+rows infeasible, depending on the objective: with layered orders, it did
+so for one of the SKY130 bank's tie-breaks, though the tie-break before it
+had found a point that met every row, and without presolve the solver
+found the optimum. So a solve that presolve calls infeasible or unbounded
+is solved again without it, as an ambiguous verdict already was, and only
+that verdict counts: infeasible raises `ConstraintError`, and unbounded
+leaves a clearance unproven, for which `draw` adds an order. It costs a
+second solve only then; no picture block's lowering gets an unbounded
+verdict from presolve. Every solve after the first, and every clearance
+query, has rows that a point already found meets: the extent's solve and
+each tie-break the point before it, a query the chosen coordinates. So an
+infeasible verdict there is the solver's fault. HiGHS 1.8 gave one without
+presolve too, by the cuts at its root, for four tie-breaks of the folded
+cascode's equal coverage, at its own seed every time, and found the point
+at other seeds; so a solve after the first is tried again with each of
+five other seeds (`metric._SEEDS`). That can't change the layout: each
+tie-break's optimum is unique, the least of its variable with those before
+it fixed, and `settle` reads only the coordinates, not which point of the
+optima the solver took. Where every seed fails, or a query fails, it
+raises a `LayoutError` naming the solve or the query, not
+`ConstraintError`. *Rejected:* for now, a later HiGHS (1.10.0, 1.11.0,
+1.12.0 and 1.15.1, through highspy, solve all four at their own seed and
+at seeds 1 to 5, with and without presolve; 1.9.0 still fails with
+presolve; scipy 1.18.1, the latest, vendors 1.12.0): a change of its own,
+measured on every block (framework_feedback.md, "HiGHS 1.8 calls some
+feasible solves infeasible"); presolve off for every solve (every lowering
+slower, for a rare failure); taking the previous tie-break's point when
+the next one fails (the solver's path would fix the coordinates, not the
+tie-break); changing the bank's picture or orders to avoid it (its
+constraints held).
 
 **The metric solve breaks its ties in the graph's order.** Among the
 objective's optima (wire length, then the cell's extent), `IntegerMetric.solve`
@@ -1078,8 +1094,9 @@ gate does to its channel's stress and hydrogen passivation.
   same metal; `Layout.state`, which `draw` calls, refuses another set of
   devices, a member that isn't a MOSFET, and a group that doesn't ask
   for it, as a technique serves an intent of the schematic's. `coverage`
-  is how it holds: `"none"`, nothing over any member's gate, the one
-  built; equal coverage, where metal must cross, is to come.
+  is how it holds: `"none"`, nothing over any member's gate, or
+  `"equal"`, the same share of each member's gates under each conductor
+  ("A statement of the same metal by equal coverage, ...").
 - **What metal counts.** What the matching test's same metal reads, so
   that a statement held is one that it passes: every conductor that it
   reads over a gate (`li`, the metals and a MIM capacitor's top plate,
@@ -1156,6 +1173,80 @@ listing would go: the StrongARM's pair's collectors cover 23.3 % of each
 member's gates on gf180mcuD, which the statement moves off for 5.7 % of
 the cell's area, where the pair passes the same metal and no unrelated
 metal without it).
+
+**A statement of the same metal by equal coverage, `same_metal(*members,
+coverage="equal")`, has the solve place the metal that crosses the
+members' gates so that each member's share under each conductor is within
+the matching test's 1 % of the others'; the lowering adds no metal.**
+Where the picture's metal must cross a matched group's rows, keeping it
+off can't hold (the folded cascode's supplies' straps fit between none of
+M0's gates: its README, Matching). The matching test's same metal, which
+holds GF180MCU's MP.5 (identical surroundings) for a group from moderate
+up, asks only that the shares match, layer by layer. What counts is what
+counts for `"none"`: every conductor that the test reads, of any net, the
+members' own included, as the union over each gate.
+
+- **The lowering** takes, for each band of the members' gates (one row's,
+  of one extent in y), each shape that could cover them and whose extent
+  is fixed: one of a fixed width whose overlap with the gates in y the
+  differences fix, a column across the row or one that ends at a point in
+  it, it places along x, from the gates' frame; one of a fixed height
+  whose overlap with each gate in x they fix, a track along the row, along
+  y, from their row. Its area over a member's gates is then linear in
+  where it stands between the points where an edge of it meets an edge of
+  a gate: which of those places it stands in is a binary each, of which
+  one holds, and how far into it a variable from 0 to the place's width
+  there and 0 elsewhere, in which where it stands and the area are linear
+  (the multiple-choice form of a piecewise linear function, whose linear
+  relaxation is the hull of its graph); a place's rows weigh its binary by
+  its width and its start, which are as large as the drawing's extent
+  where the differences leave the shape a side open. A row for each pair
+  of members and conductor holds their shares within 1 % of each other,
+  each member's area times the other's gate area, over the gate areas'
+  greatest common divisor: integers, so the solve holds it exactly. What
+  stands over the gates before the routing is a constant of the row; any
+  other shape is kept off them, as for `"none"`.
+- **What stays out.** The rows and their variables are transient
+  (`Constraints.transient`): the variables break no tie, the tie-breaks
+  fix them once they have fixed the shape's coordinate, which determines
+  them (`IntegerMetric`'s `determined`), `settle` drops them, and the room
+  between the rows leaves them out, so a refusal of the shares that more
+  room would lift reports the room that the rest needs. The solve counts
+  each shape's area alone, so two shapes on one conductor that overlap
+  over a gate count twice; a check after the solve measures the union, as
+  the test does, and refuses where the shares part.
+- **The solver.** HiGHS 1.8 calls some of these rows' tie-breaks
+  infeasible though the point before met them; they are tried again with
+  other seeds ("Only the solver without presolve calls a metric solve
+  infeasible or unbounded, ...").
+- **`expand`** checks the members as for `"none"`, and explain lists what
+  crosses their rows; **`finish`** checks the drawn cell's shares
+  (`techniques.unequal_metal`).
+- **Its conflicts** are the solve's to narrow: the shares' rows and the
+  places that the differences leave each shape, each row whole, its
+  binaries as terms (`metric.BINARY`).
+
+*Rejected:* metal that the lowering adds over the less covered member, of
+its own net or floating, as practitioners match coverage with dummy metal
+(it couples the gates to the dummy's net, or a floating piece to its
+neighbours, which extraction then reads as a net of its own, and takes
+room that the chip's fill would use and the picture doesn't show: the
+lowering moves metal and never adds it, so a picture that wants dummy
+metal draws it); a shield over every member, which practitioners lay to
+cover a group alike (it evens one of the seven conductors that the test
+reads); each finger covered alike (stricter than the test, which reads a
+member's share); the shares as a preference among the optima (it holds no
+tolerance; "The metric solve breaks its ties in the graph's order"); the
+shares checked after the solve and the solve tried again with other places
+(a search, which the lowering doesn't do: "A statement of the same metal
+over a matched group's gates, ..."); the places' rows relaxed by a large
+number with a variable for each member's area, and the incremental form, a
+variable for each place filled before the next begins (HiGHS 1.8 failed on
+both as on this one, and the large number weakens the relaxation); the
+solver's feasibility tolerances tightened (it found the point in one draw
+and lost another); the places settled from the first solve's point before
+the tie-breaks (where the point stands among the optima is the solver's
+path, and the tie-breaks would no longer decide it).
 
 ## Routing pictures
 

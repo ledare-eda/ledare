@@ -14,8 +14,9 @@ all hold, each of them needed (see Conflict).
 from __future__ import annotations
 
 import re
+import warnings
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from math import gcd, lcm
 from time import monotonic, process_time
@@ -36,6 +37,10 @@ class Row:
     # The routing objects that ``reason`` names, as it names them, so that a
     # report can say where each is drawn (Conflict.describe).
     names: tuple[str, ...] = ()
+    # What the row's bounds and coefficients count, where they aren't
+    # lengths in grid units, which a report gives in um: a report then
+    # gives them as they are, in this.
+    unit: str = ""
 
     def value(self, values: Mapping[str, int]) -> int:
         return sum(values[n] * c for n, c in self.terms)
@@ -49,6 +54,17 @@ _SHOWN = 30
 # (Constraints.one_of): no tie-break is solved for them, and a report
 # shows an option's row as the relation that it states there.
 CHOICE = "$choice."
+
+# The prefix of other binaries, of rows that aren't a choice's options
+# (Constraints.transient): from 0 to 1, as a choice's are, but a report
+# shows their rows whole, each binary a term of them.
+BINARY = "$binary."
+
+
+def binary(name: str) -> bool:
+    """Whether ``name`` is a binary's: a choice's (CHOICE) or another's
+    (BINARY)."""
+    return name.startswith((CHOICE, BINARY))
 
 
 @dataclass(frozen=True)
@@ -72,9 +88,10 @@ class Conflict:
     of: int
     stopped: str = ""
     off_grid: bool = False
-    # Whether rows of choices are among them (Constraints.one_of), each
-    # option of which another row rules out: they hold with fractions of
-    # options taken, so neither a sum nor the grid shows why.
+    # Whether binaries are among them, of choices (Constraints.one_of),
+    # each option of which another row rules out, or others (BINARY): they
+    # hold with fractions of binaries, so neither a sum nor the grid shows
+    # why.
     chooses: bool = False
 
     @property
@@ -104,10 +121,14 @@ class Conflict:
                 f"{self.stopped} while narrowing them down: {these} of its "
                 f"{self.of} {hold}, but not all of them may be needed"
             )
-        elif self.chooses:
+        elif self.chooses and any(
+            n.startswith(CHOICE) for r in self.rows for n, _ in r.terms
+        ):
             head = (
                 f"{these} {hold}, whichever of its options each choice among them takes"
             )
+        elif self.chooses:
+            head = f"{these} {hold}, with each binary among them 0 or 1"
         elif self.off_grid:
             head = (
                 f"{these} {hold} on the {self.grid} nm grid, though "
@@ -431,7 +452,9 @@ def _located(
 def _relation(row: Row, factor: int, grid: int) -> str:
     """What ``row`` states, on the side that ``factor`` takes, or on both
     where it is 0, in um: ``p >= q + 0.28 um`` for a difference, ``p <= 1.23
-    um`` for a bound, ``a + b = 4.156 um`` for a sum."""
+    um`` for a bound, ``a + b = 4.156 um`` for a sum; a choice's option's
+    row as the relation that it states there; and a row of other binaries,
+    or of another unit, whole (``_whole_row``)."""
     chosen = [(n, k) for n, k in row.terms if n.startswith(CHOICE)]
     if chosen and len(chosen) == len(row.terms):
         # A choice's sum of its binaries: one of its options holds, each
@@ -444,6 +467,8 @@ def _relation(row: Row, factor: int, grid: int) -> str:
         rest = tuple(t for t in row.terms if not t[0].startswith(CHOICE))
         side = Row(rest, row.lower - k, None, row.reason, row.names)
         return f"{_relation(side, max(factor, 1), grid)} (option {_option(name)})"
+    if row.unit or any(binary(n) for n, _ in row.terms):
+        return _whole_row(row, grid)
     equal = row.upper is not None and row.lower == row.upper
     if factor == 0 and row.upper is not None and not equal:
         return (
@@ -465,10 +490,37 @@ def _relation(row: Row, factor: int, grid: int) -> str:
     return f"{_expression(row.terms)} {op} {_um(bound * grid)} um"
 
 
-def _option(binary: str) -> str:
-    """The number of the option of a choice's ``binary``, from 1, as a
+def _whole_row(row: Row, grid: int) -> str:
+    """``row`` with both of its bounds, each binary a term: in um, a
+    binary's coefficient a length, where its bounds are lengths; as they
+    are, followed by its unit, where they aren't; and as they are where
+    its terms are all binaries, a count of those that hold."""
+    lengths = not row.unit and not all(binary(n) for n, _ in row.terms)
+    words = []
+    for i, (name, k) in enumerate(row.terms):
+        sign = ("-" if k < 0 else "") if i == 0 else (" - " if k < 0 else " + ")
+        if lengths and binary(name):
+            factor = f"{_um(abs(k) * grid)} um "
+        else:
+            factor = "" if abs(k) == 1 else f"{abs(k)} "
+        words.append(f"{sign}{factor}{name}")
+    expression = "".join(words) or "0"
+    unit = f" ({row.unit})" if row.unit else ""
+
+    def bound(value: int) -> str:
+        return f"{_um(value * grid)} um" if lengths else str(value)
+
+    if row.upper is None:
+        return f"{expression} >= {bound(row.lower)}{unit}"
+    if row.upper == row.lower:
+        return f"{expression} = {bound(row.lower)}{unit}"
+    return f"{bound(row.lower)} <= {expression} <= {bound(row.upper)}{unit}"
+
+
+def _option(name: str) -> str:
+    """The number of the option of a choice's binary ``name``, from 1, as a
     report numbers it: its last part, from 0 (Constraints.one_of)."""
-    return str(int(binary.rsplit(".", 1)[1]) + 1)
+    return str(int(name.rsplit(".", 1)[1]) + 1)
 
 
 def _expression(terms: Sequence[tuple[str, int]]) -> str:
@@ -480,9 +532,23 @@ def _expression(terms: Sequence[tuple[str, int]]) -> str:
     return "".join(words) or "0"
 
 
+# Variables that others determine, wherever a point meets the rows: the
+# others, and these. Where the point could stand otherwise with the others
+# where they are, it doesn't change what the rows allow the rest.
+Determined = tuple[tuple[str, ...], tuple[str, ...]]
+
+
+# The solver's seeds that a solve after the first is tried again with, where
+# the solver calls rows that the point before met infeasible: HiGHS 1.8,
+# by its presolve and by the cuts at its root, did so for tie-breaks of the
+# folded cascode's equal coverage (Constraints.transient), and with other
+# seeds found a point.
+_SEEDS = (1, 2, 3, 4, 5)
+
+
 def _bounds(names: Sequence[str]) -> Bounds:
-    """Each of ``names`` unbounded, but a choice's binary, from 0 to 1."""
-    chosen = np.array([n.startswith(CHOICE) for n in names], dtype=bool)
+    """Each of ``names`` unbounded, but a binary, from 0 to 1."""
+    chosen = np.array([binary(n) for n in names], dtype=bool)
     return Bounds(np.where(chosen, 0.0, -np.inf), np.where(chosen, 1.0, np.inf))
 
 
@@ -496,13 +562,7 @@ class _Unsettled(Exception):
 
 def _at_origin(row: Row) -> Row:
     """``row`` with the origin, ``$zero``, at 0."""
-    return Row(
-        tuple((n, k) for n, k in row.terms if n != "$zero"),
-        row.lower,
-        row.upper,
-        row.reason,
-        row.names,
-    )
+    return replace(row, terms=tuple((n, k) for n, k in row.terms if n != "$zero"))
 
 
 _Half = tuple[tuple[tuple[str, int], ...], int, str]
@@ -527,7 +587,7 @@ def _constraints(rows: Sequence[Row]) -> list[Row]:
                 continue
             if opposite in halves:
                 seen.add(_half(row.terms, row.lower, row.reason))
-                row = Row(row.terms, row.lower, row.lower, row.reason, row.names)
+                row = replace(row, upper=row.lower)
         merged.append(row)
     return merged
 
@@ -677,10 +737,16 @@ class _Settled:
     """Which variables a metric solve's rows and the rows that it has fixed
     so far settle, for its tie-breaks (``IntegerMetric.solve``): those that
     equalities fix, once all but one of an equality's variables are fixed,
-    the origin first; and, of any other, the lower bound that its
+    the origin first, and those that others determine, once those are
+    (``determined``); and, of any other, the lower bound that its
     differences from fixed variables give."""
 
-    def __init__(self, rows: Sequence[Row], fixed: Sequence[Row]) -> None:
+    def __init__(
+        self,
+        rows: Sequence[Row],
+        fixed: Sequence[Row],
+        determined: Sequence[Determined] = (),
+    ) -> None:
         # The variables of each equality: a row whose bounds are equal, or
         # two differences b - a >= d and a - b >= -d.
         equalities: list[set[str]] = []
@@ -712,10 +778,23 @@ class _Settled:
                 self._of.setdefault(name, []).append(i)
         # How many variables of each equality aren't fixed yet.
         self._open = [len(names) for names in equalities]
+        # The variables that others determine, as a point stands
+        # (IntegerMetric's ``determined``), and how many of those aren't
+        # fixed yet.
+        self._determined = [tuple(after) for _, after in determined]
+        self._by: dict[str, list[int]] = {}
+        for i, (before, _) in enumerate(determined):
+            for name in before:
+                self._by.setdefault(name, []).append(i)
+        self._unfixed = [len(set(before)) for before, _ in determined]
         self._fixed: set[str] = set()
         for i, names in enumerate(equalities):
             if len(names) == 1:
                 self.fix(next(iter(names)))
+        for i, count in enumerate(self._unfixed):
+            if count == 0:
+                for name in self._determined[i]:
+                    self.fix(name)
 
     def fixes(self, name: str) -> bool:
         return name in self._fixed
@@ -733,6 +812,10 @@ class _Settled:
                 self._open[i] -= 1
                 if self._open[i] == 1:
                     pending.extend(self._equalities[i] - self._fixed)
+            for i in self._by.get(found, ()):
+                self._unfixed[i] -= 1
+                if self._unfixed[i] == 0:
+                    pending.extend(self._determined[i])
 
     def values(self, values: Mapping[str, int]) -> dict[str, int]:
         """The fixed variables' ``values``, as a point that meets every row
@@ -757,12 +840,17 @@ class IntegerMetric:
         *,
         grid: int = 1,
         choices: Collection[str] = (),
+        determined: Sequence[Determined] = (),
     ) -> None:
         self.names = tuple(sorted(names))
         self.rows = tuple(rows)
         # The binaries of the choices that the rows make, which follow from
         # the coordinates and break no tie (Constraints.one_of).
         self.choices = frozenset(choices)
+        # Variables that others determine, as a point stands: once those
+        # are fixed, the tie-breaks fix these where the point has them
+        # (Constraints.transient).
+        self.determined = tuple(determined)
         # The size of a unit, in nm, for reports.
         self.grid = grid
         # While narrowing a conflict, the rows that can't all hold so far.
@@ -806,6 +894,7 @@ class IntegerMetric:
         objective: Mapping[str, int],
         fixed: Sequence[Row] = (),
         given: Mapping[str, int] | None = None,
+        seed: int | None = None,
     ) -> dict[str, int] | None:
         """The values that minimize ``objective`` subject to the rows and
         ``fixed``; None where it is unbounded. With ``given``, the values of
@@ -814,7 +903,9 @@ class IntegerMetric:
         them, and the rows that they leave constant are left out: the rows
         then allow what they allowed of the others, with the same optima, in
         a smaller solve, as a tie-break late in a large picture's solve has
-        most variables fixed."""
+        most variables fixed. With ``seed``, the solver's random seed."""
+        # scipy passes the seed to HiGHS verbatim, and warns that it does.
+        seeded = {} if seed is None else {"random_seed": seed}
         remaining = self._remaining()
         rows = (*self.rows, *fixed)
         matrix, lower, upper, bounded = (
@@ -857,7 +948,7 @@ class IntegerMetric:
             integrality=np.ones(len(free)),
             bounds=bounds,
             constraints=constraints,
-            options={"time_limit": remaining, "mip_rel_gap": 0.0},
+            options={"time_limit": remaining, "mip_rel_gap": 0.0, **seeded},
         )
         if result.status in (2, 3) or (
             result.status == 4 and "unbounded or infeasible" in result.message
@@ -881,6 +972,7 @@ class IntegerMetric:
                     "time_limit": remaining,
                     "mip_rel_gap": 0.0,
                     "presolve": False,
+                    **seeded,
                 },
             )
             if result.status == 4 and "unbounded or infeasible" in result.message:
@@ -891,7 +983,7 @@ class IntegerMetric:
                     integrality=np.ones(len(free)),
                     bounds=bounds,
                     constraints=constraints,
-                    options={"time_limit": remaining, "presolve": False},
+                    options={"time_limit": remaining, "presolve": False, **seeded},
                 )
                 if feasible.status == 0:
                     return None
@@ -936,15 +1028,24 @@ class IntegerMetric:
         given: Mapping[str, int] | None = None,
     ) -> dict[str, int] | None:
         """A solve after the first, whose rows, the fixed ones included, the
-        point before it met: the solver can't rightly call them infeasible."""
+        point before it met: the solver can't rightly call them infeasible,
+        and where it does, it tries again with other seeds (``_SEEDS``)."""
         try:
             return self._optimize(objective, fixed, given)
         except ConstraintError as error:
-            raise LayoutError(
-                f"the metric solver called {what} infeasible, though the point "
-                "before it met every row: a fault of the solver, not "
-                "contradictory geometry"
-            ) from error
+            failed = error
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", "Unrecognized options", RuntimeWarning)
+            for seed in _SEEDS:
+                try:
+                    return self._optimize(objective, fixed, given, seed)
+                except ConstraintError:
+                    continue
+        raise LayoutError(
+            f"the metric solver called {what} infeasible, though the point "
+            "before it met every row, with each of its seeds tried: a fault of "
+            "the solver, not contradictory geometry"
+        ) from failed
 
     def solve(
         self,
@@ -995,7 +1096,7 @@ class IntegerMetric:
         # coordinate is what solving it gives, at a solve's cost saved: most
         # of a large picture's, whose equalities (a via at its pin, a wire's
         # alignment, a mirror image) fix most coordinates once one is broken.
-        settled = _Settled(self.rows, fixed)
+        settled = _Settled(self.rows, fixed, self.determined)
         for name in (*given, *others):
             if name == "$zero" or settled.fixes(name):
                 continue
@@ -1040,7 +1141,7 @@ class IntegerMetric:
         self._narrowed = rows
         try:
             core = self._narrow(rows)
-            chooses = any(n.startswith(CHOICE) for r in core for n, _ in r.terms)
+            chooses = any(binary(n) for r in core for n, _ in r.terms)
             # A sum through a choice's rows would show its relaxation, not
             # the geometry.
             factors = None if chooses else _certificate(core)
@@ -1170,7 +1271,7 @@ class IntegerMetric:
             np.concatenate([np.zeros(n), np.ones(k + b)]),
             A_ub=inequalities,
             b_ub=np.concatenate([-lower, upper[bounded]]),
-            bounds=[(0, 1) if m.startswith(CHOICE) else (None, None) for m in names]
+            bounds=[(0, 1) if binary(m) else (None, None) for m in names]
             + [(0, None)] * (k + b),
             method="highs",
             options={"time_limit": self._remaining()},

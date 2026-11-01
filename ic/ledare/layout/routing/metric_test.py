@@ -9,10 +9,14 @@ from scipy.optimize import OptimizeResult, milp
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.metric import (
+    _SEEDS,
+    BINARY,
+    CHOICE,
     ConstraintError,
     IntegerMetric,
     Row,
     UnspecifiedGeometry,
+    _relation,
     _Settled,
 )
 
@@ -134,16 +138,34 @@ class MetricTest(unittest.TestCase):
             Row((("b", 1), ("a", -1)), 0, None, "b at least a"),
         ]
         wrong = OptimizeResult(status=2, message="The problem is infeasible.")
+        # Each verdict twice: with presolve and without; first at the
+        # solver's seed, then at each of _SEEDS.
+        verdicts = [wrong, wrong] * (1 + len(_SEEDS))
         for extent, what in ((None, "the tie-break for a"), ({"b": 1}, "extent")):
             metric = IntegerMetric(("a", "b"), rows)
             with (
                 self.subTest(what=what),
                 patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
             ):
-                solve.side_effect = [DEFAULT, wrong, wrong]
+                solve.side_effect = [DEFAULT, *verdicts]
                 with self.assertRaisesRegex(LayoutError, what) as caught:
                     metric.solve({"b": 1}, extent)
                 self.assertNotIsInstance(caught.exception, ConstraintError)
+                self.assertIn("with each of its seeds tried", str(caught.exception))
+            # Called infeasible at its own seed but not at the first other,
+            # the solve goes on.
+            metric = IntegerMetric(("a", "b"), rows)
+            with (
+                self.subTest(what=what, seeds=True),
+                patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
+            ):
+                solve.side_effect = [DEFAULT, wrong, wrong, DEFAULT, DEFAULT, DEFAULT]
+                self.assertEqual(metric.solve({"b": 1}, extent), {"a": 0, "b": 0})
+                seeds = [
+                    call.kwargs["options"].get("random_seed")
+                    for call in solve.call_args_list
+                ]
+                self.assertEqual(seeds[:4], [None, None, None, _SEEDS[0]])
         constraints = Constraints(1)
         constraints.add("$zero", "a", 0, "a at least zero")
         constraints.add("a", "b", 1, "b after a")
@@ -237,6 +259,80 @@ class MetricTest(unittest.TestCase):
         settled.fix("a")
         settled.fix("b")
         self.assertFalse(settled.fixes("z"))
+
+    def test_a_report_shows_rows_of_binaries_that_arent_options_whole(
+        self,
+    ) -> None:
+        # A choice's option shows the relation that it states there; a row
+        # of other binaries shows both bounds, each binary a term, as a
+        # length where its bounds are, as it is in a row of another unit,
+        # and a row of binaries alone as a count.
+        rows_and_texts = (
+            (
+                Row((("x", 1), (f"{CHOICE}k.1", -10)), -6, None, "option"),
+                "x >= 0.02 um (option 2)",
+            ),
+            (
+                Row((("p", 1), (f"{BINARY}0.1.2", -4)), 0, None, "place"),
+                f"p - 0.02 um {BINARY}0.1.2 >= 0 um",
+            ),
+            (
+                Row(
+                    (("p", 1), ("q", -1), (f"{BINARY}b", 21)),
+                    -85,
+                    -69,
+                    "shares",
+                    unit="in 0.16 um2",
+                ),
+                f"-85 <= p - q + 21 {BINARY}b <= -69 (in 0.16 um2)",
+            ),
+            (
+                Row(((f"{BINARY}a", 1), (f"{BINARY}b", 1)), 1, 1, "one"),
+                f"{BINARY}a + {BINARY}b = 1",
+            ),
+        )
+        for row, text in rows_and_texts:
+            with self.subTest(row=row.reason):
+                self.assertEqual(_relation(row, 0, 5), text)
+
+    def test_variables_that_others_determine_are_fixed_with_them(self) -> None:
+        # p and q, a place's binary and how far into it, follow from x and
+        # r: fixed once both are, and not before; those of no coordinate
+        # from the start.
+        settled = _Settled([], [], [(("x", "r"), ("p", "q")), ((), ("s",))])
+        self.assertTrue(settled.fixes("s"))
+        settled.fix("x")
+        self.assertFalse(settled.fixes("p"))
+        settled.fix("r")
+        self.assertTrue(settled.fixes("p") and settled.fixes("q"))
+
+    def test_a_tie_break_is_given_what_its_fixed_coordinates_determine(
+        self,
+    ) -> None:
+        # b, a binary that x decides (x >= 5 b, x <= 4 + 6 b), is no tie of
+        # its own; once x's tie-break has fixed x, w's solve is given b, as
+        # x stands, rather than solving it again.
+        b = f"{BINARY}b"
+        rows = [
+            Row((("x", 1),), 0, 10, "x from 0 to 10"),
+            Row((("x", 1), (b, -5)), 0, None, "x at least 5 where b"),
+            Row((("x", -1), (b, 6)), -4, None, "x at most 4 elsewhere"),
+            Row((("w", 1),), 0, None, "w at least 0"),
+            Row((("z", 1),), 0, None, "z at least 0"),
+        ]
+        metric = IntegerMetric(
+            ("w", "x", "z", b), rows, choices=[b], determined=[(("x",), (b,))]
+        )
+        with patch.object(
+            IntegerMetric, "_optimize", autospec=True, wraps=IntegerMetric._optimize
+        ) as optimize:
+            values = metric.solve({"z": 1}, ties=["x", "w"])
+        self.assertEqual((values["x"], values["w"], values[b]), (0, 0, 0))
+        # The solves after the first: x's tie-break, then w's.
+        given = [call.args[3] for call in optimize.call_args_list[1:]]
+        self.assertEqual(len(given), 2)
+        self.assertNotIn(b, given[0])
+        self.assertEqual((given[1]["x"], given[1][b]), (0, 0))
 
     def test_a_tie_break_isnt_skipped_for_a_variable_that_the_wire_length_omits(
         self,

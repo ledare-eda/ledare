@@ -2,7 +2,8 @@
 
 No topology, layer or obstacle-side search is performed here, but for the
 side of a matched device's gate that a shape stands on where a statement of
-the same metal keeps the routing off the gates (graph.SameMetal), which the
+the same metal keeps the routing off the gates (graph.SameMetal), and where
+along a row of them a shape crosses where it covers them alike, which the
 metric solve chooses as it chooses a coordinate.
 """
 
@@ -21,6 +22,7 @@ from collections.abc import (
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import combinations, pairwise
+from math import gcd
 
 from ic.ledare.layout import abutment, cut_room, primitives
 from ic.ledare.layout.cell import Shape
@@ -42,9 +44,11 @@ from ic.ledare.layout.routing.graph import (
     Width,
 )
 from ic.ledare.layout.routing.metric import (
+    BINARY,
     CHOICE,
     Conflict,
     ConstraintError,
+    Determined,
     FrameGap,
     Room,
     Row,
@@ -57,12 +61,15 @@ from ic.ledare.layout.spacing import layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     COVERING,
+    EQUAL_METAL,
     SameMetal,
     Spaced,
+    covered_area,
     least_spacing,
     spaced,
     spacing_problem,
     stated_problem,
+    unequal_shares,
     widened,
     width_problem,
 )
@@ -1678,7 +1685,7 @@ def _lower(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
     )
-    _check_kept_off(gates, drawn)
+    _check_kept_off(gates, drawn, base_shapes)
     for _, shape in drawn:
         layout.add(shape.layer, shape.rect, shape.net)
     # The wires that may meet a neighbour's at an edge where the cell abuts
@@ -1731,11 +1738,13 @@ def _lower(
 
 @dataclass(frozen=True)
 class _Gate:
-    """A matched device's gate that a statement of the same metal keeps
-    the routing off: the statement, the member, its channel, and the
-    channel as a footprint that moves with its row and frame."""
+    """A matched device's gate that a statement of the same metal holds
+    the routing's metal over: the statement, its coverage, the member,
+    its channel, and the channel as a footprint that moves with its row
+    and frame."""
 
     statement: str
+    coverage: str
     member: str
     channel: Rect
     at: Footprint
@@ -1751,10 +1760,10 @@ def _kept_off(
     shape_frames: Mapping[Shape, str],
     rows_at: Mapping[str, int],
 ) -> tuple[list[_Gate], Conflict | None]:
-    """The gates that ``graph``'s statements of the same metal keep its
-    metal off, coverage "none": each of the members' channels among the
-    shapes drawn before the routing (``techniques.gates``), moving with its
-    row and frame; and ``constraints`` that keep each of ``footprints`` on
+    """The gates that ``graph``'s statements of the same metal hold its
+    metal over: each of the members' channels among the shapes drawn
+    before the routing (``techniques.gates``), moving with its row and
+    frame; and ``constraints`` that keep each of ``footprints`` on
     a conductor that the matching test reads (``techniques.COVERING``) off
     them, where the differences don't already. The gates of one extent in
     y, of one row, are a band, from left to right. A footprint that the
@@ -1763,12 +1772,18 @@ def _kept_off(
     fits; one that they hold across it in x, as a track along it, below
     or above it; any other on one side of each gate, left, right, below or
     above. The metric solve chooses (``Constraints.one_of``), as it
-    chooses coordinates. With them, the conflict of a choice whose every
-    option the other constraints' differences rule out, if one is."""
+    chooses coordinates. A statement of equal coverage keeps them off its
+    gates likewise, but for the shapes of a fixed extent that cross a
+    band, columns and tracks (``_crossing``), which the solve places so
+    that each member's share under them is the same
+    (``_covered_equally``). With them, the conflict of a choice whose
+    every option the other constraints' differences rule out, if one
+    is."""
     statements = graph.same_metals
     if not statements:
         return [], None
     names = [m.name for m in statements]
+    equal = {m.name for m in statements if m.coverage == "equal"}
     mosfets = layout._mosfets()
     gates: list[_Gate] = []
     for m in statements:
@@ -1808,7 +1823,7 @@ def _kept_off(
                     Expr(frame or "$zero", rect.x1 - across),
                     Expr(row or "$zero", rect.y1 - up),
                 )
-                gates.append(_Gate(m.name, member, rect, at))
+                gates.append(_Gate(m.name, m.coverage, member, rect, at))
     if not gates:
         return [], None
     try:
@@ -1828,6 +1843,8 @@ def _kept_off(
     box = Rect.bounding(s.rect for s in base_shapes)
     big = 2 * (box.width + box.height) + 100_000
     pending: list[tuple[list[tuple[Difference, ...]], str, str]] = []
+    # The shapes that cross the gates of each statement of equal coverage.
+    crossing: dict[str, list[_Crossing]] = {}
     for f in footprints:
         if f.layer not in COVERING:
             continue
@@ -1853,6 +1870,14 @@ def _kept_off(
             )
             wide = f.x1.offset - f.x0.offset if f.x0.variable == f.x1.variable else None
             choices: list[tuple[list[tuple[Difference, ...]], str]] = []
+            if statement in equal:
+                # Equal coverage: the solve sets where it crosses them, and
+                # with it each member's share (_covered_equally).
+                crosses = _crossing(constraints, f, band)
+                if crosses is not None:
+                    if crosses[3]:
+                        crossing.setdefault(statement, []).append(crosses)
+                    continue
             if across_y:
                 options: list[tuple[Difference, ...]] = [
                     (
@@ -1966,12 +1991,359 @@ def _kept_off(
                 "as the rows stand)"
             )
         constraints.one_of(str(k), options, reason, (owner,), big, left)
+    for number, m in enumerate(statements):
+        if m.coverage == "equal":
+            _covered_equally(
+                constraints,
+                number,
+                m.name,
+                m.members,
+                [g for g in gates if g.statement == m.name],
+                crossing.get(m.name, ()),
+                base_shapes,
+                big,
+            )
     return gates, conflict
 
 
 # A choice of the same metal's, before it is stated: its options, its
 # reason and the routing object that it keeps off a gate.
 _Pending = tuple[list[tuple[Difference, ...]], str, str]
+
+
+# A shape of a fixed extent that crosses a band of a statement of equal
+# coverage, the band, the axis along which the solve places it, and each
+# gate that it can cover (_Span).
+_Crossing = tuple[Footprint, list[_Gate], str, list["_Span"]]
+
+# A gate's member, its extent along the axis on which a shape that crosses
+# it stands, from its frame or row, and how far across that axis the shape
+# covers it, wherever it stands along the axis.
+_Span = tuple[str, int, int, int]
+
+
+def _crossing(
+    constraints: Constraints, f: Footprint, band: Sequence[_Gate]
+) -> _Crossing | None:
+    """How ``f`` crosses ``band``, where the solve can place it for a
+    statement of equal coverage: a shape of a fixed width whose overlap
+    with the gates in y the differences fix, as a column across the band
+    or one that ends at a point in it, placed along x, from the gates'
+    frame; or one of a fixed height whose overlap with each gate in x they
+    fix, as a track along the band, placed along y, from their row. Its
+    area over a gate is then linear in where it stands along that axis,
+    between the points where its edges meet the gate's. None where neither
+    holds, which the statement keeps off the gates."""
+    first = band[0].at
+    if f.x0.variable == f.x1.variable:
+        low = _clamped(
+            constraints, f.y0, first.y0.variable, first.y0.offset, first.y1.offset
+        )
+        high = _clamped(
+            constraints, f.y1, first.y0.variable, first.y0.offset, first.y1.offset
+        )
+        if low is not None and high is not None:
+            return (
+                f,
+                list(band),
+                "x",
+                [
+                    (g.member, g.at.x0.offset, g.at.x1.offset, high - low)
+                    for g in band
+                    if high > low
+                ],
+            )
+    if f.y0.variable == f.y1.variable:
+        spans: list[_Span] = []
+        for g in band:
+            low = _clamped(
+                constraints, f.x0, g.at.x0.variable, g.at.x0.offset, g.at.x1.offset
+            )
+            high = _clamped(
+                constraints, f.x1, g.at.x0.variable, g.at.x0.offset, g.at.x1.offset
+            )
+            if low is None or high is None:
+                return None
+            if high > low:
+                spans.append((g.member, g.at.y0.offset, g.at.y1.offset, high - low))
+        return f, list(band), "y", spans
+    return None
+
+
+def _clamped(
+    constraints: Constraints, edge: Expr, ref: str, low: int, high: int
+) -> int | None:
+    """Where ``edge`` stands from ``ref``, clamped to ``low`` and ``high``,
+    if the differences fix it so: None where it can stand on either side
+    of a point between them."""
+    least, most = constraints.between(ref, edge.variable)
+    if most is not None and most + edge.offset <= low:
+        return low
+    if least is not None and least + edge.offset >= high:
+        return high
+    if least is not None and least == most:
+        return min(max(least + edge.offset, low), high)
+    return None
+
+
+def _covered_equally(
+    constraints: Constraints,
+    number: int,
+    name: str,
+    members: Sequence[str],
+    gates: Sequence[_Gate],
+    crossing: Sequence[_Crossing],
+    base_shapes: Sequence[Shape],
+    big: int,
+) -> None:
+    """``constraints`` that hold the equal coverage of statement ``name``,
+    the graph's ``number``, which names its variables, over ``members``'
+    ``gates``: on each conductor that the matching test
+    reads, the members' shares of their gate area under metal within its
+    tolerance of each other (``techniques.EQUAL_METAL``). A member's share
+    is the area of its gates under the shapes drawn before the routing,
+    which move with the gates, and under the shapes that cross a band of
+    them, ``crossing``, which the solve places along an axis
+    (``_crossing``). Between the points at which an edge of such a shape
+    meets an edge of a gate, the area that it covers of each member's gates
+    is linear in where it stands: which of the places between two such
+    points it stands in is a binary for each, one of which holds, and how
+    far past the place's start a variable of its own, from 0 to the place's
+    width where it stands there and 0 elsewhere, so that where it stands,
+    and the area, are linear in those (the multiple-choice form of a
+    piecewise linear function, whose linear relaxation is the hull of its
+    graph). A row for each pair of members and conductor holds their
+    shares together. The rows and their variables are the solve's alone
+    (``Constraints.transient``), and where the shape stands determines
+    them. Each shape's area is counted alone: where two shapes on one
+    conductor overlap over a gate, the lowering's check after the solve
+    (``_check_kept_off``) measures the union, as the matching test
+    does."""
+    grid = constraints.grid
+    # Further than any coordinate of the solve's from another.
+    reach = -(-big // grid) * grid
+    channels: dict[str, list[Rect]] = {m: [] for m in members}
+    for gate in gates:
+        channels[gate.member].append(gate.channel)
+    # Each member's gate area, in grid units squared.
+    area = {
+        m: sum(c.area for c in found) // (grid * grid) for m, found in channels.items()
+    }
+    rows: list[Row] = []
+    auxiliary: list[str] = []
+    determined: list[Determined] = []
+    # By conductor and member: the area of its gates covered wherever the
+    # shapes stand, and each place's variable's coefficient in it.
+    fixed: dict[tuple[str, str], int] = {}
+    moving: dict[tuple[str, str], dict[str, int]] = {}
+    for layer in COVERING:
+        on = [s for s in base_shapes if s.layer == layer]
+        for m, found in channels.items():
+            fixed[(layer, m)] = covered_area(found, on) // (grid * grid)
+    for k, (f, band, axis, spans) in enumerate(crossing):
+        if axis == "x":
+            at, ref, off0, off1 = (
+                f.x0.variable,
+                band[0].at.x0.variable,
+                f.x0.offset,
+                f.x1.offset,
+            )
+            across = (
+                f"over the gates of {_listed_members(band)} from y = "
+                f"{_um(band[0].channel.y0)} to {_um(band[0].channel.y1)} um"
+            )
+        else:
+            at, ref, off0, off1 = (
+                f.y0.variable,
+                band[0].at.y0.variable,
+                f.y0.offset,
+                f.y1.offset,
+            )
+            across = (
+                f"along the gates of {_listed_members(band)} from x = "
+                f"{_um(band[0].channel.x0)} to {_um(band[-1].channel.x1)} um"
+            )
+        low, high = constraints.between(ref, at)
+        first = -reach if low is None else low
+        last = reach if high is None else high
+        points = [
+            first,
+            *sorted(
+                {
+                    point
+                    for _, g0, g1, _ in spans
+                    for point in (g0 - off1, g0 - off0, g1 - off1, g1 - off0)
+                    if first < point < last
+                }
+            ),
+        ]
+        if last > first:
+            points.append(last)
+
+        def covered(point: int, member: str, spans: Sequence[_Span] = spans) -> int:
+            """The area of ``member``'s gates under the shape, where it
+            stands at ``point`` from the frame or row, in grid units
+            squared."""
+            return sum(
+                max(0, min(point + off1, g1) - max(point + off0, g0)) * w
+                for m, g0, g1, w in spans
+                if m == member
+            ) // (grid * grid)
+
+        what = f"{name}: {f.owner} ({f.layer}, {f.net})"
+
+        def where(point: int, axis: str = axis, ref: str = ref) -> str:
+            """``point`` from the frame or row, as a report says it."""
+            if ref == "$zero":
+                return f"{axis} = {_um(point)} um"
+            return f"{ref} {'-' if point < 0 else '+'} {_um(abs(point))} um"
+
+        for member in members:
+            fixed[(f.layer, member)] += covered(first, member)
+        places: list[str] = []
+        inside: list[str] = []
+        for j, (p, q) in enumerate(pairwise(points)):
+            place = f"$past.{number}.{k}.{j}"
+            chosen = f"{BINARY}{number}.{k}.{j}"
+            width = (q - p) // grid
+            places.append(place)
+            inside.append(chosen)
+            rows.append(
+                Row(
+                    ((place, 1),),
+                    0,
+                    None,
+                    f"{what}, {across}: how far it stands past {where(p)}",
+                    (f.owner,),
+                )
+            )
+            rows.append(
+                Row(
+                    ((chosen, width), (place, -1)),
+                    0,
+                    None,
+                    f"{what}, {across}: no further than {where(q)}, where it "
+                    "stands between the two",
+                    (f.owner,),
+                )
+            )
+            for member in members:
+                start_area = covered(p, member) - covered(first, member)
+                slope = (covered(q, member) - covered(p, member)) // width
+                terms = moving.setdefault((f.layer, member), {})
+                if slope:
+                    terms[place] = terms.get(place, 0) + slope
+                if start_area:
+                    terms[chosen] = terms.get(chosen, 0) + start_area
+        if not places:
+            continue
+        if len(places) > 1:
+            rows.append(
+                Row(
+                    tuple((c, 1) for c in inside),
+                    1,
+                    1,
+                    f"{what}, {across}: in one of the places between where its "
+                    "edges meet theirs",
+                    (f.owner,),
+                )
+            )
+        else:
+            rows.append(Row(((inside[0], 1),), 1, 1, f"{what}, {across}", (f.owner,)))
+        linear, constant = _relative(
+            constraints,
+            (
+                (at, 1),
+                (ref, -1),
+                *((place, -1) for place in places),
+                *((c, -(points[j] - first) // grid) for j, c in enumerate(inside)),
+            ),
+            first,
+        )
+        rows.append(
+            Row(
+                linear,
+                constant,
+                constant,
+                f"{what}, {across}: where it stands, from {where(first)}",
+                (f.owner,),
+            )
+        )
+        auxiliary += places
+        auxiliary += inside
+        # Where the shape stands decides them, but at a point between two
+        # places, where either covers as much.
+        determined.append(
+            (
+                tuple(
+                    n for n in (at, ref) if n != "$zero" and n not in constraints.pinned
+                ),
+                (*places, *inside),
+            )
+        )
+    for layer in COVERING:
+        for i, j in combinations(members, 2):
+            # Their shares within the tolerance: area[j] times i's covered
+            # area less area[i] times j's, within it times both areas,
+            # each factor over the areas' greatest common divisor.
+            common = gcd(area[i], area[j])
+            fi, fj = area[j] // common, area[i] // common
+            allowed = area[i] * fi * round(EQUAL_METAL * 10_000) // 10_000
+            constant = fi * fixed[(layer, i)] - fj * fixed[(layer, j)]
+            terms: dict[str, int] = {}
+            for member, factor in ((i, fi), (j, -fj)):
+                for place, slope in moving.get((layer, member), {}).items():
+                    terms[place] = terms.get(place, 0) + factor * slope
+            summed = tuple((place, c) for place, c in terms.items() if c)
+            why = (
+                f"{name}: {layer} over {i}'s and {j}'s gates, their shares of "
+                f"their gate area within {EQUAL_METAL * 100:g} % of each other"
+            )
+            if not summed:
+                if abs(constant) > allowed:
+                    shares = ", ".join(
+                        f"{m}'s {fixed[(layer, m)] / area[m] * 100:.3g} %"
+                        for m in (i, j)
+                    )
+                    rows.append(
+                        Row(
+                            (), 1, None, f"{why}, wherever the routing stands: {shares}"
+                        )
+                    )
+                continue
+            # Over the coefficients' greatest common divisor, which the
+            # integer sum holds within the bounds rounded inwards.
+            divisor = gcd(*(c for _, c in summed))
+            rows.append(
+                Row(
+                    tuple((place, c // divisor) for place, c in summed),
+                    -((allowed + constant) // divisor),
+                    (allowed - constant) // divisor,
+                    f"{why}, as {fi} times {i}'s area under it less {fj} times {j}'s",
+                    (),
+                    unit=(
+                        f"in {divisor * grid * grid / 1e6:g} um2, each $past a "
+                        f"{grid} nm step"
+                    ),
+                )
+            )
+    constraints.transient(rows, auxiliary, determined)
+
+
+def _relative(
+    constraints: Constraints, terms: Sequence[tuple[str, int]], constant: int
+) -> tuple[tuple[tuple[str, int], ...], int]:
+    """``sum(terms) = constant``, ``constant`` in database units, as a row
+    of the solve states it: each variable once, the pinned ones and the
+    origin moved to the constant, which is in grid units."""
+    kept: dict[str, int] = {}
+    for n, k in terms:
+        if n in constraints.pinned:
+            constant -= k * constraints.pinned[n]
+        elif n != "$zero":
+            kept[n] = kept.get(n, 0) + k
+    assert constant % constraints.grid == 0, constant
+    return tuple((n, k) for n, k in kept.items() if k), constant // constraints.grid
 
 
 def _propagated(
@@ -2173,15 +2545,24 @@ def _listed_members(band: Sequence[_Gate]) -> str:
     return f"{', '.join(members[:-1])} and {members[-1]}"
 
 
-def _check_kept_off(gates: Sequence[_Gate], drawn: Sequence[tuple[str, Shape]]) -> None:
+def _check_kept_off(
+    gates: Sequence[_Gate],
+    drawn: Sequence[tuple[str, Shape]],
+    base_shapes: Sequence[Shape],
+) -> None:
     """Refuse what the lowering draws over a gate that a statement of the
-    same metal keeps its metal off: a fill that it draws after its solve,
-    at the chosen coordinates, which the solve doesn't place."""
+    same metal keeps its metal off, a fill that it draws after its solve,
+    at the chosen coordinates, which the solve doesn't place; and shares
+    of a statement of equal coverage that the shapes drawn, with those
+    drawn before the routing, leave further apart than the matching test
+    allows, where shapes on one conductor overlap over a gate, which the
+    solve counts once for each (``_covered_equally``), or a fill stands
+    over one."""
     for owner, shape in drawn:
         if shape.layer not in COVERING:
             continue
         for gate in gates:
-            if shape.rect.overlaps(gate.channel):
+            if gate.coverage == "none" and shape.rect.overlaps(gate.channel):
                 raise LayoutError(
                     f"{gate.statement}: {owner} ({shape.layer}, {shape.net}) at "
                     f"{shape.rect} stands over {gate.member}'s gate at "
@@ -2189,6 +2570,26 @@ def _check_kept_off(gates: Sequence[_Gate], drawn: Sequence[tuple[str, Shape]]) 
                     "the lowering draws it after the solve, at the chosen "
                     "coordinates"
                 )
+    found: dict[str, dict[str, list[Rect]]] = {}
+    for gate in gates:
+        if gate.coverage == "equal":
+            found.setdefault(gate.statement, {}).setdefault(gate.member, []).append(
+                gate.channel
+            )
+    if not found:
+        return
+    covering = [s for s in base_shapes if s.layer in COVERING]
+    covering += [s for _, s in drawn if s.layer in COVERING]
+    for statement, channels in found.items():
+        wrong = unequal_shares(channels, covering)
+        if wrong:
+            raise LayoutError(
+                f"{statement}: {'; '.join(wrong)}, as drawn, though the solve "
+                "placed the routing that crosses the gates for shares within "
+                "it: shapes on one conductor overlap over a gate, whose area "
+                "the solve counts once for each, or the lowering draws a fill "
+                "over one after the solve"
+            )
 
 
 def _anchored(

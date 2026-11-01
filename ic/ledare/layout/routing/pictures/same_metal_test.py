@@ -1,11 +1,13 @@
 """A picture's statement of the same metal over a matched group's gates,
-`same_metal(*members, coverage="none")`: refused as written where it can't
+`same_metal(*members, coverage=...)`: refused as written where it can't
 mean anything, and by the layout where its members aren't a group that
 asks for the same metal; checked by expand against the picture, which
-shows no gate; held by the lowering, which keeps its metal off the
-members' gates, choosing a place for a column that crosses them, or names
-the conflict where none holds; and checked by finish against the drawn
-cell, as the matching test then measures it."""
+shows no gate; held by the lowering, which with coverage "none" keeps its
+metal off the members' gates, choosing a place for a column that crosses
+them, and with "equal" places what crosses them so that each member's
+share under it is the same, or names the conflict where none holds; and
+checked by finish against the drawn cell, as the matching test then
+measures it."""
 
 from __future__ import annotations
 
@@ -25,6 +27,8 @@ from ic.ledare.layout.routing.lowering import (
     Expr,
     Footprint,
     _check_kept_off,
+    _covered_equally,
+    _crossing,
     _Gate,
     _propagated,
     _ruled_out,
@@ -137,14 +141,16 @@ def _over(rects: Sequence[Rect], gates: dict[str, list[Rect]]) -> bool:
 
 
 KEPT = [same_metal("M1", "M2", coverage="none")]
+EQUAL = [same_metal("M1", "M2", coverage="equal")]
 
 
 class DeclarationTest(unittest.TestCase):
     def test_a_declaration_names_what_it_states(self) -> None:
-        self.assertEqual(
-            str(same_metal("M1", "M2", coverage="none")),
-            'same_metal("M1", "M2", coverage="none")',
-        )
+        for coverage in techniques.COVERAGES:
+            self.assertEqual(
+                str(same_metal("M1", "M2", coverage=coverage)),
+                f'same_metal("M1", "M2", coverage="{coverage}")',
+            )
 
     def test_a_declaration_that_means_nothing_is_refused(self) -> None:
         for members, coverage, message in (
@@ -152,7 +158,7 @@ class DeclarationTest(unittest.TestCase):
             (("M1", "M1"), "none", "at least two devices"),
             (("M1", "M2", "M1"), "none", "names M1 twice"),
             (("M1", ""), "none", "name each member"),
-            (("M1", "M2"), "equal", "coverage='equal': say \"none\""),
+            (("M1", "M2"), "some", "coverage='some': say \"none\""),
         ):
             with self.subTest(members=members, coverage=coverage):
                 with self.assertRaisesRegex(PictureError, message):
@@ -183,6 +189,17 @@ class ExpandTest(unittest.TestCase):
         self.assertEqual(
             verdict.facing,
             ("within pair's brackets: x's m3 column at L3C27",),
+        )
+
+    def test_equal_coverage_asks_for_the_same_share(self) -> None:
+        _, native = _placed("gf180mcuD")
+        (verdict,) = _expanded(FREE, EQUAL, native).techniques
+        self.assertEqual(verdict.problems, ())
+        self.assertEqual(
+            verdict.asks,
+            "the same share of the gates of M1 and M2, in pair, under each "
+            "metal, which the lowering places the columns and tracks across them "
+            "for",
         )
 
     def test_a_member_in_no_row_is_named(self) -> None:
@@ -239,6 +256,7 @@ class LoweringTest(unittest.TestCase):
 class MatchingTest(unittest.TestCase):
     def test_what_the_statement_counts_is_what_the_matching_test_reads(self) -> None:
         self.assertEqual(techniques.COVERING, matching.METALS)
+        self.assertEqual(techniques.EQUAL_METAL, matching.METAL)
 
     def test_the_drawn_cell_meets_the_matching_tests_same_metal(self) -> None:
         # Without the statement, T over one of M2's gates fails the same
@@ -353,14 +371,24 @@ class PropagationTest(unittest.TestCase):
 
 
 def _lowered(
-    pdk_name: str, graph: core.Graph, pins: dict[str, Shape], stated: bool
+    pdk_name: str,
+    graph: core.Graph,
+    pins: dict[str, Shape],
+    stated: bool,
+    coverage: str = "none",
 ) -> Layout:
-    """``graph``, with the same metal over M1 and M2 kept off if
+    """``graph``, with the same metal over M1 and M2 by ``coverage`` if
     ``stated``, lowered on the rows of ``_placed``, at ``pins``."""
     layout, _ = _placed(pdk_name)
-    off = (core.SameMetal("off", ("M1", "M2"), "none"),) if stated else ()
+    off = (core.SameMetal("off", ("M1", "M2"), coverage),) if stated else ()
     lower(layout, replace(graph, same_metals=off), pins)
     return layout
+
+
+def _shares(layout: Layout, layer: str) -> dict[str, float]:
+    """M1's and M2's shares of their gate area under ``layer``."""
+    shapes = layout.cell.shapes
+    return techniques.shares(_gates(layout), shapes, layer)
 
 
 class BranchTest(unittest.TestCase):
@@ -431,6 +459,193 @@ class BranchTest(unittest.TestCase):
             _lowered("gf180mcuD", self.PAD, self._pad_pins(1300), True)
 
 
+class EqualTest(unittest.TestCase):
+    """Equal coverage on gf180mcuD, where the pair's gates are 1 um square,
+    M1's from x = -2.78 to -1.78 and -1.26 to -0.26 um, M2's from 0.26 to
+    1.26 and 1.78 to 2.78 um, all from y = 4.04 to 5.04 um."""
+
+    # Two m3 columns of x across the pair: a's x fixed by its windows,
+    # over M1's first gate, and b's free across M2's gates, the solve's.
+    COLUMNS = core.Graph(
+        (
+            core.Pin("pa", "pa"),
+            core.Pin("qa", "qa"),
+            core.Pin("pb", "pb"),
+            core.Pin("qb", "qb"),
+        ),
+        (
+            core.Segment("a", "m3", "pa", "qa", "up"),
+            core.Segment("b", "m3", "pb", "qb", "up"),
+        ),
+    )
+
+    @staticmethod
+    def _columns_pins(b0: int, b1: int) -> dict[str, Shape]:
+        return {
+            "pa": Shape("m3", Rect(-2500, 3000, -2220, 3600), "x"),
+            "qa": Shape("m3", Rect(-2500, 6000, -2220, 6600), "x"),
+            "pb": Shape("m3", Rect(b0, 3000, b1, 3600), "x"),
+            "qb": Shape("m3", Rect(b0, 6000, b1, 6600), "x"),
+        }
+
+    def test_the_solve_places_a_column_for_the_same_share(self) -> None:
+        # a covers 0.28 um of M1's first gate, 14 % of M1's gate area.
+        # Without the statement b stands as far left as its windows let it,
+        # over 0.02 um of M2's first gate, 1 %; with it, over as much of
+        # M2's as a covers of M1's, within 1 %.
+        pins = self._columns_pins(0, 3000)
+        plain = _lowered("gf180mcuD", self.COLUMNS, pins, False)
+        share = _shares(plain, "m3")
+        self.assertAlmostEqual(share["M1"], 0.14)
+        self.assertAlmostEqual(share["M2"], 0.01)
+        equal = _lowered("gf180mcuD", self.COLUMNS, pins, True, "equal")
+        share = _shares(equal, "m3")
+        self.assertAlmostEqual(share["M1"], 0.14)
+        self.assertLessEqual(abs(share["M2"] - share["M1"]), 0.01 + 1e-12)
+        shapes = equal.cell.shapes
+        self.assertEqual(
+            techniques.covered_gates(shapes, shapes, EQUAL, equal._mosfets()), []
+        )
+        # The matching test's own measure agrees, and fails the plain one.
+        for layout, held in ((plain, False), (equal, True)):
+            measured = matching._Measured(layout.cell, layout.schematic.package)
+            members = [
+                matching._Member(m, measured.by_device[("", m)], frozenset())
+                for m in ("M1", "M2")
+            ]
+            rule, _ = matching._same_metal(
+                members, matching._metal_over(members, measured)
+            )
+            self.assertEqual(rule.passed, held)
+
+    def test_shares_that_no_place_matches_name_the_conflict(self) -> None:
+        # b's windows beyond M2's gates: nothing covers M2's, while a
+        # covers M1's, wherever b stands.
+        with self.assertRaises(ConstraintError) as raised:
+            _lowered(
+                "gf180mcuD", self.COLUMNS, self._columns_pins(3000, 3500), True, "equal"
+            )
+        text = str(raised.exception)
+        self.assertIn(
+            "off: m3 over M1's and M2's gates, their shares of their gate area "
+            "within 1 % of each other",
+            text,
+        )
+        self.assertIn("wherever the routing stands: M1's 14 %, M2's 0 %", text)
+
+    def test_a_track_along_every_members_gates_covers_them_alike(self) -> None:
+        # The track along the pair covers each of its gates over the same
+        # height, wherever it stands in y: equal coverage leaves it over
+        # them, as low as its windows let it, where none keeps it above.
+        layout = _lowered(
+            "gf180mcuD", BranchTest.TRACK, BranchTest._track_pins(6500), True, "equal"
+        )
+        (track,) = (s.rect for s in layout.cell.shapes if s.layer == "m2")
+        self.assertTrue(_over([track], _gates(layout)))
+        share = _shares(layout, "m2")
+        self.assertGreater(share["M1"], 0)
+        self.assertAlmostEqual(share["M1"], share["M2"])
+
+
+class PlacedTest(unittest.TestCase):
+    """The shapes that equal coverage places, and how, on M1's and M2's
+    gates as on gf180mcuD (EqualTest), where nothing moves; M1's first
+    gate covered over 0.12 or 0.28 um of its 1 um, by what stands there
+    before the routing."""
+
+    GATES = (
+        ("M1", Rect(-2780, 4040, -1780, 5040)),
+        ("M1", Rect(-1260, 4040, -260, 5040)),
+        ("M2", Rect(260, 4040, 1260, 5040)),
+        ("M2", Rect(1780, 4040, 2780, 5040)),
+    )
+
+    def _gates(self) -> list[_Gate]:
+        return [_Gate("s", "equal", m, rect, _at(rect)) for m, rect in self.GATES]
+
+    def _solved(
+        self, f: Footprint, variable: str, low: int, high: int, over: int, equal: bool
+    ) -> int:
+        """Where ``variable``, ``f``'s, from ``low`` to ``high`` nm and
+        pulled low, stands, with M1's first gate covered over ``over`` nm
+        on m3 before the routing, and the shares equal if ``equal``."""
+        c = Constraints(5)
+        _between(c, variable, low, high)
+        c.objective[variable] = 1
+        c.ties = [variable]
+        gates = self._gates()
+        if equal:
+            crossing = _crossing(c, f, gates)
+            assert crossing is not None
+            fixed = [Shape("m3", Rect(-1780 - over, 4040, -1700, 5040), "x")]
+            _covered_equally(c, 0, "s", ("M1", "M2"), gates, [crossing], fixed, 100_000)
+        return c.settle(c.solve())[variable]
+
+    def test_a_column_that_ends_in_a_band_covers_the_gates_over_what_it_crosses(
+        self,
+    ) -> None:
+        # A column from y = 4.5 um, within the gates, up past them covers
+        # each over 0.54 um of its 1 um, wherever it stands along x.
+        column = Footprint(
+            "rise",
+            "m3",
+            "x",
+            Expr("c", -140),
+            Expr("$zero", 4500),
+            Expr("c", 140),
+            Expr("$zero", 7000),
+        )
+        c = Constraints(5)
+        _between(c, "c", 0, 3000)
+        crossing = _crossing(c, column, self._gates())
+        assert crossing is not None
+        _, _, axis, spans = crossing
+        self.assertEqual(axis, "x")
+        self.assertEqual(spans, [(m, rect.x0, rect.x1, 540) for m, rect in self.GATES])
+        # M1's 0.12 um over 1 um of its gate area, 6 %: the column stands
+        # over as much of M2's first gate, within 1 % of its area, from
+        # 0.19 um of it, at x = 0.31 um; without the shares, at 0.
+        self.assertEqual(self._solved(column, "c", 0, 3000, 120, False), 0)
+        self.assertEqual(self._solved(column, "c", 0, 3000, 120, True), 310)
+
+    def test_a_track_along_the_gates_stands_where_its_height_matches_the_shares(
+        self,
+    ) -> None:
+        # A track along M2's gates, not M1's, 0.28 um high: M1's 14 % asks
+        # for 0.13 to 0.15 um of the gates' 1 um height under it, which,
+        # pulled low, it gives from below them, at y = 3.89 um; without
+        # the shares, as low as it can, at 3 um.
+        track = Footprint(
+            "track",
+            "m3",
+            "x",
+            Expr("$zero", -200),
+            Expr("t", 0),
+            Expr("$zero", 3000),
+            Expr("t", 280),
+        )
+        c = Constraints(5)
+        _between(c, "t", 3000, 6000)
+        crossing = _crossing(c, track, self._gates())
+        assert crossing is not None
+        self.assertEqual(crossing[2], "y")
+        self.assertEqual(self._solved(track, "t", 3000, 6000, 280, False), 3000)
+        self.assertEqual(self._solved(track, "t", 3000, 6000, 280, True), 3890)
+
+
+def _at(channel: Rect) -> Footprint:
+    """``channel`` as a gate's footprint where nothing moves."""
+    return Footprint(
+        "gate",
+        "diff",
+        "",
+        Expr("$zero", channel.x0),
+        Expr("$zero", channel.y0),
+        Expr("$zero", channel.x1),
+        Expr("$zero", channel.y1),
+    )
+
+
 class FilledTest(unittest.TestCase):
     def test_a_fill_drawn_over_a_gate_after_the_solve_is_refused(self) -> None:
         # What the lowering draws at the chosen coordinates, after its
@@ -446,10 +661,12 @@ class FilledTest(unittest.TestCase):
             Expr("$zero", channel.x1),
             Expr("$zero", channel.y1),
         )
-        gates = [_Gate("off", "M2", channel, at)]
-        _check_kept_off(gates, [("$pad_join:a", Shape("via1", channel, "x"))])
+        gates = [_Gate("off", "none", "M2", channel, at)]
+        _check_kept_off(gates, [("$pad_join:a", Shape("via1", channel, "x"))], ())
         _check_kept_off(
-            gates, [("$pad_join:a", Shape("m2", Rect(1260, 4500, 1500, 4600), "x"))]
+            gates,
+            [("$pad_join:a", Shape("m2", Rect(1260, 4500, 1500, 4600), "x"))],
+            (),
         )
         with self.assertRaisesRegex(
             LayoutError,
@@ -457,11 +674,54 @@ class FilledTest(unittest.TestCase):
             "lowering draws it after the solve",
         ):
             _check_kept_off(
-                gates, [("$pad_join:a", Shape("m2", Rect(1000, 4500, 1400, 4600), "x"))]
+                gates,
+                [("$pad_join:a", Shape("m2", Rect(1000, 4500, 1400, 4600), "x"))],
+                (),
             )
+
+    def test_shares_that_overlapping_shapes_leave_apart_are_refused(self) -> None:
+        # The solve counts each shape's area over a gate alone; the check
+        # after it measures their union: two m2 shapes over the same half
+        # of M1's gate are half its area, not all of it, against all of
+        # M2's under one.
+        gates = [
+            _Gate("equal", "equal", member, channel, _at(channel))
+            for member, channel in (
+                ("M1", Rect(0, 0, 1000, 1000)),
+                ("M2", Rect(2000, 0, 3000, 1000)),
+            )
+        ]
+        half = Shape("m2", Rect(0, 0, 500, 1000), "x")
+        whole = Shape("m2", Rect(2000, 0, 3000, 1000), "x")
+        _check_kept_off(
+            gates, [("a", whole)], [Shape("m2", Rect(0, 0, 1000, 1000), "x")]
+        )
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"m2 over 100 % of M2's, 50 % of M1's gate area, 50 % apart, past 1 %, "
+            "as drawn, though the solve placed the routing that crosses the gates",
+        ):
+            _check_kept_off(gates, [("a", half), ("b", half), ("c", whole)], ())
 
 
 class FinishTest(unittest.TestCase):
+    def test_finish_refuses_shares_that_metal_drawn_after_the_routing_parts(
+        self,
+    ) -> None:
+        # The same with equal coverage: the m4 over one of M2's gates leaves
+        # M2's share of m4 50 %, M1's none.
+        layout = _drawn("gf180mcuD", FREE, EQUAL)
+        layout.finish()
+        layout = _drawn("gf180mcuD", FREE, EQUAL)
+        gate = _gates(layout)["M2"][0]
+        layout.add("m4", gate, "a")
+        with self.assertRaisesRegex(
+            LayoutError,
+            r'same_metal\("M1", "M2", coverage="equal"\): m4 over 50 % of M2\'s, 0 % '
+            "of M1's gate area, 50 % apart, past 1 %",
+        ):
+            layout.finish()
+
     def test_finish_refuses_metal_drawn_over_a_gate_after_the_routing(self) -> None:
         # An m4 rectangle of a over M2's first gate, drawn after the
         # picture: the lowering didn't draw it, finish names it.
