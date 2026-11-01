@@ -59,23 +59,26 @@ PDK = "gf180mcuD"
 # The gaps that the block's, auto, come to, top to bottom, the first and
 # the last what the rules ask: with its vias two cuts each but on the
 # nets that its parameters state keep single cuts, the second cuts' pads
-# stand the last two rows 1685 nm apart, from 1165 nm while every via was
-# one cut, and three others 50 to 275 nm nearer or further.
+# stand the last two rows 1425 nm apart, from 1165 nm while every via was
+# one cut, and others 10 to 840 nm nearer or further. Before !327, with
+# x's and out's vias one cut, as HiGHS 1.8 called their solves
+# infeasible, the first five were 460, 6445, 165, 480 and 2860 nm, the
+# ninth 6220 nm and the last 1685 nm.
 BLOCK_GAPS: tuple[Gap, ...] = (
-    460,
-    6445,
-    165,
+    610,
+    6965,
+    450,
     480,
-    2860,
+    3700,
     390,
     1325,
     420,
-    6220,
+    6620,
     1845,
     2985,
     540,
     460,
-    1685,
+    1425,
 )
 
 
@@ -237,15 +240,16 @@ class BDrawTest(unittest.TestCase):
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that draw() completes from the lowering's proof on the
-        # rows where it draws, 69 of them (40 before !317), by a digest of
+        # rows where it draws, 75 of them (69 with x's and out's vias one
+        # cut, before !327; 40 before !317), by a digest of
         # the sorted list, which the failure lists to re-pin: most keep a
         # track's vias, on m2, from a diagonal neighbour's run, which the
         # picture draws on another line and in another column. It completed
         # 106 when the expansion ordered an item only below the first item
         # that it found on the nearest line above it.
         digest, listed = completed_digest(self.result.completed)
-        self.assertEqual(len(self.result.completed), 69)
-        self.assertEqual(digest, "f4011c5611119d88", listed)
+        self.assertEqual(len(self.result.completed), 75)
+        self.assertEqual(digest, "6c450061d3e23a3c", listed)
 
 
 class CRelabelTest(unittest.TestCase):

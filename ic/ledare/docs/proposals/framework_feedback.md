@@ -17,17 +17,6 @@ history.
   their own reverse. The current DAC states ground's single cuts on
   gf180mcuD for it. *Proposal:* widen a gap and its image under the
   picture's symmetry together, by the larger room.
-- **A few tie-breaks take seconds where most take milliseconds** (!325).
-  In the folded cascode's slowest solves with two cuts by default, the
-  median of 212 tie-breaks takes 4 ms, but about ten take 2 to 2.7 s
-  each, 22 s of a 24 s solve: those that fix the y of a cascode row's
-  source or drain terminal (`ncas.f1.sd.15.y` and its like, and with
-  single cuts on the rows placed wider `pcas.x.sd.28.y` to `.31.y`).
-  The solves on !324 alone take at most 4.8 s, and the block's draw
-  takes 160 s against 51 s there. *Proposal:* read HiGHS's log of one of
-  those MILPs to find what it works at, and where the rows leave such a
-  terminal's y free between its row's bounds, settle it before the
-  solver, as `_Settled` settles others.
 - **The gaps that a lowering derives are the least for the axes that it
   chose, not for every axis** (!325). Where the second cuts' pads need
   room that the rows don't have, the lowering turns the vias that the
@@ -546,26 +535,6 @@ history.
   room that the rest needs. *Proposal:* for the room alone, the choices of
   every shape that its extent could stand over a gate, found without the
   differences; and the shares' rows made again on the freed rows.
-- **HiGHS 1.8 calls some feasible solves infeasible** (!324). With equal
-  coverage's rows on the folded cascode, its presolve, and without it the
-  cuts at its root, called four tie-breaks infeasible though the point
-  before them met every row, which a check of that point alone confirmed,
-  at its own seed every time, whichever of three forms held the shares; at
-  other seeds it found the point. A solve after the first is now tried
-  again with five other seeds, which can't change the layout, but a later
-  solve could fail at every seed, and a first solve that it wrongly called
-  infeasible would be narrowed as a conflict, which no such check catches.
-  HiGHS 1.10.0, 1.11.0, 1.12.0 and 1.15.1 (through highspy) solve all four
-  at their own seed and at seeds 1 to 5, with and without presolve; 1.9.0
-  still fails with presolve; scipy 1.16.1 vendors 1.8.0 and 1.18.1, the
-  latest, 1.12.0. Two cuts by default meet it too (!325): with two cuts
-  on the vias of any of the folded cascode's `out`, `vss`, `x`, `f1` and
-  `f2`, a solve fails so at every seed, so those nets keep single cuts,
-  which its parameters state with this entry as the reason. *Proposal:*
-  highspy from 1.10 up for `metric.py` alone, or scipy 1.18.1, a wider
-  bump that reaches the simulations, measured on every block either way;
-  the seeds dropped if none needs them, and the folded cascode's
-  statements with them.
 - **A tap row draws one row of contacts** (!301). GF180MCU's LU.7 holds a
   region's tap contacts against its channels' area, which grows with a
   row's width as well as its length, where a tap's contacts grow with its
@@ -626,6 +595,20 @@ history.
   only the symmetry test would catch, through their resistances. None does
   in today's layouts. *Proposal:* thin the vias of a correspondence
   together, to the count that both keep.
+- **Two-cut vias either side of the axis leave notches between their
+  pads** (!327). With two cuts on the folded cascode's `f1`, `f2`, `out`,
+  `x` and `vss`, which HiGHS 1.11.0 now solves, `ibias`'s m3 rails at
+  x = ±0.28 um each land on m2, at y = 42.64 and 50.19 um, by a via2 of
+  two cuts one above the other, whose m2 pads, 0.38 by 0.80 um, stand
+  0.18 um apart across the axis, over the two cuts of a via1 between the
+  rails, whose own m2 pad is 0.50 um tall: m2 notches 0.18 um wide and
+  0.15 um tall above and below it, four violations of DRC's M2.2a. With
+  `vss` stated single, DRC finds four too. The separation proof proves
+  pieces of different nets apart, not one net's metal free of notches,
+  and the fills cover two pads on one run, not pads of vias that stand
+  over each other. The block's `f1` and `f2` keep single cuts for it.
+  *Proposal:* the notch filled as between two pads on one run, where one
+  net's pads stand nearer than their layer's space.
 
 ## Footguns
 

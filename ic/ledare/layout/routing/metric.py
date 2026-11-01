@@ -14,16 +14,16 @@ all hold, each of them needed (see Conflict).
 from __future__ import annotations
 
 import re
-import warnings
+from collections import deque
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from math import gcd, lcm
 from time import monotonic, process_time
 
+import highspy
 import numpy as np
 from scipy import sparse
-from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
 from ic.ledare.layout.layout import LayoutError
 
@@ -538,18 +538,135 @@ def _expression(terms: Sequence[tuple[str, int]]) -> str:
 Determined = tuple[tuple[str, ...], tuple[str, ...]]
 
 
-# The solver's seeds that a solve after the first is tried again with, where
-# the solver calls rows that the point before met infeasible: HiGHS 1.8,
-# by its presolve and by the cuts at its root, did so for tie-breaks of the
-# folded cascode's equal coverage (Constraints.transient), and with other
-# seeds found a point.
-_SEEDS = (1, 2, 3, 4, 5)
+# HiGHS's options for every solve (_highs): no log; one thread, so that the
+# CPU budget counts one CPU (its default takes half of the machine's, most
+# of them waiting); an optimum, not one within a gap; and no feasibility
+# jump, a heuristic for a first point, which costs HiGHS 1.11.0 2 to 3 ms
+# a solve on tie-breaks that take 1 to 6 ms without it (6.5 ms on a model
+# of two variables), and which a solve after the first doesn't need, as it
+# starts from the point before it (IntegerMetric._optimize's ``start``).
+_OPTIONS: tuple[tuple[str, bool | int | float], ...] = (
+    ("output_flag", False),
+    ("threads", 1),
+    ("mip_rel_gap", 0.0),
+    ("mip_heuristic_run_feasibility_jump", False),
+)
 
 
-def _bounds(names: Sequence[str]) -> Bounds:
-    """Each of ``names`` unbounded, but a binary, from 0 to 1."""
+@dataclass(frozen=True)
+class _Verdict:
+    """What HiGHS made of a model (``_highs``): ``status``, "optimal",
+    "infeasible", "unbounded", "either" (unbounded or infeasible, which
+    presolve can't tell apart), or else HiGHS's words for a solve that
+    didn't finish; where optimal, its point, its objective, whether its
+    dual bound leaves no whole number below the objective (``proven``),
+    and for a linear program each row's dual."""
+
+    status: str
+    x: np.ndarray | None = None
+    objective: float = 0.0
+    proven: bool = False
+    duals: np.ndarray | None = None
+
+
+_STATUS = {
+    highspy.HighsModelStatus.kOptimal: "optimal",
+    highspy.HighsModelStatus.kInfeasible: "infeasible",
+    highspy.HighsModelStatus.kUnbounded: "unbounded",
+    highspy.HighsModelStatus.kUnboundedOrInfeasible: "either",
+}
+
+
+def _columns(names: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Each of ``names``' least and greatest values: unbounded, but a
+    binary, from 0 to 1."""
     chosen = np.array([binary(n) for n in names], dtype=bool)
-    return Bounds(np.where(chosen, 0.0, -np.inf), np.where(chosen, 1.0, np.inf))
+    return np.where(chosen, 0.0, -np.inf), np.where(chosen, 1.0, np.inf)
+
+
+def _accepted(status: highspy.HighsStatus, what: str) -> None:
+    """Raises LayoutError unless HiGHS accepted ``what`` (``status``)."""
+    if status != highspy.HighsStatus.kOk:
+        raise LayoutError(f"HiGHS refused {what}: {status.name}")
+
+
+def _highs(
+    cost: np.ndarray,
+    rows: sparse.csr_array,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    columns: tuple[np.ndarray, np.ndarray],
+    *,
+    presolve: bool,
+    time_limit: float,
+    integral: bool = True,
+    start: np.ndarray | None = None,
+) -> _Verdict:
+    """HiGHS's verdict on minimizing ``cost`` over ``rows`` between
+    ``lower`` and ``upper`` (infinite where a row has no bound), each
+    variable within ``columns``, in integers unless ``integral`` is False,
+    with or without its presolve, within ``time_limit`` seconds, from the
+    point ``start`` where given, which meets them. Raises LayoutError
+    where HiGHS refuses an option, the model or the point, as a version
+    that renamed an option would, rather than solve otherwise."""
+    highs = highspy.Highs()
+    options = (
+        *_OPTIONS,
+        ("presolve", "on" if presolve else "off"),
+        ("time_limit", float(time_limit)),
+    )
+    for option, value in options:
+        _accepted(highs.setOptionValue(option, value), f"the option {option}")
+    by_column = sparse.csc_array(rows)
+    kind = (
+        highspy.HighsVarType.kInteger if integral else highspy.HighsVarType.kContinuous
+    )
+    passed = highs.passModel(
+        rows.shape[1],
+        rows.shape[0],
+        by_column.nnz,
+        int(highspy.MatrixFormat.kColwise),
+        int(highspy.ObjSense.kMinimize),
+        0.0,
+        cost.astype(np.float64),
+        columns[0].astype(np.float64),
+        columns[1].astype(np.float64),
+        lower.astype(np.float64),
+        upper.astype(np.float64),
+        by_column.indptr.astype(np.int32),
+        by_column.indices.astype(np.int32),
+        by_column.data.astype(np.float64),
+        np.full(rows.shape[1], int(kind), dtype=np.int32),
+    )
+    _accepted(passed, "the model")
+    if start is not None:
+        point = highspy.HighsSolution()
+        point.col_value = start.astype(np.float64).tolist()
+        point.value_valid = True
+        _accepted(highs.setSolution(point), "the point to start from")
+    highs.run()
+    model = highs.getModelStatus()
+    status = _STATUS.get(model, highs.modelStatusToString(model))
+    if status != "optimal":
+        return _Verdict(status)
+    info = highs.getInfo()
+    solution = highs.getSolution()
+    objective = info.objective_function_value
+    return _Verdict(
+        status,
+        np.asarray(solution.col_value, dtype=np.float64),
+        objective,
+        # The objective is a whole number at an integer point, so a bound
+        # above it less a half leaves none below it. This catches HiGHS
+        # 1.8.0 calling a start optimal with no bound (-inf) where its
+        # presolve had wrongly found the rows infeasible, on !324's rows;
+        # not a solver that wrongly rules out every better point and
+        # reports the start with a bound at its objective, as 1.8.0 does on
+        # metric_cases.txtpb's rows (decisions/authored_routing.md, "The
+        # metric solve runs HiGHS 1.11.0, ...").
+        not integral or info.mip_dual_bound > objective - 0.5,
+        np.asarray(solution.row_dual, dtype=np.float64) if not integral else None,
+    )
 
 
 class _OutOfBudget(LayoutError):
@@ -738,8 +855,8 @@ class _Settled:
     so far settle, for its tie-breaks (``IntegerMetric.solve``): those that
     equalities fix, once all but one of an equality's variables are fixed,
     the origin first, and those that others determine, once those are
-    (``determined``); and, of any other, the lower bound that its
-    differences from fixed variables give."""
+    (``determined``); and, of any other, the lower bound that paths of
+    differences from fixed variables give, through any others."""
 
     def __init__(
         self,
@@ -751,9 +868,10 @@ class _Settled:
         # two differences b - a >= d and a - b >= -d.
         equalities: list[set[str]] = []
         differences: dict[tuple[str, str], int] = {}
-        # The differences that bound each variable from below: b >= a + d,
-        # as (a, d) by b.
-        self._below: dict[str, list[tuple[str, int]]] = {}
+        # The differences that each variable bounds others from below by:
+        # b >= a + d, as (b, d) by a; a row d <= b - a <= e gives a >= b -
+        # e too.
+        self._above: dict[str, list[tuple[str, int]]] = {}
         for row in (*rows, *fixed):
             # A row's variables are those whose coefficients don't add up to
             # nothing: the wire length keeps a node between two collinear
@@ -762,12 +880,17 @@ class _Settled:
             for name, k in row.terms:
                 summed[name] = summed.get(name, 0) + k
             terms = [(n, k) for n, k in summed.items() if k]
+            two = sorted(k for _, k in terms) == [-1, 1]
+            if two:
+                (b, _), (a, _) = sorted(terms, key=lambda t: -t[1])
+                self._above.setdefault(a, []).append((b, row.lower))
+                if row.upper is not None:
+                    self._above.setdefault(b, []).append((a, -row.upper))
             if row.upper is not None and row.lower == row.upper:
                 equalities.append({n for n, _ in terms})
-            elif row.upper is None and sorted(k for _, k in terms) == [-1, 1]:
+            elif row.upper is None and two:
                 (b, _), (a, _) = sorted(terms, key=lambda t: -t[1])
                 differences[(b, a)] = row.lower
-                self._below.setdefault(b, []).append((a, row.lower))
         for (b, a), d in differences.items():
             if b < a and differences.get((a, b)) == -d:
                 equalities.append({a, b})
@@ -788,6 +911,11 @@ class _Settled:
                 self._by.setdefault(name, []).append(i)
         self._unfixed = [len(set(before)) for before, _ in determined]
         self._fixed: set[str] = set()
+        # The fixed variables in the order fixed, and how many of them the
+        # lower bounds (``_least``) have been carried from so far.
+        self._order: list[str] = []
+        self._carried = 0
+        self._least: dict[str, int] = {}
         for i, names in enumerate(equalities):
             if len(names) == 1:
                 self.fix(next(iter(names)))
@@ -808,6 +936,7 @@ class _Settled:
             if found in self._fixed:
                 continue
             self._fixed.add(found)
+            self._order.append(found)
             for i in self._of.get(found, ()):
                 self._open[i] -= 1
                 if self._open[i] == 1:
@@ -823,13 +952,34 @@ class _Settled:
         return {name: values[name] for name in self._fixed if name in values}
 
     def least(self, name: str, values: Mapping[str, int]) -> int | None:
-        """The largest lower bound of ``name`` that a difference from a
-        fixed variable gives, by the fixed variables' ``values``, which a
-        point that meets every row gives them; None where none does."""
-        bounds = [
-            values[a] + d for a, d in self._below.get(name, ()) if a in self._fixed
-        ]
-        return max(bounds) if bounds else None
+        """The largest lower bound of ``name`` that a path of differences
+        from a fixed variable gives, through any variables not fixed, by
+        the fixed variables' ``values``, which a point that meets every row
+        gives them; None where none does. Wherever the rows hold, ``name``
+        is at least that, so a point at it has its least. The bounds are
+        carried from each variable once, when first asked for after it is
+        fixed: they only grow as more are fixed."""
+        queue: deque[str] = deque()
+        for found in self._order[self._carried :]:
+            if found in values:
+                self._least[found] = values[found]
+                queue.append(found)
+        self._carried = len(self._order)
+        queued = set(queue)
+        while queue:
+            a = queue.popleft()
+            queued.discard(a)
+            base = self._least[a]
+            for b, d in self._above.get(a, ()):
+                if b in self._fixed:
+                    continue
+                bound = base + d
+                if self._least.get(b, bound - 1) < bound:
+                    self._least[b] = bound
+                    if b not in queued:
+                        queued.add(b)
+                        queue.append(b)
+        return None if name in self._fixed else self._least.get(name)
 
 
 class IntegerMetric:
@@ -894,7 +1044,7 @@ class IntegerMetric:
         objective: Mapping[str, int],
         fixed: Sequence[Row] = (),
         given: Mapping[str, int] | None = None,
-        seed: int | None = None,
+        start: Mapping[str, int] | None = None,
     ) -> dict[str, int] | None:
         """The values that minimize ``objective`` subject to the rows and
         ``fixed``; None where it is unbounded. With ``given``, the values of
@@ -903,9 +1053,9 @@ class IntegerMetric:
         them, and the rows that they leave constant are left out: the rows
         then allow what they allowed of the others, with the same optima, in
         a smaller solve, as a tie-break late in a large picture's solve has
-        most variables fixed. With ``seed``, the solver's random seed."""
-        # scipy passes the seed to HiGHS verbatim, and warns that it does.
-        seeded = {} if seed is None else {"random_seed": seed}
+        most variables fixed. With ``start``, a point that meets the rows
+        and ``fixed``, the solver starts from it: it has then only to prove
+        an optimum that it often already is, and its result is no worse."""
         remaining = self._remaining()
         rows = (*self.rows, *fixed)
         matrix, lower, upper, bounded = (
@@ -936,66 +1086,61 @@ class IntegerMetric:
             solved = reduced[live]
             low, high = lower[live] - shift[live], upper[live] - shift[live]
             within = bounded[live]
-        constraints = LinearConstraint(
-            solved.astype(float),
-            low.astype(float),
-            np.where(within, high.astype(float), np.inf),
+        model = (
+            sparse.csr_array(solved),
+            low.astype(np.float64),
+            np.where(within, high.astype(np.float64), np.inf),
+            _columns([self.names[i] for i in free]),
         )
         cost = np.array([objective.get(self.names[i], 0) for i in free], dtype=float)
-        bounds = _bounds([self.names[i] for i in free])
-        result = milp(
-            cost,
-            integrality=np.ones(len(free)),
-            bounds=bounds,
-            constraints=constraints,
-            options={"time_limit": remaining, "mip_rel_gap": 0.0, **seeded},
+        begin = (
+            None
+            if start is None
+            else np.array([start[self.names[i]] for i in free], dtype=np.int64)
         )
-        if result.status in (2, 3) or (
-            result.status == 4 and "unbounded or infeasible" in result.message
+        result = _highs(cost, *model, presolve=True, time_limit=remaining, start=begin)
+        if result.status in ("infeasible", "unbounded", "either") or (
+            result.status == "optimal" and not result.proven
         ):
-            # Presolve can conflate these cases. A clearance query over the
-            # original feasible set may legitimately be unbounded; distinguish
-            # it without adding artificial bounds or accepting a chosen optimum.
-            # Presolve can also call feasible rows infeasible, depending on
-            # the objective: one of the SKY130 bank's tie-breaks with layered
-            # orders, though the tie-break before it had found a point that
-            # met every row. So only the solver without presolve may call the
-            # constraints contradictory, or a query unbounded, which would
-            # leave a clearance unproven and have draw() add an order.
-            remaining = self._remaining()
-            result = milp(
-                cost,
-                integrality=np.ones(len(free)),
-                bounds=bounds,
-                constraints=constraints,
-                options={
-                    "time_limit": remaining,
-                    "mip_rel_gap": 0.0,
-                    "presolve": False,
-                    **seeded,
-                },
+            # Presolve can conflate the first three. A clearance query over
+            # the original feasible set may legitimately be unbounded;
+            # distinguish it without adding artificial bounds or accepting a
+            # chosen optimum. Presolve can also call feasible rows
+            # infeasible, depending on the objective: HiGHS 1.8 did so for
+            # one of the SKY130 bank's tie-breaks with layered orders, and
+            # for some of the folded cascode's, though the point before met
+            # every row; given that point, it called it optimal, with no
+            # bound to prove it. So only the solver without presolve may
+            # call the constraints contradictory, or a query unbounded,
+            # which would leave a clearance unproven and have draw() add an
+            # order.
+            result = _highs(
+                cost, *model, presolve=False, time_limit=self._remaining(), start=begin
             )
-            if result.status == 4 and "unbounded or infeasible" in result.message:
+            if result.status == "either":
                 # Still ambiguous: a feasible set means the query is unbounded.
-                remaining = self._remaining()
-                feasible = milp(
+                feasible = _highs(
                     np.zeros(len(free)),
-                    integrality=np.ones(len(free)),
-                    bounds=bounds,
-                    constraints=constraints,
-                    options={"time_limit": remaining, "presolve": False, **seeded},
+                    *model,
+                    presolve=False,
+                    time_limit=self._remaining(),
                 )
-                if feasible.status == 0:
+                if feasible.status == "optimal":
                     return None
                 result = feasible
-        if result.status == 2:
+        if result.status == "infeasible":
             # solve() reports the first solve's conflict; a later solve's or
             # a clearance query's verdict is the solver's fault.
             raise ConstraintError("the metric solve's rows can't all hold")
-        if result.status == 3:
+        if result.status == "unbounded":
             return None
-        if result.status != 0 or result.x is None:
-            raise LayoutError(f"metric solve did not finish: {result.message}")
+        if result.status == "optimal" and not result.proven:
+            raise LayoutError(
+                "metric solve did not finish: the solver's optimum has no bound "
+                "that proves it, without presolve too"
+            )
+        if result.status != "optimal" or result.x is None:
+            raise LayoutError(f"metric solve did not finish: {result.status}")
         x = known.copy()
         x[free] = np.rint(result.x).astype(np.int64)
         values = {n: int(v) for n, v in zip(self.names, x, strict=True)}
@@ -1007,8 +1152,15 @@ class IntegerMetric:
                 f"metric solver returned invalid geometry: {rows[invalid[0]].reason}"
             )
         optimum = sum(c * values[n] for n, c in objective.items())
-        if abs(float(result.fun) - optimum) > 1e-6:
+        if abs(result.objective - optimum) > 1e-6:
             raise LayoutError("metric solver returned a nonintegral objective")
+        if start is not None and optimum > sum(
+            c * start[n] for n, c in objective.items()
+        ):
+            raise LayoutError(
+                "the metric solver returned an optimum worse than the point that it "
+                "started from, which meets every row: a fault of the solver"
+            )
         return values
 
     def minimum(self, terms: Mapping[str, int]) -> int | None:
@@ -1020,32 +1172,25 @@ class IntegerMetric:
             )
         return self._bounds[key]
 
-    def _again(
+    def _later(
         self,
         what: str,
         objective: Mapping[str, int],
         fixed: Sequence[Row],
+        point: Mapping[str, int],
         given: Mapping[str, int] | None = None,
     ) -> dict[str, int] | None:
-        """A solve after the first, whose rows, the fixed ones included, the
-        point before it met: the solver can't rightly call them infeasible,
-        and where it does, it tries again with other seeds (``_SEEDS``)."""
+        """A solve after the first, from ``point``, the one before it, which
+        meets its rows, the fixed ones included: the solver can't rightly
+        call them infeasible, and where it does, that is its fault."""
         try:
-            return self._optimize(objective, fixed, given)
+            return self._optimize(objective, fixed, given, point)
         except ConstraintError as error:
-            failed = error
-        with warnings.catch_warnings():
-            warnings.filterwarnings("ignore", "Unrecognized options", RuntimeWarning)
-            for seed in _SEEDS:
-                try:
-                    return self._optimize(objective, fixed, given, seed)
-                except ConstraintError:
-                    continue
-        raise LayoutError(
-            f"the metric solver called {what} infeasible, though the point "
-            "before it met every row, with each of its seeds tried: a fault of "
-            "the solver, not contradictory geometry"
-        ) from failed
+            raise LayoutError(
+                f"the metric solver called {what} infeasible, though the point "
+                "before it met every row: a fault of the solver, not "
+                "contradictory geometry"
+            ) from error
 
     def solve(
         self,
@@ -1077,7 +1222,7 @@ class IntegerMetric:
             # A tie in the objective, such as a via's escape against the pin
             # below it while the pin's minimum area sets the cell's edge, goes
             # to the smaller cell, on every side alike.
-            values = self._again("the cell's extent", extent, fixed)
+            values = self._later("the cell's extent", extent, fixed, values)
             if values is None:
                 raise UnspecifiedGeometry("the cell's extent is unbounded")
             least = sum(c * values[n] for n, c in extent.items())
@@ -1092,20 +1237,22 @@ class IntegerMetric:
         others = sorted(names - set(given) - self.choices) if rest else []
         # A tie-break that the rows already settle isn't solved: where they
         # fix its variable, given those broken before it, or the point is at
-        # a lower bound of it, which is then its least. Either way every
-        # coordinate is what solving it gives, at a solve's cost saved: most
-        # of a large picture's, whose equalities (a via at its pin, a wire's
-        # alignment, a mirror image) fix most coordinates once one is broken.
+        # a lower bound of it that differences from fixed variables give,
+        # which is then its least. Either way every coordinate is what
+        # solving it gives, at a solve's cost saved: most of a large
+        # picture's, whose equalities (a via at its pin, a wire's alignment,
+        # a mirror image) fix most coordinates once one is broken.
         settled = _Settled(self.rows, fixed, self.determined)
         for name in (*given, *others):
             if name == "$zero" or settled.fixes(name):
                 continue
             least = settled.least(name, values)
             if least is None or least != values[name]:
-                selected = self._again(
+                selected = self._later(
                     f"the tie-break for {name}",
                     {name: 1},
                     fixed,
+                    values,
                     settled.values(values),
                 )
                 if selected is None:
@@ -1220,14 +1367,17 @@ class IntegerMetric:
         if not rows:
             return True
         names, matrix, lower, upper = _matrix(rows)
-        result = milp(
+        result = _highs(
             np.zeros(len(names)),
-            integrality=np.full(len(names), 1 if integral else 0),
-            bounds=_bounds(names),
-            constraints=LinearConstraint(matrix, lower, upper),
-            options={"time_limit": self._remaining(), "presolve": False},
+            matrix,
+            lower,
+            upper,
+            _columns(names),
+            presolve=False,
+            time_limit=self._remaining(),
+            integral=integral,
         )
-        if result.status == 0 and result.x is not None:
+        if result.status == "optimal" and result.x is not None:
             if not integral:
                 return True
             # A point in integers is checked exactly, as a solve's is.
@@ -1240,9 +1390,9 @@ class IntegerMetric:
             ):
                 return True
             raise _Unsettled("its point breaks a row")
-        if result.status == 2:
+        if result.status == "infeasible":
             return False
-        raise _Unsettled(result.message)
+        raise _Unsettled(result.status)
 
     def _elastic_support(self, rows: Sequence[Row]) -> list[Row] | None:
         """The rows that a relaxation singles out: with a slack at least
@@ -1267,18 +1417,24 @@ class IntegerMetric:
             else [[-matrix, -sparse.eye_array(k)]],
             format="csr",
         )
-        result = linprog(
+        slack = np.full(k + b, np.inf)
+        free = _columns(names)
+        result = _highs(
             np.concatenate([np.zeros(n), np.ones(k + b)]),
-            A_ub=inequalities,
-            b_ub=np.concatenate([-lower, upper[bounded]]),
-            bounds=[(0, 1) if binary(m) else (None, None) for m in names]
-            + [(0, None)] * (k + b),
-            method="highs",
-            options={"time_limit": self._remaining()},
+            inequalities,
+            np.full(k + b, -np.inf),
+            np.concatenate([-lower, upper[bounded]]),
+            (
+                np.concatenate([free[0], np.zeros(k + b)]),
+                np.concatenate([free[1], slack]),
+            ),
+            presolve=True,
+            time_limit=self._remaining(),
+            integral=False,
         )
-        if result.status != 0 or result.fun <= 0:
+        if result.status != "optimal" or result.objective <= 0 or result.duals is None:
             return None
-        duals = np.abs(result.ineqlin.marginals) > 1e-9
+        duals = np.abs(result.duals) > 1e-9
         chosen = set(np.flatnonzero(duals[:k]).tolist())
         chosen.update(int(bounded[j]) for j in np.flatnonzero(duals[k:]))
         return [rows[i] for i in sorted(chosen)]

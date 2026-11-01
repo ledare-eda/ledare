@@ -1033,10 +1033,13 @@ tie-breaks may choose dimensions, but clearance proofs query the original
 constraints, with each choice's option that the point stands in
 (`Constraints.settle`), rather than treating a chosen optimum as an author
 order.
-The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
-solve object, and checks its result with exact integer arithmetic before
-accepting geometry. Its presolve's verdicts of infeasible and unbounded are
-confirmed by solving again without presolve, and a separation proof is sought
+The metric solver, HiGHS 1.11.0 on one thread, has a budget of 60 CPU
+seconds and 300 wall-clock seconds per solve object, starts each solve
+after the first from the point before it, and checks its result with
+exact integer arithmetic before accepting geometry. Its presolve's
+verdicts of infeasible and unbounded, and an optimum that its bound
+doesn't prove, are confirmed by solving again without presolve, and a
+separation proof is sought
 only on the sides on which the chosen coordinates keep the two shapes apart,
 where a sound proof holds too. Narrowing an infeasible solve's rows to a
 conflict shares the budget, drops rows only on verdicts without presolve, and

@@ -1,6 +1,9 @@
 # Kept at 1.26 until moving the benches to numpy 2 is checked on its own.
 numpy==1.26.4
 scipy==1.16.1
+# The routing's metric solver (ic/ledare/layout/routing/metric.py); see
+# decisions/authored_routing.md, "The metric solve runs HiGHS 1.11.0, ...".
+highspy==1.11.0
 ty==0.0.84
 # Must match the protobuf bazel_dep in MODULE.bazel, whose protoc generates the
 # Python protos: 6.33.x for 33.x. Update both together.

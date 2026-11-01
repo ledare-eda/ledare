@@ -6,8 +6,6 @@ from collections.abc import Sequence
 from itertools import chain, product, repeat
 from unittest.mock import patch
 
-from scipy.optimize import milp
-
 from ic.ledare.layout.routing.constraints import (
     Constraints,
     _period,
@@ -18,6 +16,7 @@ from ic.ledare.layout.routing.metric import (
     ConstraintError,
     IntegerMetric,
     Row,
+    _highs,
 )
 
 
@@ -322,7 +321,7 @@ class ConflictTest(unittest.TestCase):
             c.add(f"x{i}", "$zero", -1000, f"x{i} before 1000")
             c.reflected(f"x{i}", f"y{i}", 2000, f"x{i} and y{i} about 1000")
         with (
-            patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
+            patch("ic.ledare.layout.routing.metric._highs", wraps=_highs) as solve,
             self.assertRaises(ConstraintError) as caught,
         ):
             c.solve()

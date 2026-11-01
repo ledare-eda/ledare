@@ -929,8 +929,8 @@ reported.
      tie-breaks infeasible, though the tie-break before it had found a point
      that met every row, and without presolve the solver finds the optimum.
      Only the solver without presolve may now call a metric solve infeasible
-     ("Only the solver without presolve calls a metric solve infeasible or
-     unbounded" in [authored_routing.md](../decisions/authored_routing.md)).
+     ("The metric solve runs HiGHS 1.11.0, ..." in
+     [authored_routing.md](../decisions/authored_routing.md)).
 
    Exact reproduction isn't on offer this way, and the compaction is small,
    but orders on every layer gain nothing in return, so pictures generate
