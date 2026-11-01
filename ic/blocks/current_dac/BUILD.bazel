@@ -22,11 +22,12 @@ proto_library(
 
 py_test(
     name = "current_dac_test",
-    # It draws the DAC three times on each PDK. Since the lowering holds the
-    # matched devices' first via1s (!317), that takes 35 s alone, against
-    # 22 s on main before it, and as small it timed out at 60 s beside every
-    # block's tests.
-    size = "medium",
+    # It draws the DAC three times on each PDK, in 86 to 142 s at a low
+    # load, and it timed out at medium's 300 s in a `bazel test //...` that
+    # started at a load average of 30 (2026-11-01). See
+    # decisions/netlists_and_simulation.md, "A test's size is the least
+    # whose timeout ...".
+    size = "large",
     srcs = ["current_dac_test.py"],
     deps = [
         ":current_dac",

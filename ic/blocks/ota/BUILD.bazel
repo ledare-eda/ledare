@@ -188,12 +188,15 @@ parallel_py_test(
 )
 
 # The low-offset OTA's pictures, and the fingers and pins that it draws.
-# Small: it draws the layout on both PDKs, in 14 s in a `bazel test //...`
-# at a load average of 35 to 51 on 32 cores. The tests of Ledare on the
-# picture are //ic/framework_tests:ota_low_offset_picture_test.
+# Medium: it draws the layout on both PDKs, in 16 to 37 s at a low load,
+# and it timed out at small's 60 s in a `bazel test //...` that started at
+# a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...". The tests of Ledare on the picture are
+# //ic/framework_tests:ota_low_offset_picture_test.
 py_test(
     name = "ota_low_offset_layout_test",
-    size = "small",
+    size = "medium",
     srcs = ["ota_low_offset_layout_test.py"],
     deps = [
         ":ota_low_offset",

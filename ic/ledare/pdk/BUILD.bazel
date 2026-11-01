@@ -569,12 +569,14 @@ no_dependency_test(
 [
     parallel_py_test(
         name = "conformance_" + pdk,
-        # Medium: it runs over a hundred simulations, twelve at a time, as
-        # many as the gradients' simulations, which run at once. On sky130A
-        # it took 35 s at a load average of 5, and 49 s beside the rest of
-        # //ic/ledare/..., 32 actions at once, at a load average of up to 60;
-        # simulating each MOSFET corner with each passive corner, 77 s there.
-        size = "medium",
+        # Large: it runs over a hundred simulations, twelve at a time, as
+        # many as the gradients' simulations, which run at once. On sky130A,
+        # simulating each MOSFET corner with each passive corner, it took
+        # 83 s at a low load, and 71 to 131 s in other runs, at loads not
+        # recorded; gf180mcuD's, 6 s, shares its size (2026-11-01). See
+        # decisions/netlists_and_simulation.md, "A test's size is the
+        # least whose timeout ...".
+        size = "large",
         srcs = ["conformance_test.py"],
         args = [pdk],
         main = "conformance_test.py",

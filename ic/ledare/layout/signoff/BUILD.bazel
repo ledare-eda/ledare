@@ -804,11 +804,14 @@ py_test(
 # The check's parts on cells and voltages made up for it and on the
 # inverter of Ledare's electromigration tests, its input cycling simulated
 # in process at two conditions, and the action's program on that inverter
-# on sky130A, simulated in process at its nominal supply. Small: a few
-# seconds.
+# on sky130A, simulated in process at its nominal supply. Medium:
+# 21 to 27 s at a low load, and 47 s, of small's 60 s, in a `bazel test
+# //...` that started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "high_voltage_wells_test",
-    size = "small",
+    size = "medium",
     srcs = ["high_voltage_wells_test.py"],
     deps = [
         ":fixtures",

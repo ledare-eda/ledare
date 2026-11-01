@@ -97,16 +97,18 @@ picture_explain(
 # parent's connections, the loads' landings and vdd's run and its width,
 # what the picture refuses (other tail ratios, finger counts, one strip a
 # load and parameters without a vdd width) and other sizes that it draws.
-# Small: it draws the layout eight times, each deriving its gaps (auto),
-# in 9 to 18 s at a load average of 25 to 45 on 32 cores.
 # The tests of Ledare on the picture are
 # //ic/framework_tests:resistor_preamp_picture_test.
 py_test(
     name = "resistor_preamp_layout_test",
-    # 46 s alone on 2026-11-01, 29 s of it drawing three other sizes
-    # (test_draws_other_sizes), each lowered again for second cuts: past
-    # small's 60 s under load.
-    size = "medium",
+    # It draws the layout eight times, each deriving its gaps (auto): 46 s
+    # alone on 2026-11-01, 29 s of it drawing three other sizes
+    # (test_draws_other_sizes), each lowered again for second cuts;
+    # 64 to 89 s at a low load, and 296 s, of medium's 300 s, in a `bazel
+    # test //...` that started at a load average of 30. See
+    # decisions/netlists_and_simulation.md, "A test's size is the least
+    # whose timeout ...".
+    size = "large",
     srcs = ["resistor_preamp_layout_test.py"],
     deps = [
         ":resistor_preamp",

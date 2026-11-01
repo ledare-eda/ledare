@@ -652,6 +652,45 @@ job and worker limits outside Bazel's scheduler. *Rejected:* unbounded
 nested pools (multiply concurrency); inflated CPU tags (misstate the work
 and couple it to one scheduler).
 
+## Test sizes
+
+**A test's size is the least whose timeout holds four times its time at
+a low load: the longest that it, or its longest shard, took at its
+current code in runs of many tests at once, as a full `bazel test //...`
+is, that started at a 1-minute load below 12 on 32 cores; the tests that
+one loop makes, one per PDK, share the size that the slowest needs.**
+Other Bazel servers on the machine load it beyond what one server
+counts: in a full `bazel test //...` that started at a load average of
+30, about 39 over its run, beside other builds, the 110 tests of 5 s or
+more that low-load runs had timed took a median 1.24 times their time
+at a low load, at the 90th percentile 3.2 times and at most 4.8 times,
+and those of 20 s or more at most 4.3 times; ten timed out, whose
+timeouts held 1.3 to 3.3 times that time (2026-11-01, !334). Four times
+holds the slowdown of all but two of the 110 (4.3 times,
+`rows_check_test_sky130A` at 22 s, and 4.8 times, the electromigration
+`check_test` at 5.5 s), and Bazel's sizes, 1, 5, 15 and 60 minutes,
+leave most tests more room than that. A run of the test alone, or beside
+a few, doesn't stand for its time: it takes a half to two thirds of it
+(the current DAC's test 86 s beside nine others and 142 s in a full
+run). A comment beside each size gives the test's own figures. This
+doesn't take up the larger sizes that "Every Bazel action and test uses
+one CPU unless it declares more" rejects: those would absorb a server's
+oversubscription of its own accounting, which its caps fix; these absorb
+the load of other servers, which no server's accounting sees.
+*Rejected:* three times (the current DAC's size variants, at most 92 s
+at a low load, would stay medium, though they timed out at 300 s in that
+run, as would the resistor preamplifier's layout test and the mirror
+bank's picture test, at most 89 s and 99 s, which took 296 s and 292 s
+there); 3.5 times (six of the 110 slowed more, and on the full runs'
+times alone, at most 85 s, it keeps the current DAC's size variants
+medium, as 3.5 × 85 s is 298 s); five times (beside the 27 tests that
+four times moves a size up, it would move 11 more a size up and three of
+the 27 two sizes, three tests to enormous, for the two slowdowns that
+four times doesn't hold); a test's time alone or beside a few (as much
+less room as it is less than its time in a full run); the load over a
+run rather than at its start (Bazel's summary records none, and a
+start's is what one can wait for).
+
 **Gradient case order is shared by planning and reduction.**
 `gradient_cases.bzl` defines the cases and writes them, in their stable
 order, as the Python constant from which `Gradients` plans a population
