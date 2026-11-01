@@ -6,7 +6,32 @@ or compact array of cuts, a resistor (`Cut`); the nodes where currents
 enter, the contacts on diffusion, taps and poly by their region and the
 cells of a capacitor's plates; the cross-sections that the check holds
 to the limits (`Section`); and the points where the current leaves at
-each pin (`Exit`)."""
+each pin (`Exit`).
+
+Each piece consists of shapes that overlap or share a stretch of edge.
+Its mesh keeps every shape's and cut's edges, so no cell straddles one,
+each piece of metal counts once however its shapes were drawn, and each
+cut covers whole cells (`mesh.meshed`, `MESH_SIZE`, `MESH_ASPECT`).
+Neighbouring cells are joined by the layer's resistance per square times
+the distance between their centres over their shared edge's length.
+Narrow corner overlaps are refused (`mesh.narrow_corners`): the metal
+narrows along a diagonal that no cross-section crosses.
+
+A cut or contact joins the cells under it as one node on each layer.
+Each compact array, no longer than the widest conductor it joins is
+wide, is one resistor of its cut's resistance divided by its cuts,
+whose current they share; other cuts, as a finger's row of contacts,
+are separate resistors. Diffusion, taps and poly (`NODE_LAYERS`) join
+nothing: a contact on one is a node of its own, where its share of the
+current entering that region enters, by its cuts.
+
+A cross-section is a maximal span of the metal's union along a grid line,
+from edge to edge (`Section`). Its current divided by its length is what
+the check holds to the metal's limit per um of drawn width: for a straight
+wire, its current over its width. A wire's cross-sections are the spans
+across it, on the lines of either axis. The density at a point isn't
+checked: at an inside corner it peaks higher the finer the mesh, which
+the limits don't mean. Cuts are held to their limit per cut."""
 
 from __future__ import annotations
 

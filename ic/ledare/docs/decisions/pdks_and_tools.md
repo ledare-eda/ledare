@@ -13,6 +13,16 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## PDKs
 
+**A removed PDK descriptor field reserves its number, not its name.**
+Protobuf's C++ text-format reader silently skips reserved names, so
+reserving one would hide a stale descriptor field instead of rejecting
+it. pdk.proto's removed `max_tap_distance_nm` and `electromigration`
+fields reserve numbers alone. *Rejected:* reserving their names too
+(silently loses the stale values in a C++ reader). Block layout-choice
+parameters follow their separate deletion rule in blocks.md, "A parameter
+that no layout of the block draws is deleted from its proto, with no
+`reserved` entry".
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so
 that one generator serves every PDK. Escape hatch: a block may use a

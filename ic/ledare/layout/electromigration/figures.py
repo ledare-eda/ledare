@@ -3,7 +3,16 @@ PDK's limits (`FIGURES`), and their limits on a layer (`figure_limits`):
 over an activity's period, each exact for a current linear between the
 transient's times (`over_period`), and over the periods of an activity
 at every condition together (`over_periods`); and what a net carries over
-a period (`period_carried`)."""
+a period (`period_carried`).
+
+A DC state's current is held by its size to the unidirectional limit.
+An activity's time average is held to that limit too; where the PDK gives
+a bidirectional limit (GF180MCU), the average over the direction with the
+higher peak is held to it. Otherwise each direction's average is held to
+the unidirectional limit (SKY130). The RMS current is held to the RMS
+limit where the PDK gives one (SKY130's metals). `figure_limits` reads
+which figures the descriptor gives, so the calculation follows those
+figures rather than selecting a rule by PDK name."""
 
 from __future__ import annotations
 

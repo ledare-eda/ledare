@@ -94,6 +94,10 @@ Each layer has one line style in both directions:
   nothing, with `◦`, where its image under a symmetry declaration
   holds it (see [Ends at nothing](#ends-at-nothing)).
 
+The lowering doesn't generally treat an entire same-net path as one
+conductor for spacing. A direct run joins the objects on that run; a path
+through bends or other objects may still require spacing between them.
+
 ## Labels
 
 A passive row, of resistors or of a capacitor, has labels of its own, its

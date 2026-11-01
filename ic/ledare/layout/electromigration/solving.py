@@ -3,7 +3,19 @@ its nodes (`Feeds`); its connected pieces (`components`) and where the
 current leaves each (`exits`); and a piece with an exit at 0 V, factored
 once, a sparse LU, for every distinct current into it, the current through
 each cut and cross-section read from its nodes' potentials (`factor`,
-`Factored`)."""
+`Factored`).
+
+The check solves at the descriptor's typical, high and low resistances,
+with current leaving at each pin alone, at its middle and at either end
+of its shape, and at every pin joined at its middle. A parent may join a
+strap anywhere and needn't join every pin. Each exit is a point, the cells
+that hold it joined, rather than every cell under the pin, which would
+short a strap that a pin covers. A net without a pin draws what it is fed.
+
+DC states and activities share a factorization for each piece, set of
+resistances and exit. The network is linear: solving a unit current into
+each region where current enters gives the weights for every activity's
+currents over its period (`figures.over_periods`)."""
 
 from __future__ import annotations
 

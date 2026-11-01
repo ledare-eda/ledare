@@ -743,7 +743,9 @@ that `draw` completed, differ, or how
 the error changed, on one line with its line breaks as `\n`, from where
 the errors first differ if that is past the 160 characters shown), and
 writes the golden file it would write into its outputs, with every error
-in full; `--dump` writes each entry's Drawing with a shape, pin or
+in full. The summary, also when updating, names the entries that drew
+before and now fail, so accepting new errors doesn't hide lost coverage;
+`--dump` writes each entry's Drawing with a shape, pin or
 placement per line, and an order that `draw` completed per line, so that
 a diff of two runs shows each one that changed whole, with its layer and
 net. `layout:golden_test`,

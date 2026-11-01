@@ -293,6 +293,35 @@ batches or inline worker settings.
 Symmetry calibration uses the same solver kernel through its voltage,
 held-device and mismatch stages.
 
+## Measuring a pool
+
+Build one pool at a time with Bazel's execution log and per-mnemonic CPU
+metrics. For example:
+
+```sh
+timeout -k 60 -s INT 3600 bazel build \
+  //ic/blocks/ota:ota_gf180mcuD_simulations \
+  --execution_log_json_file=/tmp/ota-execution.json \
+  --build_event_json_file=/tmp/ota-events.json \
+  --experimental_record_metrics_for_all_mnemonics
+```
+
+The execution log gives each `LedareSimulate` action's wall time and cache
+status; the build events give CPU time aggregated by mnemonic. Cached
+actions measure cache access, not solver work, so keep those apart when
+comparing runs. Actions satisfied by the local action cache are absent
+from the execution log: it describes this invocation, not everything a
+cold build would execute. Ordinary builds should reuse the cache.
+
+To inspect cached request files, add `--remote_download_outputs=all`, or
+limit downloads with `--remote_download_outputs=minimal` and
+`--remote_download_regex='.*requests_[0-9]+(/.*)?'`. Read the session requests
+and results named by the pool's merged `stage_<n>.binpb` plans; a directory
+in `bazel-bin` can retain files from an earlier build that this plan
+doesn't name. There is no tool yet that times a pool's requests separately.
+
+## Standalone execution
+
 Sweeps and standalone `run_spec` execute the same protocol under their explicit
 worker budget, preparing only the selected methods. Framework numerical conformance tests can exercise the private
 solver directly to validate the kernel and model behavior.

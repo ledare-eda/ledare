@@ -904,9 +904,11 @@ places in um, in the cell's frame, and the rows' description.
 
 To zoom in, or to render another layout, run the tool directly. It prints
 the cell's extent in micrometers, the coordinates `--window` takes, and the
-cells it instantiates:
+cells it instantiates. Build the layout target explicitly first so its
+GDS is available even when the render target was served from cache:
 
 ```sh
+bazel build //ic/blocks/strongarm:strongarm_sky130A_layout
 bazel run //ic/ledare/layout:render -- \
     --gds=bazel-bin/ic/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200

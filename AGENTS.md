@@ -147,6 +147,11 @@ by other targets, but scratch code can use its library,
 Run the probe with `bazel run //scratch:probe -- ...`. Before committing,
 move anything worth keeping out of `scratch/` and drop the tags.
 
+Don't edit Python sources used by a running measurement or probe. Its
+runfiles may link to the working tree, so processes it starts later can
+read the edited sources. This applies to binaries run through `bazel run`
+and directly from `bazel-bin`, not only to sweeps.
+
 ## Linting and formatting
 
 - `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy and rustfmt.

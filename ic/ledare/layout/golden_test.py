@@ -404,6 +404,27 @@ class DifferencesTest(unittest.TestCase):
             ["a: more than once in the golden file"],
         )
 
+    def test_the_tally_names_only_drawings_that_started_failing(self) -> None:
+        old = [
+            _drawn("a"),
+            _failed("b", "E: old"),
+            _drawn("c"),
+            _drawn("removed"),
+            _failed("fixed", "E: old"),
+        ]
+        new = [
+            _failed("a", "E: new"),
+            _failed("b", "E: changed"),
+            _failed("c", "E: new"),
+            _failed("added", "E: new"),
+            _drawn("fixed"),
+        ]
+        self.assertEqual(
+            golden.tally(old, new),
+            "5 of 5 entries new or changed, 2 stopped drawing (a, c), "
+            "1 no longer drawn",
+        )
+
     def test_changed_facts(self) -> None:
         self.assertEqual(
             golden.differences([_drawn("a")], [_drawn("a", "bb", shapes=4, x1=1.5)]),
