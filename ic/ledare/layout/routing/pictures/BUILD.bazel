@@ -178,13 +178,15 @@ py_library(
 )
 
 # DRC, LVS and the parasitic-symmetry check of crossing_cases, on each PDK.
-# Medium: drawing, checking and extracting the four cases one after the
-# other took 22 to 24 s; with each lowered again under reversed names, 39
-# to 43 s with other jobs running.
+# Large: drawing, checking and extracting the four cases one after the
+# other, each lowered again under reversed names, took 100 to 104 s on
+# gf180mcuD and 77 to 78 s on sky130A at a low load (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 [
     py_test(
         name = "crossings_check_test_" + pdk,
-        size = "medium",
+        size = "large",
         srcs = ["crossings_check_test.py"],
         args = [
             pdk,
@@ -493,12 +495,14 @@ py_library(
     ],
 )
 
-# DRC and LVS of width_cases, on each PDK. Small: drawing and checking its
-# six cases took 6 s.
+# DRC and LVS of width_cases, on each PDK. Medium: drawing and checking its
+# six cases took 14 to 29 s on gf180mcuD and 18 to 19 s on sky130A at a
+# low load (2026-11-01). See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
 [
     py_test(
         name = "widths_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["widths_check_test.py"],
         args = [
             pdk,

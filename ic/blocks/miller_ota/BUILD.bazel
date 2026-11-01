@@ -121,11 +121,12 @@ picture_explain(
 # //ic/framework_tests:miller_ota_picture_test.
 py_test(
     name = "miller_ota_layout_test",
-    # It draws the layout 15 times, 9 of them on gf180mcuD: 52 s, run
-    # beside every block's tests on 32 cores (!300), with the sky130A
-    # core's well tap. As small, it timed out at 60 s at a load average of
-    # 65 to 80.
-    size = "medium",
+    # It draws the layout 15 times, 9 of them on gf180mcuD, in 130 to 194 s
+    # at a low load, and it timed out at medium's 300 s in a `bazel test
+    # //...` that started at a load average of 30 (2026-11-01). See
+    # decisions/netlists_and_simulation.md, "A test's size is the least
+    # whose timeout ...".
+    size = "large",
     srcs = ["miller_ota_layout_test.py"],
     deps = [
         ":miller_ota",

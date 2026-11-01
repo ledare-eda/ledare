@@ -1465,6 +1465,38 @@ history.
 
 ## Tooling and iteration time
 
+- **The pictures' layout tests take two to three times as long since two
+  cuts by default** (!325, !334). !324's suite (2026-11-01, at a load of
+  0.3) ran the low-offset OTA's layout test in 7.3 s, the double tail's
+  authored construction's in 9.0 s, the current DAC's test in 52 s and
+  the Miller OTA's layout test in 57 s. At !325's code, its suite found
+  17.7 s, 21.4 s, 150 s and 113 s in the cache, from runs at loads not
+  recorded, and since !325, !326 and !327 merged they have taken
+  16 to 37 s, 15 to 30 s, 86 to 142 s and 130 to 194 s at a low load. In
+  a full run that started at a load average of 30, ten tests timed out,
+  and !334 moved 27 tests a size up (decisions/netlists_and_simulation.md,
+  "A test's size is the least whose timeout ..."). Where the extra time
+  goes isn't measured. *Proposal:* profile one draw, the Miller OTA's on
+  gf180mcuD, at !325's parent and at main (cProfile, and the count of
+  lowerings that the draw runs), and find which passes take the time
+  before more tests are sized for it.
+- **Some block layout tests draw their block's parameters again in each
+  method** (!334). The current DAC's test draws them three times on each
+  PDK, with `current_dac_layout.draw(_params(name), pdk)` in three
+  methods; the resistor preamplifier's three times of its eight draws,
+  with `resistor_preamp_layout.draw(params(), pdk)`; and the Miller OTA's
+  layout test seven times of its 15, four on gf180mcuD and three on
+  sky130A, two with `miller_ota_layout.draw` and five with
+  `draw_miller_ota(p, layout)` into a fresh `Layout`, two of which it
+  finishes (`layout.finish()`). They took 86 to 142 s, 64 to 89 s and
+  130 to 194 s at a low load. *Proposal:*
+  such a test draws its block's parameters once on each PDK, in a helper
+  that its methods share (a `functools.cache` by the PDK's name), which
+  returns the finished `Layout`, which `LayoutGenerator.draw` returns
+  with its cell and `native_rows`, and, where a method reads it, what the
+  block's draw function returned, as `draw_miller_ota`'s `Drawn`; a
+  method that changes the drawing, or draws other parameters, draws its
+  own.
 - **A cut's edges multiply the electromigration mesh's cells, by up to
   13.6 times** (!330). A cut's edges are grid lines across its whole
   piece, and `MESH_ASPECT` splits the slivers between them and the metal's

@@ -418,13 +418,17 @@ py_proto_library(
 # clear; and that the four tracks' draws what the three levels' does but
 # for the crossing, which the layout draws where the parameters choose it.
 # The tests of Ledare on these pictures are
-# //ic/framework_tests:strongarm_picture_test. Small, in two shards, a
-# test class each (the three levels' and the four tracks'): they draw the
-# three levels on both PDKs, and the four tracks' class compares the
-# pictures' text, and draws each crossing once on sky130A.
+# //ic/framework_tests:strongarm_picture_test. In two shards, a test class
+# each (the three levels' and the four tracks'): they draw the three
+# levels on both PDKs, and the four tracks' class compares the pictures'
+# text, and draws each crossing once on sky130A. Medium: the longer shard
+# took 38 to 63 s at a low load, and 51 s, of small's 60 s, in a `bazel
+# test //...` that started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "strongarm_layout_test",
-    size = "small",
+    size = "medium",
     srcs = ["strongarm_layout_test.py"],
     shard_count = 2,
     deps = [

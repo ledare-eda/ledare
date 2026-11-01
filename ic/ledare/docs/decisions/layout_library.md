@@ -972,11 +972,13 @@ on a quiet machine, and its checks took about a second after it, where
 they took half a minute each drawing it again). So the block's `size`
 (`ledare_block`; a variant states its own) is small, unless a parent's
 matching test, which draws its children's cells in its process to compare
-them with those placed, takes long enough to near small's minute under
-load. The tests that draw in their process: a test of many size variants,
-which sets its own size and shards (`layout_golden_test`'s `size` and
-`shard_count`), which Bazel spreads its entries over before they are
-drawn. The metric solver keeps its budget, 60 CPU-seconds within 300
+them with those placed, takes longer than small's minute allows
+(netlists_and_simulation.md, "A test's size is the least whose timeout
+holds four times its time at a low load, ..."). The tests that draw in
+their process: a test of many size variants, which sets its own size, by
+that rule, and shards (`layout_golden_test`'s `size` and `shard_count`),
+which Bazel spreads its entries over before they are drawn. The metric
+solver keeps its budget, 60 CPU-seconds within 300
 wall-seconds ("Budget metric CPU work separately from scheduling delay" in
 authored_routing.md). *Rejected:* increasing every block's timeout or
 weakening the solver's bound to accommodate a larger regression suite; a

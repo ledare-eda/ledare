@@ -158,12 +158,15 @@ py_test(
     ],
 )
 
-# Small: it draws the switch on both PDKs at its widths and at least
+# Medium: it draws the switch on both PDKs at its widths and at least
 # width, and expands the picture again for each edit that the edit tools
-# accept on it.
+# accept on it, in 17 to 39 s at a low load, and it timed out at small's
+# 60 s in a `bazel test //...` that started at a load average of 30
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
 py_test(
     name = "power_switch_picture_test",
-    size = "small",
+    size = "medium",
     srcs = ["power_switch_picture_test.py"],
     deps = [
         "//ic/blocks/power_switch",
@@ -178,16 +181,17 @@ py_test(
     ],
 )
 
-# The low-offset OTA's picture (ic/blocks/ota). Medium: it draws the layout
-# on both PDKs, each in five or six lowerings, 0.7 s on gf180mcuD and 1.5 s
-# on sky130A on a quiet machine (gap 21 of
-# ic/ledare/docs/proposals/routing_pictures.md), lowers it four times more
-# on gf180mcuD under other names, and expands the picture again for each
-# edit, move and swap of columns that the edit tools accept, on both PDKs:
-# 86 s in a `bazel test //...` at a load average of 35 to 51 on 32 cores.
+# The low-offset OTA's picture (ic/blocks/ota). Large: it draws the layout
+# on both PDKs, each in five or six lowerings when gap 21 of
+# ic/ledare/docs/proposals/routing_pictures.md counted them, lowers it four
+# times more on gf180mcuD under other names, and expands the picture again
+# for each edit, move and swap of columns that the edit tools accept, on
+# both PDKs: 118 to 135 s at a low load (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "ota_low_offset_picture_test",
-    size = "medium",
+    size = "large",
     srcs = ["ota_low_offset_picture_test.py"],
     deps = [
         "//ic/blocks/ota:ota_low_offset",
@@ -265,12 +269,15 @@ py_test(
     ],
 )
 
-# Medium: it draws the bank on both PDKs, from its picture, and expands the
+# Large: it draws the bank on both PDKs, from its picture, and expands the
 # picture again for each edit, move and swap of columns that the edit tools
-# accept on it, on both PDKs.
+# accept on it, on both PDKs, in 82 to 99 s at a low load, and 292 s, of
+# medium's 300 s, in a `bazel test //...` that started at a load average
+# of 30 (2026-11-01). See decisions/netlists_and_simulation.md, "A test's
+# size is the least whose timeout ...".
 py_test(
     name = "mirror_bank_picture_test",
-    size = "medium",
+    size = "large",
     srcs = ["mirror_bank_picture_test.py"],
     deps = [
         "//ic/blocks/mirror_bank",
@@ -308,12 +315,14 @@ py_test(
     ],
 )
 
-# The preamplifier's picture (ic/blocks/preamp). Medium: it expands the
+# The preamplifier's picture (ic/blocks/preamp). Large: it expands the
 # picture again for each edit, move and swap of columns that the edit tools
-# accept, in 60 to 140 s, past a small test's minute.
+# accept, in 94 to 101 s at a low load (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "preamp_picture_test",
-    size = "medium",
+    size = "large",
     srcs = ["preamp_picture_test.py"],
     deps = [
         "//ic/blocks/preamp",
@@ -424,12 +433,14 @@ py_test(
 # draw the pictures on both PDKs, lowering them again for each order that
 # draw() completes and each step that widens the rows' gaps (9 lowerings a
 # drawing on gf180mcuD and 18 on sky130A), and expand each picture again
-# for each edit, on both PDKs. Medium: the shards took up to 86 s in a
-# `bazel test //...` at a load average of 35 to 51 on 32 cores, under a
-# third of medium's 300 s.
+# for each edit, on both PDKs. Large: the longest shard took 124 to 153 s
+# at a low load, and two timed out at medium's 300 s in a `bazel test
+# //...` that started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "strongarm_picture_test",
-    size = "medium",
+    size = "large",
     srcs = ["strongarm_picture_test.py"],
     shard_count = 3,
     deps = [
@@ -469,12 +480,15 @@ py_test(
     ],
 )
 
-# The double tail's authored construction (ic/blocks/double_tail). Small:
-# it lowers the construction three times on each PDK, in 8 s in a `bazel
-# test //...` at a load average of 35 to 51 on 32 cores.
+# The double tail's authored construction (ic/blocks/double_tail). Medium:
+# it lowers the construction three times on each PDK, in 16 to 33 s at a
+# low load, and it timed out at small's 60 s in a `bazel test //...` that
+# started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "double_tail_authored_test",
-    size = "small",
+    size = "medium",
     srcs = ["double_tail_authored_test.py"],
     deps = [
         "//ic/blocks/double_tail",
@@ -492,15 +506,16 @@ py_test(
 # that depend on the parameters (VARIANTS in the test), the authored
 # routing API's branches by the sizes, and on sky130A at the parameter
 # files' two switch fingers, at which the block's own targets no longer
-# draw it. Small: the three layouts' DRC and LVS on gf180mcuD, one after
-# the other, took 9 s in a plain `bazel test //...`, and 19 s under the
-# load of a whole one that ran 79 tests; the two on sky130A 7 and 13 s,
-# before the third was added, which the block's check test took a few
-# seconds for.
+# draw it. Medium: the layouts' DRC and LVS, one after the other, took
+# 16 to 19 s on gf180mcuD and 13 to 14 s on sky130A at a low load, and
+# 36 s on sky130A in a `bazel test //...` that started at a load average
+# of 30 (2026-11-01); the PDKs' tests share gf180mcuD's size. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 [
     py_test(
         name = "double_tail_authored_variants_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["double_tail_authored_variants_check_test.py"],
         args = [
             pdk,
@@ -546,22 +561,24 @@ py_test(
 # generator, from the block's target (its LedareBlockInfo), as the block's
 # own golden does; the StrongARM's four tracks and the authored
 # construction from their variants', whose parameters choose them. Each
-# variant derives its gaps
-# (auto), in several lowerings, and one that fails says what can't hold
-# whatever the gaps, a solve narrowed to a conflict. In a `bazel test
-# //...` at a load average of 35 to 51 on 32 cores, the OTAs', the bank's,
-# the preamplifier's and the double tail's took 4 to 24 s a shard, so they
-# are small, the double tail's two layouts in two shards each and the
-# low-offset OTA's in four, as its rows of sixteen fingers double on
-# sky130A. The Miller OTA's two pictures took 23 s at a load average below
-# 10 and over 60 s at 45 to 50, so they are in four shards. The
-# StrongARM's two pictures took 61 and 86 s, in two shards each, so they
-# are medium. The current DAC's took over its 60 s once the lowering made
-# room for second cuts, solving again for each via that it turns: in three
-# shards, the longest took 49 s alone and over 60 s in a run of Ledare's,
-# the framework's and the blocks' tests, so it is medium. The double
-# tail's took 29 s a shard at a load average of 7 and over 60 s in such a
-# run at 28 to 31, so it is medium too.
+# variant derives its gaps (auto), in several lowerings, and one that fails
+# says what can't hold whatever the gaps, a solve narrowed to a conflict.
+# Bazel spreads the entries of the double tail's two layouts and of the
+# StrongARM's two pictures over two shards each, the current DAC's over
+# three, the Miller OTA's over four, as unsplit they took over 60 s at a
+# load average of 45 to 50, and the low-offset OTA's over four, as its
+# rows of sixteen fingers double on sky130A. Their sizes follow
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...", by their longest shards' times at a low load
+# (2026-11-01): the OTA's, the fast OTA's, the bank's and the
+# preamplifiers' took 7 to 14 s, so they are small; the double tail's
+# authored construction's 14 to 30 s, the Miller OTA's 23 to 46 s, the
+# StrongARM's 40 and 42 s, the double tail's 56 s and the low-offset OTA's
+# 58 to 63 s, so they are medium; and the current DAC's, which solves
+# again for each via that the lowering turns to make room for second cuts,
+# 55 to 92 s, so it is large. In a `bazel test //...` that started at a
+# load average of 30, the authored construction's and the Miller OTA's
+# timed out at small's 60 s, and the current DAC's at medium's 300 s.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",
@@ -586,6 +603,8 @@ layout_golden_test(
 
 layout_golden_test(
     name = "ota_low_offset_size_variants_golden",
+    # Its longest shard took 58 to 63 s at a low load (above).
+    size = "medium",
     block = "//ic/blocks/ota:ota_low_offset",
     changes = _SIZE_CHANGES,
     golden = "golden/ota_low_offset_size_variants_golden.txtpb",
@@ -595,7 +614,8 @@ layout_golden_test(
 
 layout_golden_test(
     name = "current_dac_size_variants_golden",
-    size = "medium",
+    # Its longest shard took 55 to 92 s at a low load (above).
+    size = "large",
     block = "//ic/blocks/current_dac",
     changes = _SIZE_CHANGES,
     golden = "golden/current_dac_size_variants_golden.txtpb",
@@ -605,6 +625,8 @@ layout_golden_test(
 
 layout_golden_test(
     name = "miller_ota_size_variants_golden",
+    # Its longest shard took 23 to 46 s at a low load (above).
+    size = "medium",
     block = "//ic/blocks/miller_ota",
     changes = _SIZE_CHANGES,
     golden = "golden/miller_ota_size_variants_golden.txtpb",
@@ -670,6 +692,8 @@ layout_golden_test(
 # one switch finger).
 layout_golden_test(
     name = "double_tail_authored_size_variants_golden",
+    # Its longest shard took 14 to 30 s at a low load (above).
+    size = "medium",
     block = "//ic/blocks/double_tail:double_tail_authored_library",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_authored_size_variants_golden.txtpb",
@@ -820,10 +844,12 @@ picture_explain_test(
 )
 
 # The sweep (ic/ledare/sweep) of a real block, the inverter, through layout
-# and post-layout simulation.
+# and post-layout simulation. Medium: 10 to 20 s at a low load
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
 py_test(
     name = "sweep_inverter_test",
-    size = "small",
+    size = "medium",
     srcs = ["sweep_inverter_test.py"],
     args = [
         "$(rlocationpath //tools/magic)",
@@ -864,13 +890,15 @@ py_test(
 # checks those that need no layout, the voltages and the resistor currents
 # among them, which read the electromigration check's pool, which a
 # schematic_only sweep simulates for them; and its binary's `--help`,
-# through its main module, which holds its threads. Medium: 50 and 80 s
-# at a load of 26 to 30, most of it that pool, the buffer's activity at
-# its use's conditions on sky130A, for each of its three variants at one
-# worker (a small test's 60 s timed out at a load of 33).
+# through its main module, which holds its threads. Large: 57 to 84 s at a
+# low load, most of it that pool, the buffer's activity at its use's
+# conditions on sky130A, for each of its three variants at one worker. It
+# took 191 s in a `bazel test //...` that started at a load average of 30
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
 py_test(
     name = "sweep_buffer_test",
-    size = "medium",
+    size = "large",
     srcs = ["sweep_buffer_test.py"],
     data = ["//ic/blocks/buffer:buffer_sweep"],
     deps = [
