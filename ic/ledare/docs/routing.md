@@ -405,9 +405,10 @@ the orders that it added that the failing constraints name (see
 [pictures.md](pictures.md#what-the-expansion-adds)). The gaps where the
 routing first fits needn't be the least at which it draws: a step that an
 earlier try needed may be more than a later one does, and the room for
-second cuts is the least for the axes along which the lowering stands
-them, not for every axis, though on the StrongARM and the preamplifier
-they are. The rows are placed
+second cuts counts every turn that the try on the nearer rows made, some
+of whose vias the wider rows may draw unturned, though on the StrongARM
+as its parameters stand and the preamplifier the gaps are the least.
+The rows are placed
 again, with their implants and wells, so read them from `layout.native_rows`
 or `DrawnGraph.native` after the routing, and draw nothing before it, which
 the layout refuses to leave behind; the lowering refuses pins and objects of

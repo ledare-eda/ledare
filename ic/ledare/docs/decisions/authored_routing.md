@@ -427,10 +427,11 @@ place wider than its pinned image, as neither can stand as its images do.
 No declaration pairs gaps between frames, as `expand` refuses symmetry
 across frames. The gaps so grow in steps, each the least that a try's
 constraints need; where the routing first fits they needn't be the least
-at which it would: with second cuts, the least for the axes along which
-the lowering stands them, not for every axis, though on the StrongARM and
-the preamplifier the gaps are the least at which the lowering draws every
-via of theirs two cuts. A construction fails where no gaps fit, or only
+at which it would: with second cuts, the room counts every turn that the
+try on the nearer rows made, some of whose vias the wider rows may draw
+unturned, though on the StrongARM as its parameters stand and the
+preamplifier the gaps are the least at which the lowering draws every via
+of theirs two cuts. A construction fails where no gaps fit, or only
 gaps that the layout pins, saying what can't hold whatever the gaps or
 which pinned gap needs room. A number stays pinned, as it was, so that a
 sweep's variant of gaps that don't fit fails, saying what room it needs,
@@ -474,7 +475,9 @@ height and wire length (a unit to choose, and a gap that fits could grow);
 widening before turning (taller where a turn costs nothing); keeping
 `draw`'s orders across a new placement (the layout would depend on the gaps
 tried); the error's room for widening (above); trying gaps by trial (a
-lowering a try, and no least); choosing orientations by topology search;
+lowering a try, and no least); narrowing once after a draw that widened
+the rows (a second draw isn't worth up to 1080 nm on 8 of the 57 layouts,
+which no block's area needs); choosing orientations by topology search;
 adding a joint placement/routing solver before a concrete need (rows'
 order, x and fingers stay placement's); gaps between frames pinned only,
 as proposals/done/composition.md's step 5 had them (the Miller OTA's

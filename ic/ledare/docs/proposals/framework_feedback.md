@@ -22,21 +22,6 @@ history.
   width rather than points moved the folded cascode's by nothing.
   *Proposal:* refine a piece's mesh where a cut lands on a strap, rather
   than the whole layer, and remeasure the halving.
-- **The gaps that a lowering derives are the least for the axes that it
-  chose, not for every axis** (!325). Where the second cuts' pads need
-  room that the rows don't have, the lowering turns the vias that the
-  failure names, then widens the gaps by the room of the vias as their
-  room first chose them; a narrower gap, pinned, may draw with some of
-  them turned: with M1's and M10's drains two cuts, the StrongARM's
-  channel between its pair and the ground tap above it on gf180mcuD
-  derived 235 nm, where the rules' 160 nm drew every via two cuts too,
-  its cell 75 nm shorter (its parameters now state those drains' single
-  cuts, for the clock's coupling, and its gaps are the least). Narrowing
-  after widening isn't built: each gap tried is a lowering from scratch,
-  over a minute on the folded cascode, for room that no block's area
-  needs today. *Proposal:* derive the gap from the narrowest of the plans
-  that the turns try, or try each widened gap a step narrower once after
-  it draws.
 - **An order's layers can't name a cut layer** (!316). `Design.order`'s
   `layers` are typed as metals (`Layer`, `m1` to `m6`), but the voltage
   divider's authored construction on GF180MCU leaves each head by two
