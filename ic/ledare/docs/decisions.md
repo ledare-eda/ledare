@@ -230,7 +230,8 @@ build's result. [Details](decisions/pdks_and_tools.md).
 parameters.** Each circuit module has its cell, with placements for
 child modules. Drawing needs only the PDK's descriptor, no PDK files.
 Connectivity is checked as shapes are drawn; `finish` reports shorts,
-opens and floating conductors before physical verification.
+opens, floating conductors and one net's facing gaps under its layer's
+least space before physical verification.
 [Details](decisions/layout_library.md#the-layout-library).
 
 **A child's layout never depends on its parent.** The parent places

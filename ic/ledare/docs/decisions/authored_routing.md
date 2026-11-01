@@ -718,31 +718,81 @@ objectives solve each in turn too, without settling what the rows fix or
 checking each point exactly), or skipping a tie-break where the point
 merely seems least, either of which could break a tie otherwise.
 
-**The lowering fills the notch between a pad and the native metal that its run
-leaves.** A run that leaves a native pin and lifts just past the end of the
-metal that holds the pin, such as the double tail's M1 extension from a narrow
-rail to its vdd landing, leaves a slot between the via's pad and that metal on
-the pin's net, which the separation proof doesn't cover: it proves different
-pieces apart, not one net's polygon free of notches. Where the gap along the
-run is under the layer's spacing, the lowering fills it within the two's common
-transverse extent, unless a same-net shape covers it already, as it fills an
-access's pad against its native bar and two via pads on one run. The fill
-joins the pad and the pins that the native metal holds, which it touches, so
-the proof doesn't check it against the straps that land on those pins: it
-isn't proven apart from the rail's other straps, where DRC is the backstop
-(`segments_test`'s `test_the_fill_joins_the_straps_on_its_native_metal` pins
-the join). The proof checks it against everything else. Graph-order ties put that landing
+**The lowering fills the gap between two shapes of one net that its
+proof takes as one conductor, where they face each other nearer than
+their layer's space and the net's metal leaves the gap open; `finish`
+names such a gap that nothing fills.** The proof holds apart the routed
+shapes that it doesn't take as one conductor, of one net as of two, and
+takes as one those of one object, those that meet at a point of the
+graph and, of one net, those that a native terminal or a rail joins
+(`_one_conductor`); it proves nothing of the metal that those leave
+between them, which a fill between two pads side by side on one run
+alone missed on the folded cascode's `ibias`, two pads either side of
+the axis over a less tall one between them (!327). So two such shapes on
+a conductor that face each other along x or y across a gap under the
+space, or the wide metal's, get the gap filled within their common
+extent across it (`_joined_gaps`), the nearest pairs first, unless the
+net's metal, routed or drawn before, covers it already, or that extent
+is under the layer's least width, where a fill would trade the notch for
+a width violation. A fill's edges are its two shapes', it joins what they
+join, and the proof holds it apart from what it doesn't take as one with
+it, so that the solve makes room for it: a lack of its proof names the
+objects whose shapes it joins (`Footprint.of`), as a native fill's names
+its pad's, for `draw` to order them against what it lacks, and it blames
+the other shape ("The lowering makes room for a second cut at every via
+..."). A fill isn't paired with other shapes in turn, so it may leave a
+gap of its own. Two routed shapes that the proof doesn't take as one
+aren't filled: it holds them the layer's space apart, so they stand no
+nearer, and a fill would join on the layer what the routing joins
+elsewhere, a connection that the construction doesn't state. A routed
+shape and native metal of its net, which the proof doesn't hold apart,
+are filled where a native fill applies (below, and "A native row's bound
+stands for the row's own layers"). What no fill closes, `finish` names
+(layout_library.md, "Every shape has a net, ..."). The fill between two
+pads side by side on one run, which came first, still runs before, for
+now: it also fills a gap that the wire covers, which `_joined_gaps`
+alone wouldn't, and the layouts with one would draw a shape fewer, the
+same metal (proposals/framework_feedback.md, "The fill between pads side
+by side on one run draws metal that the wire already covers").
+*Rejected:* every pair of pads on one run rather than neighbours only (two
+shapes that face each other needn't be on one run); filling shapes that
+the proof doesn't take as one (above); raising where a fill would be too
+narrow, as a native notch's does (a lowering that `draw` repeats as it
+adds orders may stand the two so on its way only, and a raise there ends
+the draw; a native notch's raise is left as it is for now, "A native row's
+bound stands for the row's own layers"); the check in the lowering (native
+metal and direct drawing, which it doesn't see, would escape it); leaving
+the notch to DRC (its author learns of it a DRC run later, and a block
+states single cuts for it, as the folded cascode did `f1`'s and `f2`'s).
+
+**The lowering fills the notch between a pad and the native metal that its
+run leaves.** A run that leaves a native pin and lifts just past the end
+of the metal that holds the pin, such as the double tail's M1 extension
+from a narrow rail to its vdd landing, leaves a slot between the via's pad
+and that metal on the pin's net, which the separation proof doesn't cover:
+it proves different pieces apart, not one net's polygon free of notches.
+Where the gap along the run is under the layer's spacing, the lowering
+fills it within the two's common transverse extent, unless a same-net
+shape covers it already, as it fills an access's pad against its native
+bar and two shapes that the proof takes as one ("The lowering fills the
+gap between two shapes of one net ..."). The fill joins the pad and the
+pins that the native metal holds, which it touches, so the proof doesn't
+check it against the straps that land on those pins: it isn't proven apart
+from the rail's other straps, where `finish`'s check of one net's gaps and
+DRC are the backstop (`segments_test`'s
+`test_the_fill_joins_the_straps_on_its_native_metal` pins the join). The
+proof checks it against everything else. Graph-order ties put that landing
 85 nm past the rail on two GF180MCU size variants (`latch_p fingers*2`,
-`tail2 fingers*2`), two M1.2a violations each; the fill adds two shapes to each
-and changes no box, and
-`//ic/framework_tests:double_tail_authored_variants_check_test_gf180mcuD` runs
-DRC on both. *Rejected:* an order keeping the landing beyond the rail,
-in the block: an order against a placed object keeps the graph's largest space
-(m3's), which widened two SKY130 variants by 0.26 µm, and every block would
-have to state it; joining nothing but the pad (the fill then lacks a proof
-against the rail's other straps of its net, which the rail joins); filling
-gaps of other nets (never: a fill joins one net's metal only); a general
-same-net notch check (outside the lowering's interface, which DRC covers).
+`tail2 fingers*2`), two M1.2a violations each; the fill adds two shapes to
+each and changes no box, and
+`//ic/framework_tests:double_tail_authored_variants_check_test_gf180mcuD`
+runs DRC on both. *Rejected:* an order keeping the landing beyond the
+rail, in the block: an order against a placed object keeps the graph's
+largest space (m3's), which widened two SKY130 variants by 0.26 µm, and
+every block would have to state it; joining nothing but the pad (the fill
+then lacks a proof against the rail's other straps of its net, which the
+rail joins); filling gaps of other nets (never: a fill joins one net's
+metal only).
 
 **A run meets its minimum area with the pads at its ends.** The lowering
 kept a straight run's ends far enough apart for its wire alone to meet its
@@ -1066,8 +1116,14 @@ where the first solve placed their objects
 which follows names in places, and named by the vias among them, else
 through the segments, accesses and pins that hold them; another's, the
 names that its message holds whole, outside its parentheses, which give a
-shape's layer and net; and of several turned already, the lowest, then
-leftmost, keeps one cut.
+shape's layer and net; a separation that the proof lacks, its two
+shapes' owners, but of a fill's the other shape's, as it may have come
+too near the fill (`Lack.first_fill`, "The lowering fills the gap
+between two shapes of one net ..."), and where that is no via made two
+cuts, the names in its message, the fill's own name among them, which
+holds its objects', its access's or its run's, as a fill grows from its
+pads, whose second cuts may have made it; and of several turned already,
+the lowest, then leftmost, keeps one cut.
 
 After the solve, a via of one cut is as many cuts between its layers as
 fit within the shapes that its one cut lands on, where the solve put them:

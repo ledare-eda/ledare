@@ -69,9 +69,11 @@ history.
   gap 18 in [routing_pictures.md](routing_pictures.md)). Where the proof
   lacks them apart, `draw` adds only the order that `Expansion.relate` finds
   from the two objects' extents in the picture, and an access's escape has
-  none (only a collector's escapes take their collector's), nor has the
-  notch that the lowering fills at a gate's access; so `draw` raises,
-  whatever order the picture draws them in. Met in the preamplifier, and
+  none (only a collector's escapes take their collector's); so `draw`
+  raises, whatever order the picture draws them in. (The notch that the
+  lowering fills at a gate's access had none either; a lack of a fill's
+  proof now names the objects whose shapes it joins, there the access's
+  landing.) Met in the preamplifier, and
   again in the current DAC, whose M0 drains, accessed below their rows with
   the gates accessed above at one x, cost two drafts; and in the
   resistor-load preamplifier (!210), whose reference drain, joined
@@ -600,20 +602,30 @@ history.
   only the symmetry test would catch, through their resistances. None does
   in today's layouts. *Proposal:* thin the vias of a correspondence
   together, to the count that both keep.
-- **Two-cut vias either side of the axis leave notches between their
-  pads** (!327). With two cuts on the folded cascode's `f1`, `f2`, `out`,
-  `x` and `vss`, which HiGHS 1.11.0 now solves, `ibias`'s m3 rails at
-  x = ±0.28 um each land on m2, at y = 42.64 and 50.19 um, by a via2 of
-  two cuts one above the other, whose m2 pads, 0.38 by 0.80 um, stand
-  0.18 um apart across the axis, over the two cuts of a via1 between the
-  rails, whose own m2 pad is 0.50 um tall: m2 notches 0.18 um wide and
-  0.15 um tall above and below it, four violations of DRC's M2.2a. With
-  `vss` stated single, DRC finds four too. The separation proof proves
-  pieces of different nets apart, not one net's metal free of notches,
-  and the fills cover two pads on one run, not pads of vias that stand
-  over each other. The block's `f1` and `f2` keep single cuts for it.
-  *Proposal:* the notch filled as between two pads on one run, where one
-  net's pads stand nearer than their layer's space.
+- **A net's statement of single cuts keeps every via of the net at one
+  cut, for the few that the lowering can't double** (!331). The redundant
+  cuts' check accepts single cuts by net (`single_cuts`), and the lowering
+  draws each via of a stated net one cut. With two cuts on the folded
+  cascode's `f1` and `f2`, which the fill between `ibias`'s pads either
+  side of the axis now leaves DRC-clean, all but two via1s and two via2s
+  of each net take two cuts: those on the folding nodes' tracks in the
+  upper sink row, the via1s at y = 41.70 um and the via2s at 41.70 and
+  42.37 um, which the lowering finds between native pins that the rows
+  fix or whose constraints contradict. So the statement that accepts
+  those four keeps 27 via1 and 13 via2 connections of each net at one
+  cut. *Proposal:* a stated net's vias two cuts wherever the lowering
+  finds the room, the statement accepting only those that keep one; or a
+  statement by connection.
+- **The fill between pads side by side on one run draws metal that the
+  wire already covers** (!331). The lowering's first fill between two
+  via pads on one run (`$pad_join:<run>:<i>`, the loop in `_lower` before
+  `_joined_gaps`) fills their gap whatever covers it, as where the run's
+  wire is as tall as the pads (`segments_test`'s pads on a gf180mcuD run
+  along x); every such pair shares its run's join, so `_joined_gaps`
+  alone would fill each gap that is open. The loop stays so that no
+  layout's golden moves for the same metal. *Proposal:* drop the loop
+  when the goldens next move for another reason, and with it the shapes
+  that it adds where the wire covers the gap.
 
 ## Footguns
 

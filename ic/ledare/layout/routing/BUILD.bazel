@@ -77,6 +77,71 @@ py_library(
     ]
 ]
 
+# Two-cut vias either side of an axis over a via between them, whose
+# notches the lowering fills: the fill and finish's check of what nothing
+# fills (notch_test), and DRC and LVS of the specimen on each PDK.
+py_library(
+    name = "notch_case",
+    testonly = True,
+    srcs = ["notch_case.py"],
+    deps = [
+        ":routing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "notch_test",
+    size = "small",
+    srcs = ["notch_test.py"],
+    deps = [
+        ":notch_case",
+        ":routing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+[
+    py_test(
+        name = "notch_check_test_" + pdk,
+        size = "medium",
+        srcs = ["notch_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "notch_check_test.py",
+        deps = [
+            ":notch_case",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:drc_check",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/sim:netlister",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
 # Rows of metric solves that HiGHS 1.8.0 got wrong, for metric_test.
 proto_library(
     name = "metric_cases_proto",

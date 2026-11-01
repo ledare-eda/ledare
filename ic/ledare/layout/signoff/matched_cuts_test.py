@@ -104,8 +104,11 @@ def _drawn(pdk: Pdk, block: Block, via: str = "") -> Cell:
         layout.wire("g1", "m1", (window.cx, window.y1 - width // 2), (window.cx, end))
         layout.via("g1", window.cx, end, "m1", "m2")
     elif via == "rail":
+        # Half a um in from the rail's end, clear of the sources' straps: a
+        # um in, its m1 pad, taller than the rail, stood 15 nm from M1's
+        # source strap, a notch that finish finds (connectivity.notches).
         rail_rect = native.pins["ground.rail"].rect
-        layout.via("b", rail_rect.x0 + 1000, rail_rect.cy, "m1", "m2")
+        layout.via("b", rail_rect.x0 + 500, rail_rect.cy, "m1", "m2")
     elif via == "chain":
         (window,) = [s.rect for k, s in native.pins.items() if k.startswith("nmos.g1.")]
         up = window.y1 + 1000

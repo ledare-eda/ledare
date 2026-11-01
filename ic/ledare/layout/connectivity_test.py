@@ -1,11 +1,18 @@
-"""Tests the checks of shorts and opens by net, and of floating conductors."""
+"""Tests the checks of shorts and opens by net, of floating conductors, and
+of one net's notches and gaps narrower than its layer's space."""
 
 from __future__ import annotations
 
 import unittest
 
 from ic.ledare.layout.cell import Pin, Shape
-from ic.ledare.layout.connectivity import PlacedPin, Problem, check, floating
+from ic.ledare.layout.connectivity import (
+    PlacedPin,
+    Problem,
+    check,
+    floating,
+    notches,
+)
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -340,6 +347,67 @@ class FloatingTest(unittest.TestCase):
         )
         drawn = PlacedPin("X1", "p", pin, elsewhere=True)
         self.assertEqual(self._floating(wire, placed=(drawn,)), [])
+
+
+class NotchesTest(unittest.TestCase):
+    """On SKY130's m1, whose space is 0.14 um."""
+
+    def setUp(self) -> None:
+        self.tech = Tech(pdk_lib.load("sky130A"))
+
+    def _notches(self, *shapes: Shape) -> list[str]:
+        return [p.message for p in notches(list(shapes), self.tech)]
+
+    def test_two_pads_either_side_of_a_bar_less_tall_than_they_are(self) -> None:
+        # Two pads 0.1 um apart over a bar between them, which leaves the
+        # gap open above and below it: a notch either side, as DRC finds.
+        left, right = _m1("a", 0, 0, 300, 800), _m1("a", 400, 0, 700, 800)
+        bar = _m1("a", 100, 300, 600, 500)
+        self.assertEqual(
+            self._notches(left, bar, right),
+            [
+                "a leaves a gap narrower than m1's space, 0.14 um: m1 (0, "
+                "0)-(0.3, 0.8) um and m1 (0.4, 0)-(0.7, 0.8) um face each "
+                "other 0.1 um apart, and the metal between them, (0.3, "
+                "0)-(0.4, 0.8) um, isn't all drawn, which DRC finds as a "
+                "notch or a space"
+            ],
+        )
+        # Filled across the pads' height, it is one conductor.
+        fill = _m1("a", 300, 0, 400, 800)
+        self.assertEqual(self._notches(left, bar, right, fill), [])
+
+    def test_a_gap_along_y_and_one_without_metal_between(self) -> None:
+        # One net's two shapes that nothing joins on the layer face each
+        # other too: DRC's space rule doesn't read nets.
+        below, above = _m1("a", 0, 0, 300, 300), _m1("a", 100, 400, 200, 700)
+        (message,) = self._notches(below, above)
+        self.assertIn("face each other 0.1 um apart", message)
+        self.assertIn("(0.1, 0.3)-(0.2, 0.4) um", message)
+
+    def test_only_what_faces_under_the_space_on_one_net(self) -> None:
+        for shapes in (
+            # The space apart.
+            (_m1("a", 0, 0, 300, 300), _m1("a", 440, 0, 700, 300)),
+            # Touching, and overlapping.
+            (_m1("a", 0, 0, 300, 300), _m1("a", 300, 0, 700, 300)),
+            (_m1("a", 0, 0, 300, 300), _m1("a", 200, 100, 700, 200)),
+            # Corner to corner, which no edges face across.
+            (_m1("a", 0, 0, 300, 300), _m1("a", 400, 400, 700, 700)),
+            # Two nets, which the routing's proof and DRC hold apart.
+            (_m1("a", 0, 0, 300, 300), _m1("b", 400, 0, 700, 300)),
+            # On two layers.
+            (_m1("a", 0, 0, 300, 300), Shape("m2", Rect(400, 0, 700, 300), "a")),
+            # The gap filled by two shapes together.
+            (
+                _m1("a", 0, 0, 300, 300),
+                _m1("a", 400, 0, 700, 300),
+                _m1("a", 250, 0, 450, 150),
+                _m1("a", 250, 150, 450, 300),
+            ),
+        ):
+            with self.subTest(shapes=shapes):
+                self.assertEqual(self._notches(*shapes), [])
 
 
 if __name__ == "__main__":
