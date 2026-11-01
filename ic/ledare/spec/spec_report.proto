@@ -52,6 +52,46 @@ message SpecReport {
   // PDK's descriptor gives no figure for it (ic/ledare/spec/conditions.py,
   // `supply_cap`).
   SupplyCap supply_cap = 9;
+
+  // The mismatches of Ledare's choosing that the run's Monte Carlo tests
+  // rest on, which no model of the PDK's draws: each of Ledare's estimates
+  // whose cell's units their samples dealt (ic/ledare/pdk/estimates.proto),
+  // in the order of their names, then each mismatch that Ledare reads from
+  // the PDK's documented matching, which the copy of the models adds
+  // (`MismatchCell.added`), in the order of their cells; each with the
+  // tests that rest on it (ic/ledare/spec/runner.py, `record_chosen`).
+  repeated ChosenMismatch chosen = 10;
+}
+
+// A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.
+// It names an estimate in the words that the results quote, as the report's
+// readers import nothing of estimates.proto: neither do the blocks' code
+// and layouts, which import this file.
+message ChosenMismatch {
+  // Of Ledare's estimate: its name, "estimated_resistor_mismatch", and what
+  // it estimates, "resistor mismatch"; how far to trust it, as the results
+  // say it of the estimate, "Ledare's estimate", and before its phrase,
+  // "Ledare's estimated"; the kind of its basis, "another PDK's figure",
+  // and its basis in a few words, "SKY130's res_high_po and res_xhigh_po";
+  // and what the PDK publishes of it. Each is empty of Ledare's reading of
+  // the PDK's documented matching.
+  string estimate = 1;
+  string phrase = 2;
+  string firmness = 3;
+  string estimated = 4;
+  string basis = 5;
+  string source = 6;
+  string missing = 7;
+  // The class whose devices vary, "poly_high", and its cell, as the
+  // netlists name it.
+  string device_class = 8;
+  string cell = 9;
+  // A: a unit's relative standard deviation times the square root of its
+  // area, in % um.
+  double coefficient_percent_um = 10;
+  // The Monte Carlo tests whose samples dealt a unit of the cell, in the
+  // order of their names.
+  repeated string tests = 11;
 }
 
 // The highest supply that the PDK's voltage figures allow the devices whose

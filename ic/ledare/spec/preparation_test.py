@@ -191,6 +191,9 @@ def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
 
 
 class PreparationTest(unittest.TestCase):
+    # Each catalog and run states `estimated=()`: their benches are sources
+    # alone, of no PDK's cell, which no estimate of a mismatch varies.
+
     def setUp(self) -> None:
         # A session a sample, so that a population's requests are its
         # samples'; test_sky130_population_preserves_complete_seed_sessions
@@ -236,7 +239,7 @@ class PreparationTest(unittest.TestCase):
 
     def test_shared_methods_are_planned_without_running_checks_or_readers(self) -> None:
         instance = ExampleSpec(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance)
+        catalog = prep.Catalog(instance, estimated=())
         with patch.object(
             ExampleBench.value, "read", side_effect=AssertionError("reader ran")
         ):
@@ -246,14 +249,16 @@ class PreparationTest(unittest.TestCase):
         # Two nominal checks share one session; twelve samples add twelve.
         self.assertEqual(len(list((self.root / "requests").iterdir())), 13)
         results = self._results(plan, self.root / "requests", "results")
-        run = SpecRun(instance, spec_report_pb2.SpecReport(), plan, results)
+        run = SpecRun(
+            instance, spec_report_pb2.SpecReport(), plan, results, estimated=()
+        )
         self.assertEqual(reading.failures(run.run_test("test_first")), [])
         self.assertEqual(reading.failures(run.run_test("test_second")), [])
         self.assertEqual(reading.failures(run.run_test("test_population")), [])
 
     def test_sky130_population_preserves_complete_seed_sessions(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        catalog = prep.Catalog(ExampleSpec(_block(), pdk, NoParameters()))
+        catalog = prep.Catalog(ExampleSpec(_block(), pdk, NoParameters()), estimated=())
         plan = prep.plan_batch(
             catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
         )
@@ -271,6 +276,7 @@ class PreparationTest(unittest.TestCase):
             ExampleSpec(_block(), self.pdk, NoParameters()),
             spec_report_pb2.SpecReport(),
             tests=["test_first"],
+            estimated=(),
         )
         self.addCleanup(run.close)
         self.assertEqual(len(run.catalog.entries), 1)
@@ -284,7 +290,7 @@ class PreparationTest(unittest.TestCase):
             self.assertEqual(reading.failures(run.run_test("test_first")), [])
         self.assertEqual(len(list((self.root / "requests").iterdir())), 1)
         with self.assertRaisesRegex(ValueError, "has no test"):
-            prep.Catalog(run.spec, ["missing"])
+            prep.Catalog(run.spec, ["missing"], estimated=())
 
     def test_injection_arity_is_checked_before_any_preparation(self) -> None:
         class BadSpec(
@@ -303,7 +309,7 @@ class PreparationTest(unittest.TestCase):
             ExampleBench.value, "prepare", side_effect=AssertionError("prepare ran")
         ):
             with self.assertRaisesRegex(TypeError, "bench declarations do not match"):
-                prep.Catalog(BadSpec(_block(), self.pdk, NoParameters()))
+                prep.Catalog(BadSpec(_block(), self.pdk, NoParameters()), estimated=())
 
     def test_local_preparation_keeps_the_sweeps_parallel_worker_budget(self) -> None:
         class AtTemperatures(
@@ -325,6 +331,7 @@ class PreparationTest(unittest.TestCase):
             AtTemperatures(_block(), self.pdk, NoParameters()),
             spec_report_pb2.SpecReport(),
             tests=["test_first"],
+            estimated=(),
         )
         self.addCleanup(run.close)
         plan = prep.plan_batch(
@@ -412,7 +419,7 @@ class PreparationTest(unittest.TestCase):
         the copy of the models that deals it, and the others among those
         that simulate with the PDK's."""
         instance = ExampleSpec(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance)
+        catalog = prep.Catalog(instance, estimated=())
         manifests, requests = [], []
         for index in range(2):
             plan = prep.plan_batch(
@@ -745,7 +752,9 @@ class PreparationTest(unittest.TestCase):
                 other.validate(plan)
 
     def test_incomplete_duplicate_and_corrupt_results_are_rejected(self) -> None:
-        catalog = prep.Catalog(ExampleSpec(_block(), self.pdk, NoParameters()))
+        catalog = prep.Catalog(
+            ExampleSpec(_block(), self.pdk, NoParameters()), estimated=()
+        )
         plan = prep.plan_batch(
             catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
         )
@@ -817,7 +826,9 @@ class PreparationTest(unittest.TestCase):
             prep.plan_batch(catalog, plan, results, self.root / "last", 0, 1, 3)
 
     def test_concurrent_local_preparation_runs_once(self) -> None:
-        catalog = prep.Catalog(ExampleSpec(_block(), self.pdk, NoParameters()))
+        catalog = prep.Catalog(
+            ExampleSpec(_block(), self.pdk, NoParameters()), estimated=()
+        )
         plan = prep.plan_batch(
             catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
         )
@@ -825,6 +836,7 @@ class PreparationTest(unittest.TestCase):
         run = SpecRun(
             ExampleSpec(_block(), self.pdk, NoParameters()),
             spec_report_pb2.SpecReport(),
+            estimated=(),
         )
         self.addCleanup(run.close)
         with patch(
@@ -839,6 +851,7 @@ class PreparationTest(unittest.TestCase):
         run = SpecRun(
             ExampleSpec(_block(), self.pdk, NoParameters()),
             spec_report_pb2.SpecReport(),
+            estimated=(),
         )
         self.addCleanup(run.close)
         with patch(
@@ -936,6 +949,7 @@ class PreparationTest(unittest.TestCase):
         catalog = prep.Catalog(
             ExampleSpec(_block(), self.pdk, NoParameters()),
             ["test_first", "test_population"],
+            estimated=(),
         )
         with (
             patch("ic.ledare.spec.preparation._ngspice", return_value=("ngspice", {})),

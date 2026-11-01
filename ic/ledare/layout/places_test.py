@@ -281,6 +281,42 @@ class ExtractedTest(unittest.TestCase):
                 fingers,
             )
 
+    def test_a_resistor_whose_mismatch_ledare_estimates_is_a_unit(self) -> None:
+        """On GF180MCU, whose models vary no resistor: a resistor's units
+        are found where Ledare estimates its mismatch, as a Monte Carlo
+        sample then deals them (ic/ledare/pdk/gf180mcuD_estimates.txtpb),
+        and without the estimate it is no unit, as nothing varies it; the
+        MIM capacitor, whose mismatch the copy of the models adds, is a
+        unit either way, by the schematic's cell."""
+        pdk = pdk_lib.load("gf180mcuD")
+        block = loaded_pair(NoParameters(), pdk)
+        pair_block = _pair(pdk)
+        cell = _drawn(pair_block, pdk, *QUAD)
+        spice = _extracted(pair_block, cell).splitlines()
+        fingers = places.extracted("\n".join(spice), cell, pair_block.package)
+        resistor = "ppolyf_u_1k r_width=1u r_length=5u"
+        passives = [
+            f"X20 outn.t1 bias.t1 vss.t9 {resistor}",
+            f"X21 bias.t2 outp.t2 vss.t9 {resistor}",
+            f"X22 outn.t3 bias.t3 vss.t9 {resistor}",
+            f"X23 outp.t4 bias.t4 vss.t9 {resistor}",
+            "X24 outp.t5 outn.t5 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+        ]
+        text = "\n".join([*spice[:-1], *passives, spice[-1]])
+        estimated = places.units(text, block.package, pdk, fingers, ["ppolyf_u_1k"])
+        by_instance = {u.instance: (u.device, u.index, u.cell) for u in estimated}
+        self.assertEqual(by_instance["X20"], ("R1", 0, "ppolyf_u_1k"))
+        self.assertEqual(by_instance["X22"], ("R1", 1, "ppolyf_u_1k"))
+        self.assertEqual(by_instance["X21"], ("R2", 0, "ppolyf_u_1k"))
+        self.assertEqual(by_instance["X23"], ("R2", 1, "ppolyf_u_1k"))
+        self.assertEqual(by_instance["X24"], ("C1", 0, "cap_mim_2f0fF"))
+        plain = places.units(text, block.package, pdk, fingers)
+        self.assertEqual(
+            {u.instance for u in estimated} - {u.instance for u in plain},
+            {"X20", "X21", "X22", "X23"},
+        )
+        self.assertIn("X24", {u.instance for u in plain})
+
     def test_a_device_in_no_channel(self) -> None:
         spice = _extracted(self.block, self.cell, {3: (10**6, 10**6)})
         with self.assertRaisesRegex(

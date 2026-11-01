@@ -332,7 +332,13 @@ In the output directory:
   resistor currents, high-voltage wells, DRC, LVS and symmetry reports
   (each check that `volts` counts in its field named by its key) and two
   `SpecReport`s (schematic and extracted) with
-  **every measurement at every condition**, not only the worst. To see why a variant fails, look for its
+  **every measurement at every condition**, not only the worst, and the
+  mismatches of Ledare's choosing that its Monte Carlo tests rest on
+  (`chosen`): Ledare's estimates of what the PDK doesn't publish, as
+  gf180mcuD's poly resistor's, which the variants' samples deal as the
+  block's checks' do, and Ledare's readings of the PDK's documented
+  matching, each with how far to trust it, which the table's legend says
+  in a sentence each. To see why a variant fails, look for its
   measurements with `passed: false`, or render a point with
   `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`.
   Use `--output` to write a generated table, and `--check` to check it

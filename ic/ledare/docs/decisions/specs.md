@@ -185,6 +185,48 @@ word); the cap in each measurement's condition (repeated in every one,
 where the report's cap and its tests say which conditions it moved:
 those at its supply).
 
+**A spec check's report names the mismatches of Ledare's choosing that
+its Monte Carlo tests rest on, each with its tests, in the words of how
+far to trust it; and the spec test, the qualification table, which marks
+each such test's rows, a sweep's table and record, and the sign-off
+table's spec line say so (decided by the user, 2026-10-31: every result
+that rests on an estimate names it, and how far to trust it,
+proposals/estimates.md, "Summary"; a qualification table's mark, its
+decision 3).** A statistic of Monte Carlo samples rests on what their
+netlists deal, and no report said what that was, though some of it is
+Ledare's: an estimate of a mismatch that the PDK's models don't draw
+(pdks_and_tools.md, "Estimates"), as of gf180mcuD's `poly_high`, and a
+mismatch that Ledare reads from the PDK's documented matching, as the MIM
+capacitor's there (netlists_and_simulation.md, "A cell whose models draw
+no mismatch gets one from the PDK's documented matching, or, ..."). The
+netlist's dealer keeps which it dealt units of, and the planning records
+them of each session (`PreparedSession.estimates` and `added`), so that
+each shard's report reads them from the whole plan, alike, as the cap's
+(`record_chosen` in ic/ledare/spec/runner.py). `SpecReport.chosen` gives
+each, an estimate with its phrase, its firmness and its basis's kind in
+the results' words, its source and what the PDK publishes of it, and
+each with its class, its cell, its coefficient and the tests whose
+samples dealt a unit of it. The spec test's summary, the qualification
+table and a sweep's table say each in a sentence (`describe_chosen` in
+ic/ledare/spec/reading.py): "On gf180mcuD, the Monte Carlo tests' samples
+vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 % µm
+(another PDK's figure: SKY130's res_high_po and res_xhigh_po), as <what
+the PDK publishes of it>: offset." The qualification table marks each
+row of such a test, "offset†", the sentence its note after the table; the
+sign-off table's spec line says it after its rating, "Spec: OK, with
+Ledare's estimated resistor mismatch", and in its result; and a sweep's
+record carries each variant's reports. A result that rests on one is
+held as any other (proposals/estimates.md, decision 4). *Rejected*
+(decision 3): a sentence after the table alone (a reader of one row
+wouldn't see it); a column of each figure without the estimate (twice the
+Monte Carlo work, and the table a comparison); the estimate's name in the
+row's test (it changes what a row names, which `known_violations`'
+items copy); which tests rest on one found from the circuit when the
+report is written (a bench's own devices, and which samples deal a unit,
+only the netlists know); estimates.proto's enums in the report (block
+code imports spec_report.proto, so that an edit of estimates.proto would
+rerun every layout; the report holds the words that its readers print).
+
 ## A spec's class
 
 **A spec derives from `Spec` directly, never from another spec.**
@@ -520,27 +562,30 @@ Exploring the StrongARM by hand showed why each part matters: five
 hand-picked conditions missed the real worst one, so a change predicted to
 reach 1.28 ns reached 1.34 ns (with the extraction of the time); and
 without LVS, an extraction can look right and be wrong (verification.md,
-"Post-layout results need a layout that passes LVS"). Variants are
-textproto merged over the block's parameter file, after the fields that
-they clear, so a sweep states only what changes, and the result is a
-parameter file to copy; every variant keeps the block's requirements (see
-"What a use requires of a block is data"). A variant may change a parent's
-children's fields; it then places a cell that no target declares, which
-the sweep reports and checks all the same (schematics.md, "A parent names
-its children's targets, ..."). Each variant runs in a process of its own,
-as many at once as the CPUs and memory allow, and the report keeps every
-measurement; each process holds BLAS and OpenMP to one thread, as the
-sweep's program sets them before numpy loads (netlists_and_simulation.md,
-"Every Bazel action and test uses one CPU unless it declares more"). A
-variant's layout is held to the electromigration limits as the block's
-test holds it, at every DC state and over every activity's period at every
-condition (verification.md, "A layout's wires and cuts are held to the
-PDK's electromigration limits ..."), and its `em` column counts the nets'
-layers over their limits, as `match` counts the rules that the matched
-groups fall short of: a sweep reads neither the block's `known_violations`
-nor its target's `unchecked`, so it counts the block's listed shortfalls
-too, and a spec that declares no DC state and no activity reads `-`; a
-variant of a comparator simulates its activities' 60 transients, about
+"Post-layout results need a layout that passes LVS"). Its variants' Monte
+Carlo samples deal Ledare's estimates, as the block's checks' do, which
+its table's legend and its record name ("A spec check's report names the
+mismatches of Ledare's choosing ..."). Variants are textproto merged over
+the block's parameter file, after the fields that they clear, so a sweep
+states only what changes, and the result is a parameter file to copy;
+every variant keeps the block's requirements (see "What a use requires of
+a block is data"). A variant may change a parent's children's fields; it
+then places a cell that no target declares, which the sweep reports and
+checks all the same (schematics.md, "A parent names its children's
+targets, ..."). Each variant runs in a process of its own, as many at once
+as the CPUs and memory allow, and the report keeps every measurement; each
+process holds BLAS and OpenMP to one thread, as the sweep's program sets
+them before numpy loads (netlists_and_simulation.md, "Every Bazel action
+and test uses one CPU unless it declares more"). A variant's layout is
+held to the electromigration limits as the block's test holds it, at every
+DC state and over every activity's period at every condition
+(verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."), and its `em` column counts the nets' layers
+over their limits, as `match` counts the rules that the matched groups
+fall short of: a sweep reads neither the block's `known_violations` nor
+its target's `unchecked`, so it counts the block's listed shortfalls too,
+and a spec that declares no DC state and no activity reads `-`; a variant
+of a comparator simulates its activities' 60 transients, about
 12.5 minutes of CPU on SKY130 before !253, which a variant after it with
 the same schematic reads (next entry). *Rejected:* a sweep with its own
 conditions or figures of merit, which would drift from the spec; a Bazel

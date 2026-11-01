@@ -7,7 +7,7 @@ import inspect
 import threading
 from collections import OrderedDict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -19,6 +19,7 @@ from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, rawfile, session_cache, session_pb2
+from ic.ledare.sim.mismatch import Estimated
 from ic.ledare.sim.simulator import Result, _ngspice, combined_request, member_result
 from ic.ledare.spec import combined as combined_lib
 from ic.ledare.spec import preparation_pb2
@@ -229,9 +230,19 @@ def _entry_identity(entry: Entry) -> bytes:
 
 
 class Catalog:
-    """Resolve declarations only. Neither spec checks nor measurement readers run."""
+    """Resolve declarations only. Neither spec checks nor measurement
+    readers run. Each condition of a bench carries `estimated`, Ledare's
+    estimates of a mismatch that the PDK's models don't draw, which a
+    Monte Carlo sample's netlist deals (`Condition.estimated`): those that
+    the check's planning loaded (ic/ledare/pdk/mismatch_estimates.py)."""
 
-    def __init__(self, instance: spec_lib.Spec, tests: Sequence[str] = ()) -> None:
+    def __init__(
+        self,
+        instance: spec_lib.Spec,
+        tests: Sequence[str] = (),
+        *,
+        estimated: Sequence[Estimated],
+    ) -> None:
         self.entries: list[Entry] = []
         self.arguments: dict[tuple[str, int], tuple[object, ...]] = {}
         identity = hashlib.sha256()
@@ -260,8 +271,9 @@ class Catalog:
                 raise TypeError(
                     f"{type(instance).__name__}.{name}: bench declarations do not match the test arguments"
                 ) from error
-            for index, condition in enumerate(declared.resolve(instance.pdk)):
+            for index, resolved in enumerate(declared.resolve(instance.pdk)):
                 case = (name, index)
+                condition = replace(resolved, estimated=tuple(estimated))
                 identity.update(repr((case, condition)).encode())
                 arguments: list[object] = []
                 for position, declaration in enumerate(spec_lib.benches_of(method)):
@@ -430,7 +442,8 @@ def plan_batch(
         if not simulations:
             raise ValueError(f"{entry.id}: a measurement step must request simulations")
         for simulation in simulations:
-            request, shared = simulation.shared_request()
+            lowered = simulation.lowered()
+            request = lowered.request
             digest = kernel.digest(request)
             dealt = simulation.mismatch_models
             if digest not in seen[dealt]:
@@ -445,7 +458,9 @@ def plan_batch(
                     analysis.plot_prefix for analysis in simulation.analyses
                 ],
                 mismatch_models=dealt,
-                shared=shared,
+                shared=lowered.shared,
+                estimates=sorted(lowered.estimates),
+                added=sorted(lowered.added),
             )
         plan.invocations.append(invocation)
     return plan

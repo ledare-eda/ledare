@@ -13,8 +13,11 @@ def _pdk_models_impl(ctx):
             "--root=" + root,
             "--variant=" + ctx.attr.variant,
             "--output=" + output.path,
-        ] + (["--mismatch"] if ctx.attr.mismatch else []),
-        inputs = depset([ctx.file.descriptor, ctx.file.root], transitive = [ctx.attr.models[DefaultInfo].files]),
+        ] + (["--mismatch"] if ctx.attr.mismatch else []) + [
+            "--estimate=" + estimate.path
+            for estimate in ctx.files.estimates
+        ],
+        inputs = depset([ctx.file.descriptor, ctx.file.root] + ctx.files.estimates, transitive = [ctx.attr.models[DefaultInfo].files]),
         outputs = [output],
         mnemonic = "LedareModels",
         progress_message = "Copying the models of %{label}",
@@ -24,12 +27,15 @@ def _pdk_models_impl(ctx):
 # The models of `variant`, from `models` under the directory of `root` (its
 # PDK_ROOT), each section of their libraries in a file of its own, and with
 # `mismatch` the cells that `descriptor` lists taking their mismatch from
-# each instance: a directory laid out as the PDK's root, whose files
-# simulations include.
+# each instance, and those of `estimates`, the binaries of Ledare's
+# estimates of a mismatch that the models don't draw, by each estimate's
+# form, which reads no coefficient: a directory laid out as the PDK's root,
+# whose files simulations include.
 pdk_models = rule(
     implementation = _pdk_models_impl,
     attrs = {
         "descriptor": attr.label(allow_single_file = True, mandatory = True),
+        "estimates": attr.label_list(allow_files = [".binpb"]),
         "mismatch": attr.bool(default = False),
         "models": attr.label(mandatory = True),
         "root": attr.label(allow_single_file = True, mandatory = True),

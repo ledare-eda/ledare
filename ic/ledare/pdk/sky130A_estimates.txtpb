@@ -1,0 +1,12 @@
+# proto-file: ic/ledare/pdk/estimates.proto
+# proto-message: ledare.Estimates
+
+# Ledare's estimates of what SKY130 doesn't publish, which simulations use
+# and which every result that rests on one names
+# (decisions/pdks_and_tools.md, "Estimates"). They are not SkyWater's: the
+# PDK's answers are its descriptor's, sky130A.txtpb, and its sign-off
+# file's, sky130A_signoff.txtpb. It has none, as SKY130's models draw the
+# mismatch of every class that its descriptor names. An estimate here
+# would be compiled to a binary of its own, sky130A_<name>.binpb, which a
+# program names to load (estimates.py), and named, with the PDKs that have
+# it, in `ESTIMATES` in ic/ledare/listing.bzl.

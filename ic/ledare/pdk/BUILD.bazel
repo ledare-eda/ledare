@@ -4,8 +4,10 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
+load("//ic/ledare:listing.bzl", "ESTIMATES", "estimates_of")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
-load(":binary_proto.bzl", "binary_proto")
+load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
+load(":estimates.bzl", "estimate_part", "estimates_listing_python")
 load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS")
 
@@ -19,7 +21,10 @@ package(default_visibility = ["//visibility:public"])
 # 9 exports a source file that a rule here names to every package unless
 # it is declared so.
 exports_files(
-    [pdk + ".txtpb" for pdk in PDKS] + [pdk + "_signoff.txtpb" for pdk in PDKS],
+    [pdk + ".txtpb" for pdk in PDKS] + [pdk + "_signoff.txtpb" for pdk in PDKS] + [
+        pdk + "_estimates.txtpb"
+        for pdk in PDKS
+    ],
     visibility = ["//visibility:private"],
 )
 
@@ -305,8 +310,257 @@ py_test(
     srcs = ["binary_proto_test.py"],
     deps = [
         ":descriptor_compiler",
+        ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+    ],
+)
+
+# Ledare's estimates of what a PDK doesn't publish (estimates.proto), in a
+# file of each PDK's, `<pdk>_estimates.txtpb`, apart from its descriptor and
+# sign-off file, which hold the PDK's answers alone
+# (decisions/pdks_and_tools.md, "Estimates"). Its messages are a proto of
+# their own, which neither pdk.proto nor signoff.proto imports, so that an
+# edit of them reruns only the programs that load an estimate, as
+# estimates_imports_test holds.
+proto_library(
+    name = "estimates_proto",
+    srcs = ["estimates.proto"],
+)
+
+py_proto_library(
+    name = "estimates_py_pb2",
+    deps = [":estimates_proto"],
+)
+
+# Each PDK's file compiled to a binary of each estimate,
+# `<pdk>_<name>.binpb`, declared from `ESTIMATES` (ic/ledare/listing.bzl),
+# deterministically: an edit of one estimate reruns the readers of its
+# binary alone, one that changes none, as a comment's, this compile alone,
+# and a file whose estimates aren't those that `ESTIMATES` gives the PDK
+# fails here (binary_proto.py, `--split`), one with none too.
+[
+    split_binary_proto(
+        name = pdk + "_estimates_binpb",
+        src = pdk + "_estimates.txtpb",
+        outs = [
+            pdk + "_" + name + ".binpb"
+            for name, estimate in ESTIMATES.items()
+            if pdk in estimate.pdks
+        ],
+        compiler = ":estimates_compiler",
+        message = "ic.ledare.pdk.estimates_pb2.Estimates",
+        parts_from = "ESTIMATES in ic/ledare/listing.bzl for " + pdk,
+        prefix = pdk + "_",
+        split = "estimates.name",
+    )
+    for pdk in PDKS
+]
+
+py_binary(
+    name = "estimates_compiler",
+    srcs = ["binary_proto.py"],
+    main = "binary_proto.py",
+    deps = [
+        ":estimates_py_pb2",
+        ":pdk_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Each estimate of each PDK in a library of its own, which a program that
+# reads it depends on and loads by its name (estimates.py): the part of it
+# that a program reads, `<pdk>_<name>_read.binpb`, its figure and the
+# words that results quote, which a build step extracts, so that an edit
+# of its citations, its derivation, its spread or its pins, which only the
+# estimates' test reads, reruns no program (decisions/pdks_and_tools.md,
+# "A program reads the part of a PDK's file that it needs, ..."); and the
+# whole, `<pdk>_<name>_whole`, the estimates' test's.
+[
+    estimate_part(
+        name = pdk + "_" + name + "_read_binpb",
+        src = ":" + pdk + "_" + name + ".binpb",
+        out = pdk + "_" + name + "_read.binpb",
+        keep = [
+            "name",
+            "phrase",
+            "missing",
+            "basis",
+            "firmness",
+            "source",
+            estimate.fills,
+        ],
+    )
+    for name, estimate in ESTIMATES.items()
+    for pdk in estimate.pdks
+]
+
+[
+    py_library(
+        name = pdk + "_" + name,
+        data = [":" + pdk + "_" + name + "_read.binpb"],
+        deps = [":estimates"],
+    )
+    for name, estimate in ESTIMATES.items()
+    for pdk in estimate.pdks
+]
+
+[
+    py_library(
+        name = pdk + "_" + name + "_whole",
+        data = [":" + pdk + "_" + name + ".binpb"],
+        deps = [":estimates"],
+    )
+    for name, estimate in ESTIMATES.items()
+    for pdk in estimate.pdks
+]
+
+# Of an estimate of a mismatch, its form alone, which the copy of the models
+# reads, without its coefficient, which a sample's netlist writes, nor its
+# words, so that an edit of either reruns the copy of no model.
+[
+    estimate_part(
+        name = pdk + "_" + name + "_form_binpb",
+        src = ":" + pdk + "_" + name + ".binpb",
+        out = pdk + "_" + name + "_form.binpb",
+        clear = ["mismatch.coefficient_percent_um"],
+        keep = [
+            "name",
+            "mismatch",
+        ],
+    )
+    for name in ESTIMATES
+    for pdk in PDKS
+    if name in estimates_of(pdk, "mismatch")
+]
+
+py_binary(
+    name = "estimate_part_tool",
+    srcs = ["estimate_part.py"],
+    main = "estimate_part.py",
+    deps = [
+        ":estimates_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "estimate_part_test",
+    size = "small",
+    srcs = ["estimate_part_test.py"],
+    deps = [
+        ":estimate_part_tool",
+        ":estimates_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The loader and the words that results quote, which know of no estimate:
+# a program loads those of a kind through a listing of that kind, as
+# `mismatch_estimates` below.
+py_library(
+    name = "estimates",
+    srcs = ["estimates.py"],
+    deps = [
+        ":estimates_py_pb2",
+        ":pdk",
+        "//ic/ledare/sim:mismatch",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# `ESTIMATES` as generated constants: of every estimate, which the
+# estimates' test reads, and of those of a mismatch alone, which the
+# programs that deal them read, so that an estimate of another kind, a
+# check's figure, reruns none of them: no spec check's planning or report,
+# no sweep and no conformance test.
+estimates_listing_python(name = "estimates_listing")
+
+py_library(
+    name = "estimates_listed",
+    srcs = [":estimates_listing"],
+)
+
+estimates_listing_python(
+    name = "mismatch_estimates_listing",
+    fills = "mismatch",
+)
+
+# A PDK's estimates of a mismatch that its models don't draw, which a spec
+# check's planning and reports, the sweeps and the conformance tests deal,
+# each from its library (`<pdk>_<name>`), on which they depend.
+py_library(
+    name = "mismatch_estimates",
+    srcs = [
+        "mismatch_estimates.py",
+        ":mismatch_estimates_listing",
+    ],
+    deps = [
+        ":estimates",
+        ":estimates_py_pb2",
+    ],
+)
+
+# Each PDK's estimates against `ESTIMATES` and the pinned PDK's files: what
+# each states, that its firmness is one that its basis allows, that it
+# fills only what the PDK leaves out, and that the figures that it pins are
+# the PDK's still (estimates_test.py).
+py_test(
+    name = "estimates_test",
+    size = "small",
+    srcs = ["estimates_test.py"],
+    args = PDKS,
+    data = [":" + pdk + "_estimates_binpb" for pdk in PDKS],
+    deps = [
+        ":estimates",
+        ":estimates_listed",
+        ":estimates_py_pb2",
+        ":mismatch_estimates",
+        ":mismatch_models",
+        ":models_tool",
+        ":pdk",
+        "//tools/python:protobuf",
+    ] + [":" + pdk + "_verification" for pdk in PDKS] + [
+        ":" + pdk + "_" + name + suffix
+        for name, estimate in ESTIMATES.items()
+        for pdk in estimate.pdks
+        for suffix in ("", "_whole")
+    ],
+)
+
+# That the libraries that block code imports, the spec's and the layout's,
+# which every block's layout generator and checks carry, and the programs
+# that every block's checks share, which verify, simulate, merge plans or
+# compile a descriptor, carry none of estimates.proto's generated code, so
+# that an edit of its messages redraws no layout and reruns none of them;
+# and, the test of the test, that a program that loads an estimate carries
+# it.
+no_dependency_test(
+    name = "estimates_imports_test",
+    size = "small",
+    forbidden = ["ic/ledare/pdk/estimates_pb2.py"],
+    programs = [
+        ":descriptor_compiler",
+        ":signoff_compiler",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:drc",
+        "//ic/ledare/layout:extract",
+        "//ic/ledare/layout:lvs",
+        "//ic/ledare/sim:kernel",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation_merge",
+    ],
+    why = "Block code's libraries (//ic/ledare/spec, //ic/ledare/layout) and the programs that every block's checks share but a spec check's planner may not depend on :estimates_py_pb2, so that an edit of estimates.proto redraws no layout (decisions/pdks_and_tools.md, \"Estimates\")",
+)
+
+no_dependency_test(
+    name = "estimates_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ic/ledare/pdk/estimates_pb2.py"],
+    programs = [
+        ":estimates_compiler",
+        ":models_tool",
     ],
 )
 
@@ -327,6 +581,8 @@ py_test(
         workers = 12,
         deps = [
             ":" + pdk,
+            ":estimates",
+            ":mismatch_estimates",
             ":pdk",
             ":sections",
             "//ic/ledare:parallel",
@@ -340,7 +596,7 @@ py_test(
             "//ic/ledare/sim:simulator",
             "//ic/ledare/spec",
             "//ic/ledare/spec:sampling_error",
-        ],
+        ] + [":" + pdk + "_" + name for name in estimates_of(pdk, "mismatch")],
     )
     for pdk in PDKS
 ]
@@ -349,9 +605,10 @@ py_test(
 # `<pdk>_models`, the PDK's models with each section of their libraries in a
 # file of its own (sections.py), and `<pdk>_mismatch_models`, which Monte
 # Carlo samples simulate with, in which the cells that vary also take their
-# mismatch from each instance, which Ledare deals (mismatch_models.py).
-# Solver actions take them as their models, without descriptors, Python or
-# layout tools.
+# mismatch from each instance, which Ledare deals (mismatch_models.py), and
+# so do those of Ledare's estimates of a mismatch that the models don't
+# draw, by each estimate's form. Solver actions take them as their models,
+# without descriptors, Python or layout tools.
 py_library(
     name = "sections",
     srcs = ["sections.py"],
@@ -367,7 +624,10 @@ py_test(
 py_library(
     name = "mismatch_models",
     srcs = ["mismatch_models.py"],
-    deps = [":pdk_py_pb2"],
+    deps = [
+        ":estimates_py_pb2",
+        ":pdk_py_pb2",
+    ],
 )
 
 py_binary(
@@ -375,6 +635,7 @@ py_binary(
     srcs = ["models.py"],
     main = "models.py",
     deps = [
+        ":estimates_py_pb2",
         ":mismatch_models",
         ":pdk_py_pb2",
         ":sections",
@@ -387,6 +648,7 @@ py_test(
     size = "small",
     srcs = ["mismatch_models_test.py"],
     deps = [
+        ":estimates_py_pb2",
         ":mismatch_models",
         ":models_tool",
         ":pdk_py_pb2",
@@ -408,6 +670,10 @@ py_test(
     pdk_models(
         name = pdk + suffix,
         descriptor = ":" + pdk + "_descriptor_binpb",
+        estimates = [
+            ":" + pdk + "_" + name + "_form.binpb"
+            for name in estimates_of(pdk, "mismatch")
+        ] if mismatch else [],
         mismatch = mismatch,
         models = "@" + family + "//:" + pdk + "_simulation",
         root = "@" + family + "//:PDK_ROOT",

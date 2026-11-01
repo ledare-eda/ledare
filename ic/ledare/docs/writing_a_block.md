@@ -1845,6 +1845,11 @@ table's check isn't tagged manual, as the post-layout test isn't.
 The datasheet combines a check's shards into one column per PDK and
 netlist, summing evaluation and failure counts and keeping the worst
 margin. Monte Carlo rows show both the estimate and its confidence bound.
+A row whose test's samples rest on a mismatch of Ledare's choosing, an
+estimate of what the PDK doesn't publish or Ledare's reading of its
+documented matching, is marked, "offset†", the sentence after the table
+its note, which says how far to trust it
+([decisions/specs.md](decisions/specs.md#expectations)).
 Failures, errors and post-layout results without passing LVS remain
 visible; each error is listed with its test, its condition, if it has
 one, and its message, as the test's log gives it. Different blocks or
@@ -1960,7 +1965,10 @@ fails it, as its test does. A block without a layout has a line that its
 layout's checks don't apply. A passing line gives no worst item's value,
 place, state or condition, so a change that moves a ratio by less than its
 second figure leaves the table as it was, unless the ratio sits at a
-rounding boundary.
+rounding boundary. The Spec line says, after its rating, what its results
+rest on that the PDK doesn't publish, in the words of how far to trust
+it, "Spec: OK, with Ledare's estimated resistor mismatch", and in its
+result what each varies and in which tests.
 
 After a change to Ledare that changes what the tables say, update every
 block's and variant's, Ledare's fixtures' among them:

@@ -1074,6 +1074,68 @@ class LinesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "isn't <kind>|<why>"):
             table.Listed(unsimulated=("statistics|kept",)).left_out()
 
+    def test_the_spec_line_names_what_it_rests_on(self) -> None:
+        """Ledare's estimates and readings that the spec's Monte Carlo tests
+        rest on follow its rating, in the words of how far to trust each,
+        and its result says what each varies, by how much, from what and
+        in which tests, once for the reports before and after layout."""
+        reports = _reports()
+        for report in (*reports.spec, *reports.postlayout):
+            report.chosen.add(
+                estimate="estimated_resistor_mismatch",
+                phrase="resistor mismatch",
+                firmness="Ledare's estimate",
+                estimated="Ledare's estimated",
+                basis="another PDK's figure",
+                source="SKY130's res_high_po",
+                missing="GF publishes none",
+                device_class="poly_high",
+                cell="ppolyf_u_1k",
+                coefficient_percent_um=3.47,
+                tests=["test_delay"],
+            )
+            report.chosen.add(
+                device_class="mim",
+                cell="cap_mim_2f0fF",
+                coefficient_percent_um=5.27,
+                tests=["test_delay"],
+            )
+        line = table.spec_line(
+            reports.spec, reports.postlayout, table.Listed(), layout=True
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertEqual(
+            line.resting,
+            "with Ledare's estimated resistor mismatch and the `mim` mismatch that "
+            "Ledare reads from the PDK's documented matching",
+        )
+        self.assertEqual(
+            line.result,
+            "Its expectation met, before and after layout. Its Monte Carlo tests "
+            "vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's "
+            "figure, SKY130's res_high_po, as GF publishes none: `delay`. Its "
+            "Monte Carlo tests vary `mim` by the mismatch that Ledare reads from "
+            "the PDK's documented matching, 5.27 % µm, as the PDK's models draw "
+            "none: `delay`",
+        )
+        self.assertEqual(
+            table._rated(line),
+            f"Spec: OK, {line.resting}",
+        )
+        # After layout in other tests, said in the result, but once after
+        # the rating.
+        for report in reports.postlayout:
+            report.chosen[0].tests[:] = ["test_offset"]
+        apart = table.spec_line(
+            reports.spec, reports.postlayout, table.Listed(), layout=True
+        )
+        self.assertEqual(apart.resting, line.resting)
+        self.assertIn(": `offset`", apart.result)
+        plain = table.spec_line(
+            _reports().spec, _reports().postlayout, table.Listed(), layout=True
+        )
+        self.assertEqual((plain.resting, table._rated(plain)), ("", "Spec: OK"))
+
     def test_a_block_without_a_spec(self) -> None:
         found = _results(_reports(), spec=False)
         self.assertEqual(

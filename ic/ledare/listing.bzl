@@ -32,6 +32,11 @@ and the gradients' (`UNSIMULATED`), which their actions don't run, so it
 reaches them, the kinds alone; `unsimulated_problems` is what loading a
 BUILD file fails on (`check_unsimulated`), and `unsimulated_arguments` the
 lines of the tables that say why.
+
+`ESTIMATES` names Ledare's estimates of what a PDK doesn't publish, with
+the PDKs that have each, what it fills and its unit, from which
+ic/ledare/pdk/BUILD.bazel declares their binaries and ledare.bzl the
+programs that read them.
 """
 
 # ledare.bzl and the fixtures of Ledare's own tests load it.
@@ -583,6 +588,40 @@ UNSIMULATED = [kind for kind, _ in _UNSIMULATED_WORDS]
 def unsimulated_words(unsimulated):
     """The kinds of `unsimulated`, in words: "Monte Carlo and gradients"."""
     return " and ".join([words for kind, words in _UNSIMULATED_WORDS if kind in unsimulated])
+
+# Ledare's estimates of what a PDK doesn't publish, by their names, each in
+# `ic/ledare/pdk/<pdk>_estimates.txtpb` of every PDK that has it
+# (decisions/pdks_and_tools.md, "Estimates"):
+# - `pdks`: the PDKs whose file has it, and only they, which the compile of
+#   each file holds it to (ic/ledare/pdk/BUILD.bazel), declaring a binary
+#   of each, `<pdk>_<name>.binpb`, in a library of its own,
+#   `//ic/ledare/pdk:<pdk>_<name>`, which a program that reads it depends
+#   on;
+# - `fills`: what it fills, the field of `PdkEstimate.fills` that it sets:
+#   `mismatch`, a mismatch that the PDK's models don't draw, which the copy
+#   of the models takes from each instance and the spec checks' planning
+#   deals, so that it and the sweep depend on it;
+# - `unit`: the unit of its figure, `% um` of a mismatch's coefficient.
+# The estimates' test (ic/ledare/pdk/estimates_test.py) holds each file to
+# them, and the loaders read them through listings that a build step
+# extracts, of every estimate and of each kind
+# (ic/ledare/pdk/estimates.bzl), so that a program carries the listing of
+# the kind that it reads alone.
+ESTIMATES = {
+    "estimated_resistor_mismatch": struct(
+        pdks = ["gf180mcuD"],
+        fills = "mismatch",
+        unit = "% um",
+    ),
+}
+
+def estimates_of(pdk, fills):
+    """The names of the estimates of `pdk` that fill `fills`, in order."""
+    return sorted([
+        name
+        for name, estimate in ESTIMATES.items()
+        if pdk in estimate.pdks and estimate.fills == fills
+    ])
 
 def _reason_problem(why):
     """What is wrong with `why`, a reason, or None."""

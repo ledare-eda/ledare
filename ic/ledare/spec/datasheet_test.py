@@ -35,6 +35,30 @@ expectations {
 }
 """
 
+# What a report's Monte Carlo tests rest on of Ledare's choosing: its
+# estimate of a resistor's mismatch, and its reading of a capacitor's.
+_CHOSEN = """
+chosen {
+  estimate: "estimated_resistor_mismatch"
+  phrase: "resistor mismatch"
+  firmness: "Ledare's estimate"
+  estimated: "Ledare's estimated"
+  basis: "another PDK's figure"
+  source: "SKY130's res_high_po and res_xhigh_po"
+  missing: "GF publishes none"
+  device_class: "poly_high"
+  cell: "ppolyf_u_1k"
+  coefficient_percent_um: 3.47
+  tests: "test_delay"
+}
+chosen {
+  device_class: "mim"
+  cell: "cap_mim_2f0fF"
+  coefficient_percent_um: 5.27
+  tests: ["test_delay", "test_static_levels"]
+}
+"""
+
 
 class DatasheetTest(unittest.TestCase):
     def test_combines_condition_shards_and_keeps_the_worst(self) -> None:
@@ -160,6 +184,45 @@ class DatasheetTest(unittest.TestCase):
         self.assertNotIn("On gf180mcuD", text)
         self.assertIn(stated, datasheet.render([schematic]))
         self.assertNotIn("capped", datasheet.render([uncapped]))
+
+    def test_it_marks_the_rows_that_rest_on_a_chosen_mismatch(self) -> None:
+        """Each row of a test whose samples rest on a mismatch of Ledare's
+        choosing, an estimate or a reading of the PDK's documented
+        matching, is marked, each mark's sentence a note after the table,
+        once for a PDK's reports before and after layout."""
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        schematic.pdk = "gf180mcuD"
+        text_format.Merge(_CHOSEN, schematic)
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        text = datasheet.render([schematic, extracted])
+        self.assertIn("| delay†‡ | delay |", text)
+        self.assertIn("| static_levels‡ | switching_threshold |", text)
+        estimate, reading_ = reading.describe_chosen(schematic)
+        self.assertEqual(text.count(f"\n† {estimate}\n"), 1)
+        self.assertEqual(text.count(f"\n‡ {reading_}\n"), 1)
+        self.assertTrue(text.endswith(f"‡ {reading_}\n"))
+        self.assertEqual(
+            estimate,
+            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
+            "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's "
+            "figure: SKY130's res_high_po and res_xhigh_po), as GF publishes "
+            "none: delay.",
+        )
+        self.assertEqual(
+            reading_,
+            "On gf180mcuD, the Monte Carlo tests' samples vary `mim` by the "
+            "mismatch that Ledare reads from the PDK's documented matching, "
+            "5.27 % µm, as the PDK's models draw none: delay and static_levels.",
+        )
+        self.assertNotIn(
+            "†",
+            datasheet.render(
+                [text_format.Parse(_REPORT, spec_report_pb2.SpecReport())]
+            ),
+        )
 
     def test_post_layout_without_lvs_is_unverified(self) -> None:
         extracted = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())

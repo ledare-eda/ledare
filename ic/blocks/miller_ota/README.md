@@ -113,7 +113,13 @@ it, to the array.
   An offset shifts every sample alike, an offset of the converter. The
   spec holds the 95 % confidence bound of each statistic of the 50
   samples to its limit, the mean's to the limit without mismatch, as for
-  the folded cascode.
+  the folded cascode. On gf180mcuD the samples vary RZ by Ledare's
+  estimate of its mismatch, which GF's models don't draw, and CC by the
+  mismatch that Ledare reads from GF's matching figure
+  ([qualification.md](qualification.md)'s notes); neither moves the
+  offset, a DC operating point at which RZ, in series with CC, carries no
+  current: RZ's estimate moved the 3-sigma offset by less than one part in
+  10^10 (!319).
 * **Supply current: the bias current times 1 + `tail_ratio` +
   `source_ratio`, within 20 %**, which checks that the copies of M8 are
   current sources; **and at most 560 µA**, what the folded cascode draws

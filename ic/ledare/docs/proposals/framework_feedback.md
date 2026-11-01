@@ -34,15 +34,6 @@ history.
   its cells' places, which a test reads, differ). *Proposal:* solver
   results shared across pools by their requests' content, or a variant
   that states that its checks before layout are its block's.
-- **GF180's resistors have no mismatch** (!191). A resistor's `mis_r`
-  is a parameter of its subcircuit, 0 unless an instance sets it
-  (`gf180mcuD.txtpb`), so Monte Carlo samples on gf180mcuD vary no
-  resistor. A statistic that depends on resistors alone is refused now
-  (decisions/specs.md, "A statistic of samples that don't spread is
-  refused"), but one of MOSFETs and resistors together, such as a
-  resistor-load amplifier's offset, under-reports its spread without a
-  word. *Proposal:* a mismatch added from the PDK's documented matching,
-  as the MIM capacitors' is (`MismatchCell.added`), if it documents one.
 - **Two shapes of one net at one x that `draw` can't order** (!206, !215;
   gap 18 in [routing_pictures.md](routing_pictures.md)). Where the proof
   lacks them apart, `draw` adds only the order that `Expansion.relate` finds
@@ -1681,6 +1672,26 @@ history.
   own, which imports what planning runs (the spec, its benches,
   preparation.py) but not how a check records its results, and the
   check's program named for it.
+- **A change to how a Monte Carlo sample is netlisted redraws every
+  layout, and reruns every LVS and extraction** (!319). A block's code
+  imports the spec library, through its spec module, and the library
+  imports the simulator and the netlister, so each block's
+  `name_layout_generator`, and each check's program that imports the
+  block's code, carries ic/ledare/spec/conditions.py,
+  sim/simulator.py, sim/netlister.py, sim/mismatch.py and
+  spec_report_pb2.py (which conditions.py imports for `Condition.proto`);
+  and LVS's and the extraction's programs import the netlister, through
+  layout/dummies.py and layout/extracted.py, for the schematic's netlist,
+  where a sample's dealing lives too. So !319, whose estimate a sample's
+  netlist deals, redraws all 57 layouts and reruns their LVS, their
+  extractions and the seven check reports that import the block's code,
+  on both PDKs, though nothing drawn or measured changes: in its runs, a
+  layout took 6.4 s, an extraction 2.8 s, an LVS 2.6 s and a symmetry
+  report 4.2 s, beside planning's 3.3 s and merging's 2.7 s an action.
+  *Proposal:* a sample's dealing in a module that the simulator imports
+  and the netlister takes as an argument, and what a report records out
+  of what block code imports, so that a change to either reruns planning
+  and the reports alone.
 - **A check's action can be rerun only from its command line** (!237).
   To time a spec check's report action, or to step through a check in
   it, its arguments come from `bazel aquery --output=jsonproto
@@ -1711,19 +1722,19 @@ history.
   and `MagicAntenna` to pdk.proto, and so drew all 49 layouts again and
   reran every check and pool's planning on both PDKs, though only DRC
   reads it; and each later step that answers a hazard (5 to 8) edits both
-  descriptors again. *Proposal:* the descriptor's sections in files of
-  their own (`layout`, `simulation`, `signoff`), each tool depending on
-  those that it reads, and LVS's and the extraction's tools on their
-  process's alone. `signoff` alone wouldn't spare the layouts: the rows
-  read its tap distance (`Tech.tap_distance`), so an edit to any hazard in
-  steps 4 to 8 would still draw every layout again, and rerun every check
-  that reads one, unless the tap distance, or each hazard, is a file of
-  its own. 6c (!290) moved the answers that only checks and tests read
-  into a sign-off file of each PDK's; since !313 programs load the
-  descriptor compiled to a binary proto (decisions/pdks_and_tools.md, "A
-  PDK's descriptor and sign-off file are compiled to binary protos, ..."),
-  so that an edit of a comment reruns its compile alone; the rest stands
-  for an edit of a value.
+  descriptors again. *Proposal:* each tool reading the part of the
+  descriptor that it needs, which a build step extracts from the compiled
+  descriptor, as the estimates' readers do (decisions/pdks_and_tools.md,
+  "A program reads the part of a PDK's file that it needs, ..."), and
+  LVS's and the extraction's tools their process's alone; the descriptor
+  keeps its form. The rows read the tap distance (`Tech.tap_distance`),
+  so a layout's part holds it, and an edit to any other hazard of steps 4
+  to 8 would then draw no layout again. 6c (!290) moved the answers that
+  only checks and tests read into a sign-off file of each PDK's; since
+  !313 programs load the descriptor compiled to a binary proto
+  (decisions/pdks_and_tools.md, "A PDK's descriptor and sign-off file are
+  compiled to binary protos, ..."), so that an edit of a comment reruns
+  its compile alone; the rest stands for an edit of a value.
 - **Textprotos have no formatter** (!275). `//:format` formats Python,
   Starlark and Rust; the descriptors, parameters and requirements are
   formatted by hand. Moving the electromigration limits into `signoff`

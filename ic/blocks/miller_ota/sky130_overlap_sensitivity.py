@@ -30,6 +30,7 @@ from ic.blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted
+from ic.ledare.pdk import mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec import runner, spec_report_pb2
@@ -212,6 +213,7 @@ def main(argv: Sequence[str]) -> int:
                     report,
                     tests=[test],
                     requirements=requirements,
+                    estimated=mismatch_estimates.load(selected),
                 )
                 (directory / "report.txtpb").write_text(
                     text_format.MessageToString(report)

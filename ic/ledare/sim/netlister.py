@@ -7,7 +7,9 @@ GROUND port becomes SPICE node 0.
 For a Monte Carlo sample, each device of a cell that varies gets its random
 values as instance parameters, which a `mismatch.Dealer` deals by the
 device's identity (see ic/ledare/sim/mismatch.py), and a module placed at
-several paths is written once per path, as each has devices of its own.
+several paths is written once per path, as each has devices of its own. A
+cell whose mismatch Ledare estimates (`mismatch.Estimated`) varies too, by
+the estimate's coefficient, which its instances' values carry.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import gradient as gradient_lib
 from ic.ledare.sim import mismatch
 from ic.ledare.sim.gradient import Gradient, Place
-from ic.ledare.sim.mismatch import Dealer, Unit
+from ic.ledare.sim.mismatch import Dealer, Estimated, Unit
 
 
 class NetlistError(ValueError):
@@ -31,14 +33,15 @@ class NetlistError(ValueError):
 
 class _Mismatch:
     """What a netlist of a Monte Carlo sample deals: the random parameters of
-    each cell that varies, by cell, and the units of the extracted modules,
-    by module."""
+    each cell that varies, by cell, those of Ledare's estimates with their
+    coefficients, and the units of the extracted modules, by module."""
 
     def __init__(
         self,
         dealer: Dealer,
         pdk: pdk_pb2.Pdk,
         units: Mapping[str, Sequence[Unit]],
+        estimated: Sequence[Estimated] = (),
     ) -> None:
         self.dealer = dealer
         self.parameters = {
@@ -49,12 +52,33 @@ class _Mismatch:
             for c in pdk.simulation.mismatch_cells
         }
         # The parameter that counts an instance's units, by the cell whose
-        # mismatch the copy of the models adds (`MismatchCell.added`).
+        # mismatch the copy of the models adds (`MismatchCell.added`), or
+        # whose mismatch Ledare estimates.
         self.parallel = {
             c.cell.lower(): c.added.parallel
             for c in pdk.simulation.mismatch_cells
             if c.HasField("added")
         }
+        # The cells whose mismatch the copy adds, as the descriptor names
+        # them, by their names in lower case.
+        self.added = {
+            c.cell.lower(): c.cell
+            for c in pdk.simulation.mismatch_cells
+            if c.HasField("added")
+        }
+        # Ledare's estimates, by their cells, which the descriptor doesn't
+        # list (ic/ledare/pdk/estimates_test.py).
+        self.estimated: dict[str, Estimated] = {}
+        for estimate in estimated:
+            cell = estimate.cell.lower()
+            if cell in self.parameters or cell in self.estimated:
+                raise NetlistError(
+                    f"{estimate.name} estimates the mismatch of {estimate.cell}, "
+                    "which another mismatch varies already"
+                )
+            self.estimated[cell] = estimate
+            self.parameters[cell] = [estimate.parameter]
+            self.parallel[cell] = estimate.parallel
         self.units = units
         # The cells that Magic extracts devices as, by the schematic's.
         self.extracted = {
@@ -73,15 +97,26 @@ class _Mismatch:
     def params(self, cell: str, device: str, indices: Iterable[int]) -> str:
         """The instance parameters of `cell`'s random values for the units
         `indices` of `device`, a path of instances: " mm_vth0={...} ...", or
-        "" for a cell that doesn't vary; and of a cell whose mismatch the
-        copy of the models adds, how many units the instance is."""
+        "" for a cell that doesn't vary, each by its estimate's coefficient
+        where Ledare estimates it; and of a cell whose mismatch the copy of
+        the models adds or Ledare estimates, how many units the instance
+        is."""
         indices = list(indices)
+        cell = cell.lower()
+        estimate = self.estimated.get(cell)
+        scale = estimate.scale if estimate is not None else None
         dealt = "".join(
             f" mm_{parameter}="
-            + self.dealer.deal([mismatch.unit(device, i, parameter) for i in indices])
-            for parameter in self.parameters.get(cell.lower(), ())
+            + self.dealer.deal(
+                [mismatch.unit(device, i, parameter) for i in indices], scale
+            )
+            for parameter in self.parameters.get(cell, ())
         )
-        parallel = self.parallel.get(cell.lower())
+        if estimate is not None:
+            self.dealer.estimates.add(estimate.name)
+        if cell in self.added:
+            self.dealer.added.add(self.added[cell])
+        parallel = self.parallel.get(cell)
         return dealt + (f" {parallel}={len(indices)}" if parallel else "")
 
 
@@ -778,6 +813,9 @@ def circuit(
     places: Mapping[str, Sequence[Place]] | None = None,
     dealer: Dealer | None = None,
     units: Mapping[str, Sequence[Unit]] | None = None,
+    # A sample's, which the simulator gives from its condition; only a
+    # `dealer` deals them.
+    estimated: Sequence[Estimated] = (),
 ) -> str:
     """The SPICE text of a package's circuit: subcircuits, then the top module.
 
@@ -799,7 +837,11 @@ def circuit(
     which `dealer` allocates by the device's identity (see
     ic/ledare/sim/mismatch.py): a schematic module's devices by their paths
     of instances, each module that has them written once per path; an
-    extracted module's by `units`, by module.
+    extracted module's by `units`, by module. The devices of the cells of
+    `estimated`, Ledare's estimates of a mismatch that their models don't
+    draw, vary too, by each estimate's coefficient; `dealer` keeps which it
+    dealt units of, as it keeps those of a cell whose mismatch the copy of
+    the models adds.
     """
     fingers: dict[str, list[Place]] = {}
     if gradient is not None:
@@ -809,7 +851,7 @@ def circuit(
     if dealer is not None:
         if pdk is None:
             raise NetlistError("a Monte Carlo sample needs a PDK")
-        mismatch = _Mismatch(dealer, pdk, units or {})
+        mismatch = _Mismatch(dealer, pdk, units or {}, estimated)
         package, paths, origins = _per_instance(package, mismatch)
         # A module placed at several paths is written once per path: each
         # copy has the places of the module's fingers (`_places` in the

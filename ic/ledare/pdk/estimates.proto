@@ -1,0 +1,136 @@
+// Ledare's estimates of what a PDK doesn't publish, in
+// <pdk>_estimates.txtpb in ic/ledare/pdk/, apart from the PDK's descriptor
+// and sign-off file, which hold the PDK's answers alone. Each fills data
+// that the PDK's models lack, never what they give; every result that
+// rests on one names it, and how far to trust it
+// (ic/ledare/docs/decisions/pdks_and_tools.md, "Estimates"). Each is
+// compiled to a binary of its own, `<pdk>_<name>.binpb`, which a program
+// names to load (estimates.py). pdk.proto and signoff.proto import nothing
+// of this file, so that an edit of its messages reruns only the programs
+// that load an estimate.
+
+syntax = "proto3";
+
+package ledare;
+
+// A PDK's estimates, by Ledare.
+message Estimates {
+  repeated PdkEstimate estimates = 1;
+}
+
+message PdkEstimate {
+  // `estimated_<what>`: the key by which the results that rest on it name
+  // it, as `ESTIMATES` in ic/ledare/listing.bzl does.
+  string name = 1;
+  // What the results say that it estimates, after "Ledare's estimated" or
+  // "Ledare's roughly estimated": "resistor mismatch".
+  string phrase = 2;
+  // What the PDK publishes of it: "GF's model document gives ppolyf_u_1k
+  // no local statistical model, and its models draw none".
+  string missing = 3;
+  // What it rests on, whose words the results quote.
+  Basis basis = 4;
+  // How far to trust it, which every result that rests on it says.
+  Firmness firmness = 5;
+  // The basis in a few words, which the results quote after its kind's:
+  // "SKY130's res_high_po and res_xhigh_po".
+  string source = 6;
+  // Where the basis is published, so that a reader finds the figure: a
+  // document and its section, or a file and its lines.
+  repeated string citations = 7;
+  // How the figure follows from the basis, and any conversion of units.
+  string derivation = 8;
+  // What the candidate bases span, and how like the PDK's device the
+  // basis's is: "the candidates span 1.48 to 5.0 % um a device; none is of
+  // a 1 kOhm a square poly in GF's process".
+  string spread = 9;
+  // Figures of the PDKs that Ledare pins, which the estimates' test reads
+  // from their files, so that an update that changes one fails and the
+  // estimate's figure is chosen again: its basis, where that is a pinned
+  // PDK's figure, as SKY130's `body_pelgrom` for GF's ppolyf_u_1k, and
+  // the same PDK's figures that its choice weighed, as GF's `par_r` of its
+  // other poly resistors.
+  repeated PinnedFigure pins = 10;
+  oneof fills {
+    // Field 11 is left for a check's figures, `Signoff signoff`, as
+    // proposals/estimates.md numbers it ("How an estimate is written").
+    // A model's data: a mismatch that the PDK's models don't draw.
+    MismatchEstimate mismatch = 12;
+  }
+}
+
+// What an estimate rests on; the words that the results quote.
+enum Basis {
+  BASIS_UNSPECIFIED = 0;
+  // "the same PDK's figure": for another device or condition, as GF's
+  // matching of ppolyf_u for its ppolyf_u_1k, or a spread between the
+  // PDK's own corners.
+  SAME_PDK_FIGURE = 1;
+  // "another PDK's figure": for a like device, as SKY130's res_high_po's
+  // mismatch for GF's ppolyf_u_1k.
+  OTHER_PDK_FIGURE = 2;
+  // "another PDK's rule": a rule or a guideline that another PDK states
+  // for its own case, as GF180MCU's LU.9 and LU.10 for sky130A.
+  OTHER_PDK_RULE = 3;
+  // "another PDK's model range": where another PDK's models are valid,
+  // read as a limit.
+  OTHER_PDK_MODEL_RANGE = 4;
+  // "another PDK's formula": as GF180MCU's derating of its
+  // electromigration limits with temperature.
+  OTHER_PDK_FORMULA = 5;
+  // "a published measurement": of a like process, in a paper or a book.
+  MEASUREMENT = 6;
+  // "a rule of thumb": practice, or physics, without a measurement of a
+  // like process.
+  RULE_OF_THUMB = 7;
+}
+
+// How far to trust an estimate.
+enum Firmness {
+  FIRMNESS_UNSPECIFIED = 0;
+  // "Ledare's estimate": a measured figure of a like device, the same
+  // PDK's or another's, or a published measurement, used within the range
+  // in which it was measured.
+  MEASURED = 1;
+  // "Ledare's rough estimate": anything else that gives a basis: a rule,
+  // a model's range read as a limit, a formula beyond its range, a global
+  // spread read as a local one, a rule of thumb.
+  ROUGH = 2;
+}
+
+// A figure in a file of a PDK that Ledare pins, as it writes it.
+message PinnedFigure {
+  // From the PDKs' root, its variant first:
+  // "gf180mcuD/libs.tech/xyce/sm141064.xyce".
+  string file = 1;
+  // The definition and its parameter: "ppolyf_u" and "par_r".
+  string cell = 2;
+  string parameter = 3;
+  // "0.021".
+  string value = 4;
+}
+
+// How the copy of the models varies a cell whose models draw no mismatch,
+// and by how much: its value times 1 + mm_<parameter> / sqrt(area n),
+// where a Monte Carlo sample's netlist writes mm_<parameter> as the
+// coefficient, in the netlists' unit of length, times the unit's dealt
+// standard normal value, and n, the units, as `parallel`
+// (ic/ledare/pdk/mismatch_models.py, ic/ledare/sim/netlister.py). So the
+// copy reads its form alone, and only the requests of circuits that have
+// the cell read its coefficient.
+message MismatchEstimate {
+  // As the netlists name it, "ppolyf_u_1k".
+  string cell = 1;
+  // The parameter of its definitions whose value varies, assigned once on
+  // a .param line: "r_rsh0".
+  string parameter = 2;
+  // The parameters whose product is a unit's area, in the netlists' unit
+  // of length squared: "r_l" and "r_w".
+  repeated string area = 3;
+  // The parameter that counts its units, which the definition declares
+  // and doesn't use: "par".
+  string parallel = 4;
+  // A: a unit's relative standard deviation times the square root of its
+  // area, in % um.
+  double coefficient_percent_um = 5;
+}

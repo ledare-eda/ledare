@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "check_unsimulated", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "check_unsimulated", "estimates_of", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -781,14 +781,21 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
 
     # The check's program, which plans the pool's simulations and writes
     # the reports, as a binary that imports the block's code and its PDK
-    # and nothing else. It depends on the block's `name`, its target, not
-    # its sources: it isn't in LedareBlockInfo (see block_info.bzl).
+    # and nothing else, but Ledare's estimates of a mismatch that the PDK's
+    # models don't draw, which its samples deal, each its library
+    # (ic/ledare/pdk/mismatch_estimates.py), so that an edit of one reruns
+    # the planning on its PDK alone. It depends on the block's `name`, its
+    # target, not its sources: it isn't in LedareBlockInfo (see
+    # block_info.bzl).
     planner = name + "_simulations_plan"
     py_binary(
         name = planner,
         testonly = True,
         main_module = "ic.ledare.spec.runner",
-        deps = [block, "//ic/ledare/pdk:" + pdk, "//ic/ledare/spec:runner"],
+        deps = [block, "//ic/ledare/pdk:" + pdk, "//ic/ledare/spec:runner"] + [
+            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "mismatch")
+        ],
         tags = ["manual"],
     )
     pool = name + "_simulations"
@@ -3528,7 +3535,14 @@ def _block_checks(
         deps = [
             block,
             "//ic/ledare/sweep:main",
-        ] + ["//ic/ledare/pdk:" + pdk for pdk in processes] + (list({
+        ] + ["//ic/ledare/pdk:" + pdk for pdk in processes] + [
+            # Ledare's estimates of a mismatch that a PDK's models don't
+            # draw, which its variants' samples deal, as the block's
+            # checks' do.
+            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+            for pdk in processes
+            for estimate in estimates_of(pdk, "mismatch")
+        ] + (list({
             # The programs of the checks that read the pool beside the
             # electromigration check, and what counts their shortfalls
             # (`_SWEPT_POOL_CHECKS`).

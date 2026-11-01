@@ -484,7 +484,9 @@ def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
     <test>/<condition>/<bench>/<sample>/<measurement>/<simulation>", each a
     position, "operating point <method>" or "activity <method>"."""
     found: list[tuple[str, Block]] = []
-    for entry in preparation.Catalog(instance).entries:
+    # The benches' modules alone, which the estimates of a mismatch that
+    # a sample deals don't change: it plans nothing.
+    for entry in preparation.Catalog(instance, estimated=()).entries:
         method, call = entry.call.method(), entry.call
         prepared = method.prepare(entry.bench, *call.args, **call.kwargs)
         if isinstance(prepared, Simulation):

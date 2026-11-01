@@ -6,8 +6,9 @@ library in a file of its own, which decks include, and every `.lib`
 reference an `.include` of one (sections.py): `<pdk>_models`, which
 simulations simulate with, and `<pdk>_mismatch_models`, `--mismatch`, for
 Monte Carlo samples, in which the cells that vary take their mismatch from
-each instance (mismatch_models.py). A file without either is copied as it
-is.
+each instance (mismatch_models.py), those of Ledare's estimates of a
+mismatch that the models don't draw too, each `--estimate`, its compiled
+binary (estimates.proto). A file without either is copied as it is.
 
 It fails to build if a library can't be split (sections.py), if a
 reference names a section that its library doesn't define, if two of
@@ -18,7 +19,8 @@ of every corner or of a MOSFET corner or of a passive corner with it,
 isn't in the copy.
 
     models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
-        --variant=<pdk> --output=<directory> [--mismatch]
+        --variant=<pdk> --output=<directory>
+        [--mismatch [--estimate=<pdk>_<name>.binpb ...]]
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ic.ledare.pdk import pdk_pb2, sections
+from ic.ledare.pdk import estimates_pb2, pdk_pb2, sections
 from ic.ledare.pdk.mismatch_models import Dealing
 
 
@@ -132,8 +134,17 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--variant", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--mismatch", action="store_true")
+    # Ledare's estimates of a mismatch that the models don't draw, whose
+    # form the copy for Monte Carlo samples takes, each its binary.
+    parser.add_argument("--estimate", action="append", default=[])
     args = parser.parse_args(argv)
+    if args.estimate and not args.mismatch:
+        parser.error("--estimate goes with --mismatch")
     descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
+    estimated = [
+        estimates_pb2.PdkEstimate.FromString(Path(path).read_bytes())
+        for path in args.estimate
+    ]
     simulation = descriptor.simulation
     named = [
         (library.file, library.section)
@@ -152,7 +163,7 @@ def main(argv: Sequence[str]) -> int:
         Path(args.root),
         args.variant,
         Path(args.output),
-        Dealing.of(descriptor) if args.mismatch else None,
+        Dealing.of(descriptor, estimated) if args.mismatch else None,
         named,
         list(simulation.includes),
     )

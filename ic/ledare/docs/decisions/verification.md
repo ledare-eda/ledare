@@ -3170,12 +3170,30 @@ nodes. *Rejected:*
   it does, and the check that the PDK or Ledare lacks would lack it in
   any block that has one);
 - "Unimplemented" for what isn't the block's (it would say that Ledare
-  will build what the PDK doesn't publish, where "Ledare never chooses a
-  figure that a PDK doesn't publish", decisions.md);
+  will build what the PDK doesn't publish, where what it doesn't publish
+  is no check of Ledare's to build: Ledare estimates it apart, and never
+  presents a figure that it chose as the PDK's, decisions.md);
 - every rating with its count, a 0 too, so that every heading reads
   alike, as the heading first had it, which the user changed;
 - what checked it before the result, as the proposal first had it (the
   result matters more to the table's reader).
+
+**The spec's line names what its results rest on that the PDK doesn't
+publish, after its rating, in the words of how far to trust it, "Spec:
+OK, with Ledare's estimated resistor mismatch", and in its result what
+each varies, by how much, from what, why and in which tests
+(proposals/estimates.md, "The sign-off table").** It reads the spec's
+reports' `chosen` before and after layout (specs.md, "A spec check's
+report names the mismatches of Ledare's choosing ..."): each of Ledare's
+estimates, and each mismatch that Ledare reads from the PDK's documented
+matching, "with the `mim` mismatch that Ledare reads from the PDK's
+documented matching", as the CDAC's on gf180mcuD. Its rating is the
+spec's, as against the PDK's own figures (proposals/estimates.md,
+decision 4), so that a reader of one line sees that it isn't the
+foundry's sign-off, and the heading's counts stay the ratings'.
+*Rejected:* the words in the result alone (a reader who scans the
+ratings wouldn't see them); a rating of its own (a result that rests on
+an estimate is held as any other).
 
 
 ## The tap distance

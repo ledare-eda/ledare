@@ -69,7 +69,9 @@ def _spec(pdk_name: str) -> tuple[DoubleTailSpec, Condition]:
     pdk = pdk_lib.load(pdk_name)
     block = double_tail(params, pdk)
     cell = runner.drawn_cell(double_tail_layout, params, pdk)
-    dut = runner.with_places(block, cell, block.package, pdk)
+    # Its places, for the gradients, and no estimate's units: its tests deal
+    # no Monte Carlo sample.
+    dut = runner.with_places(block, cell, block.package, pdk, estimated=())
     (condition,) = nominal.resolve(pdk)
     requirements = double_tail_parameters.requirements(pdk_name)
     return DoubleTailSpec(dut, pdk, params, requirements=requirements), condition
