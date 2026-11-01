@@ -158,6 +158,35 @@ class Constraints:
             )
         self.sums.append(Row(terms, units, units, reason, tuple(names)))
 
+    def summed(
+        self,
+        terms: Sequence[tuple[str, int]],
+        total: int,
+        reason: str,
+        names: Sequence[str] = (),
+    ) -> None:
+        """The sum of ``terms``, each a variable and its coefficient, is
+        ``total`` (nm): a relation of several variables, as two gaps between
+        native rows held equal, each the difference of two rows' offsets. A
+        pinned variable stands at its value."""
+        self.added.append(("summed", (tuple(terms), total, reason, tuple(names))))
+        free: dict[str, int] = {}
+        for name, coefficient in terms:
+            if name in self.pinned:
+                total -= coefficient * self.pinned[name]
+            else:
+                free[name] = free.get(name, 0) + coefficient
+        kept = tuple((n, c) for n, c in free.items() if c)
+        if total % self.grid:
+            raise ConstraintError(f"{reason}: the relation is off the grid")
+        if not kept:
+            if total:
+                raise ConstraintError(f"{reason}: it doesn't hold where they stand")
+            return
+        self.variables.update(n for n, _ in kept)
+        units = total // self.grid
+        self.sums.append(Row(kept, units, units, reason, tuple(names)))
+
     def reflected_about(
         self, a: str, b: str, centre: str, reason: str, names: Sequence[str] = ()
     ) -> None:

@@ -906,10 +906,11 @@ py_test(
     ],
 )
 
-# Gaps that a declaration keeps each other's images widen together, a
-# pinned one held, and a matched group across them keeps its centroids.
-# Small: it draws five rows' picture at the gaps that it derives and lowers
-# it at the gaps as placed, on each PDK.
+# Gaps that a declaration keeps each other's images held equal, a pinned
+# one holding its images, and a matched group across them keeping its
+# centroids. Small: on each PDK it solves two rooms, draws five rows'
+# picture three times and refuses one more draw, and on gf180mcuD it
+# refuses two more; 3 s in all.
 py_test(
     name = "image_gaps_test",
     size = "small",

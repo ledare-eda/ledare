@@ -322,6 +322,7 @@ def lower(
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     *,
     widen: bool = True,
+    alike: Sequence[Sequence[int]] = (),
 ) -> DrawnGraph:
     """Compile a selected segment graph against already placed native geometry.
 
@@ -358,7 +359,10 @@ def lower(
     lets widen, between the frames too, the layout places every frame
     again, those gaps the least between them, each frame as far from the
     one before as they or the rules between their shapes at their new
-    heights ask, and the lowering lowers again there.
+    heights ask, and the lowering lowers again there. Each set of ``alike``,
+    gaps by their place in ``NativeRows.adjacent``, is held equal in the
+    room, the error's as the one it widens by: a picture's gaps that its
+    declarations keep each other's images (``draw``).
     """
     _current(layout, pins, objects or {})
     # A lowering that fails leaves the rows as they were given.
@@ -376,6 +380,7 @@ def lower(
                     object_layers,
                     made,
                     object_spaces=object_spaces,
+                    alike=alike,
                 )
             except ConstraintError as error:
                 conflict = error.conflict
@@ -388,13 +393,13 @@ def lower(
                     raise
                 found = made[0]
                 fit = (
-                    _room(*found, native, conflict, hold=True)
+                    _room(*found, native, conflict, hold=True, alike=alike)
                     if widen and native.any_free
                     else None
                 )
                 if fit is None or not fit.widens or fit.gaps is None:
                     failed = ConstraintError.of(
-                        conflict, partial(_reported, found, native, conflict)
+                        conflict, partial(_reported, found, native, conflict, alike)
                     ).with_traceback(error.__traceback__)
                     if widen and native.any_free:
                         failed = failed.whatever_the_gaps()
@@ -444,13 +449,18 @@ def room(
     objects: Mapping[str, Rect] | None = None,
     object_layers: Mapping[str, Sequence[str]] | None = None,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    *,
+    alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """The least gaps between the layout's native rows at which the
     constraints that lowering ``graph`` there would state hold, every row's
     order and x kept, each gap at least as placed and those that the layout
     pins held (see ``ConstraintError.room``), without solving them as
     placed; None where the rows aren't native, or they couldn't be found.
-    ``draw`` widens the rows by it, for a graph of the orders that it needs."""
+    ``draw`` widens the rows by it, for a graph of the orders that it needs.
+    Each of ``alike``, gaps by their place in ``NativeRows.adjacent``, is
+    held equal: the gaps that a picture's declarations keep each other's
+    images, so that the rows stand as their images do."""
     native = layout.native_rows
     if native is None:
         return None
@@ -472,7 +482,7 @@ def room(
         return None
     if not made:
         return None
-    return _lowest_room(*made[0], native, hold=True)
+    return _lowest_room(*made[0], native, hold=True, alike=alike)
 
 
 # A difference that the lowering states, b >= a + distance (Constraints.add).
@@ -2758,15 +2768,21 @@ def _moved(
     return new_pins, new_objects
 
 
-def _reported(found: _Made, placed: NativeRows, conflict: Conflict) -> Room | None:
+def _reported(
+    found: _Made,
+    placed: NativeRows,
+    conflict: Conflict,
+    alike: Sequence[Sequence[int]] = (),
+) -> Room | None:
     """The room that an error reports: with the gaps that the layout pins
     held, where it lets some widen and that fits; else with every gap
-    free, which says what pinned gap to free."""
+    free, which says what pinned gap to free; each set of ``alike`` held
+    equal either way."""
     if placed.any_free:
-        held = _room(*found, placed, conflict, hold=True)
+        held = _room(*found, placed, conflict, hold=True, alike=alike)
         if held is not None and held.widens:
             return held
-    return _room(*found, placed, conflict)
+    return _room(*found, placed, conflict, alike=alike)
 
 
 def _moving(
@@ -2810,6 +2826,7 @@ def _room(
     conflict: Conflict | None,
     *,
     hold: bool = False,
+    alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """What room between the ``placed`` rows ``constraints`` need, which
     can't hold as the rows are placed, for its ``conflict``: none to report
@@ -2839,7 +2856,7 @@ def _room(
         return None
     if not across_rows(conflict, bool(placed.frames)):
         return None
-    return _lowest_room(constraints, given, bounds, placed, hold=hold)
+    return _lowest_room(constraints, given, bounds, placed, hold=hold, alike=alike)
 
 
 def across_rows(conflict: Conflict, framed: bool) -> bool:
@@ -2866,11 +2883,13 @@ def _lowest_room(
     placed: NativeRows,
     *,
     hold: bool = False,
+    alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """The least gaps at which ``constraints`` hold, as ``_room`` finds
-    them, whether or not they hold as the rows are placed."""
+    them, whether or not they hold as the rows are placed, and each set of
+    ``alike`` equal (``_held_alike``)."""
     if placed.frames:
-        return _frames_room(constraints, given, bounds, placed, hold=hold)
+        return _frames_room(constraints, given, bounds, placed, hold=hold, alike=alike)
     if len(placed.rows) < 2:
         return None
     rows = placed.rows
@@ -2893,6 +2912,7 @@ def _lowest_room(
             "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
         )
     try:
+        _held_alike(freed, placed, names, alike)
         for edge in bounds(freed)[0]:
             freed.add(*edge)
         lowest = freed.lowest(names[-2::-1], narrow=True)
@@ -2922,6 +2942,40 @@ def _lowest_room(
     )
 
 
+def _held_alike(
+    freed: Constraints,
+    placed: NativeRows,
+    names: Sequence[str],
+    alike: Sequence[Sequence[int]],
+) -> None:
+    """Hold each set of ``alike``'s gaps between ``placed``'s rows (by their
+    place in ``NativeRows.adjacent``) equal in ``freed``, whose variables
+    ``names`` are the rows' offsets: a gap is the difference of its two
+    rows' offsets and what it was placed at beyond it, so two gaps equal are
+    a relation of four offsets, of the rows that no relation frees as of
+    those that it does. A pinned gap among them is held as placed, so the
+    others are held to it."""
+    rows = placed.rows
+
+    def gap(k: int) -> tuple[int, int, int, str]:
+        u, v = placed.adjacent[k]
+        upper, lower = rows[u], rows[v]
+        apart = upper.envelope.y0 - lower.envelope.y1
+        named = f"{upper.declaration.name} to {lower.declaration.name}"
+        return u, v, apart - upper.offset + lower.offset, named
+
+    for images in alike:
+        u, v, c, named = gap(images[0])
+        for k in images[1:]:
+            u2, v2, c2, image = gap(k)
+            freed.summed(
+                ((names[u], 1), (names[v], -1), (names[u2], -1), (names[v2], 1)),
+                c2 - c,
+                f"the gap {named} as wide as {image}, its image under the "
+                "picture's symmetry",
+            )
+
+
 def _frames_room(
     constraints: Constraints,
     given: int,
@@ -2929,6 +2983,7 @@ def _frames_room(
     placed: NativeRows,
     *,
     hold: bool = False,
+    alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """``_lowest_room`` where frames stand side by side: each frame's rows'
     offsets freed but its aligned row's, its top row for frames aligned at
@@ -3028,6 +3083,7 @@ def _frames_room(
         else {"$ceiling": 1, "$floor": -1}
     )
     try:
+        _held_alike(freed, placed, names, alike)
         for edge in bounds(freed)[0]:
             freed.add(*edge)
         values = freed.least(span, {"$width": 1}, ties)
@@ -4255,6 +4311,7 @@ def _lower_doubled(
     made: list[_Made],
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    alike: Sequence[Sequence[int]] = (),
 ) -> DrawnGraph:
     """``_lower``, each via that would make a connection by one cut made two
     cuts at least, room made for the second (decisions/authored_routing.md,
@@ -4271,7 +4328,8 @@ def _lower_doubled(
     for ``lower``, or ``draw``, to place them so, and for another the vias
     are kept at one cut. A failure that names no via draws every via as the
     first solve did, which the redundant cuts' check reports, but one that
-    rows placed wider would mend, which is raised."""
+    rows placed wider would mend, which is raised: wider with each set of
+    ``alike``'s gaps held equal, as ``lower`` widens them."""
     tech = layout.tech
     try:
         _lower(
@@ -4347,7 +4405,7 @@ def _lower_doubled(
             layout._cuts_kept.update(kept)
             return drawn
         except ConstraintError as error:
-            widens = _widens(layout, made, error)
+            widens = _widens(layout, made, error, alike)
             failure: LayoutError = error
         except LayoutError as error:
             failure = error
@@ -4486,9 +4544,15 @@ def _turned(axis: str) -> str:
     return "y" if axis == "x" else "x"
 
 
-def _widens(layout: Layout, made: Sequence[_Made], error: ConstraintError) -> bool:
+def _widens(
+    layout: Layout,
+    made: Sequence[_Made],
+    error: ConstraintError,
+    alike: Sequence[Sequence[int]] = (),
+) -> bool:
     """Whether placing the native rows wider, as far as the layout lets
-    them widen, mends ``error``, as ``lower`` and ``draw`` place them so."""
+    them widen, each set of ``alike``'s gaps held equal, mends ``error``,
+    as ``lower`` and ``draw`` place them so."""
     native = layout.native_rows
     conflict = error.conflict
     if (
@@ -4499,7 +4563,7 @@ def _widens(layout: Layout, made: Sequence[_Made], error: ConstraintError) -> bo
         or not native.any_free
     ):
         return False
-    fit = _room(*made[0], native, conflict, hold=True)
+    fit = _room(*made[0], native, conflict, hold=True, alike=alike)
     return fit is not None and fit.widens and fit.gaps is not None
 
 

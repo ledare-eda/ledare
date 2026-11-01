@@ -653,7 +653,9 @@ class NeedsTest(unittest.TestCase):
         row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
         counted: list[tuple[SpatialOrder, ...]] = []
 
-        def room(layout: Layout, graph: core.Graph, *_: object) -> None:
+        def room(
+            layout: Layout, graph: core.Graph, *_: object, alike: object = ()
+        ) -> None:
             counted.append(graph.orders[len(expansion.graph.orders) :])
 
         for stopped, orders in (("", (named,)), ("the budget ran out", (named, other))):

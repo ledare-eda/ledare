@@ -17,6 +17,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from functools import partial
+from itertools import pairwise
 from keyword import iskeyword
 from typing import Literal
 
@@ -55,7 +56,6 @@ from ic.ledare.layout.routing.metric import (
     ConstraintError,
     Room,
     RoomUnfound,
-    RowGap,
     Unanchored,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -557,14 +557,16 @@ def draw(
     with those that it added that the failing constraints name (``_needs``),
     a step from which the gaps may grow again; where it first draws, they
     needn't be the least at which it would. Gaps that the picture's
-    declarations keep each other's images (``_gaps_together``) widen
-    together, each that the layout lets widen to the widest of them
-    (``_alike``), as that room may be one side's. Where frames stand side
-    by side (``place_frames``), the gaps between them widen alike, the
-    layout placing each frame at least the room's gap from the one before,
-    or as far as the rules between their shapes at their new heights ask.
-    Each placement costs a draw, up to ``attempts`` of them. The ``Drawn``
-    that it returns says how many lowerings it took, and how long."""
+    declarations keep each other's images (``_gaps_together``) are held
+    equal in that room and in its lowerings' errors' rooms (``lower``'s
+    ``alike``), as alone it may be one side's, a pinned one holding the
+    others as wide, which draw places so before it first lowers
+    (``_held_images``). Where frames stand side by side (``place_frames``),
+    the gaps between them widen alike, the layout placing each frame at
+    least the room's gap from the one before, or as far as the rules
+    between their shapes at their new heights ask. Each placement costs a
+    draw, up to ``attempts`` of them. The ``Drawn`` that it returns says how
+    many lowerings it took, and how long."""
     start = time.perf_counter()
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
@@ -594,11 +596,14 @@ def draw(
         )
     picture = expansion.picture
     together = [] if picture is None else _gaps_together(picture, expansion, native)
+    # The sets of gaps that the room holds equal, each of more than one.
+    alike = [images for images in together if len(images) > 1]
     lowerings = 0
     # A draw that fails leaves the rows as they were given.
     with layout._restoring_rows():
+        native = _held_images(layout, native, alike)
         for _ in range(attempts):
-            drawn = _drawn_on(layout, expansion, native, attempts)
+            drawn = _drawn_on(layout, expansion, native, attempts, alike)
             lowerings += drawn.lowerings
             if isinstance(drawn, Drawn):
                 layout._completed += [_said(order) for order in drawn.completed]
@@ -611,13 +616,16 @@ def draw(
             if room is None or not room.widens or room.gaps is None:
                 # The error's own room, which counts every order that draw
                 # added, so that the error never names free gaps that draw
-                # could have widened.
+                # could have widened; it too holds the images' gaps equal.
                 room = drawn.error.room
             if room is None or not room.widens or room.gaps is None:
                 error = drawn.error.whatever_the_gaps()
+                held = _pinned_images(native, alike, room)
+                if held:
+                    error = error.noted(held)
                 raise _on_its_axis(replace(expansion, native=native), error)
             native = layout._widened(
-                _alike(room.gaps, together), tuple(g.least for g in room.frames)
+                tuple(g.least for g in room.gaps), tuple(g.least for g in room.frames)
             )
         raise PictureError(
             f"the rows were placed again {attempts} times, each further apart, "
@@ -638,7 +646,11 @@ class _Short:
 
 
 def _drawn_on(
-    layout: Layout, expansion: Expansion, native: NativeRows, attempts: int
+    layout: Layout,
+    expansion: Expansion,
+    native: NativeRows,
+    attempts: int,
+    alike: Sequence[Sequence[int]] = (),
 ) -> Drawn | _Short:
     """``draw`` on the rows as ``native`` places them, which it doesn't
     move: completing and turning orders, from scratch; or, where its
@@ -670,6 +682,7 @@ def _drawn_on(
                 native.object_layers,
                 native.object_spaces,
                 widen=False,
+                alike=alike,
             )
             return Drawn(lowered, tuple(completed), native, lowerings)
         except ConstraintError as error:
@@ -696,7 +709,7 @@ def _drawn_on(
             if not turns:
                 return _Short(
                     located,
-                    partial(_needs, layout, expansion, native, needed, needing),
+                    partial(_needs, layout, expansion, native, needed, needing, alike),
                     lowerings,
                 )
             if turnings == attempts:
@@ -764,6 +777,7 @@ def _needs(
     native: NativeRows,
     completed: Sequence[SpatialOrder],
     error: ConstraintError,
+    alike: Sequence[Sequence[int]] = (),
 ) -> Room | None:
     """The room between the rows that ``error``'s constraints need, of the
     picture's own orders and those of the orders that draw ``completed``
@@ -773,7 +787,9 @@ def _needs(
     picture needs. Where the narrowing of the conflict stopped short, as on
     a machine too slow for the solve's budget, its rows are partial, so it
     counts every order that draw completed rather than depend on how far
-    it got."""
+    it got. Each set of ``alike``, the gaps that the picture's declarations
+    keep each other's images (``_gaps_together``), is held equal, so that
+    the rows stand as their images do."""
     conflict = error.conflict
     if conflict is None:
         return None
@@ -796,6 +812,7 @@ def _needs(
         native.objects,
         native.object_layers,
         native.object_spaces,
+        alike=alike,
     )
 
 
@@ -1184,32 +1201,104 @@ def _gaps_together(
     return list(together.values())
 
 
-def _alike(
-    gaps: Sequence[RowGap], together: Sequence[Sequence[int]]
-) -> tuple[int, ...]:
-    """The gaps between the rows at which ``draw`` places them again: each
-    of ``gaps``, a room's least, but each that the layout lets widen as
-    wide as the widest of those that the picture's declarations keep its
-    images (``together``, from ``_gaps_together``), a pinned one's as
-    placed (as stated, or wider where the rules ask), which it keeps. The
-    room holds the points that the correspondences pair, but a row that no
-    pair's place fixes stands where the room's tie-break puts it, each row
-    as near the bottom (or its frame's aligned row) as it can be, so the
-    room's gaps can be one side's: the current DAC's on gf180mcuD, with
-    ground's landings two cuts, came to 745 against 625 nm and 995 against
-    1115 nm either side of its middle, its tap rows off their images. It
-    reads the room and the picture alone, so it adds nothing that a
-    machine's speed could decide. No declaration pairs gaps between frames
-    (``expand`` refuses symmetry across frames), which widen as the room
-    asks."""
-    # A pinned gap as placed, where the room that draw widens by holds it.
-    least = [g.least if g.free else g.placed for g in gaps]
-    for images in together:
-        widest = max(least[g] for g in images)
-        for g in images:
-            if gaps[g].free:
-                least[g] = widest
-    return tuple(least)
+def _placed_gaps(native: NativeRows) -> list[int]:
+    """The gaps between ``native``'s rows as placed, by their place in
+    ``NativeRows.adjacent``."""
+    rows = native.rows
+    return [rows[u].envelope.y0 - rows[v].envelope.y1 for u, v in native.adjacent]
+
+
+def _gap_name(native: NativeRows, k: int) -> str:
+    u, v = native.adjacent[k]
+    return f"{native.rows[u].declaration.name} to {native.rows[v].declaration.name}"
+
+
+def _held_images(
+    layout: Layout, native: NativeRows, alike: Sequence[Sequence[int]]
+) -> NativeRows:
+    """The rows as ``draw`` first lowers on them: each set of gaps that the
+    picture's declarations keep each other's images (``alike``) placed
+    equal, each gap of it that the layout lets widen as wide as the widest
+    of the set is placed, or, where the layout pins one, as the pinned one
+    is placed, so that the rows stand as their images do before any room
+    widens them, which then holds them equal; placed again only where one
+    is narrower. The rules or an author's ``at_least`` can place images
+    apart, and a draw whose routing fits there would keep them so. Raises
+    a PictureError where the pinned ones of a set are placed at different
+    widths, or one that the layout lets widen is placed wider than its
+    pinned image, or where the rows can't be placed so."""
+    placed = _placed_gaps(native)
+    gaps = list(placed)
+    for images in alike:
+        pinned = [k for k in images if not native.free[k]]
+        widths = sorted({placed[k] for k in pinned})
+        if len(widths) > 1:
+            raise PictureError(
+                "the picture's declarations keep the gaps "
+                + ", ".join(f"{_gap_name(native, k)} {placed[k]} nm" for k in pinned)
+                + " each other's images, but the layout places them at different "
+                f"widths, which it pins: state both {widths[-1]} nm, or each at least "
+                f"{widths[-1]} nm"
+            )
+        width = widths[0] if widths else max(placed[k] for k in images)
+        for k in images:
+            if not native.free[k]:
+                continue
+            if placed[k] > width:
+                raise PictureError(
+                    f"the gap {_gap_name(native, k)} is placed {placed[k]} nm apart "
+                    "(by the rules, or by its at_least), wider than its image under "
+                    f"the picture's symmetry, {_gap_name(native, pinned[0])}, which "
+                    f"the layout pins at {width} nm: state that one at least "
+                    f"{placed[k]} nm, or let it widen (auto)"
+                )
+            gaps[k] = width
+    if gaps == placed:
+        return native
+    frames = native.frames
+    apart = tuple(b.envelope.x0 - a.envelope.x1 for a, b in pairwise(frames))
+    held = ", ".join(
+        f"{_gap_name(native, k)} {gaps[k]} nm (placed {placed[k]})"
+        for k in range(len(gaps))
+        if gaps[k] != placed[k]
+    )
+    try:
+        return layout._widened(tuple(gaps), apart)
+    except LayoutError as error:
+        raise PictureError(
+            f"draw places the rows again, each gap as wide as its images under "
+            f"the picture's symmetry ({held}), but they can't be placed so: {error}"
+        ) from error
+
+
+def _pinned_images(
+    native: NativeRows, alike: Sequence[Sequence[int]], room: Room | None
+) -> str:
+    """A note for an error whose ``room`` widens a gap that the layout pins
+    and that holds images that it lets widen as wide (``_held_images``):
+    which they are; else empty."""
+    if room is None or room.gaps is None:
+        return ""
+    held = [
+        (k, p)
+        for images in alike
+        for p in images
+        if not native.free[p] and room.gaps[p].least > room.gaps[p].placed
+        for k in images
+        if native.free[k]
+    ]
+    if not held:
+        return ""
+    pairs = ", ".join(
+        f"{_gap_name(native, k)} as wide as {_gap_name(native, p)}" for k, p in held
+    )
+    return (
+        f"(draw holds {pairs}: the picture's declarations keep them each other's "
+        "images, and the layout pins the second. Let both widen (auto), or state "
+        "both; a value stated from this room may need another step, as the room "
+        "is the least for these constraints, not for those that a wider "
+        "placement draws)"
+    )
 
 
 def _check_mirrored_rows(
@@ -1220,7 +1309,8 @@ def _check_mirrored_rows(
     against those below, and the members' centroids by each one's share of
     its places below it: apart, where the shares differ. Gaps that a
     declaration keeps each other's images (``_gaps_together``) widen
-    together, as draw widens them (``_alike``), by the members' shares
+    together, as draw holds them equal (``lower``'s ``alike``), and a
+    pinned one holds its images (``_held_images``), by the members' shares
     below them summed, which a member placed alike in each row and its
     image gives each the same. A declaration over the mirror bank's middle
     rows alone let the gaps it derived put its middle pair 35 nm off the
@@ -1291,7 +1381,7 @@ def _check_mirrored_rows(
         moving = sorted(
             gap
             for gaps in together
-            # A stated gap holds its images where it is.
+            # A stated gap holds its images where it is (_held_images).
             if all(native.free[g] for g in gaps)
             and len({sum(away(g, m) for g in gaps) for m in members}) > 1
             for gap in gaps

@@ -67,6 +67,48 @@ class ConstraintsTest(unittest.TestCase):
         ):
             Constraints(5).reflected("a", "a", 305, "a about the centre")
 
+    def test_two_gaps_held_equal_are_a_sum_of_four_offsets(self) -> None:
+        # Rows a, b, c, d from the top, each 100 nm tall, d pinned at 0:
+        # the gap between a and b, a - b - 100, held equal to that between
+        # c and d, c - d - 100, which has to be 400 nm at least. As low as
+        # it can be, a stands where both are 400 nm, b 100 nm above c.
+        c = Constraints(5, {"$row.d": 0})
+        c.add("$row.d", "$row.c", 500, "c and d at least 400 nm apart")
+        c.add("$row.c", "$row.b", 200, "b and c at least 100 nm apart")
+        c.add("$row.b", "$row.a", 200, "a and b at least 100 nm apart")
+        c.summed(
+            (("$row.a", 1), ("$row.b", -1), ("$row.c", -1), ("$row.d", 1)),
+            0,
+            "the gap a to b as wide as c to d",
+        )
+        # d's offset, pinned, folds into the sum's bound.
+        self.assertEqual(
+            c.sums[0].terms, (("$row.a", 1), ("$row.b", -1), ("$row.c", -1))
+        )
+        found = c.lowest(["$row.b", "$row.c", "$row.a"])
+        self.assertEqual(found, {"$row.b": 700, "$row.c": 500, "$row.a": 1200})
+        with self.assertRaisesRegex(ConstraintError, "off the grid"):
+            c.summed((("$row.a", 1),), 3, "a off the grid")
+
+    def test_a_sum_is_replayed_freed_and_refused_where_pinned_it_fails(
+        self,
+    ) -> None:
+        # Freed, the sum of four offsets is stated again with the rows free
+        # (Constraints.freed replays what was added), d's still folded in;
+        # of pinned variables alone, it holds or is refused where they stand.
+        c = Constraints(5, {"$row.a": 900, "$row.b": 500, "$row.c": 400, "$row.d": 0})
+        terms = (("$row.a", 1), ("$row.b", -1), ("$row.c", -1), ("$row.d", 1))
+        c.summed(terms, 0, "the gap a to b as wide as c to d")
+        self.assertEqual(c.sums, [])
+        freed = c.freed(["$row.a", "$row.b", "$row.c"])
+        self.assertEqual(
+            freed.sums[0].terms, (("$row.a", 1), ("$row.b", -1), ("$row.c", -1))
+        )
+        with self.assertRaisesRegex(
+            ConstraintError, "^the gap c to d as wide as a to b: it doesn't hold"
+        ):
+            c.summed(terms, 100, "the gap c to d as wide as a to b")
+
     def test_distances_by_tied_classes_are_the_longest_paths(self) -> None:
         # a = b + 3 ties a and b in one class, c >= a + 2, c <= 10 leads to
         # the origin and a row's offset is after c: each distance, through

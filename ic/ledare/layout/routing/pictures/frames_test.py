@@ -855,6 +855,36 @@ class FreeGapsTest(unittest.TestCase):
                 self.assertFalse(faces(native))
                 self.assertTrue(faces(after))
 
+    def test_a_frames_room_holds_gaps_of_a_frame_equal(self) -> None:
+        # WIDE's room for the rows as placed, of two gaps of one frame that
+        # it gives apart, and with those two held equal (``alike``, as draw
+        # holds a frame's gaps that a declaration keeps images): equal, and
+        # the gaps between the frames still found.
+        layout, native = _placed("wide", "gf180mcuD")
+        expansion = _expanded("wide", "gf180mcuD", native=native)
+        given = (
+            layout,
+            expansion.graph,
+            native.pins,
+            native.objects,
+            native.object_layers,
+            native.object_spaces,
+        )
+        alone = room(*given)
+        assert alone is not None and alone.gaps is not None
+        apart = [
+            (i, j)
+            for i, a in enumerate(alone.gaps)
+            for j, b in enumerate(alone.gaps)
+            if i < j and a.frame == b.frame and a.free and b.free and a.least != b.least
+        ]
+        self.assertTrue(apart)
+        i, j = apart[0]
+        held = room(*given, alike=[[i, j]])
+        assert held is not None and held.gaps is not None
+        self.assertEqual(held.gaps[i].least, held.gaps[j].least)
+        self.assertEqual(len(held.frames), len(alone.frames))
+
     def test_named_rows_are_held_as_the_bottom_rows_are(self) -> None:
         # PAIRS's frames aligned at their taps' rails, each its frame's
         # bottom row and as tall as the other, draw as aligned at their

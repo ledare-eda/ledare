@@ -347,7 +347,7 @@ class ColumnTest(unittest.TestCase):
         lowered = object()
         calls: list[int] = []
 
-        def lower(*_: object, widen: bool = True) -> object:
+        def lower(*_: object, widen: bool = True, alike: object = ()) -> object:
             calls.append(len(calls))
             if len(calls) == 1:
                 raise lack
@@ -504,7 +504,7 @@ class TurnTest(unittest.TestCase):
         from then on; returns the count of lowerings, in a list."""
         calls = [0]
 
-        def lower(*_: object, widen: bool = True) -> None:
+        def lower(*_: object, widen: bool = True, alike: object = ()) -> None:
             calls[0] += 1
             raise errors[min(calls[0], len(errors)) - 1]
 
