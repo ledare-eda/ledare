@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -308,12 +309,16 @@ def _strap_stack(
     net: str,
     vertical: bool,
     matched: bool = False,
+    least: int = 1,
 ) -> tuple[list[Shape], Rect]:
     """The conductors over a run of contacts, from the first one up to
     "m1", with the cuts between them. Returns the shapes and the "m1" pad.
     The strap layers are as wide as `d.strap_widths`. If `matched`, each
     encloses the cuts below it and above it on every side by the PDK's
-    figure for a matched transistor's cuts (`Tech.matched_enclosure`)."""
+    figure for a matched transistor's cuts (`Tech.matched_enclosure`).
+    Each cut between the straps is `least` cuts at least, a pad that holds
+    fewer reaching down until it holds them: a gate's head holds two, so
+    that every connection that it makes is two cuts at least."""
     shapes: list[Shape] = []
     below = contacts
     pad = Rect.bounding(c.rect for c in contacts)
@@ -339,7 +344,19 @@ def _strap_stack(
                 around = tech.matched_enclosure(layer, cut)
                 sides, ends = max(sides, around), max(ends, around)
             inner = pad.grown(-sides, -ends) if vertical else pad.grown(-ends, -sides)
-            above = primitives.cuts(tech, cut, _at_least_cut(tech, cut, inner), net)
+            inner = _at_least_cut(tech, cut, inner)
+            above = primitives.cuts(tech, cut, inner, net)
+            if len(above) < least:
+                # Down, so that the pad's top, nearest the diffusion, stays.
+                size, space = tech.cut(cut).size_nm, tech.cut(cut).space_nm
+                tall = least * size + (least - 1) * space
+                inner = Rect(inner.x0, inner.y1 - tall, inner.x1, inner.y1)
+                above = primitives.cuts(tech, cut, inner, net)
+                pad = pad.union(
+                    primitives.enclose(
+                        tech, layer, above, horizontal=not vertical, area=False
+                    )
+                )
             if matched:
                 pad = pad.union(_around(tech, layer, above))
             shapes.append(Shape(layer, pad, net))
@@ -372,6 +389,7 @@ def mos_row(
     join: bool = False,
     clearance: int = 0,
     dummies: int = 0,
+    single: Collection[str] = (),
 ) -> Row:
     """A row of `groups`, left to right, starting at x = 0.
 
@@ -641,7 +659,14 @@ def mos_row(
     head_contacts: list[Rect] = []
     for net, x0, x1, end, matched in merged:
         head_shapes, pad = _head(
-            tech, dims(matched), net, x0, x1, head_contact_top, matched
+            tech,
+            dims(matched),
+            net,
+            x0,
+            x1,
+            head_contact_top,
+            matched,
+            1 if net in single else 2,
         )
         shapes.extend(head_shapes)
         head_contacts += [s.rect for s in head_shapes if s.layer == "contact"]
@@ -710,12 +735,15 @@ def _head_contact_top(
         tech.rules.mos.poly_contact_to_diff_nm,
         tech.space("poly", "diff") + poly_contact.sides,
     )
-    # The head's shapes with its contacts' top at y = 0, and the lowest
-    # source or drain shapes, by layer.
-    head, _ = _head(tech, d, "", 0, 1, 0, matched is not None)
+    # The head's shapes with its contacts' top at y = 0, of one row of
+    # contacts and of two (`_head`), whose pads reach up past their top
+    # contacts by as much as their straps ask, which differs, and the
+    # lowest source or drain shapes, by layer.
     tops: dict[str, int] = {}
-    for shape in head:
-        tops[shape.layer] = max(tops.get(shape.layer, shape.rect.y1), shape.rect.y1)
+    for cuts in (1, 2):
+        head, _ = _head(tech, d, "", 0, 1, 0, matched is not None, cuts)
+        for shape in head:
+            tops[shape.layer] = max(tops.get(shape.layer, shape.rect.y1), shape.rect.y1)
     spaces = {layer: tech.space(layer) for layer in d.straps}
     spaces["contact"] = tech.cut("contact").space_nm
     for width in widths:
@@ -827,10 +855,16 @@ def _head(
     x1: int,
     contact_top: int,
     matched: bool = False,
+    cuts: int = 2,
 ) -> tuple[list[Shape], Rect]:
     """A poly head joining gates from x0 to x1 below the diffusion, with
     contacts and the conductors up to an "m1" pad, a matched transistor's if
-    `matched` (`_strap_stack`). Returns the shapes and the pad."""
+    `matched` (`_strap_stack`). Returns the shapes and the pad. Each cut of
+    the head, its contacts and those between its straps, is `cuts` cuts at
+    least: where its gates' span holds fewer contacts in a row, a second
+    row stands below the first, the head reaching down for it, so that a
+    head makes no connection by one cut; a net stated to keep single cuts
+    (`Layout.single_cuts`) passes one."""
     enclosure = tech.enclosure("poly", "contact")
     contact = d.contact
     centre = tech.snap_down((x0 + x1) // 2)
@@ -842,6 +876,10 @@ def _head(
         contact_top,
     )
     contacts = primitives.cuts(tech, "contact", region, net)
+    if len(contacts) < cuts:
+        tall = cuts * contact + (cuts - 1) * tech.cut("contact").space_nm
+        region = Rect(region.x0, contact_top - tall, region.x1, contact_top)
+        contacts = primitives.cuts(tech, "contact", region, net)
     box = Rect.bounding(c.rect for c in contacts)
     head = Rect(
         min(x0, box.x0 - enclosure.ends),
@@ -850,7 +888,9 @@ def _head(
         box.y1 + enclosure.sides,
     )
     shapes = [Shape("poly", head, net), *contacts]
-    stack, pad = _strap_stack(tech, contacts, d, net, vertical=False, matched=matched)
+    stack, pad = _strap_stack(
+        tech, contacts, d, net, vertical=False, matched=matched, least=cuts
+    )
     shapes.extend(stack)
     return shapes, pad
 

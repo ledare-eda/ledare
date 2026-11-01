@@ -133,9 +133,10 @@ _INTRO = (
     "What a foundry's sign-off asks of the block, on each of its processes, "
     "a line per check: what came of it and what checked it, from the checks' "
     "reports and the PDK's answers to what sign-off checks, with what the "
-    "block's BUILD.bazel accepts, and why. A check is OK where it identified "
-    "no issue; Not OK where it identified one, also one that the BUILD.bazel "
-    "accepts; Unchecked where the block leaves it unchecked, as its "
+    "block accepts, and why. A check is OK where it identified no issue; Not "
+    "OK where it identified one, also one that the block accepts, in its "
+    "BUILD.bazel or as the single cuts that its parameters state; Unchecked "
+    "where the block leaves it unchecked, as its "
     "BUILD.bazel lists, or as it has no layout or no spec; and Unsupported "
     "where Ledare can't check it yet in what the block has, as "
     "ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't "
@@ -305,9 +306,10 @@ class Reports:
 # How a line rates its check, as its first column says it after the check
 # (decided by the user, 2026-10-30, proposals/done/signoff.md, decision 9):
 # OK where the check identified no issue; Not OK where it identified one,
-# also one that the block's BUILD.bazel accepts, or that leaves the block
-# unfinished; Unchecked where the block leaves it unchecked, as it could
-# change: what its BUILD.bazel's `unchecked` lists (which a block without a
+# also one that the block accepts, in its BUILD.bazel or as the single
+# cuts that its parameters state, or that leaves the block unfinished;
+# Unchecked where the block leaves it unchecked, as it could change: what
+# its BUILD.bazel's `unchecked` lists (which a block without a
 # spec, or whose spec declares no DC state and no activity, must, as its
 # tests fail it until then), and a block without a spec or a layout; and
 # Unsupported where Ledare can't check it yet in what the block has, what it
@@ -1024,7 +1026,14 @@ def signoff_line(
         return _failing(name, by, problems)
     if hazard not in report.checked:
         return _failing(name, by, [f"the report says that {hazard} didn't run"])
+    stated = _stated(report) if hazard == "redundant_cuts" else []
     if not findings:
+        if stated:
+            # A stated single cut is a connection by one cut, which the
+            # block accepts with its reason: Not OK, as an accepted
+            # shortfall is.
+            parts = ["Every other connection holds two cuts", *stated]
+            return Line(name, by, _join(parts), NOT_OK)
         return Line(name, by, _NONE_HELD.get(hazard, "None falls short"), OK)
     parts = []
     held = [f for f in findings if f.limit]
@@ -1045,8 +1054,24 @@ def signoff_line(
         )
         parts.append(_at_worst(worst, of))
     parts += _listing(hazard, listed, least=bool(least))
+    parts += stated
     short = any(answers_reading.falls_short(f) for f in findings)
-    return Line(name, by, _join(parts), NOT_OK if short else OK)
+    return Line(name, by, _join(parts), NOT_OK if short or stated else OK)
+
+
+def _stated(report: report_pb2.SignoffReport) -> list[str]:
+    """The redundant cuts' stated answers, the single cuts on nets that the
+    block states keep them, which it accepts, each with how many: a
+    sentence a reason, as the other checks' lines say what they accept,
+    "Accepts `inn: via1` (2) and `inp: via1` (2): ..." (decisions/
+    verification.md, "The redundant cuts hold every connection to two
+    cuts ...")."""
+    by_why: dict[str, list[str]] = {}
+    for stated in sorted(report.stated, key=lambda s: _natural(s.item)):
+        by_why.setdefault(stated.why, []).append(
+            f"{_code(stated.item)} ({stated.cuts})"
+        )
+    return [f"Accepts {_and(items)}: {why}" for why, items in by_why.items()]
 
 
 def voltages_line(

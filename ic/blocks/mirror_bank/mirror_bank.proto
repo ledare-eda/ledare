@@ -20,6 +20,11 @@ message MirrorBankParameters {
   // The reference current the bank is sized for, which the spec feeds into
   // ibias.
   ledare.Current reference_current = 4 [features.field_presence = LEGACY_REQUIRED];
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 5 [(ledare.variant) = true];
 }
 
 // What a use requires of the bank, as the bias of several blocks from one

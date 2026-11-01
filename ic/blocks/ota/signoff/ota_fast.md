@@ -2,9 +2,9 @@
 
 # Sign-off of //ic/blocks/ota:ota_fast
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the block accepts, in its BUILD.bazel or as the single cuts that its parameters state; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 14 OK, 1 Not OK
+## gf180mcuD: 13 OK, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -20,11 +20,11 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Resistor currents: OK | No resistors | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life) |
 | Electromigration: OK | Worst 0.18 of its limit, `vss: m1`. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC state carries", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state follower, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 3.6 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
-| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
+| Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `out: via1` (3) and `out: via2` (2): another net's native metal stands in the lanes of the pair's vias to out, and two cuts on the rest break the load's same metal, M3/M4's 32.3 % against 1 %. Accepts `tail: via1` (15) and `tail: via2` (2): another net's native metal stands in the lanes of the pair's vias to the tail, beside a second cut's pads. Accepts `x: via1` (4) and `x: via2` (2): another net's native metal stands in the lanes of the pair's vias to x, beside a second cut's pads | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M1: contact` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | All 11 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## sky130A: 14 OK, 1 Not OK
+## sky130A: 13 OK, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -41,5 +41,5 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | High-voltage wells: OK | No `nwell` on a net above 1.8 V | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi`; at the DC state follower, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V |
 | Electromigration: OK | Worst 0.065 of its limit, `vss: m1`. `contact` and `li` unchecked: no source limits them. No activity: "biased at DC: an amplifier whose supply current is its bias, which its DC state carries", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state follower, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Contact coverage: OK | Worst 0.10 of 10 squares, `ibias: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
-| Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
+| Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `out: via1` (3) and `out: via2` (2): two cuts' pads on the pair's via to out can't be proven apart from the shapes beside it, and two on the rest break the load's same metal, M3/M4's 16.4 % against 1 %. Accepts `x: via1` (4) and `x: via2` (2): two cuts' pads on the pair's via and the load's gate access to x can't be proven apart from the shapes beside them, and two on the rest break the load's same metal, M3/M4's 2 % against 1 % | SkyWater's periphery rules, x.18, a guideline |
 | Spec: OK | All 11 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |

@@ -167,6 +167,10 @@ def _quad(dummies: int = 0) -> tuple[Native, ...]:
     )
 
 
+# The quad's upper row is beyond sky130A's 6 um from the tap, 6.03 um, and
+# 6.37 um with its dummies, so the tests draw it at `fixture_pdk`'s tap
+# distance, as matching is their subject (decisions/rows.md, "A fixture of
+# Ledare's whose subject isn't the tap distance ...").
 QUAD = _quad()
 PLAIN = (row("M1 | M2", name="pair", sd="up"), _TAIL, _TAP)
 QUAD_APART = (
@@ -199,8 +203,9 @@ class RowsTest(unittest.TestCase):
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             with self.subTest(pdk=pdk_name, picture="quad"):
-                block = _pair(pdk, 4)
-                rules = _measured(block, _drawn(block, pdk, *QUAD), pdk_name)
+                at_15 = fixture_pdk(pdk_name)
+                block = _pair(at_15, 4)
+                rules = _measured(block, _drawn(block, at_15, *QUAD), pdk_name)
                 failing = {r for r, rule in rules.items() if not rule.passed}
                 self.assertEqual(failing, {"dummies"})
                 self.assertEqual(rules["common centroid"].value, 0)
@@ -333,15 +338,16 @@ class RowsTest(unittest.TestCase):
                     "(first) and with the schematic's MD (second)",
                 )
             with self.subTest(pdk=pdk_name, picture="quad"):
-                block = _pair(pdk, 4)
-                rules = _measured(block, _drawn(block, pdk, *_quad(1)), pdk_name)
+                at_15 = fixture_pdk(pdk_name)
+                block = _pair(at_15, 4)
+                rules = _measured(block, _drawn(block, at_15, *_quad(1)), pdk_name)
                 failing = {r for r, rule in rules.items() if not rule.passed}
                 self.assertEqual(failing, {"dummies"})
                 self.assertEqual(
                     rules["dummies"].detail,
                     "at a diffusion's end: 2 of M1's 4 fingers and 2 of M2's 4",
                 )
-                plain = _measured(block, _drawn(block, pdk, *QUAD), pdk_name)
+                plain = _measured(block, _drawn(block, at_15, *QUAD), pdk_name)
                 self.assertEqual(plain["dummies"].value, 8)
                 self.assertTrue(rules["compactness"].passed)
 

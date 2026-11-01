@@ -16,7 +16,14 @@ from __future__ import annotations
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    layout,
+    row,
+    tap,
+)
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     draw,

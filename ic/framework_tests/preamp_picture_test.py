@@ -25,7 +25,7 @@ from ic.blocks.preamp.preamp_layout import (
     routing,
 )
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare.layout.layout import Gap, Layout, NativeRows
+from ic.ledare.layout.layout import Gap, Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -52,10 +52,11 @@ from ic.ledare.pdk import pdk as pdks
 
 PDK = "gf180mcuD"
 
-# The gaps that the block's, auto, come to: the least that the picture
-# draws in, the first what the rules ask between the supply's tap and the
-# loads.
-BLOCK_GAPS = (100, 1175, 1340, 1040, 1175)
+# The gaps that the block's, auto, come to: the first what the rules ask
+# between the supply's tap and the loads, and the last 150 nm wider than
+# the room that the rows too near report, for the second cut of vss's
+# landing on its tap's rail.
+BLOCK_GAPS = (100, 1175, 1340, 1040, 1325)
 
 
 def params() -> PreampParameters:
@@ -167,21 +168,27 @@ class PreampPictureTest(unittest.TestCase):
         ]
         pdk = pdks.load(PDK)
         layout = Layout(preamp(params(), pdk), pdk)
+        # As the block's layout draws it, with the nets that keep single
+        # cuts stated, as in the tests below.
+        layout.state(*parameters_single_cuts(params()))
         counted = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
             wraps=lowering.lower,
         )
         with counted as lower:
             result = draw_preamp(params(), layout)
-        # Three lowerings: on the rows as near as the rules let them (the
+        # Five lowerings: on the rows as near as the rules let them (the
         # loads and the quad at least 590 nm apart), which the routing
         # doesn't fit; at the least gaps that its constraints need, where the
-        # proof wants orders; and from scratch with them there (BLOCK_GAPS).
-        # Six before step 8c of proposals/done/signoff.md, when an order
-        # between the load and the quad, at the least gaps, fit neither by line
-        # nor turned left to right, and needed 50 nm more by line; the matched
-        # rows' taller heads now need that room already.
-        self.assertEqual(lower.call_count, 3)
+        # proof wants orders, and from scratch with them there, where vss's
+        # landing on its tap's rail keeps one cut, between native pins that
+        # the rows fix; and on the rows placed again for its second cut, the
+        # last gap 150 nm wider (BLOCK_GAPS), three while every via was one
+        # cut. Six before step 8c of proposals/done/signoff.md, when an
+        # order between the load and the quad, at the least gaps, fit
+        # neither by line nor turned left to right, and needed 50 nm more by
+        # line; the matched rows' taller heads now need that room already.
+        self.assertEqual(lower.call_count, 5)
         orders = [(o.direction, o.items, o.layers) for o in result.completed]
         self.assertEqual(len(orders), 6)
         for order in among:
@@ -195,7 +202,7 @@ class PreampPictureTest(unittest.TestCase):
         # apart: the lowering's constraints need the least gaps that its
         # error gives, as the rows are placed (the supply's tap and the loads
         # 100 nm apart, which the rules ask, for a stated 0), with which the
-        # picture draws, as the block's own gaps do. Every gap as near as the
+        # picture draws. Every gap as near as the
         # rules let them puts the loads' n-well within 1 um of the upper quad
         # row's n-diffusion, where LU.4 holds that row to 15 um from the
         # ground's tap, which the matched rows, 0.165 um taller each since
@@ -208,6 +215,7 @@ class PreampPictureTest(unittest.TestCase):
 
         def drawn(gaps: Sequence[Gap]) -> Layout:
             layout = Layout(preamp(params(), pdk), pdk)
+            layout.state(*parameters_single_cuts(params()))
             with mock.patch.dict(preamp_layout._GAPS, {PDK: tuple(gaps)}):
                 draw_preamp(params(), layout)
             return layout
@@ -242,10 +250,26 @@ class PreampPictureTest(unittest.TestCase):
             ),
             least,
         )
-        self.assertEqual(least, BLOCK_GAPS)
+        # There vss's landing on its tap's rail keeps one cut, where the
+        # block's gaps derive the last 150 nm wider for its second; at
+        # those, stated, it draws what the derived gaps draw.
         self.assertEqual(
-            drawn(preamp_layout._GAPS[PDK]).cell.fingerprint(),
-            fitting.cell.fingerprint(),
+            fitting._cuts_kept,
+            {"vss.landing": "it stands between native pins that the rows fix"},
+        )
+        derived = drawn(preamp_layout._GAPS[PDK])
+        native = derived.native_rows
+        assert native is not None
+        rows = native.rows
+        self.assertEqual(
+            tuple(
+                u.envelope.y0 - lower.envelope.y1 for u, lower in zip(rows, rows[1:])
+            ),
+            BLOCK_GAPS,
+        )
+        self.assertEqual(derived._cuts_kept, {})
+        self.assertEqual(
+            drawn(BLOCK_GAPS).cell.fingerprint(), derived.cell.fingerprint()
         )
 
     def test_the_tails_columns_land_between_its_drains(self) -> None:
@@ -256,6 +280,7 @@ class PreampPictureTest(unittest.TestCase):
         # drawn: -5.735 and 5.735 um, the same layout.
         pdk = pdks.load(PDK)
         layout = Layout(preamp(params(), pdk), pdk)
+        layout.state(*parameters_single_cuts(params()))
         result = draw_preamp(params(), layout)
         at = {name: (x, y) for name, x, y in result.lowered.points}
         drains = sorted(at[f"tail.tail.sd.collect.via{k}"] for k in range(6))

@@ -29,11 +29,11 @@ load (see [Its stages](#its-stages)).
   ([inverter](../inverter#layout)). With the first at its parameters'
   sizes, they overlap for any second inverter that the inverter draws
   (from 0.6 times as wide as the first on gf180mcuD, the narrowest whose
-  picture fits, and 0.5 times on sky130A, its least NMOS width) up to
-  4.95 times as wide on gf180mcuD, and on sky130A, with the well tap
-  between its rows that `inverter_x3` has there ([Its
-  stages](#its-stages)), 5.1 times (`buffer_layout_test`). On gf180mcuD
-  at 5.05 times its gates stand above the first's top, and `connect`
+  picture fits, and 0.5 times on sky130A, its least NMOS width) up to 5.5
+  times as wide on gf180mcuD, and on sky130A, with the well tap between
+  its rows that `inverter_x3` has there ([Its stages](#its-stages)), 5.1
+  times (`buffer_layout_test`, which measures the range). On gf180mcuD
+  at 5.55 times its gates stand above the first's top, and `connect`
   refuses the pins; on sky130A the rows' reach rule refuses the stage at
   5.15 times, at sky130A's 6 µm (below), though drawn at Magic's 15 µm
   its pins join there and it measures 5.97 µm. A second

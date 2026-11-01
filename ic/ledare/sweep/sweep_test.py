@@ -397,14 +397,14 @@ class ElectromigrationTest(unittest.TestCase):
         self.assertEqual({net.net for net in report.nets}, {"vdd", "vss", "y"})
         vdd = next(net for net in report.nets if net.net == "vdd")
         self.assertEqual(vdd.layers[0].worst.condition, "ff, 125 °C, vdd 3.63 V")
-        # Its least-width wires and single cuts fall short on 12 of its nets'
+        # Its least-width wires and single cuts fall short on 8 of its nets'
         # layers, which the column counts, not their wires and cuts over the
         # limit, which are more.
-        self.assertEqual(sweep._electromigration(report), "12")
+        self.assertEqual(sweep._electromigration(report), "8")
         over = [
             wire for net in report.nets for layer in net.layers for wire in layer.over
         ]
-        self.assertGreater(len(over), 12)
+        self.assertGreater(len(over), 8)
         # A spec that declares no DC state and no activity has nothing to
         # measure, whatever its target says; a use that states no lifetime,
         # and current with no way out, are the check's error, not the

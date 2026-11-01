@@ -18,7 +18,7 @@ from __future__ import annotations
 from ic.blocks.cdac.cdac import bottom_plates, cdac, devices
 from ic.blocks.cdac.cdac_pb2 import CdacParameters
 from ic.blocks.cdac.cdac_placement import common_centroid
-from ic.ledare.layout.layout import Layout, Rect, layout
+from ic.ledare.layout.layout import Layout, Rect, layout, single_cuts
 
 
 @layout(schematic=cdac)
@@ -36,6 +36,19 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
         if name
     }
     nets = dict(zip(devices(p.bits), bottom_plates(p.bits)))
+    # The columns stand at their least pitch, and the tracks that pass
+    # them at theirs, so a column's via has no room for a second cut
+    # across either (decisions/verification.md, "The redundant cuts hold
+    # every connection to two cuts ...").
+    layout.state(
+        single_cuts(
+            (*nets.values(), "vss"),
+            why=(
+                "the columns and the tracks that pass them stand at their "
+                "least pitch, where a second cut's pads have no room"
+            ),
+        )
+    )
 
     # The units' metals and sizes, from the one in the centre.
     centre = units[len(grid) // 2, len(grid[0]) // 2]
@@ -55,10 +68,14 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     half = -(-tall // (2 * tech.grid)) * tech.grid
     pitch = track + tech.space(above)
 
-    def via(x: int, y: int, net: str, low: str, high: str = above) -> None:
+    def via(
+        x: int, y: int, net: str, low: str, high: str = above, along: str = ""
+    ) -> None:
         """Vias from a wire on `low` up to one on `high`, with their pads on
         the wires: along x on tracks, along y on the bottom plates' wires
-        and on columns."""
+        and on columns; each cut two side by side `along` x or y, where the
+        pads have room that way, or one (decisions/layout_library.md,
+        "Direct drawing draws one cut unless it asks for more, ...")."""
         layout.via(
             net,
             x,
@@ -67,6 +84,8 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
             high,
             horizontal={above: True, bottom: False},
             landed=(low, high),
+            cuts=2 if along else 1,
+            along=along or None,
         )
 
     # Each channel has a shield at either edge and the row's nets between;
@@ -99,7 +118,9 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
                     b = units[r, c].terminal(name, "b").rect
                     x = tech.snap_down(b.cx)
                     layout.wire(net, bottom, (x, b.y0), (x, y), width=wire)
-                    via(x, y, net, bottom)
+                    # The wires stand a unit apart, room for a second
+                    # cut beside the first along the track.
+                    via(x, y, net, bottom, along="x")
                     xs.append(x)
             layout.wire(net, above, (min(xs), y), (columns[net], y), width=track)
             via(columns[net], y, net, "m3")
@@ -118,7 +139,7 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     # The substrate's tap, in the corner below the bottom shield.
     x = columns["vss"]
     tap = layout.substrate_tap("vss", x - column_pitch, x + column_pitch // 2, 0)
-    via(x, tech.snap_down(tap.rect.cy), "vss", "m1", "m3")
+    via(x, tech.snap_down(tap.rect.cy), "vss", "m1", "m3", along="y")
 
     # The top plates' wires, a row each, to the top plate's column.
     x_top = -tech.snap_up(space + max(wire, column_pitch) // 2)
@@ -127,7 +148,9 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
         pad = units[r, last].terminal(row[last], "a").rect
         y = tech.snap_down(pad.cy)
         layout.wire("top", above, (x_top, y), (tech.snap_down(pad.cx), y))
-        via(x_top, y, "top", "m3")
+        # The top plates' wires stand a row apart, room for a second cut
+        # above the first, along their column.
+        via(x_top, y, "top", "m3", along="y")
 
     layout.column("top", x_top)
     for net, x in columns.items():

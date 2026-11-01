@@ -15,18 +15,19 @@ gate's, out's right of it.
   and vss's at that space.
 - LAYERS: as ARRAYS, but the width on m3 alone (``layers="m3"``): the
   columns 2.4 um wide, out's track on m2 at its least, and the via where
-  out's column meets it one cut; vss's column lands on the rail through one
-  cut at each level too, as its only m2, the landing's pad, is on a layer
-  that the width leaves out, which stays one cut's.
+  out's column meets it two cuts, as the lowering draws any via; vss's
+  column lands on the rail through two cuts at each level too, as its only
+  m2, the landing's pad, is on a layer that the width leaves out, which
+  stays two cuts'.
 - STACKED: out's and vss's columns on m4 (STACKED_ROUTING), the width on
-  m4 alone: every via that they meet one cut, and its pads on m2 and m3,
-  which the width leaves out, one cut's, though only the vias' pads are
-  there.
+  m4 alone: every via that they meet two cuts, and its pads on m2 and
+  m3, which the width leaves out, two cuts', though only the vias' pads
+  are there.
 - PADS: as ARRAYS, but the width on m2 and m3 (``layers=("m2", "m3")``),
   where vss's only m2 is its landing's pad: the same cell as ARRAYS', the
   pad sized as the arrays between the rail and the wide column hold.
 - STACKED_PADS: STACKED_ROUTING, out's width on m2 and m3: out's track
-  wide and its via's pad on m3 an array's below one cut to its column on
+  wide and its via's pad on m3 an array's below two cuts to its column on
   m4, which keeps its least: a column on a metal that the width leaves
   out kept narrow above its net's sized wire. vss, whose only m2 and m3
   there are its landing's pads, which no sized wire meets, isn't named:

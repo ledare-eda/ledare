@@ -116,6 +116,9 @@ def power_switch_layout(p: PowerSwitchParameters, layout: Layout) -> None:
     box = placed.bbox
     x1 = box.x0 - _SUBSTRATE_NM
     rail = layout.substrate_tap(
-        "vss", x1 - _SUBSTRATE_LENGTH_NM, x1, (box.y0 + box.y1) // 2
+        "vss",
+        x1 - _SUBSTRATE_LENGTH_NM,
+        x1,
+        layout.tech.snap_down((box.y0 + box.y1) // 2),
     )
     layout.pin("vss", rail.layer, rail.rect)

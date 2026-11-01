@@ -33,7 +33,12 @@ from ic.blocks.resistor_preamp.resistor_preamp_layout import (
 )
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    parameters_single_cuts,
+)
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -95,11 +100,12 @@ COVERED = (
 )
 
 # The lowerings that draw() makes, how many orders it completes, and their
-# digest, which the failure lists to re-pin: two lowerings, on the rows as
-# near as the rules let them, which the routing doesn't fit, and at the
+# digest, which the failure lists to re-pin: three lowerings, on the rows
+# as near as the rules let them, which the routing doesn't fit, and at the
 # least gaps that its constraints need, which it fits, where the proof
-# wants no order.
-DRAWS = (2, 0, "e3b0c44298fc1c14")
+# wants no order, two while every via was one cut, and one more for the
+# second cuts' pads, which need the rows further apart (GAPS).
+DRAWS = (3, 0, "e3b0c44298fc1c14")
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
 # them: between the loads and the top tap, the outputs' and the inputs'
@@ -108,8 +114,11 @@ DRAWS = (2, 0, "e3b0c44298fc1c14")
 # the lower tap and the replica, its gates' track; between the replica and
 # the reference, the replica's drains', its sources' and the reference's
 # sources' tracks; and below the reference, each gap with one track or one
-# access.
-GAPS = (3410, 1760, 690, 1760, 690, 270, 1000, 500, 500, 500, 500, 500)
+# access. Its vias two cuts each but ground's, which its parameters state
+# keep one, the second cuts' pads stand the loads 4210 nm below the top
+# tap and the rows below the reference 860 to 900 nm apart, from 3410 and
+# 500 nm while every via was one cut.
+GAPS = (4210, 2760, 1195, 2760, 1000, 140, 1160, 900, 860, 900, 900, 860)
 
 STATED = [
     'clear("quad1", "mid", "quad2"): holds: the brackets of quad1, mid and '
@@ -174,6 +183,9 @@ class ResistorPreampPictureTest(unittest.TestCase):
         pdk = pdks.load(PDK)
         p = params()
         layout = Layout(resistor_preamp(p, pdk), pdk)
+        # As the block's layout draws it, with the nets that keep single
+        # cuts stated.
+        layout.state(*parameters_single_cuts(p))
         counted = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
             wraps=lowering.lower,

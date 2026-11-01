@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from ic.ledare import units
 from ic.ledare.known_failure_test.unfinished_pb2 import UnfinishedParameters
-from ic.ledare.layout.layout import Layout, Rect, layout, row, tap
+from ic.ledare.layout.layout import Layout, Rect, layout, row, single_cuts, tap
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inp
 
@@ -42,7 +42,11 @@ def unfinished_layout(p: UnfinishedParameters, layout: Layout) -> None:
     right, to the gate's pin at its end; with a stub `stub` wide, upward
     from the middle of that run; and with `latch_up`, the rows further apart
     and an n-well between them, as the conformance suite's tap distance
-    fixture draws it, which the rows, placed before it, never see."""
+    fixture draws it, which the rows, placed before it, never see. Its
+    source and drain, the least NMOS's, hold one cut each up to m1."""
+    layout.state(
+        single_cuts("b", why="the least NMOS's source and drain hold one cut each")
+    )
     native = layout.place_rows(
         row("M1", name="nmos", sd="down"),
         tap("b", name="ground"),

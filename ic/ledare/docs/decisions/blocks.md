@@ -702,6 +702,36 @@ from misreading data written before it, which a block's parameters never
 are, and Python's text_format, which reads the parameter files, rejects
 a reserved name as it does any unknown one).
 
+**A block's parameters state the nets whose connections keep single
+cuts, in one field of `ledare.SingleCuts` that each variant sets for its
+own layout on each PDK, and the layout generator states them before it
+draws (the form the author's call, pending the user's review).** Each
+block's parameters message has one repeated field, `single_cuts`, of
+`ledare.SingleCuts` (parameters.proto), each its nets and the reason,
+marked `(ledare.variant) = true`; `LayoutGenerator.draw` finds the field
+by its type and states each before the layout draws
+(`layout.parameters_single_cuts`), as `layout.state(single_cuts(...))`
+would (routing.md, "Single cuts"). Which connections keep one cut is a
+fact of the layout that the sizes draw: inverter_x3 on sky130A keeps its
+gates' contacts single for its area, where the inverter at its own sizes
+keeps none, and a statement by PDK alone in the layout's code had the
+inverter draw those single too, for inverter_x3's needs (the review of
+!325). In the parameters, each variant states its own as it states its
+sizes: a block's parameter file per PDK, a `ledare_variant`'s values
+(`"single_cuts": [...]`, which replace the block's, `[]` none), a sweep's
+variant (sweeps.md, "Things to know"), and the redundant cuts' check holds
+each to its own. A sweep's size that leaves a new single cut so fails the
+check, naming the via, until the variant states it: the user's strict
+default working (verification.md, "The redundant cuts hold every
+connection to two cuts ..."). *Rejected:* a table by PDK in the layout's
+code, as !325 first had (above); a table by the variant's name (the
+layout doesn't know it, and a sweep's variants have none that a block
+could list); derived in the layout's code from the sizes (a rule per
+block of which sizes need which nets, which only drawing them finds, and
+which a sweep's sizes outrun); a field of each block's own type (one type
+of Ledare's lets the layout generator find and state it for every block
+alike).
+
 **Where one picture draws a block on both PDKs, its tap rows go on both;
 where each PDK has a picture of its own, a tap row goes only on the PDK
 that needs it; and where a block needs a second picture for a tap row, a
@@ -2582,48 +2612,35 @@ schematic declares that a parent joins its input and its output at its top
 edge, and its picture draws each pin from what it joins up to that edge
 only: the input's from its gates, left of `vdd`'s strap, and the output's
 from its PMOS's drain. At one edge, a chain's pins overlap: the buffer's
-`connect` joins its first inverter's output to its second's input for any
-second inverter that the inverter draws, up to 4.95 times as wide as the
-first on gf180mcuD, and not at 5.05, where the second's gates stand above
-the first's top, and on sky130A, where the second has
-the well tap between its rows that inverter_x3 has there ("The inverter
-draws a well tap between its rows where its parameters ask, ..."), up to
-5.1 times, beyond which its rows refuse the second stage
-(`buffer_layout_test`). On
-gf180mcuD the PMOS stands 20 nm further below its tap than the rules ask
-for that: a wide NMOS's drain via, which the output's column pulls up,
-pushes the gates' via up, and without the 20 nm the pins overlap only up
-to 4.9 times. `vdd`'s strap keeps the input's column from running beside
-the output's: in the extraction they couple 0.10 fF on sky130A and 0.05 fF
-on gf180mcuD. The taps' rails go on to the left and right edges, which
-keep the boundary rule (`Layout.abut`) so that a parent may abut the cell
-there. None does yet: the buffer places its stages side by side, and the
-margins cost 0.26 µm of the cell's width on sky130A and 1.26 µm on
-gf180mcuD, for the buffer's port, which is to abut them. Each supply has a
-strap from the bottom edge to the top, its one pin: `connect` lands on
-every pin of a net at one height, and the rails of two stages of different
-sizes stand at different heights. *Rejected:* the input at the bottom edge
-and the output at the top (the input's pin is shorter and the buffer 0.4
-to 0.9 % faster after layout, but its stages' pins overlap only from a
-second stage 3.0 times as wide as the first on sky130A and 2.25 times on
-gf180mcuD, and the input runs beside the output's column over the NMOS:
-0.17 and 0.12 fF, the inverter 0.4 and 0.8 % slower); both at the bottom
-(no size joins: the overlap is under the first's NMOS drain, where `vss`'s
-and the input's wires already are); both at the top with the input's
-column beside the output's (0.29 and 0.24 fF; the inverter 1.8 and 2.0 %
-and the buffer 1.2 to 1.5 % slower after layout); the input at the left
-edge and the output at the right (`connect` joins pins where they overlap
-in height, and side pins would stand at each stage's own gates' and
-drains' heights); the rails as pins too (`connect` couldn't join the
-buffer's supplies); the cell without margins at its sides (abutted, two
-inverters' straps would stand 0.07 µm apart on sky130A, where `m3` needs
-0.3 µm); for the range on gf180mcuD, stating 4.9 times there, at no cost
-in area (the buffer's stages would join over less than this entry
-promised, for a cell 20 nm lower), holding the NMOS drain's via down in
-the picture (nothing low is left to order it below once the source's feed
-is gone, and a feed back would undo what landing the straps on the rails
-removed), and the 20 nm on both PDKs (sky130A reaches 5.0 without them,
-and they would cost it 0.115 µm of height, as its rules ask less there).
+`connect` joins its first inverter's output to its second's input for the
+second inverters that `buffer_layout_test` measures, the range that its
+docstring gives, on sky130A with the well tap between the second's rows
+that inverter_x3 has there ("The inverter draws a well tap between its
+rows where its parameters ask, ..."). `vdd`'s strap keeps the input's
+column from running beside the output's: in the extraction they couple
+0.10 fF on sky130A and 0.05 fF on gf180mcuD. The taps' rails go on to the
+left and right edges, which keep the boundary rule (`Layout.abut`) so that
+a parent may abut the cell there. None does yet: the buffer places its
+stages side by side, and the margins cost 0.26 µm of the cell's width on
+sky130A and 1.26 µm on gf180mcuD, for the buffer's port, which is to abut
+them. Each supply has a strap from the bottom edge to the top, its one
+pin: `connect` lands on every pin of a net at one height, and the rails of
+two stages of different sizes stand at different heights. *Rejected:* the
+input at the bottom edge and the output at the top (the input's pin is
+shorter and the buffer 0.4 to 0.9 % faster after layout, but its stages'
+pins overlap only from a second stage 3.0 times as wide as the first on
+sky130A and 2.25 times on gf180mcuD, and the input runs beside the
+output's column over the NMOS: 0.17 and 0.12 fF, the inverter 0.4 and 0.8
+% slower); both at the bottom (no size joins: the overlap is under the
+first's NMOS drain, where `vss`'s and the input's wires already are); both
+at the top with the input's column beside the output's (0.29 and 0.24 fF;
+the inverter 1.8 and 2.0 % and the buffer 1.2 to 1.5 % slower after
+layout); the input at the left edge and the output at the right (`connect`
+joins pins where they overlap in height, and side pins would stand at each
+stage's own gates' and drains' heights); the rails as pins too (`connect`
+couldn't join the buffer's supplies); the cell without margins at its
+sides (abutted, two inverters' straps would stand 0.07 µm apart on
+sky130A, where `m3` needs 0.3 µm).
 
 **The inverter draws a well tap between its rows where its parameters
 ask, which inverter_x3 does on sky130A, so that its PMOS has a tap on

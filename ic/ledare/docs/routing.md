@@ -403,9 +403,11 @@ that hold it together. The gaps grow in steps, each the least that the
 constraints of a try need; where a picture's `draw` widens them, by those of
 the orders that it added that the failing constraints name (see
 [pictures.md](pictures.md#what-the-expansion-adds)). The gaps where the
-routing first fits are the least at which it draws on the blocks tried (the
-StrongARM, the preamplifier), but nothing guarantees it: a step that an
-earlier try needed may be more than a later one does. The rows are placed
+routing first fits needn't be the least at which it draws: a step that an
+earlier try needed may be more than a later one does, and the room for
+second cuts is the least for the axes along which the lowering stands
+them, not for every axis, though on the StrongARM and the preamplifier
+they are. The rows are placed
 again, with their implants and wells, so read them from `layout.native_rows`
 or `DrawnGraph.native` after the routing, and draw nothing before it, which
 the layout refuses to leave behind; the lowering refuses pins and objects of
@@ -957,6 +959,61 @@ pad, and a wire of it on one of them, as a net whose pads there no sized
 wire meets is one that the width sizes nothing of. A routing picture
 states one as `width(nets, nm)` or `width(nets, nm, layers=...)` (see
 [pictures.md](pictures.md#techniques)).
+
+## Single cuts
+
+Every connection is two cuts at least by default, as the redundant cuts'
+check holds it (decisions/verification.md, "The redundant cuts hold every
+connection to two cuts ..."): the lowering makes room for a second cut at
+every via that would otherwise make a connection alone, solving the graph
+once with single cuts to find them, then again with each of them two cuts
+side by side, along the axis that leaves the most room as the first solve
+placed it, mirror images alike, turning a via that doesn't fit, widening
+the rows where they may widen, and keeping one cut, which the check then
+reports, where neither helps (decisions/authored_routing.md, "The lowering
+makes room for a second cut at every via ..."); and the rows' gate heads
+hold two contacts or mcons (decisions/rows.md, "A gate's head holds two
+cuts at least, ...").
+
+A block states the nets whose connections keep one cut, with a reason,
+where space or a spec forbids the second, in its parameters, each variant
+its own on each PDK (decisions/blocks.md, "A block's parameters state the
+nets whose connections keep single cuts, ..."). Its parameters message
+has one repeated field of `ledare.SingleCuts`, `single_cuts`, marked
+`(ledare.variant) = true`, and its parameter file states them:
+
+```textproto
+single_cuts {
+  nets: ["inn", "inp"]
+  why: "..."
+}
+```
+
+The layout generator states them before the layout draws, as code that
+draws a layout itself states them:
+
+```python
+layout.state(single_cuts(("inn", "inp"), why="..."))
+```
+
+A picture writes the same in its techniques (see
+[pictures.md](pictures.md#techniques)). The lowering doesn't make room on
+those nets, the rows' heads on them hold one cut, and the redundant cuts'
+check takes their single cuts as shortfalls that the block accepts,
+which the sign-off table rates Not OK, naming each net and cut layer with
+how many single cuts it has and the reason. A statement may come before
+`place_rows` or after it: after it, the layout places the rows again
+where they stood, their heads on the stated nets one cut, so state it
+before drawing anything but the rows. A net in two statements is
+refused, and so are a net that isn't the schematic's, an empty reason,
+and a net whose image under the schematic's symmetry isn't stated too, so
+that the images stay alike; a refused statement states none of its nets.
+
+Direct drawing draws one cut, as its author asks: `Layout.via`,
+`Layout.route` and `Layout.connect` take `cuts=2` for two side by side
+(and `along=`, the axis that they stand along), and the check holds what
+they draw like any cut (decisions/layout_library.md, "Direct drawing
+draws one cut unless it asks for more, ...").
 
 ## Lowering boundary and limits
 

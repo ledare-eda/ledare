@@ -70,6 +70,15 @@ ledare_variant(
         },
         "sky130A": {
             "bottom_units": 2,
+            # Its own, in place of the block's, whose second cut on the
+            # body's landing takes the block past 80 um^2 but not this
+            # chain, 74.46 um^2 with it.
+            "single_cuts": [
+                {
+                    "nets": ["out"],
+                    "why": "second cuts on out's vias leave a parent's connect no room for out's wire across the four-unit divider, between the m3 pins that the cell's pictures draw",
+                },
+            ],
             "top_units": 2,
             "unit_length": {"um": 14},
         },
@@ -130,14 +139,24 @@ py_test(
 ledare_variant(
     name = "voltage_divider_authored",
     block = ":voltage_divider",
-    parameters = {pdk: {"routing": "AUTHORED"} for pdk in _PARAMETERS_FILES},
+    # Its routes keep no single cuts on either PDK, where the block's
+    # pictures keep the body's (measured).
+    parameters = {pdk: {
+        "routing": "AUTHORED",
+        "single_cuts": [],
+    } for pdk in _PARAMETERS_FILES},
     signoff_table = "signoff/voltage_divider_authored.md",
 )
 
 ledare_variant(
     name = "voltage_divider_units2_2_authored",
     block = ":voltage_divider_units2_2",
-    parameters = {pdk: {"routing": "AUTHORED"} for pdk in _PARAMETERS_FILES},
+    # Its routes keep no single cuts on either PDK, where the block's
+    # pictures keep the body's (measured).
+    parameters = {pdk: {
+        "routing": "AUTHORED",
+        "single_cuts": [],
+    } for pdk in _PARAMETERS_FILES},
     signoff_table = "signoff/voltage_divider_units2_2_authored.md",
 )
 

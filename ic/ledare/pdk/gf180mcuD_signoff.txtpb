@@ -136,8 +136,9 @@ contact_coverage {
 # better yield and reliability try to avoid single contacts on any layer",
 # and 7.14's note 3, "For better yield and reliability try to avoid single
 # vias on any layer (put multiple)". Ledare's check holds every contact and
-# via to them as it holds SKY130's x.18, each connection by one cut whose
-# two conductors have room for two (decided by the user, 2026-10-30;
+# via to them as it holds SKY130's x.18, each connection by one cut, those
+# on the nets that a block states keep single cuts accepted shortfalls
+# (decided by the user, 2026-10-31;
 # ic/ledare/layout/signoff/redundant_cuts.py). CO.6iii, Vn.3iii and Vn.4iii,
 # metal over contacts and vias by 0.12 um on every side "for minimum contact
 # resistance variation", guidelines that the deck doesn't code (drm_16),

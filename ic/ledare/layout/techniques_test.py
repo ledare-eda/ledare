@@ -7,6 +7,7 @@ runs that check; and what a shield's check reads as a column."""
 from __future__ import annotations
 
 import dataclasses
+import functools
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
@@ -16,11 +17,23 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
+from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
+
+
+@functools.cache
+def _tech(name: str) -> Tech:
+    """The rules of PDK `name` as `_quad` draws on them: at `fixture_pdk`'s
+    tap distance, as the quad with a dummy at each end is beyond sky130A's
+    6 um, its pair's upper row 6.29 um from the substrate's tap below the
+    tail, and the dummies are the subject here, not the tap distance
+    (decisions/rows.md, "A fixture of Ledare's whose subject isn't the tap
+    distance ...")."""
+    return Tech(fixture_pdk(name))
 
 
 def _quad(tech: Tech, count: int) -> NativeRows:
@@ -47,7 +60,7 @@ class DummiesTest(unittest.TestCase):
 
     def test_rows_have_their_declarations_dummies(self) -> None:
         for name in testing.PDKS:
-            tech = testing.tech(name)
+            tech = _tech(name)
             devices = testing.pictures(tech.pdk)["quad"][1]
             for count in (1, 2):
                 with self.subTest(name, dummies=count):
@@ -65,7 +78,7 @@ class DummiesTest(unittest.TestCase):
         whose gate isn't the bulk, or the dummy's next one in, which is the
         end finger, whose sources and drains aren't on one net; and a dummy
         whose diffusion a gap parts from the end finger's."""
-        tech = testing.tech("sky130A")
+        tech = _tech("sky130A")
         devices = testing.pictures(tech.pdk)["quad"][1]
         plain = _quad(tech, 0)
         two = _quad(tech, 2)
@@ -117,7 +130,7 @@ class DummiesTest(unittest.TestCase):
         without any: the finger next in from the stated dummies, or the
         outer finger, is a dummy, whose gate is the bulk, not the end
         device's."""
-        tech = testing.tech("sky130A")
+        tech = _tech("sky130A")
         devices = testing.pictures(tech.pdk)["quad"][1]
         two = _quad(tech, 2)
         one = _quad(tech, 1)

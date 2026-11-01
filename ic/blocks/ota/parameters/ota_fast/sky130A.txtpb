@@ -29,3 +29,21 @@ bias_current { amperes: 3e-6 }
 # "Matching").
 input_matching: MODERATE
 load_matching: MODERATE
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["out"]
+  why: "two cuts' pads on the pair's via to out can't be proven apart "
+    "from the shapes beside it, and two on the rest break the "
+    "load's same metal, M3/M4's 16.4 % against 1 %"
+}
+single_cuts {
+  nets: ["x"]
+  why: "two cuts' pads on the pair's via and the load's gate access to "
+    "x can't be proven apart from the shapes beside them, and two "
+    "on the rest break the load's same metal, M3/M4's 2 % against "
+    "1 %"
+}

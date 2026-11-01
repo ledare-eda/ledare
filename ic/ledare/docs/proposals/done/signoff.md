@@ -17,7 +17,10 @@ user asked (2026-10-31, [Steps](#steps), step 8); and after 8c the
 lowering step that draws as many cuts as fit at a contact's via, which
 removed 8c's 14 listings of redundant cuts (!310); and after it GF180MCU's
 Vn.3iii and Vn.4iii on the matched devices' first via1s, as the user asked
-on 2026-10-31 (!317). The four
+on 2026-10-31 (!317); and after it the redundant cuts' stricter reading,
+every connection two cuts by default, the lowering and the rows' heads
+making room for the second, a block stating the nets that keep single
+cuts, as the user decided on 2026-10-31 (decision 19, !325). The four
 questions that step 1's probe raised are answered in decisions 3, 4, 7
 and 11, and the decisions are recorded in decisions.md,
 decisions/verification.md, decisions/pdks_and_tools.md,
@@ -152,7 +155,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Well bias: n-wells on the highest potential, the substrate on the lowest | The sign-off test since step 8a, from the circuit and its ports' roles (ic/ledare/layout/signoff/well_bias.py) | LU.9 and LU.10, guidelines that no deck codes: every n-well on a `SUPPLY` port's net, the substrate on a `GROUND` port's | Unchecked: SkyWater's latch-up rules are under NDA |
 | Tap contacts against the channels | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/tap_contacts.py) | LU.7, a guideline that no deck codes: each n-well's and the substrate's tap contacts more than 3 % of its channels' area | Unchecked: SkyWater's latch-up rules are under NDA |
 | Diffusion and local interconnect without a contact | The sign-off test since step 8b-1, from the cell (ic/ledare/layout/signoff/contact_coverage.py) | Unchecked: no such rule, and no local interconnect | licon.12 and li.2, guidelines that DRC doesn't check (NC): 5.7 µm of source or drain, and 10 squares of li |
-| Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/layout/signoff/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
+| Redundant cuts | The sign-off test since step 8b-2, from the cell (ic/ledare/layout/signoff/redundant_cuts.py): a connection by one cut where the shapes that it lands on have room for two, and since !325 every connection by one cut, but on the nets that a block states keep single cuts | Notes on the contact and via pages (7.12 note 2, 7.14 note 3), guidelines without a rule ID: every contact and via (decision 19) | x.18, recommended (RR): mcon, via1 to via4 and capm_via |
 | Metal over a matched device's cuts | The rows, the resistors and the lowering, and the sign-off test since step 8c, from the cell (ic/ledare/layout/signoff/matched_cuts.py): each matched transistor's and resistor's contacts, and since !317 the first via1s on the Metal1 that joins them, against the metal around them on every side | CO.6iii, a guideline that no deck codes: 0.12 µm (decision 15); Vn.3iii and Vn.4iii, the same of a via, on the first via1s since !317 | Unchecked: SkyWater recommends no enclosure beyond what its decks check |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
@@ -2878,16 +2881,34 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
     simulation of those blocks reruns. *Rejected:* the rule brought by the
     same metal (it renamed and reran nothing, but made one intent carry two
     rules, which a group couldn't ask for apart).
-19. **gf180mcuD answers the redundant cuts by the check, every contact and
-    via held to "a second cut fits" as SKY130's are, from its design
-    manual's 7.12 note 2 and 7.14 note 3, guidelines without a rule ID;
-    and `tap_row` fills every tap's strips with as many cuts as fit**,
-    decided on 2026-10-30, on !303's review, which confirmed the six
-    sky130A layouts that the strips move. *Rejected:* gf180mcuD unchecked,
-    as the proposal first had it (its notes ask what x.18 asks, and none
-    of its layouts has a single cut with room for two); more cuts only
-    where the stack put one (it moved three layouts, not six, but left
-    long strips with fewer cuts than fit).
+19. **Both PDKs answer the redundant cuts by the check, which holds every
+    connection to two cuts, gf180mcuD's every contact and via from its
+    design manual's 7.12 note 2 and 7.14 note 3, guidelines without a rule
+    ID, as SKY130's x.18; the lowering makes room for the second cut on
+    every via that it draws and the rows' gate heads hold two, by default;
+    a block states the nets that keep single cuts, with a reason
+    (`single_cuts`), which the check takes as its answer and the sign-off
+    table names; direct drawing draws one cut unless its call asks for
+    two; and `tap_row` fills every tap's strips with as many cuts as
+    fit**, decided on 2026-10-30, on !303's review, which confirmed the
+    six sky130A layouts that the strips move, as "a second cut fits", and
+    on 2026-10-31, after the stricter reading's measurement (the probe on
+    t3/redundant-strict, 2,523 single cuts in the layouts' own cells on
+    main, almost all at routing vias with no room), as two cuts by
+    default, the user's words: "'trying to avoid single contacts' is
+    likely to not actually happen if the framework happily lets you do a
+    single via with no complaint anywhere. The framework can still allow
+    single vias for space constrained blocks, if you use an opt-out and a
+    suitable technique/routing annotation", and of direct drawing, "my
+    expectation would be that you do it because you want full control. The
+    API should make it easy to draw two cuts". *Rejected:* gf180mcuD
+    unchecked, as the proposal first had it (its notes ask what x.18
+    asks); "a second cut fits", as from !303 to !317 (single vias wherever
+    the routing left no room, with no complaint); "fits" redefined, the
+    pads grown into free space, nothing moved (the same, wherever the
+    neighbours leave none); direct drawing doubled by default (above);
+    more cuts only where the stack put one (it moved three layouts, not
+    six, but left long strips with fewer cuts than fit).
 20. **GF180MCU's MP.9 is the matching test's "non-minimum size", a
     geometric intent of its own, `NonMinimumSize`, which the moderate and
     precise presets include; held on gf180mcuD at twice each class's least

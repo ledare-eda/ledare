@@ -45,7 +45,7 @@ pin. Each pin reaches only the edge where the schematic says a parent
 joins it. Both are at the top so that a parent joins one inverter's
 output to the next one's input where their pins overlap, as the buffer
 does with `Layout.connect`: for any second stage that the inverter
-draws, up to 4.95 times as wide as the first on gf180mcuD and, with the
+draws, up to 5.5 times as wide as the first on gf180mcuD and, with the
 well tap below, 5.1 times on sky130A ([buffer](../buffer)). `vdd`'s strap
 stands between the two pins, which keeps the input's column from running
 beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on
@@ -78,13 +78,13 @@ Until pictures could land a strap there (proposals/routing_pictures.md,
 gap 2), each strap was fed on m2 from its transistor's source, and on
 sky130A the NMOS stood 200 nm above its tap, to give its drain's via room
 below its source's: the cell was 0.135 µm taller there. The rows' gaps
-are `auto`, which the routing fits as near as the rules let the rows be,
-but on gf180mcuD the PMOS stands at least 20 nm further below its tap
-than the rules ask (`at_least(180)`), which no lowering of the inverter
-derives: in a wide NMOS, the drain's via, which y's column pulls up,
-pushes the gates' via up, and these 20 nm keep the buffer's stages
-joining up to a second stage 4.95 times as wide as the first
-([buffer](../buffer)), rather than 4.9.
+are `auto`, which the routing fits as near as the rules let the rows be.
+Until the gates' heads held two contacts, the PMOS stood 20 nm further
+below its tap on gf180mcuD than the rules ask, which kept the buffer's
+stages joining up to a second stage 4.95 times as wide as the first,
+rather than 4.9: in a wide NMOS, the drain's via, which y's column pulls
+up, pushed the gates' via up. With two contacts the stages join up to 5.5
+times without it ([buffer](../buffer)).
 
 Each point of each row's diffusion is within the PDK's latch-up distance
 of a tap, which sky130A holds blocks to at 6 µm (proposals/done/signoff.md,

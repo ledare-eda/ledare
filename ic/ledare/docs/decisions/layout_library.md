@@ -86,6 +86,28 @@ DRC and LVS over a range of sizes.
 glayout's convention of calling SKY130's `li` "met1", which shifts every
 metal by one.
 
+**Direct drawing draws one cut unless it asks for more, which one argument
+does: `Layout.via`, `Layout.route` and `Layout.connect` take `cuts=2` and
+the axis they stand along (one cut unless asked, and two easy, decided by
+the user, 2026-10-31; the arguments, `cuts=` and `along=`, along x unless
+given, the author's call, pending the user's review).** The
+redundant cuts hold every connection to two cuts (verification.md, "The
+redundant cuts hold every connection to two cuts ..."), and the routing's
+lowering and the rows draw two by default; but "for direct drawing my
+expectation would be that you do it because you want full control. The API
+should make it easy to draw two cuts" (the user). So `Layout.via(net, x,
+y, bottom, top, cuts=2, along="x")` draws each cut of the stack as `cuts`
+cuts in a row about (x, y), along `along`, their pads enclosing them
+(`primitives.via`'s regions, `primitives.row_regions`), and `route` and
+`connect` pass both on to the vias that they draw; the check holds what
+they draw like any cut, and a block whose direct drawing leaves a single
+cut either draws two so or states its net keeps single cuts
+(`single_cuts`). *Rejected:* two cuts by default here too (its author
+draws it to control every shape, which a second cut that the call didn't
+ask for would move; the user decided against it); a helper of its own
+beside each call (one more name for the same drawing, where the calls take
+their options as arguments).
+
 ## Techniques
 
 **Layout techniques are to be stated, not drawn, each with a rule, a check

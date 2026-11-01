@@ -3,7 +3,7 @@ transistor, with its source tied to the bulk."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout, row, tap
+from ic.ledare.layout.layout import Layout, layout, row, single_cuts, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
@@ -40,6 +40,14 @@ def measured(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 @layout(schematic=measured)
 def measured_layout(p: NoParameters, layout: Layout) -> None:
     """The transistor below the tap of its source, which is its bulk,
-    routed from `ROUTING`."""
+    routed from `ROUTING`. On gf180mcuD its source and drain hold one
+    contact each."""
+    if layout.pdk.name == "gf180mcuD":
+        layout.state(
+            single_cuts(
+                ("d", "s"),
+                why="the narrow transistor's source and drain hold one contact each",
+            )
+        )
     native = layout.place_rows(tap("s", name="s"), row("M1", name="m1", sd="up"))
     draw(layout, expand(parse(ROUTING), native, name="measured"), native)

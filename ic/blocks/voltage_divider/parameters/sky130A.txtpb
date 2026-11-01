@@ -11,3 +11,13 @@
 unit_length { um: 19 }
 top_units: 2
 bottom_units: 1
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["vss"]
+  why: "two cuts on the body's landing make the divider 80.16 um^2, "
+    "past the 80 um^2 that its requirements allow"
+}

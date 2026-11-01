@@ -36,6 +36,11 @@ message DoubleTailParameters {
     AUTHORED = 1;
   }
   Routing routing = 8;
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 9 [(ledare.variant) = true];
 }
 
 // What a use requires of the double tail: what the SAR ADC states about its

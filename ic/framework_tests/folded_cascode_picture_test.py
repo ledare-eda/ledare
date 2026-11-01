@@ -28,7 +28,7 @@ from ic.blocks.folded_cascode.folded_cascode_layout import (
     techniques,
 )
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
-from ic.ledare.layout.layout import Gap, Layout, NativeRows
+from ic.ledare.layout.layout import Gap, Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -56,23 +56,26 @@ from tools.python import sharded_unittest
 
 PDK = "gf180mcuD"
 
-# The gaps that the block's, auto, come to, top to bottom: the least that
-# the picture draws in, the first and the last what the rules ask.
+# The gaps that the block's, auto, come to, top to bottom, the first and
+# the last what the rules ask: with its vias two cuts each but on the
+# nets that its parameters state keep single cuts, the second cuts' pads
+# stand the last two rows 1685 nm apart, from 1165 nm while every via was
+# one cut, and three others 50 to 275 nm nearer or further.
 BLOCK_GAPS: tuple[Gap, ...] = (
     460,
     6445,
-    440,
+    165,
     480,
     2860,
-    490,
+    390,
     1325,
-    370,
+    420,
     6220,
     1845,
     2985,
     540,
     460,
-    1165,
+    1685,
 )
 
 
@@ -81,9 +84,12 @@ def params() -> FoldedCascodeParameters:
 
 
 def placed(gaps: Sequence[Gap] = ()) -> tuple[Layout, NativeRows]:
-    """The block's rows, at ``gaps`` if given, else at the block's own."""
+    """The block's rows, at ``gaps`` if given, else at the block's own,
+    with the nets that its parameters state keep single cuts, as the
+    block's layout draws them."""
     pdk = pdks.load(PDK)
     layout = Layout(folded_cascode(params(), pdk), pdk)
+    layout.state(*parameters_single_cuts(params()))
     if not gaps:
         return layout, place_folded_cascode(layout)
     with mock.patch.object(folded_cascode_layout, "_GAPS", tuple(gaps)):
@@ -193,6 +199,9 @@ class BDrawTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
         layout = Layout(folded_cascode(params(), pdk), pdk)
+        # As the block's layout draws it, with the nets that keep single
+        # cuts stated.
+        layout.state(*parameters_single_cuts(params()))
         counted = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
             wraps=lowering.lower,
@@ -207,21 +216,24 @@ class BDrawTest(unittest.TestCase):
             upper.envelope.y0 - lower.envelope.y1
             for upper, lower in zip(rows, rows[1:], strict=False)
         )
-        # Forty-four lowerings: on the rows as near as the rules let them,
-        # which the routing doesn't fit, and on the rows placed again,
-        # further apart each time, a lowering where the proof wants orders,
-        # which draw adds, and those that contradict the rows' gaps, which
-        # it turns, until the room that they need places the rows again;
-        # the last of them, where it draws. Nineteen, the rows placed again
-        # twice, before the first via1s on the matched devices' metal, and
-        # on the rails that the routing joins to them, enclosed their cuts
-        # by 0.12 um (!317), whose pads need more orders and more room.
+        # Fifty-six lowerings, twelve more than while every via was one cut,
+        # whose second cuts' pads need the rows further apart: on the rows
+        # as near as the rules let them, which the routing doesn't fit, and
+        # on the rows placed again, further apart each time, a lowering
+        # where the proof wants orders, which draw adds, and those that
+        # contradict the rows' gaps, which it turns, until the room that
+        # they need places the rows again; the last of them, where it draws.
+        # Forty-four while every via was one cut; nineteen, the rows placed
+        # again twice, before the first via1s on the matched devices'
+        # metal, and on the rails that the routing joins to them, enclosed
+        # their cuts by 0.12 um (!317), whose pads need more orders and more
+        # room.
         # Forty, the rows placed again five times, when the expansion
         # ordered an item only below the first item that it found on the
         # nearest line above it, as the rows' first room counted the orders
         # for the others only once draw had added them.
         self.assertEqual(gaps, BLOCK_GAPS)
-        self.assertEqual(self.lowerings, 44)
+        self.assertEqual(self.lowerings, 56)
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that draw() completes from the lowering's proof on the

@@ -582,11 +582,14 @@ class PadsTest(unittest.TestCase):
         # wire of m2's minimum area alone held it 0.24 um (gf180mcuD) and
         # 0.345 um (sky130A) off its contacts; the rows engine stood its
         # crossing columns 0.09 and 0.19 um off theirs, one m2 pad over both
-        # vias. On gf180mcuD the two vias' pads and the wire meet m2's
-        # minimum area from 0.14 um on, which holds the column there; on
-        # sky130A the column's via's m2 pad meets it alone, and m3's spacing
-        # from vdd's landing on the axis holds the column 0.145 um off.
-        for pdk_name, off in (("gf180mcuD", 140), ("sky130A", 145)):
+        # vias. Its vias' two cuts stand side by side along x, and their
+        # pads, the wider for it, meet m2's minimum area alone; the column
+        # stands between C's column and what stands right of it: on
+        # gf180mcuD, q's own m2 jog at the low line, which the picture
+        # orders right of Q's via there, at m2's spacing from its pad, which
+        # holds the column 0.35 um off its contacts; on sky130A, vdd's
+        # landing on the axis, at m3's spacing, 0.345 um off.
+        for pdk_name, off in (("gf180mcuD", 350), ("sky130A", 345)):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 case = CASES["latch"]
@@ -625,15 +628,19 @@ class PadsTest(unittest.TestCase):
                     ]
                     metal = [*pads.values(), wire]
                     self.assertGreaterEqual(union_area(metal), tech.area("m2"))
-                    if pdk_name == "gf180mcuD":
-                        # A grid step nearer, they would fall short of it.
-                        step = tech.grid
-                        nearer = [
-                            pads[column].moved(step, 0),
-                            pads[access],
-                            Rect(wire.x0 + step, wire.y0, wire.x1, wire.y1),
-                        ]
-                        self.assertLess(union_area(nearer), tech.area("m2"))
+                    self.assertGreaterEqual(pads[column].area, tech.area("m2"))
+                if pdk_name == "gf180mcuD":
+                    (pad,) = [
+                        s.rect
+                        for o, s in drawn.shapes
+                        if o == "via.Q.low" and s.layer == "m2"
+                    ]
+                    (jog,) = [
+                        s.rect
+                        for o, s in drawn.shapes
+                        if o == "wire.Q+9.high+4-low" and s.layer == "m2"
+                    ]
+                    self.assertEqual(jog.x0 - pad.x1, tech.space("m2"))
                 if pdk_name == "sky130A":
                     (landing,) = [
                         s.rect

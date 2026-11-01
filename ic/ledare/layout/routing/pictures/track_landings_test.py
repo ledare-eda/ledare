@@ -69,6 +69,11 @@ def _shape(shapes: Sequence[tuple[str, Shape]], owner: str, layer: str) -> Rect:
     return rect
 
 
+def _cuts(shapes: Sequence[tuple[str, Shape]], owner: str, layer: str) -> Rect:
+    """The box of ``owner``'s cuts of ``layer``, one or more."""
+    return Rect.bounding(s.rect for o, s in shapes if o == owner and s.layer == layer)
+
+
 def _apart(a: Rect, b: Rect) -> int:
     """How far apart two rectangles are along x, negative where they
     overlap."""
@@ -347,14 +352,16 @@ class LowerTest(unittest.TestCase):
                 self.assertTrue(track.x0 <= left[0] <= track.x1)
 
     def test_its_cut_stands_on_a_contacts_where_vias_stack(self) -> None:
-        # On gf180mcuD the landing's via2 overlaps the third contact's via1,
-        # which neither process's rules forbid; on sky130A it stands
-        # between the third and fourth contacts.
+        # On gf180mcuD the landing's via2, two cuts, overlaps the third
+        # contact's via1, two cuts too, which neither process's rules
+        # forbid; on sky130A it stands between the third and fourth
+        # contacts, one cut there, as TRACK's gaps leave its second no
+        # room.
         gap = {}
         for pdk_name in _PDKS:
             _, shapes = _drawn(pdks.load(pdk_name))
-            cut = _shape(shapes, "landing.L.tail+1", "via2")
-            contact = _shape(shapes, f"{_TRACK}.via2", "via1")
+            cut = _cuts(shapes, "landing.L.tail+1", "via2")
+            contact = _cuts(shapes, f"{_TRACK}.via2", "via1")
             gap[pdk_name] = _apart(cut, contact)
         self.assertLess(gap["gf180mcuD"], 0)
         self.assertGreater(gap["sky130A"], 0)

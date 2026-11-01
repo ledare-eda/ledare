@@ -24,7 +24,7 @@ from ic.blocks.ota.ota_low_offset_layout import (
     routing,
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -104,12 +104,17 @@ COVERED = (
 )
 
 # By PDK: the lowerings that draw() makes, how many orders it completes,
-# and their digest. On sky130A, two more: the landings of vdd's columns on
-# their well tap's rail left of vss's on the substrate tap's, which the
-# two rails' rows leave no room to stand above one another.
+# and their digest. With every via two cuts but on the nets that its
+# parameters state keep single cuts, two lowerings more on gf180mcuD and
+# six more on sky130A than while every via was one cut (3 and 4), the
+# second cuts' pads needing the rows further apart, a step a lowering. On
+# sky130A it then completed two orders more, the landings of vdd's columns
+# on their well tap's rail left of vss's on the substrate tap's, which the
+# two rails' rows left no room to stand above one another; now it
+# completes those that it completes on gf180mcuD.
 DRAWS = {
-    "gf180mcuD": (3, 2, "62152662e8c47086"),
-    "sky130A": (4, 4, "5b05dfcc6ac691ea"),
+    "gf180mcuD": (5, 2, "62152662e8c47086"),
+    "sky130A": (10, 2, "62152662e8c47086"),
 }
 
 # How many edits the tools accept on each picture, and what they do.
@@ -164,10 +169,10 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
         # routing doesn't fit; and at the least gaps that its constraints
         # need, where it draws, the proof wanting a few orders left to
         # right between the crossing's diagonal neighbours, which draw
-        # completes, and on sky130A between the two tap rows' landings. The
-        # expansion orders the accesses of the upper row's gates below the
-        # crossing's tracks on the line above them, as it orders an item
-        # below every item that faces it on the nearest line above it: when
+        # completes. The expansion orders the accesses of the upper row's
+        # gates below the crossing's tracks on the line above them, as it
+        # orders an item below every item that faces it on the nearest line
+        # above it: when
         # it ordered only the first that it found there, draw completed the
         # accesses' orders against the crossing's vias on their columns, a
         # pad and a spacing apart, on the nearer rows, and placed the rows
@@ -182,6 +187,9 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
                 )
                 pdk = pdks.load(name)
                 layout = Layout(ota(params(name), pdk), pdk)
+                # As the block's layout draws it, with the nets that keep
+                # single cuts stated.
+                layout.state(*parameters_single_cuts(params(name)))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
                     wraps=lowering.lower,

@@ -2,9 +2,9 @@
 
 # Sign-off of //ic/ledare/variant_test:sized
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the block accepts, in its BUILD.bazel or as the single cuts that its parameters state; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 12 OK, 3 Unchecked
+## gf180mcuD: 11 OK, 3 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -14,12 +14,12 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Symmetry: OK | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare |  |
 | Drops: OK | No matched group asks for the same drops |  |
 | Antenna: OK | No violations | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |
-| Tap distance: OK | Worst 0.099 of 20 µm, `M1` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
+| Tap distance: OK | Worst 0.12 of 20 µm, `M1` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: a fixture of variants, which simulates nothing: its spec declares no DC state and no activity |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a fixture of variants, which simulates nothing: its spec declares no DC state and no activity |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a fixture of variants, which simulates nothing: its spec declares no DC state and no activity |  |
 | Tap contacts: OK | Worst 9.7 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
-| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
+| Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `s: via1` (1) and `s: via2` (1): the lowering finds no room for a second cut at its vias | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Matched cuts: OK | No matched devices | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | All 2 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |

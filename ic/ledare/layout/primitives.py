@@ -10,7 +10,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.tech import Tech, TechError
 
 
 def cut_count(tech: Tech, cut: str, length: int) -> int:
@@ -163,6 +163,39 @@ def via(
             pads[layer] = pads[layer].union(pad) if layer in pads else pad
         bottom = cut.above
     return cuts_ + [Shape(layer, rect, net) for layer, rect in pads.items()]
+
+
+def row_regions(
+    tech: Tech,
+    bottom: str,
+    top: str,
+    cuts: int,
+    along: str = "x",
+    around: Mapping[str, Mapping[str, int]] | None = None,
+) -> dict[str, Rect]:
+    """For `via`'s `regions`: each cut of the stack from `bottom` up to
+    `top` as `cuts` cuts in a row about the via's point, along `along`, "x"
+    or "y", the region that their pads hold them in by `array_inset`. Empty
+    for one cut."""
+    if cuts < 2:
+        return {}
+    if along not in ("x", "y"):
+        raise TechError(f"cuts stand along x or y, not {along!r}")
+    regions: dict[str, Rect] = {}
+    below = bottom
+    for cut in tech.stack(bottom, top):
+        layers = [
+            layer
+            for layer in ((below if below in cut.below else cut.below[0]), cut.above)
+            if layer in tech.conductors
+        ]
+        inset = array_inset(tech, cut.name, layers, (around or {}).get(cut.name))
+        long = cuts * cut.size_nm + (cuts - 1) * cut.space_nm + 2 * inset
+        short = cut.size_nm + 2 * inset
+        w, h = (long, short) if along == "x" else (short, long)
+        regions[cut.name] = Rect(-w // 2, -h // 2, w - w // 2, h - h // 2)
+        below = cut.above
+    return regions
 
 
 def array_inset(

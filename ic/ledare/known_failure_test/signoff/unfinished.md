@@ -2,9 +2,9 @@
 
 # Sign-off of //ic/ledare/known_failure_test:unfinished
 
-What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block's BUILD.bazel accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the BUILD.bazel accepts; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
+What a foundry's sign-off asks of the block, on each of its processes, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the block accepts, in its BUILD.bazel or as the single cuts that its parameters state; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. A process's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short.
 
-## gf180mcuD: 8 OK, 3 Unchecked, 4 Not OK
+## gf180mcuD: 7 OK, 3 Unchecked, 5 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -20,11 +20,11 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Tap contacts: OK | Worst 32 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
-| Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
+| Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `b: contact` (2): the least NMOS's source and drain hold one cut each | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Matched cuts: OK | No matched devices | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: Not OK | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |
 
-## sky130A: 10 OK, 5 Unchecked
+## sky130A: 9 OK, 5 Unchecked, 1 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -40,6 +40,6 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Preferred resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | High-voltage wells: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, which no bench biases or drives: its spec declares no DC state and no activity |  |
-| Contact coverage: OK | Worst 0.047 of 10 squares, `b: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
-| Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
+| Contact coverage: OK | Worst 0.052 of 10 squares, `g: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
+| Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `b: mcon` (2): the least NMOS's source and drain hold one cut each | SkyWater's periphery rules, x.18, a guideline |
 | Spec: OK | All 2 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |

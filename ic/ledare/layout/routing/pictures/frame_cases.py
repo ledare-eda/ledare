@@ -39,7 +39,7 @@ and WIDE's are `auto`, BOTTOM's at least 2500 nm between the stages, a least
 that something other than the routing sets, as the Miller OTA's
 `stage_gap` is, and at least 1000 nm before the compensation, which the
 routing widens. `PINNED` gives the gaps that composition.md's step 5
-pinned, at which they draw as they did.
+pinned, at which they drew as they did with single cuts.
 
 Each stage is a PMOS above an NMOS, each with its tap: the first stage
 from the input, inp, to its output, x, the second from x to out, both

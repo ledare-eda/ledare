@@ -35,6 +35,7 @@ from ic.ledare.layout.techniques import (
     Cleared,
     SameMetal,
     Shielded,
+    SingleCuts,
     Spaced,
     Stated,
     Widened,
@@ -85,6 +86,18 @@ def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Sp
     ``spacing``, refused with a PictureError."""
     try:
         return layout_lib.spacing(a, b, times=times)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def single_cuts(nets: str | Sequence[str], *, why: str) -> SingleCuts:
+    """The connections of nets ``nets`` (a net, or nets) kept at one cut
+    where the lowering and the rows' gate heads would draw two, for
+    ``why``, which the sign-off table names: ``Layout``'s ``single_cuts``,
+    refused with a PictureError. A net's image under the picture's
+    symmetry keeps single cuts too, so that the images stay alike."""
+    try:
+        return layout_lib.single_cuts(nets, why=why)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 
@@ -199,6 +212,9 @@ class Traced:
     # width's images are to be as wide, on the same layers.
     renames: Sequence[tuple[str, Mapping[str, str]]] = ()
     widths: Mapping[str, Widened] = field(default_factory=dict)
+    # The nets that keep single cuts, each with its statement: a net's
+    # images are to keep them too.
+    single: Mapping[str, SingleCuts] = field(default_factory=dict)
 
 
 def check(traced: Traced, statement: Stated) -> Verdict:
@@ -215,7 +231,35 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         return _width(traced, statement)
     if isinstance(statement, SameMetal):
         return _same_metal(traced, statement)
+    if isinstance(statement, SingleCuts):
+        return _single_cuts(traced, statement)
     return _clear(traced, statement)
+
+
+def _single_cuts(traced: Traced, statement: SingleCuts) -> Verdict:
+    """Single cuts hold in a picture if each net's image under a symmetry
+    declaration keeps them too, so that the images stay alike: the
+    lowering and the rows draw them, and the picture has no cuts to
+    check."""
+    nets = list(statement.nets)
+    asks = (
+        f"{_listed(nets)}'s connections at one cut where the lowering and the "
+        f"rows' heads would draw two, as {statement.why}"
+    )
+    problems: list[str] = []
+    for declaration, pairs in traced.renames:
+        for net in nets:
+            image = pairs.get(net) or next(
+                (a for a, b in pairs.items() if b == net), net
+            )
+            if image == net or image in traced.single:
+                continue
+            state = replace(statement, nets=tuple(sorted({net, image})))
+            problems.append(
+                f"{net}'s image under {declaration}, {image}, keeps two cuts: "
+                f"state it too, {state}"
+            )
+    return Verdict(statement, asks, tuple(problems))
 
 
 # Shields --------------------------------------------------------------------

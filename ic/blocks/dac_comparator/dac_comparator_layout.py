@@ -102,7 +102,9 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
         layout.add(
             pin.layer, Rect(column.x0, column.y1 - column.width, column.x1, y), "vss"
         )
-        layout.via("vss", x, y, "m1", pin.layer)
+        # Two cuts along the column, where the next column stands too near
+        # for them across it.
+        layout.via("vss", x, y, "m1", pin.layer, cuts=2, along="y")
 
     # The other pins are the blocks', where a parent joins them.
     for port in ("clk", "outp", "outn"):

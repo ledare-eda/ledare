@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import Literal
 
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, single_cuts
 from ic.ledare.layout.routing import Design, lower
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.pictures import (
@@ -44,9 +44,16 @@ from ic.ledare.pdk import pdk as pdks
 _PDKS = ("gf180mcuD", "sky130A")
 
 
-def _placed(name: str, pdk_name: str = "gf180mcuD") -> tuple[Layout, NativeRows]:
+def _placed(
+    name: str, pdk_name: str = "gf180mcuD", single: Sequence[str] = ()
+) -> tuple[Layout, NativeRows]:
+    """Case `name` placed, the nets of `single` keeping single cuts."""
     pdk = pdks.load(pdk_name)
     layout = Layout(CASES[name].block(pdk), pdk)
+    if single:
+        layout.state(
+            single_cuts(single, why="the test's subject is the landing, not the cuts")
+        )
     return layout, CASES[name].place(layout)
 
 
@@ -57,9 +64,11 @@ def _expanded(name: str, text: str | None = None) -> Expansion:
     return expand(picture, native, name=name, symmetry=case.symmetry)
 
 
-def _drawn(name: str, pdk_name: str) -> tuple[NativeRows, Drawn]:
+def _drawn(
+    name: str, pdk_name: str, single: Sequence[str] = ()
+) -> tuple[NativeRows, Drawn]:
     case = CASES[name]
-    layout, native = _placed(name, pdk_name)
+    layout, native = _placed(name, pdk_name, single)
     expansion = expand(case.routing(), native, name=name, symmetry=case.symmetry)
     drawn = draw(layout, expansion, native)
     layout.finish()
@@ -147,10 +156,13 @@ class WithinTest(unittest.TestCase):
     def test_near_a_strap_its_pad_needs_no_space_from_it(self) -> None:
         # Within m1's spacing of the straps either side, without touching
         # them: the rail's metal fills the gap, which an order against the
-        # straps used to keep (landings_check_test checks it with DRC).
+        # straps used to keep (landings_check_test checks it with DRC). vss
+        # keeps single cuts, as the subject is the pad's place, not its
+        # cuts: on sky130A, the pad of two cuts side by side reaches the
+        # straps.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                native, drawn = _drawn("near", pdk)
+                native, drawn = _drawn("near", pdk, single=("vss",))
                 (pad,) = [
                     s.rect
                     for owner, s in drawn.lowered.shapes
@@ -262,12 +274,16 @@ class BeyondTest(unittest.TestCase):
                 rect = _run(drawn, "rail.vss.left", "rail.vss.left.2")
                 self.assertEqual((rect.y0, rect.y1), (rail.y0, rail.y1))
                 self.assertEqual(rect.x1, rail.x0 + rail.height)
+                # The landing's pad on it, which it reaches past on both
+                # sides: its two cuts stand one above the other, so the pad
+                # is taller than the rail.
                 (pad,) = [
                     s.rect
                     for o, s in drawn.lowered.shapes
                     if o == "vss.landing" and s.layer == "m1"
                 ]
-                self.assertTrue(rect.contains(pad))
+                self.assertTrue(rect.x0 <= pad.x0 and pad.x1 <= rect.x1, (pad, rect))
+                self.assertTrue(rect.overlaps(pad), (pad, rect))
 
     def test_a_rail_drawn_beyond_its_bracket_ends_where_it_says(self) -> None:
         lines = BEYOND.split("\n")

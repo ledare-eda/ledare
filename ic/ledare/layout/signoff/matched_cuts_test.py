@@ -214,17 +214,19 @@ class TransistorsTest(unittest.TestCase):
         self,
     ) -> None:
         """Drawn as a PDK that holds no figure draws them, the matched pair's
-        contacts have 20 nm of m1 on their narrowest side, six times short of
-        0.12 um, each device's at its worst; unmatched, nothing is held."""
+        contacts have 5 nm of m1 on their narrowest side, CO.6's least,
+        above and below the two contacts of each gate's head, 24 times short
+        of 0.12 um, each device's at its worst; unmatched, nothing is
+        held."""
         unheld = fixtures._unheld(fixture_pdk("gf180mcuD"))
         block = _pair(unheld, matched=True)
         cell = _drawn(unheld, block)
         findings = matched_cuts.findings(cell, block.package, Tech(GF180), ANSWER)
         self.assertEqual([f.item for f in findings], ["M1: contact", "M2: contact"])
         for finding in findings:
-            self.assertAlmostEqual(finding.value, 0.02)
-            self.assertAlmostEqual(finding.ratio, 6)
-            self.assertIn("m1 reaches 0.02 um past a contact", finding.context)
+            self.assertAlmostEqual(finding.value, 0.005)
+            self.assertAlmostEqual(finding.ratio, 24)
+            self.assertIn("m1 reaches 0.005 um past a contact", finding.context)
         plain = _pair(unheld, matched=False)
         cell = _drawn(unheld, plain)
         self.assertEqual(

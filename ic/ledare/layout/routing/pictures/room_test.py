@@ -25,6 +25,7 @@ from ic.ledare.layout.layout import (
     at_least,
     auto,
     row,
+    single_cuts,
     tap,
 )
 from ic.ledare.layout.routing import Design, lower, lowering
@@ -45,8 +46,12 @@ from ic.ledare.pdk import pdk as pdks
 _CASE = CASES["track"]
 
 # The least gaps that the picture draws in, between the upper row and the
-# tail and between the tail and vss's tap, in nm.
+# tail and between the tail and vss's tap, in nm: on sky130A, some of its
+# vias keep one cut there, as their second cuts need more room.
 _LEAST = {"gf180mcuD": (395, 445), "sky130A": (495, 500)}
+# The gaps that auto places the rows at, where every via of the picture's
+# has its second cut: on sky130A, wider than the least.
+_AUTO = {"gf180mcuD": (395, 445), "sky130A": (655, 860)}
 
 
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
@@ -95,6 +100,15 @@ _AXIS = ("tail.ibias.g", "tail.ibias.g")
 
 def _between_taps(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
     layout = Layout(_CASE.block(pdk), pdk)
+    # tail keeps single cuts, as the subject is the reach of two tap rows,
+    # not the cuts: on sky130A, the room that tail's second cuts need around
+    # the tail would move the tap rows further apart than they can hold the
+    # upper row together at a latch-up distance that neither holds it at
+    # alone, and where that distance refuses the room, the lowering keeps
+    # them at one cut rather than refuse it.
+    layout.state(
+        single_cuts("tail", why="the test's subject is the reach, not the cuts")
+    )
     native = layout.place_rows(
         tap("vss", name="top"),
         row("M1 | M1", name="upper", sd="down"),
@@ -493,9 +507,9 @@ def _gaps(native: NativeRows) -> tuple[int, ...]:
 class WidenedTest(unittest.TestCase):
     def test_auto_gaps_draw_what_the_least_draw_stated(self) -> None:
         # Placed as near as the rules let them, the rows are placed again
-        # at the least gaps that the picture needs, and the layout is the
-        # one that those gaps, stated, draw.
-        for name, least in _LEAST.items():
+        # at the least gaps that the picture needs with every via's second
+        # cut, and the layout is the one that those gaps, stated, draw.
+        for name, least in _AUTO.items():
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 layout = _draw(pdk, (auto, auto))
@@ -547,13 +561,14 @@ class WidenedTest(unittest.TestCase):
                 )
 
     def test_gaps_that_fit_stay_as_stated(self) -> None:
-        # At least 600 nm, which the picture fits in: what 600 draws.
+        # At least 800 nm, which the picture fits in with every via's second
+        # cut: what 800 draws.
         for name in _LEAST:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
-                wide = _draw(pdk, (at_least(600), at_least(600)))
+                wide = _draw(pdk, (at_least(800), at_least(800)))
                 self.assertEqual(
-                    wide.cell.fingerprint(), _draw(pdk, (600, 600)).cell.fingerprint()
+                    wide.cell.fingerprint(), _draw(pdk, (800, 800)).cell.fingerprint()
                 )
 
     def test_a_pinned_gap_stays_and_the_error_says_so(self) -> None:

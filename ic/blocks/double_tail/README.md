@@ -394,9 +394,9 @@ their elements expands to:
 
 The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire and a `vss`
 strap, on `m1`; and on `m3` the `clkb` bar, W for `vdd`, and O and Q for
-the outputs. No port declares an edge. The cell is 14.41 × 14.85 µm
-(214.0 µm²) on gf180mcuD and 9.16 × 15.135 µm (138.6 µm²) on sky130A. It
-passes DRC and LVS on both, the symmetry test, which compares 131
+the outputs. No port declares an edge. The cell is 15.45 × 16.13 µm
+(249.2 µm²) on gf180mcuD and 10.76 × 15.59 µm (167.8 µm²) on sky130A.
+It passes DRC and LVS on both, the symmetry test, which compares 131
 (gf180mcuD) and 143 (sky130A) parasitics with their mirror images', and
 the matching test with the shortfalls that [Matching](#matching) lists.
 

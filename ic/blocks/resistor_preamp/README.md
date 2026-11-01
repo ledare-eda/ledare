@@ -258,17 +258,19 @@ below the preamplifier and the comparator above it
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)). A parent joins every
 port with `Layout.connect` (`resistor_preamp_layout_test.py`).
 
-The rows' gaps are `auto`: the lowering derives each, the least that the
-picture draws in: 3.41 µm between the loads and the top tap, for the
-crossings' eight tracks; 1.76 µm above each quad row, for its outputs'
-two tracks and its sources' between them, and 0.69 µm below it, for its
-inputs' two; 0.27 and 1.00 µm above and below the replica, for its
-gates' track and the three tracks of its drains, its sources and the
-reference's sources; and 0.5 µm each below the reference, for one track
-or one access. Its framework test pins them
-(`:resistor_preamp_picture_test` in ic/framework_tests).
+The rows' gaps are `auto`: the lowering derives each from the room that
+the picture needs, its vias two cuts each but ground's (its parameters
+state why): 4.21 µm between the loads and the top tap, for the
+crossings' eight tracks; 2.76 µm above each quad row, for its outputs'
+two tracks and its sources' between them, and 1.195 and 1.0 µm below
+them, for their inputs' two; 0.14 and 1.16 µm above and below the
+replica, for its gates' track and the three tracks of its drains, its
+sources and the reference's sources; and 0.86 to 0.9 µm each below the
+reference, for one track or one access. With every via one cut they
+were 3.41, 1.76, 0.69, 0.27, 1.00 and 0.5 µm. Its framework test pins
+them (`:resistor_preamp_picture_test` in ic/framework_tests).
 
-The cell is 13.82 × 47.28 µm (653.34 µm²), and passes DRC and LVS. With
+The cell is 16.22 × 53.18 µm (862.58 µm²), and passes DRC and LVS. With
 two strips of 3.4 µm a load, before step 6c widened them ("Resistor
 current"), it was 13.82 × 45.30 µm (625.98 µm²): 1.53 µm wider than the
 rows engine's layout, 12.29 × 47.73 µm (586.60 µm²), whose inputs' and
@@ -489,7 +491,7 @@ alone, 16/1 µm (`replica_long_bias`), which the picture drew with the tail
 in two rows wider than the quad, in an 18.84 × 61.53 µm cell, over the
 area limit. That variant no longer draws on sky130A, whose 6 µm the rows
 hold it to: the replica's and the reference's rows stand between two tap
-rows, and the replica's furthest point is 6.901 µm from them, so a run
+rows, and the replica's furthest point is 7.075 µm from them, so a run
 would report its layout refused. The load sweep holds bias fixed while
 changing each of the loads' three parallel strips' lengths to 5.2, 5.38,
 or 5.6 µm; the table below is its run with two strips, of 3.2, 3.4, or

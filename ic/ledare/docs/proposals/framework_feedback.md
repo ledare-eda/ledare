@@ -6,6 +6,43 @@ history.
 
 ## Functionality gaps
 
+- **The gaps that a lowering derives aren't held to the picture's
+  symmetry** (!325). The lowering holds the places of mirror images alike,
+  pairs that a correspondence names and images that it doesn't, but it
+  widens a gap by the room that a failure names, which may be one side's:
+  on the current DAC on gf180mcuD, with ground's landings two cuts, the
+  array's gaps came to 625, 955, 745, 995, 2830, 1115, 625, 955 and
+  625 nm, top to bottom, not their own reverse, though its picture
+  declares the array's symmetry top to bottom; the mirror bank's are
+  their own reverse. The current DAC states ground's single cuts on
+  gf180mcuD for it. *Proposal:* widen a gap and its image under the
+  picture's symmetry together, by the larger room.
+- **A few tie-breaks take seconds where most take milliseconds** (!325).
+  In the folded cascode's slowest solves with two cuts by default, the
+  median of 212 tie-breaks takes 4 ms, but about ten take 2 to 2.7 s
+  each, 22 s of a 24 s solve: those that fix the y of a cascode row's
+  source or drain terminal (`ncas.f1.sd.15.y` and its like, and with
+  single cuts on the rows placed wider `pcas.x.sd.28.y` to `.31.y`).
+  The solves on !324 alone take at most 4.8 s, and the block's draw
+  takes 160 s against 51 s there. *Proposal:* read HiGHS's log of one of
+  those MILPs to find what it works at, and where the rows leave such a
+  terminal's y free between its row's bounds, settle it before the
+  solver, as `_Settled` settles others.
+- **The gaps that a lowering derives are the least for the axes that it
+  chose, not for every axis** (!325). Where the second cuts' pads need
+  room that the rows don't have, the lowering turns the vias that the
+  failure names, then widens the gaps by the room of the vias as their
+  room first chose them; a narrower gap, pinned, may draw with some of
+  them turned: with M1's and M10's drains two cuts, the StrongARM's
+  channel between its pair and the ground tap above it on gf180mcuD
+  derived 235 nm, where the rules' 160 nm drew every via two cuts too,
+  its cell 75 nm shorter (its parameters now state those drains' single
+  cuts, for the clock's coupling, and its gaps are the least). Narrowing
+  after widening isn't built: each gap tried is a lowering from scratch,
+  over a minute on the folded cascode, for room that no block's area
+  needs today. *Proposal:* derive the gap from the narrowest of the plans
+  that the turns try, or try each widened gap a step narrower once after
+  it draws.
 - **An order's layers can't name a cut layer** (!316). `Design.order`'s
   `layers` are typed as metals (`Layer`, `m1` to `m6`), but the voltage
   divider's authored construction on GF180MCU leaves each head by two
@@ -521,9 +558,14 @@ history.
   HiGHS 1.10.0, 1.11.0, 1.12.0 and 1.15.1 (through highspy) solve all four
   at their own seed and at seeds 1 to 5, with and without presolve; 1.9.0
   still fails with presolve; scipy 1.16.1 vendors 1.8.0 and 1.18.1, the
-  latest, 1.12.0. *Proposal:* highspy from 1.10 up for `metric.py` alone,
-  or scipy 1.18.1, a wider bump that reaches the simulations, measured on
-  every block either way; the seeds dropped if none needs them.
+  latest, 1.12.0. Two cuts by default meet it too (!325): with two cuts
+  on the vias of any of the folded cascode's `out`, `vss`, `x`, `f1` and
+  `f2`, a solve fails so at every seed, so those nets keep single cuts,
+  which its parameters state with this entry as the reason. *Proposal:*
+  highspy from 1.10 up for `metric.py` alone, or scipy 1.18.1, a wider
+  bump that reaches the simulations, measured on every block either way;
+  the seeds dropped if none needs them, and the folded cascode's
+  statements with them.
 - **A tap row draws one row of contacts** (!301). GF180MCU's LU.7 holds a
   region's tap contacts against its channels' area, which grows with a
   row's width as well as its length, where a tap's contacts grow with its
@@ -576,15 +618,6 @@ history.
   layout marks the pins of its matched devices' metal for its parent, as
   the rows mark their own (`NativeRows.matched`), and the frames read
   every frame's matched nets before they draw their rails.
-- **A filled cut's metal stops where the track ends** (!317). At a matched
-  device's first via, two cuts held to 0.12 µm of Metal2 need Metal2
-  0.12 µm past the second, where the picture's track ends beside the via:
-  at 7 items of the current DAC's, the folded cascode's and the
-  preamplifier's gates the fill keeps one cut, and the redundant cuts read
-  the room for a second at the matched figure, so that the two guidelines
-  agree. *Proposal:* the fill draws Metal2 past a track's end where it
-  keeps its space from other nets' metal, as it already draws the metal
-  across the track (`_contact_cuts`).
 - **A filled via thins its cuts by its own surroundings, so mirror images
   may keep unlike counts** (!317). `_contact_cuts` drops a matched via's
   cuts, furthest from its one cut first, until its metal keeps its space
@@ -715,8 +748,10 @@ history.
   without; Ledare's inverter fixture's `vdd` 0.90 against 0.80 fF to
   `vss`. With `g`'s pin its column's top wire, both give 0.62 fF, and so
   does the extraction without networks of `eda._flat`'s flattened copy,
-  so the labels aren't the cause; gf180mcuD agrees in every case.
-  `check_test`'s capacitance test now draws that pin as the top wire
+  so the labels aren't the cause; gf180mcuD agreed in every case until
+  two cuts by default made `y`'s strap two cuts (!325): with networks, `s`
+  to `y` extracted 7 % more on gf180mcuD and 6 % more on sky130A.
+  `check_test`'s capacitance test now draws those pins as their top wires
   (`CHAIN`, whose comment has the numbers), and
   `test_extraction_of_a_strap_pins_capacitance` pins the strap's ratio
   between 1.1 and 1.5 on sky130A, so that it fails once the difference
@@ -817,6 +852,17 @@ history.
   *Proposal:* the union of a net's shapes on a layer, as rectangles on
   the shapes' own edges, in geometry.py, for a check that measures
   metal.
+- **A child's electromigration figures depend on where its siblings
+  stand** (!325). A net's mesh on a layer is one grid through the edges of
+  every shape in the cell, so the edges of another block placed level with
+  a child refine the child's metal differently in each place. With two
+  cuts by default the parallel cuts share the current by that mesh:
+  measure_test's oriented child's `vss` `m2` carried 0.0089 mA alone and
+  0.0084 to 0.0158 mA beside its sibling, by orientation, where with one
+  cut the test found the same in every orientation. It now stands the
+  second child clear of the first on both axes. *Proposal:* mesh each
+  connected piece of a net on its own edges, so that a placement beside it
+  changes nothing.
 - **`corners()` is a constant, not the PDK's list** (!249, !255).
   `conditions.corners()` returns `ALL_CORNERS` and doesn't read the
   descriptor's `simulation.corners`, nor `passive_corners()` each MOSFET

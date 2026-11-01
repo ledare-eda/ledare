@@ -13,7 +13,7 @@ from unittest.mock import patch
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect, union_area
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, single_cuts
 from ic.ledare.layout.routing import segment_cases as cases
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.graph import (
@@ -203,10 +203,11 @@ class SegmentsTest(unittest.TestCase):
         # vias' pads are one conductor with the wire, so the run is as short
         # as the three together meet m2's minimum area, nearer than a wire of
         # that area alone, and the pads overlap. On sky130A the m3 via's m2
-        # pad meets it alone.
+        # pad meets it alone. The vias keep one cut: two cuts' m2 pad meets
+        # the area alone on both PDKs, which leaves no run to shorten.
         for name, direction in product(("sky130A", "gf180mcuD"), ("right", "up")):
             with self.subTest(pdk=name, direction=direction):
-                tech, drawn = _joined_vias(name, direction)
+                tech, drawn = _joined_vias(name, direction, single=True)
                 grid, wide = tech.grid, tech.width("m2")
                 at = {n: (x, y) for n, x, y in drawn.points}
                 axis = 0 if direction == "right" else 1
@@ -238,7 +239,7 @@ class SegmentsTest(unittest.TestCase):
         # fills the gap across the smaller pad, so that the metal is one
         # conductor at least that wide all along, with no notch beside the
         # wire, which is narrower than the pads on sky130A along a track
-        # and on both PDKs along a column, as m2's pads are long in x.
+        # and on both PDKs along a column.
         for name, direction in product(("sky130A", "gf180mcuD"), ("right", "up")):
             tech = Tech(pdks.load(name))
             space = tech.space("m2")
@@ -277,9 +278,19 @@ class SegmentsTest(unittest.TestCase):
             tech = fixture.layout.tech
             space = tech.space("m1")
             rail = Rect(-4000, 0, 0, 400)
-            # The via's pads, with m1 landed: the wall keeps the leftmost of
-            # them its space away, which is the m2 pad where it is wider.
-            pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1"})
+            # The via's pads, two cuts along the wire as the lowering draws
+            # them, with m1 landed: the wall keeps the leftmost of them its
+            # space away, which is the m2 pad where it is wider.
+            pads = primitives.via(
+                tech,
+                "m1",
+                "m2",
+                0,
+                0,
+                "link",
+                landed={"m1"},
+                regions=primitives.row_regions(tech, "m1", "m2", 2, "x"),
+            )
             m1 = next(p.rect for p in pads if p.layer == "m1")
             behind = m1.x0 - min(p.rect.x0 for p in pads)
             for close in (True, False):
@@ -944,13 +955,25 @@ class SegmentsTest(unittest.TestCase):
 
     def test_via_area_is_shared_only_on_incident_segment_layers(self) -> None:
         pdk = pdks.load("gf180mcuD")
-        case = cases.build(pdk, "transition")
-        tech = cases.prepare(pdk, "transition").layout.tech
-        pads = {s.layer: s.rect for owner, s in case.drawn.shapes if owner == "a_lift"}
+        fixture = cases.prepare(pdk, "transition")
+        tech = fixture.layout.tech
+        # The lifts keep one cut: two cuts' pads meet every metal's minimum
+        # area alone, which leaves no pad for the area to grow, and the
+        # subject here is which pads it grows, not the cuts.
+        fixture.layout.state(
+            single_cuts("link", why="the test's subject is the pads' area")
+        )
+        drawn = lower(
+            fixture.layout,
+            cases.program("transition"),
+            fixture.pins,
+            fixture.objects,
+        )
+        pads = {s.layer: s.rect for owner, s in drawn.shapes if owner == "a_lift"}
         # M1 joins a long native arm; M2 is only an intermediate stack pad.
         self.assertLess(pads["m1"].area, tech.area("m1"))
         self.assertGreaterEqual(pads["m2"].area, tech.area("m2"))
-        arm = next(s for owner, s in case.drawn.shapes if owner == "native_a")
+        arm = next(s for owner, s in drawn.shapes if owner == "native_a")
         self.assertGreaterEqual(arm.rect.area, tech.area("m1"))
 
     def test_difference_constraints_are_joint_not_draw_order(self) -> None:
@@ -965,22 +988,30 @@ class SegmentsTest(unittest.TestCase):
 
 
 def _joined_vias(
-    pdk_name: str, direction: Direction, gap: int | None = None
+    pdk_name: str, direction: Direction, gap: int | None = None, single: bool = False
 ) -> tuple[Tech, DrawnGraph]:
     """An m2 run, ``direction`` from a via at an m1 pin at the origin, m1 to
     m2, to a via from m2 to m3 that only the run holds; or, with ``gap``,
     that a wall holds so far off that their m2 pads' facing edges are
-    ``gap`` apart."""
+    ``gap`` apart. With ``single``, the run's net keeps single cuts."""
     pdk = pdks.load(pdk_name)
     fixture = cases.prepare(pdk, "bend")
     tech = fixture.layout.tech
     layout = Layout(fixture.block, pdk)
+    if single:
+        layout.state(single_cuts("link", why="the test's subject is the pads' area"))
     low = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
-    high = primitives.via(tech, "m2", "m3", 0, 0, "link", landed={"m2"})
     pins = {"a": next(s for s in low if s.layer == "m1")}
     orders: tuple[SpatialOrder, ...] = ()
     objects: dict[str, Rect] = {}
     if gap is not None:
+        # The upper via's shapes about its point, two cuts, as the lowering
+        # draws it where only the run holds it.
+        _, free = _joined_vias(pdk_name, direction)
+        x, y = next((x, y) for n, x, y in free.points if n == "vb")
+        high = [
+            Shape(s.layer, s.rect.moved(-x, -y)) for o, s in free.shapes if o == "vb"
+        ]
         a = next(s.rect for s in low if s.layer == "m2")
         b = next(s.rect for s in high if s.layer == "m2")
         horizontal = direction == "right"

@@ -1047,6 +1047,7 @@ width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1
 width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wide
 same_metal("MB1", "MB2", coverage="none")  # no metal over their gates
 same_metal("MB3", "M0", coverage="equal")  # the same share of each one's gates under each metal
+single_cuts(("inn", "inp"), why="...")     # inn's and inp's connections one cut, for a reason
 ```
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
@@ -1164,6 +1165,16 @@ same_metal("MB3", "M0", coverage="equal")  # the same share of each one's gates 
   block placed before the picture is drawn, which a spacing in the routing
   IR (`Design.spacing`) can keep apart instead. The StrongARM's picture
   states `spacing("clk", ("outp", "outn"), times=2)`.
+- **`single_cuts(nets, why=...)`.** A net or a tuple of nets whose
+  connections keep one cut where the lowering and the rows' gate heads
+  would draw two, and why, which the sign-off table names: the trade-off
+  made in the open where space or a spec forbids the second cut. The
+  lowering doesn't make room for a second cut on those nets, the rows'
+  heads on them hold one, and the redundant cuts' check takes their single
+  cuts as shortfalls that the block accepts (routing.md, "Single cuts").
+  The picture has no cuts to check, so `expand` checks only that a net's
+  image under a symmetry declaration keeps single cuts too, so that the
+  images stay alike, naming the statement that would hold.
 - **`width(nets, nm)`.** A net or a tuple of nets, and a width in nm,
   which a block takes from its parameters, as it is a size of each PDK:
   every routed wire of those nets on each metal from `m2` up, tracks and
@@ -1176,14 +1187,10 @@ same_metal("MB3", "M0", coverage="equal")  # the same share of each one's gates 
   [routing.md](routing.md#wire-widths)), which sizes the nets' segments,
   and where two of them meet at a via, the via's cuts between their
   layers are an array that fills the narrowest of them (a 4 x 4 array or
-  more keeps GF180MCU's larger space between its cuts, V*.2b). A
-  contact's via, at the end of its escape, is as many cuts as fit within
-  the rows' metal that it lands on and the segment that it joins, beyond
-  its lane along them, as the redundant cuts' check reads room for them,
-  with or without a width, and one cut where two don't fit (routing.md,
-  "Authoring and lowering"): a gate's access under a track that runs along
-  a matched head on gf180mcuD, 0.46 um tall, holds two or more. Orders and
-  the separation
+  more keeps GF180MCU's larger space between its cuts, V*.2b). At every
+  other via the lowering makes room for a second cut, keeping one only
+  where it finds none, and draws as many as fit where its shapes hold
+  more (routing.md, "Single cuts"). Orders and the separation
   proof keep the wide metal's spacing from a wire at least the layer's
   wide width (3.005 um on sky130A, 10.005 um on gf180mcuD). The picture
   has no widths, so `expand` checks only that each net is drawn from
@@ -1494,9 +1501,11 @@ room that the error gives, which counts the orders that it added on the
 nearer rows, some of which the wider ones don't need, but where the
 narrowing of the conflict stopped short of the solve's budget, which counts
 them all, or where that room doesn't widen the rows. The gaps so grow in
-steps, and where the picture first draws they are the least at which it
-draws on the StrongARM and the preamplifier, though a step that an earlier
-try needed may in general be more than a later one does. The
+steps, and where the picture first draws they needn't be the least at
+which it draws: a step that an earlier try needed may be more than a
+later one does, and with second cuts the room is the least for the axes
+along which the lowering stands them, not for every axis, though on the
+StrongARM and the preamplifier they are. The
 preamplifier's gaps are all `auto`: on the rows as near as the rules let
 them, its routing needs 160, 1005, 1205, 790 and 1055 nm, where the order
 between its load and its quad fits neither way, which by line needs 1055

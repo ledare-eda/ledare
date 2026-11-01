@@ -11,7 +11,13 @@ from ic.ledare.layout.layout import (
     row,
     tap,
 )
-from ic.ledare.layout.routing.pictures import clear, draw, expand, mirror_x, parse
+from ic.ledare.layout.routing.pictures import (
+    clear,
+    draw,
+    expand,
+    mirror_x,
+    parse,
+)
 
 # Collectors on the pair's and the load's drains rise on m3 at their inner
 # contacts. The x side's m2 continues to the load's gate (the diode), and the

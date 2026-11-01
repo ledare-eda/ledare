@@ -13,3 +13,14 @@ steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
 # 48.7 uV apart, against the symmetry test's 65.4 uV, and at 0.5 um
 # 32.5 uV, for 0.4 % more area (README.md, "Layout findings", 8).
 vss_width { um: 0.5 }
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: ["outn"]
+  why: "two cuts' pads on its via by Q's tap can't be proven apart "
+    "from the shapes beside it, and leave four of vss's vias no "
+    "room either"
+}

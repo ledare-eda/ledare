@@ -279,7 +279,11 @@ class BankPictureTest(unittest.TestCase):
         # nearer one tap row (350 against 280 nm), and the matching test's
         # common centroid failed.
         derived = {
-            "gf180mcuD": (370, 730, 370, 230, 1070, 230, 370, 730, 370),
+            # With second cuts, the middle channel 3570 nm, from 1070 nm
+            # with single cuts, and the rows beside the inner tap rows
+            # further apart, ground's landings on those rails mirror images
+            # of each other, which the lowering holds alike.
+            "gf180mcuD": (410, 730, 520, 560, 3570, 560, 520, 730, 410),
             "sky130A": (270, 710, 270, 270, 500, 270, 270, 710, 270),
         }
         for name, gaps in derived.items():

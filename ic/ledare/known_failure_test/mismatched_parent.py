@@ -12,7 +12,7 @@ from ic.ledare.known_failure_test.mismatched import mismatched, mismatched_layou
 from ic.ledare.known_failure_test.mismatched_parent_pb2 import (
     MismatchedParentParameters,
 )
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, single_cuts
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 
@@ -32,7 +32,15 @@ def mismatched_parent_layout(p: MismatchedParentParameters, layout: Layout) -> N
     """The mismatched block, its ports joined by wires across it: b's
     first, across the middle of its transistors' gates (their channels, the
     diffusion that has no net), then the others where they keep clear of
-    it."""
+    it. `connect` draws one cut where it joins them, as direct drawing does
+    unless it asks for more, which the fixture, whose subject is the known
+    failures, states."""
+    layout.state(
+        single_cuts(
+            ("a", "b", "g", "s"),
+            why="connect joins the ports by one cut, as the fixture draws it",
+        )
+    )
     x1 = layout.instance("X1", mismatched_layout)
     channel = next(s.rect for s in x1.cell.shapes if s.layer == "diff" and not s.net)
     layout.connect("b", y=layout.tech.snap_down(channel.cy))

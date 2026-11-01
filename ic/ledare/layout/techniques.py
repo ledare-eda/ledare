@@ -167,6 +167,31 @@ def same_metal_problem(members: Sequence[object], coverage: object) -> str:
     return ""
 
 
+@dataclass(frozen=True)
+class SingleCuts:
+    """Nets whose connections the layout makes by one cut where it would
+    otherwise make two, as a block states it with `single_cuts(nets,
+    why=...)`, the trade-off made in the open where space or a spec forbids
+    the second cut: the lowering and the rows don't make room for a second
+    cut on them, and the redundant cuts' check takes their single cuts as
+    shortfalls that the block accepts, which the sign-off table names with
+    `why` (decisions/verification.md, "The redundant cuts hold every
+    connection to two cuts ..."). `single_cut_nets` writes the nets sorted, so that a
+    statement reads one way whatever order it names them in."""
+
+    nets: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        return f"single_cuts({_side_text(self.nets)}, why={self.why!r})"
+
+
+def single_cut_nets(nets: str | Sequence[str], why: str) -> SingleCuts:
+    """`SingleCuts` with the nets written as a net or a sequence of nets,
+    sorted; `stated_problem` says what is wrong with it."""
+    return SingleCuts(_side(nets), why)
+
+
 def widened(nets: str | Sequence[str], nm: int, layers: Sequence[str] = ()) -> Widened:
     """`Widened` with the nets written as a net or a sequence of nets, and
     `layers`, as `given_layers` gives a block's `layers=` (empty for every
@@ -280,8 +305,9 @@ def least_spacing(tech: Tech, layer: str, times: int) -> int:
     return tech.snap_up(times * tech.space(layer))
 
 
-# What authored routing on native rows states with `Layout.state`.
-Stated = Shielded | Cleared | Spaced | Widened | SameMetal
+# What authored routing on native rows states with `Layout.state`, and a
+# block's nets that keep single cuts, which it may state without rows.
+Stated = Shielded | Cleared | Spaced | Widened | SameMetal | SingleCuts
 
 
 def spacing_problem(a: Sequence[str], b: Sequence[str], times: object) -> str:
@@ -316,6 +342,17 @@ def stated_problem(statement: Stated) -> str:
     if isinstance(statement, SameMetal):
         wrong = same_metal_problem(statement.members, statement.coverage)
         return f"{statement}: {wrong}" if wrong else ""
+    if isinstance(statement, SingleCuts):
+        if not statement.nets or any(
+            not isinstance(n, str) or not n or n.isspace() for n in statement.nets
+        ):
+            return f"{statement}: name a net, or nets, that keep single cuts"
+        if not isinstance(statement.why, str) or not statement.why.strip():
+            return (
+                f"{statement}: say why the nets keep single cuts (why=...), which "
+                "the sign-off table names"
+            )
+        return ""
     if isinstance(statement, Shielded):
         for what, net in (
             ("the net to shield", statement.net),

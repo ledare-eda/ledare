@@ -380,33 +380,35 @@ or `at_least(n)`, which the lowering widens where its constraints need room,
 or a number of nm, pinned (the rows that far apart, or as far as the PDK's
 clearances ask, which the routing can't change). Omitted, every gap is
 `auto`, the normal form: a block states a gap only where something other
-than its routing sets it, as a least (`at_least`) where that is a least, as
-the inverter's 180 nm on GF180MCU for the buffer's pins, else pinned, with
-the reason beside it. The lowering solves where the rows are placed
-first, so that rows that fit stay, at no cost; where its constraints can't
-hold, it widens the free gaps to the least at which they hold, the pinned
-held (its error's room, "A lowering that can't hold on native rows says what
-room between them it needs"), the rows' span the least before any other
-objective, the layout placing the rows again there, every row's order and x
-kept, and it solves again on them. `draw` widens only once its turns fail,
-and draws again from scratch, so that a layout with derived gaps draws what
-they draw stated; it widens by the room of the picture's own orders and
-those that it added that the failing constraints name, rather than the
-error's, which counts the orders that it added on the nearer rows, some of
-which wider rows don't need (the StrongARM's pair's channel then 100 nm
-wider than it draws in on GF180MCU, 25 nm on SKY130). Where the conflict's
-narrowing stopped short of its budget, every order that it added counts, so
-that no machine's speed decides the gaps; where that room doesn't widen the
-rows, the error's does. The gaps so grow in steps, each the least that a
-try's constraints need; where the routing first fits they needn't be the
-least at which it would, though on the StrongARM and the preamplifier they
-are. A construction fails where no gaps fit, or only gaps that the layout
-pins, saying what can't hold whatever the gaps or which pinned gap needs
-room. A number stays pinned, as it was, so that a sweep's variant of gaps
-that don't fit fails, saying what room it needs, rather than drawing as
-another under its name. Nothing drawn before the routing is left behind:
-the layout refuses to place the rows again then, and the lowering refuses
-the rows as they stood before it placed them again (`DrawnGraph.native`,
+than its routing sets it, as a least (`at_least`) where that is a least,
+else pinned, with the reason beside it. The lowering solves where the rows
+are placed first, so that rows that fit stay, at no cost; where its
+constraints can't hold, it widens the free gaps to the least at which they
+hold, the pinned held (its error's room, "A lowering that can't hold on
+native rows says what room between them it needs"), the rows' span the
+least before any other objective, the layout placing the rows again there,
+every row's order and x kept, and it solves again on them. `draw` widens
+only once its turns fail, and draws again from scratch, so that a layout
+with derived gaps draws what they draw stated; it widens by the room of
+the picture's own orders and those that it added that the failing
+constraints name, rather than the error's, which counts the orders that it
+added on the nearer rows, some of which wider rows don't need (the
+StrongARM's pair's channel then 100 nm wider than it draws in on GF180MCU,
+25 nm on SKY130). Where the conflict's narrowing stopped short of its
+budget, every order that it added counts, so that no machine's speed
+decides the gaps; where that room doesn't widen the rows, the error's
+does. The gaps so grow in steps, each the least that a try's constraints
+need; where the routing first fits they needn't be the least at which it
+would: with second cuts, the least for the axes along which the lowering
+stands them, not for every axis, though on the StrongARM and the
+preamplifier they are the least that draw every via two cuts. A
+construction fails where no gaps fit, or only gaps that the layout pins,
+saying what can't hold whatever the gaps or which pinned gap needs room. A
+number stays pinned, as it was, so that a sweep's variant of gaps that
+don't fit fails, saying what room it needs, rather than drawing as another
+under its name. Nothing drawn before the routing is left behind: the
+layout refuses to place the rows again then, and the lowering refuses the
+rows as they stood before it placed them again (`DrawnGraph.native`,
 `layout.native_rows` give them as drawn). Tap rails span native diffusion.
 Where frames of rows stand side by side (`Layout.place_frames`), each
 frame's gaps between its rows are its own, stated and widened so, and the
@@ -930,72 +932,112 @@ stated width to the limits instead, verification.md, "A layout's wires and
 cuts are held to the PDK's electromigration limits ..."); "at least" a
 width (the lowering would choose); arrays wherever a via's pads have room,
 without a stated width (every layout would change, and the routing
-wouldn't say it; a contact's via, whose room the rows' metal makes, is the
-next entry's).
+wouldn't say it; a via's second cut, which the lowering makes room for,
+is the next entry's).
 
-**A contact's via is as many cuts as fit within the native metal that it
-lands on and the segment that it joins, placed by the redundant cuts'
-check's rule and by no order of the graph's.** An access's landing is as
-many cuts between the native layer and the next as fit within the shapes
-that its one cut lands on, where the solve put them: below, the rows'
-metal, which it must land on, with the via's pad and escape; above, the
-segment that it joins, with the via's pad; each cut the layer's space from
+**The lowering makes room for a second cut at every via that would make a
+connection by one, but on the nets that the block states keep single
+cuts, and keeps one cut only where it finds no room; and it draws as many
+cuts as fit where a via's shapes hold more, placed by the redundant cuts'
+check's rule and by no order of the graph's (two cuts by default decided
+by the user, 2026-10-31; the axis rule, the images held alike and turning
+before widening, the author's calls, pending the user's review).** The
+redundant cuts hold every connection to two cuts (verification.md, "The
+redundant cuts hold every connection to two cuts
+..."), and the user asked that the lowering make room for the second by
+default, so that a single via is a choice that a block states
+(`single_cuts`, routing.md, "Single cuts"), never what the routing left.
+`lower` (`_lower_doubled`) solves the graph first with every via one cut,
+as below, which finds the vias whose cut a connection has alone
+(`cut_room.connections`, as the check reads one), but on the stated nets.
+Each such via is then two cuts side by side at each such cut, before the
+solve, its pads holding them (`_two_cuts`), so that the solve keeps them
+apart from everything as it keeps any pad; the two stand along the axis
+along which their pads, about the via's point as the first solve placed
+it, come the least short of their layers' space from other nets' shapes
+there and reach the least past the box of what it draws, summed over the
+via's mirror images; along the wires that meet it where both come as short
+(`_wire_axis`); a way whose pad on a pin is wider than the pin's window
+doesn't fit. Mirror images take their cuts alike: the vias that a
+correspondence pairs, and those that, as the first solve placed them,
+stand at each other's images about the rows' axis or about a centre that a
+correspondence's pairs stand about, on the same layers, on nets that are
+each other's images in the schematic's symmetry, or on one net
+(`_mirror_groups`), which no correspondence pairs where a picture's
+symmetry declaration covers part of it. Their places are images too:
+those about a correspondence's centre that it doesn't pair are added to
+its pairs for the solve, and a via of two cuts that lands on a rail
+stands at the rail's middle across it, as its one cut's pad, which filled
+the rail, did. Where the solve fails, the vias
+that the failure names, with their images, stand the other way and it
+solves again; where that fails too, a failure that rows placed wider would
+mend widens them (``lower``'s and ``draw``'s), and for another the vias
+keep one cut, which the check then reports, to be stated or made room for
+in the picture; one that names none keeps one cut on every via that a
+failure named, then on all of them. Each lowering decides afresh, as
+`draw` draws again from scratch on rows placed wider, so that rows with
+derived gaps draw what they draw stated ("A gap between native rows is
+pinned, or at least a value, ..."). The vias that a failure names don't
+depend on what its objects are called ("The metric solve breaks its ties
+in the graph's order"): a contradiction's are those of the relations that
+can't all hold, found with the coordinates and the relations taken by
+where the first solve placed their objects
+(`Constraints.ordered_conflict`), not in the order that they were added,
+which follows names in places, and named by the vias among them, else
+through the segments, accesses and pins that hold them; another's, the
+names that its message holds whole, outside its parentheses, which give a
+shape's layer and net; and of several turned already, the lowest, then
+leftmost, keeps one cut.
+
+After the solve, a via of one cut is as many cuts between its layers as
+fit within the shapes that its one cut lands on, where the solve put them:
+an access's landing within the rows' metal, which it must land on, with
+the via's pad and escape, and the segment that it joins; any other within
+its pads and the wires that meet them; each cut the layer's space from
 every cut drawn before the lowering and every one cut that it drew
-(`lowering._contact_cuts`). Where two don't fit, the one cut stays where
-it was. The rows' metal makes the room, not the routing, whose least-width
-wires hold one cut where they cross. The places follow the rule by which
-the redundant cuts' check reads room for a second cut, in a library that
-both use (`layout/cut_room.py`; verification.md, "The redundant cuts hold
-each connection by one cut ..."): the more of the largest array that fits
-in one pair of shapes, centred, half a grid step towards the via's one cut
-where the slack is odd, and cuts placed from that cut outward; and where
-neither holds two, the two free places furthest apart, which `fits` finds
-wherever it finds room for two. So the lowering leaves no single cut that
-the check finds room beside, where the two see the same shapes: the check
-reads the finished cell, which may add cuts and metal. Mirror images of
-the shapes give mirror images of the cuts, as the correspondences mirror
-the one cuts, but for one exception: every choice between places ranks
-them by what a mirror image keeps, their distances to the via's one cut
-and to the ranges' middle, then to each other cut and to each corner of
-the shapes, sorted; the places are found in whichever of the one cut's
-frame and its mirror images about its centre sees the least serialisation
-of the shapes and the other cuts, which a mirror image's frame sees too,
-so that ties that nothing a mirror keeps breaks, between places that are
-images under a symmetry about a diagonal or a quarter turn, go by the
-bottom left of that frame; and a via whose shapes are their own mirror
-image takes cuts that are their own mirror image too, where two such cuts
-fit on the grid: a centred array of a range symmetric about the one cut,
-or pairs about an axis at half a grid step. The exception is such a via
-where no two such cuts fit, as where the axis would cut each cut of a row
-across two shapes: as the check's guideline matters more than exact
-symmetry, it takes cuts that aren't, up to a pitch from their images,
-rather than keep its one cut, how often depending on how tight the
-configuration is (!310 gives the figures). Contacts' vias of one net whose
-cuts land on one shape below and one above, two accesses on one head under
-one track, share it: each fills its side of the line halfway between their
-one cuts, along the axis on which they stand further apart, less half the
-space; two vias whose cuts would still come within the space keep their
-one cut. The cuts need no metal and no area, except at a matched device's
-first via (the next entry), and change extraction a little (!310 gives the
-figures). *Rejected:* one cut, its items listed under the redundant cuts,
-as !308 listed 14 (a shortfall that no block chose and no picture could
-remove, for cuts that need no area); filling only where the via is its
-connection's only cut among the cuts that the lowering draws (buildable,
-but it would leave single cuts where a connection already has others, as
-the folded cascode's axis `ibias` via has, which a designer may still
-prefer, for fewer cuts where a connection holds by several); a cap, two
-cuts (a number with no rule behind it: SKY130's x.18 and GF180MCU's notes
-ask for redundant cuts, and more need no area); the room of a shared head
-taken in the graph's order, as !310 first drew it (which via takes it
-would follow the order in which the design adds its objects, a picture's
-reading order, so moving one access past another would move cuts between
-them: the folded cascode's axis `ibias` took 39 of 41); the cuts as
-regions of the via before the solve, as a width's arrays are (where the
-via lands on the rows' metal, and how far its segment runs along it, are
-the solve's); a second cut beside the one where it stands (the check reads
-room with the single cut moved, so the two would disagree where the room
-is a pitch off the cut); a statement of the picture's asking for them (no
-picture would choose one cut where more fit).
+(`lowering._contact_cuts`), as a stated net's single cuts are where its
+shapes hold more, at no area. Where two don't fit, the one cut stays where
+it was. The places follow the rule by which `cut_room.fits` reads room for
+a second cut (`layout/cut_room.py`): the more of the largest array that
+fits in one pair of shapes, centred, half a grid step towards the via's
+one cut where the slack is odd, and cuts placed from that cut outward; and
+where neither holds two, the two free places furthest apart. Mirror images
+of the shapes give mirror images of the cuts, but for a via whose shapes
+are their own mirror image where no two such cuts fit, which takes cuts
+that aren't, up to a pitch from their images (!310 gives the figures).
+Contacts' vias of one net whose cuts land on one shape below and one
+above, two accesses on one head under one track, share it, each filling
+its side of the line halfway between their one cuts; two vias whose cuts
+would still come within the space keep their one cut. An access's landing
+keeps the layer's space from native metal of its net that it overlaps
+across its lane by less than the layer's least width, as from another
+net's (`_unjoinable`): no fill could join the two there. What making room
+cost each block, and the vias left at one cut and why, is the merge
+request's (!325). *Rejected:* "a second cut fits", one cut where the
+shapes hold one, as !310 drew it (the routing's least-width crossings,
+almost every routing via, stayed single with no complaint: the user's
+reason for two by default); the pads grown into free space, nothing moved
+(the same single vias wherever the neighbours leave no free space); three
+rules for the axis, one per layout, the smallest that adds no matching
+shortfall, as the measurement before this change chose (a choice per
+layout, not per via, and mirror images that no correspondence pairs went
+unlike, six layouts' symmetry tests failing); the axis from the wires
+alone (on the inverter it reached past the cell, a third larger); widening
+the rows before turning a via (it grew cells that a turned via fits); one
+cut where the first try fails (most fit the other way); a cap, two cuts,
+or no fill past two (SKY130's x.18 and GF180MCU's notes ask for redundant
+cuts, and more need no area); filling a via's first cut only where it is
+its connection's only cut (it would leave single cuts where a connection
+already has others, which a designer may prefer for fewer cuts, but the
+check reads a connection, not a via); the room of a shared head taken in
+the graph's order, as !310 first drew it (which via takes it would follow
+the order in which the design adds its objects, so moving one access past
+another would move cuts between them); a via's two cuts' pads left free
+across a rail that its one cut's pad filled (two tap rows' landings that
+no correspondence pairs stood alike rather than as each other's images,
+and the rows that the room derives off theirs, on the mirror bank on
+gf180mcuD); the cuts as regions of the via before the first solve (where
+a via stands, and what stands beside it, are the solve's).
 
 **A matched device's first vias, every via whose lowest metal the routing
 joins to the device's strap, head or terminal on its layer, are drawn as

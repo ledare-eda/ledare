@@ -323,7 +323,13 @@ class FlatTest(unittest.TestCase):
                     parent = Cell(block.name)
                     parent.place("X1", leaf)
                     x2 = parent.place("X2", leaf).orient(rotation, mirror)
-                    x2.move(60000 - x2.bbox.x0, 0)
+                    # Clear of X1 along both axes: a net's mesh on a layer
+                    # has a line through every shape's edge (mesh.py), so
+                    # X1's edges level with X2 would split X2's metal more
+                    # finely, which moves how its vias' two cuts share the
+                    # current, and the little that the pad between them
+                    # carries, by more than the tolerance here.
+                    x2.move(60000 - x2.bbox.x0, 60000 - x2.bbox.y0)
                     _placed(parent, block.package)
                     report, problems = measure(
                         parent, block.package, TECH, 125, {at: through_chain(0, MA)}

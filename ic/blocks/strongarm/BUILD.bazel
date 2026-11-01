@@ -218,6 +218,44 @@ ledare_block(
 # spec checks (its execution log on 2026-10-31, against the variant's 80).
 _KEPT = "a picture's other crossing, which the block keeps as an example of the API and nothing places: it places the rows that the three levels place, whose offset from mismatch and under the gradients the block's own tests measure; the threshold without mismatch, which the crossing moves, is a nominal test, which runs"
 
+# The nets whose connections keep one cut on the four tracks, each with
+# what a second cut would cost there, measured (routing.md, "Single
+# cuts"), in place of the block's on sky130A, where the crossing needs
+# vdd's too; on gf180mcuD the block's, whose reasons give its figures.
+_FOUR_TRACKS_SINGLE_CUTS = {
+    "sky130A": {"single_cuts": [
+        {
+            "nets": [
+                "M1.d",
+                "M10.d",
+            ],
+            "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+        },
+        {
+            "nets": ["clk"],
+            "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
+        },
+        {
+            "nets": [
+                "inn",
+                "inp",
+            ],
+            "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+        },
+        {
+            "nets": [
+                "outn",
+                "outp",
+            ],
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+        },
+        {
+            "nets": ["vdd"],
+            "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
+        },
+    ]},
+}
+
 # The picture with its outputs crossing on four tracks (FOUR_TRACKS, in
 # strongarm_layout.py), as the rows engine crossed them, rather than on
 # three levels: a picture's other crossing, whose runs end at nothing,
@@ -237,7 +275,10 @@ ledare_variant(
         for pdk in _MATCHING
     },
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
-    parameters = {pdk: {"output_crossing": "FOUR_TRACKS"} for pdk in _PARAMETERS_FILES},
+    parameters = {
+        pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_SINGLE_CUTS.get(pdk, {})
+        for pdk in _PARAMETERS_FILES
+    },
     # Its own ceiling on the clock's coupling into each output, a regression
     # limit of its picture by the rule of the block's (the files give it).
     requirements_files = {
