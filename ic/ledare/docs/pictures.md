@@ -1513,15 +1513,15 @@ picture's declarations keep each other's images widen together, the room
 holding them equal (see [Symmetry](#symmetry)). The gaps so grow in steps,
 and where the picture first draws they needn't be the least at which it
 draws: a step that an earlier try needed may be more than a later one
-does, and with second cuts the room is the least for the axes along
-which the lowering stands them, not for every axis, though on the
-StrongARM and the preamplifier they are. The preamplifier's gaps are
-all `auto`: on the rows as near as the rules let them, its routing needs
-160, 1005, 1205, 790 and 1055 nm, where the order between its load and
-its quad fits neither way, which by line needs 1055 nm between them,
-where it draws, in six lowerings rather than two.
-`Drawn.lowerings` counts them, on every placement, and `Drawn.seconds`
-says how long `draw` took.
+does, and with second cuts the room counts every turn that the try on the
+nearer rows made, some of whose vias the wider rows may draw unturned,
+though on the StrongARM as its parameters stand and the preamplifier the
+gaps are the least. The preamplifier's gaps are all `auto`: on the rows as
+near as the rules let them, its routing needs 160, 1005, 1205, 790 and
+1055 nm, where the order between its load and its quad fits neither way,
+which by line needs 1055 nm between them, where it draws, in six lowerings
+rather than two. `Drawn.lowerings` counts them, on every placement, and
+`Drawn.seconds` says how long `draw` took.
 
 A column or point whose x no contact fixes stands where the lowering
 places it, between what the orders keep either side of it, by its wires'
