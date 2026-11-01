@@ -21,39 +21,6 @@ history.
   needs today. *Proposal:* derive the gap from the narrowest of the plans
   that the turns try, or try each widened gap a step narrower once after
   it draws.
-- **Gaps that widen together take the widest of their room, not the
-  least that are images** (!326). `draw` widens each gap of a set that a
-  picture's declarations keep each other's images to the widest that the
-  room gives any of them (`_alike`), as the room can be one side's.
-  Stated images can be less: the current DAC's picture on gf180mcuD,
-  every via two cuts, draws (`draw` and `finish`; not checked by DRC)
-  with the gaps beside its inner tap rows stated as 745 and 995 nm, or
-  as 625 and 1115 nm, either side of its middle, and every other gap
-  stated at the value that it derives, in a cell 52.58 µm tall, where
-  the widest, 745 and 1115 nm, makes it 52.82 µm, 240 nm (0.46 % of its
-  area) more. With the others `auto`, those inner gaps stated draw it
-  54.83 µm tall, as the outer gaps beside the tap rows derive to 995 and
-  1650 nm rather than 625 and 955 nm, so whether `draw` would reach
-  52.58 µm with a room of equal images is unmeasured. The widest can
-  also exceed a latch-up distance (`Reach.most`) that the room held, so
-  that placing the rows again (`check_distances`) refuses where the room
-  found a fit; no block meets it. *Proposal:* solve the room that `draw`
-  widens by (`lowering.room`) with each set's gaps equal, a relation of
-  four rows' offsets, so that it is the least at which the constraints
-  hold with the rows standing as their images do.
-- **A pinned gap doesn't hold its images that the layout lets widen**
-  (!326; read in the code, and no block has such a set). The check of
-  mirrored rows takes a set of gaps that a declaration keeps images, one
-  of them pinned, not to move ("A stated gap holds its images where it
-  is"), and passes a matched group in unequal shares across it. But
-  nothing holds a free gap to its pinned image: placement puts it at the
-  rules' least (an `at_least(n)` gap at n), and `draw` widens it only
-  once the room widens some gap, then to at least the pinned one's and
-  beyond it where its own room asks for more (`_alike`). Of the 57
-  layouts of the blocks and their variants, only the current DAC's and
-  the mirror bank's pictures pair gaps (`_gaps_together`), and every gap
-  that they pair is free. *Proposal:* the check sums the members' shares
-  over the set's free gaps alone.
 - **An order's layers can't name a cut layer** (!316). `Design.order`'s
   `layers` are typed as metals (`Layer`, `m1` to `m6`), but the voltage
   divider's authored construction on GF180MCU leaves each head by two

@@ -1024,12 +1024,14 @@ members (common centroid, dispersion) that stand in several rows, apart
 where the members have unequal shares of their places below it. A
 `mirror_y` or `half_turn` that pairs points keeps the gaps that it derives
 within its lines each other's images, which move the members back as much,
-where each has as many places in a row as in its image: `draw` widens each
-such gap with its images, to the widest that any of them needs, as the
-room that a failure names may be one side's (`image_gaps_test.py`).
-`draw` refuses a group whose centroids the gaps it derives could move
-apart, and names those gaps: state them, or place the rows so and declare
-their symmetry over all of them, as the mirror bank does.
+where each has as many places in a row as in its image: `draw` places
+each such gap as wide as the widest of its images before it lowers, and
+the room that it widens by holds them equal, as alone it may be one
+side's; a pinned one holds its images as wide as it is placed, and `draw`
+refuses images that can't stand so (`image_gaps_test.py`). `draw`
+refuses a group whose centroids the gaps it derives could move apart, and
+names those gaps: state them, or place the rows so and declare their
+symmetry over all of them, as the mirror bank does.
 
 ## Techniques
 
@@ -1503,8 +1505,8 @@ room that the error gives, which counts the orders that it added on the
 nearer rows, some of which the wider ones don't need, but where the
 narrowing of the conflict stopped short of the solve's budget, which counts
 them all, or where that room doesn't widen the rows. Gaps that the
-picture's declarations keep each other's images widen together, to the
-widest of them (see [Symmetry](#symmetry)). The gaps so grow in steps,
+picture's declarations keep each other's images widen together, the room
+holding them equal (see [Symmetry](#symmetry)). The gaps so grow in steps,
 and where the picture first draws they needn't be the least at which it
 draws: a step that an earlier try needed may be more than a later one
 does, and with second cuts the room is the least for the axes along

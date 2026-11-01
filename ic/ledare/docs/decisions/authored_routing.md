@@ -374,17 +374,17 @@ frames apart by their envelopes' clearance alone (they would stand apart
 by their widest rows' wells wherever any of their rows face).
 
 **A gap between native rows is pinned, or at least a value, which the
-lowering widens to the room that the routing needs, and `draw` with its
-images under the picture's symmetry to the widest of them; normally
-`auto`.** A gap list specifies, between adjacent rows top to bottom,
-`auto` (`at_least(0)`) or `at_least(n)`, which the lowering widens where
-its constraints need room, or a number of nm, pinned (the rows that far
-apart, or as far as the PDK's clearances ask, which the routing can't
-change). Omitted, every gap is `auto`, the normal form: a block states a
-gap only where something other than its routing sets it, as a least
-(`at_least`) where that is a least, else pinned, with the reason beside
-it. The lowering solves where the rows are placed first, so that rows that
-fit stay, at no cost; where its constraints can't hold, it widens the free
+lowering widens to the room that the routing needs, `draw` holding it
+equal to its images under the picture's symmetry; normally `auto`.** A gap
+list specifies, between adjacent rows top to bottom, `auto`
+(`at_least(0)`) or `at_least(n)`, which the lowering widens where its
+constraints need room, or a number of nm, pinned (the rows that far apart,
+or as far as the PDK's clearances ask, which the routing can't change).
+Omitted, every gap is `auto`, the normal form: a block states a gap only
+where something other than its routing sets it, as a least (`at_least`)
+where that is a least, else pinned, with the reason beside it. The
+lowering solves where the rows are placed first, so that rows that fit
+stay, at no cost; where its constraints can't hold, it widens the free
 gaps to the least at which they hold, the pinned held (its error's room,
 "A lowering that can't hold on native rows says what room between them it
 needs"), the rows' span the least before any other objective, the layout
@@ -400,61 +400,73 @@ stopped short of its budget, every order that it added counts, so that no
 machine's speed decides the gaps; where that room doesn't widen the rows,
 the error's does. Gaps that the picture's declarations keep each other's
 images (a `mirror_y` or `half_turn` that pairs points, `_gaps_together`)
-widen together, each that the layout lets widen to the widest that the
-room gives any of them, a pinned one held, so that the rows stand as their
-images do. The room holds the points that the correspondences pair, but a
-row that no pair's place fixes stands where its tie-break puts it, each
-row as low as it can be, so its gaps can be one side's: the current
-DAC's array on GF180MCU, with ground's landings two cuts, came to
-745 against 625 nm and 995 against 1115 nm either side of its middle, its
-tap rows off their images and its sources' rows not; and where a matched
-group's rows are so free, its centroids move apart, though the check
-passes it as its gaps are images ("A group in several rows across a
-derived gap ...": `image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). No
-declaration pairs gaps between frames, as `expand` refuses symmetry
+are held equal in the room that `draw` widens by, in its lowerings'
+errors' rooms and in the room by which a lowering judges whether wider
+rows mend a second cut's failure (`lowering.room`'s and `lower`'s
+`alike`), so that the room is the least at which the constraints hold
+with the rows standing as their images do. Without them it holds the
+points that the correspondences pair, but a row that no pair's place fixes
+stands where its tie-break puts it, each row as low as it can be, so its
+gaps can be one side's: the current DAC's array on GF180MCU, with ground's
+landings two cuts, came to 745 against 625 nm and 995 against 1115 nm
+either side of its middle, its tap rows off their images and its sources'
+rows not; and where a matched group's rows are so free, its centroids move
+apart, though the check passes it as its gaps are images ("A group in
+several rows across a derived gap ...": `image_gaps_test.py`'s, 642.5 nm
+apart on GF180MCU). Before it first lowers, `draw` places each set equal
+(`_held_images`): the rules or an author's `at_least` can place images
+apart, and where the routing fits there no room would even them
+(`PlacedImagesTest`). Each gap of a set that the layout lets widen stands
+as wide as the widest of the set, or, where the layout pins one, as the
+pinned one is placed, which then holds the others: the room holds them so,
+so that where one needs more no room fits, and the error notes which gaps
+it holds to a pinned one, to let both widen (`PinnedImageTest`). `draw`
+refuses a set whose pinned gaps are placed at different widths, and a gap
+that the layout lets widen which the rules or the author's `at_least`
+place wider than its pinned image, as neither can stand as its images do.
+No declaration pairs gaps between frames, as `expand` refuses symmetry
 across frames. The gaps so grow in steps, each the least that a try's
-constraints need, or the widest of its images'; where the routing first
-fits they needn't be the least at which it would: with second cuts, the
-least for the axes along which the lowering stands them, not for every
-axis, though on the StrongARM and the preamplifier the gaps are the
-least at which the lowering draws every via of theirs two cuts. A
-construction fails where no gaps fit, or only gaps that the layout pins,
-saying what can't hold whatever the gaps or which pinned gap needs room. A
-number stays pinned, as it was, so that a sweep's variant of gaps that
-don't fit fails, saying what room it needs, rather than drawing as another
-under its name. Nothing drawn before the routing is left behind: the
-layout refuses to place the rows again then, and the lowering refuses the
-rows as they stood before it placed them again (`DrawnGraph.native`,
-`layout.native_rows` give them as drawn). Tap rails span native diffusion.
-Where frames of rows stand side by side (`Layout.place_frames`), each
-frame's gaps between its rows are its own, stated and widened so, and the
-gaps between the frames are stated alike, every one `auto` where none are
-stated. The lowering frees those that the layout lets widen as it frees
-the rows', each at least as placed, the pinned held, and where any gap
-widens, the layout places every frame again: each at its new height,
-aligned as stated, every row's x within its frame kept, and each frame as
-far from the one before as the gap that the room found (where pinned, as
-stated) or as the rules between their shapes at those heights ask, the
-frame moving across as a whole; the lowering solves again there. A gap
-between rows wider than placed keeps every rule that kept the rows apart;
-one between frames needn't, as which shapes face each other across it
-changes as the frames' rows widen (`frame_cases.py`'s WIDE, whose second
-stage comes to face a wide resistor), so the room's gaps between frames
-are least values for placing the frames again, which may stand further
-apart, and where the routing first fits needn't be the least at which it
-would, as between rows. So too a pinned gap between frames is what the
-rules ask at the frames' heights where that is more than stated, and may
-narrow when they are placed again, a frame beyond it moving nearer, as a
-stated gap draws what the same gap derived draws. Every gap that the
-layout lets widen only grows, each at least as placed, and each placement
-widens one, so the placements can't cycle, and they are bounded (the
-lowering's 8, `draw`'s attempts). The current mirror and its framework
-specimen's M3 collector validate the public boundary on both PDKs, and the
-mirror bank's rows with a dummy at each end; `frame_cases.py`'s frames,
-whose rows' gaps and the gaps between which widen, on both PDKs.
-*Rejected:* numbers as lower bounds, which proposals/routing_pictures.md's
-gap 19 first proposed; numbers as the normal form (an author would find by
-trial what the lowering derives);
+constraints need; where the routing first fits they needn't be the least
+at which it would: with second cuts, the least for the axes along which
+the lowering stands them, not for every axis, though on the StrongARM and
+the preamplifier the gaps are the least at which the lowering draws every
+via of theirs two cuts. A construction fails where no gaps fit, or only
+gaps that the layout pins, saying what can't hold whatever the gaps or
+which pinned gap needs room. A number stays pinned, as it was, so that a
+sweep's variant of gaps that don't fit fails, saying what room it needs,
+rather than drawing as another under its name. Nothing drawn before the
+routing is left behind: the layout refuses to place the rows again then,
+and the lowering refuses the rows as they stood before it placed them
+again (`DrawnGraph.native`, `layout.native_rows` give them as drawn). Tap
+rails span native diffusion. Where frames of rows stand side by side
+(`Layout.place_frames`), each frame's gaps between its rows are its own,
+stated and widened so, and the gaps between the frames are stated alike,
+every one `auto` where none are stated. The lowering frees those that the
+layout lets widen as it frees the rows', each at least as placed, the
+pinned held, and where any gap widens, the layout places every frame
+again: each at its new height, aligned as stated, every row's x within its
+frame kept, and each frame as far from the one before as the gap that the
+room found (where pinned, as stated) or as the rules between their shapes
+at those heights ask, the frame moving across as a whole; the lowering
+solves again there. A gap between rows wider than placed keeps every rule
+that kept the rows apart; one between frames needn't, as which shapes face
+each other across it changes as the frames' rows widen (`frame_cases.py`'s
+WIDE, whose second stage comes to face a wide resistor), so the room's
+gaps between frames are least values for placing the frames again, which
+may stand further apart, and where the routing first fits needn't be the
+least at which it would, as between rows. So too a pinned gap between
+frames is what the rules ask at the frames' heights where that is more
+than stated, and may narrow when they are placed again, a frame beyond it
+moving nearer, as a stated gap draws what the same gap derived draws.
+Every gap that the layout lets widen only grows, each at least as placed,
+and each placement widens one, so the placements can't cycle, and they are
+bounded (the lowering's 8, `draw`'s attempts). The current mirror and its
+framework specimen's M3 collector validate the public boundary on both
+PDKs, and the mirror bank's rows with a dummy at each end;
+`frame_cases.py`'s frames, whose rows' gaps and the gaps between which
+widen, on both PDKs. *Rejected:* numbers as lower bounds, which
+proposals/routing_pictures.md's gap 19 first proposed; numbers as the
+normal form (an author would find by trial what the lowering derives);
 using automatic routing track counts to silently reserve space; the rows'
 offsets as variables of every solve and of the proof, which would hold at
 every gap above the bound rather than at the one drawn; a weighted sum of
@@ -476,16 +488,15 @@ wider, would stand 2260 nm apart derived and 860 nm stated); the rules
 between the frames' shapes as constraints of the room (which shapes they
 hold between depends on the heights that it solves for); a gap widened by
 its own room alone where its images' room is wider (the rows unlike their
-images, above); the room solved with each set of images' gaps equal, for
-now: it may find gaps that are images narrower than the widest of a room
-that is one side's, as the current DAC's picture draws with its inner
-gaps stated at 745 and 995 nm, or 625 and 1115 nm, either side of its
-middle, and every other gap stated as derived, 240 nm less tall than at
-the widest, 745 and 1115 nm, though with the others `auto` it derives
-them wider and draws 54.83 µm tall, 2.01 µm more, so whether such a room
-would draw it shorter is unmeasured; and no block's area needs it yet
-(proposals/framework_feedback.md, "Gaps that widen together take the
-widest of their room, not the least that are images").
+images, above); each of a set widened to the widest that a room which
+holds them apart gives any of them, as !326 drew them: taller than the
+room that holds them equal needs, the current DAC 52.82 µm against
+52.58 µm, and the widest can exceed a latch-up distance that the room
+held, so that placing the rows again refuses where it found a fit; for a
+set with a pinned gap, the check of mirrored rows summing the members'
+shares over its free gaps alone (it would refuse a group whose rows draw
+as their images where the free gap is held, and leave a free gap unlike
+its image where it passes the group).
 
 **A tap row's rail is as tall as `place_rows` states, a choice of native
 placement.** A supply's rail that rows' sources strap to carries their
@@ -1888,7 +1899,8 @@ middle, which only the matching test at that size found. `draw` refuses
 it, naming the group, its rows and the gaps: it sums the members' shares
 below each gap and its images under each declaration, which must be equal,
 taking a declaration that pairs points to keep the gaps within its lines
-images, as the mirror bank's full one does, which `draw` widens together
+images, as the mirror bank's full one does, which `draw` holds equal, a
+pinned one among them holding the others as wide as it is placed
 ("A gap between native rows is pinned, ..."). Where frames stand side by
 side, a gap between a frame's rows moves its rows away from its aligned row
 against every other frame's (those below it where its aligned row stands

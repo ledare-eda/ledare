@@ -136,17 +136,19 @@ DRAWS = {
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
-# them; the array's are their own images top to bottom (SYMMETRY), as draw
-# widens a gap with its images. On sky130A five of them, among the
-# switches' rows, are 320 to 400 nm wider than when every via was one cut,
-# for the second cuts' pads (DRAWS), the one above the array 90 nm
-# narrower, and the array's as they were; on gf180mcuD, the array's middle
-# channel 2830 nm, from 1290 nm, and the switches' gaps wider too. There,
-# with ground's landings two cuts, the rows beside the outer tap rows are
-# 625 nm apart from them and beside the inner ones 745 and 1115 nm, and the
-# outer pairs' channels 955 nm, where with those landings one cut they were
-# 585, 585 and 620 nm; widened by the room alone, the inner ones came to
-# 745 and 995 nm above the middle and 625 and 1115 nm below it.
+# them; the array's are their own images top to bottom (SYMMETRY), as the
+# room that draw widens by holds a gap and its images equal. On sky130A
+# five of them, among the switches' rows, are 320 to 400 nm wider than when
+# every via was one cut, for the second cuts' pads (DRAWS), the one above
+# the array 90 nm narrower, and the array's as they were; on gf180mcuD, the
+# array's middle channel 2830 nm, from 1290 nm, and the switches' gaps
+# wider too. There, with ground's landings two cuts, the rows beside the
+# tap rows are 625 nm from them but the middle pair's, 1115 nm from the
+# inner tap rows, and the outer pairs' channels 955 nm, where with those
+# landings one cut they were 585 and 620 nm; widened by the room alone,
+# the inner gaps came to 745 and 995 nm above the middle and 625 and
+# 1115 nm below it, and to the widest of each and its image, 745 and
+# 1115 nm.
 GAPS = {
     "gf180mcuD": (
         2465,
@@ -157,11 +159,11 @@ GAPS = {
         2800,
         625,
         955,
-        745,
+        625,
         1115,
         2830,
         1115,
-        745,
+        625,
         955,
         625,
     ),

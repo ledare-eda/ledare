@@ -128,7 +128,7 @@ The area ceiling follows the repository's rule for blocks with no
 floorplan: the selected cell's area, rounded up to whole square
 micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 4265 µm² on SKY130, from the rows-engine layout's baselines of 4058 and
-3412 µm² when the limits were set; the picture's cell takes 4241 and
+3412 µm² when the limits were set; the picture's cell takes 4222 and
 3421 µm².
 
 The receiver's range and resistance and these limits are the block's
@@ -152,9 +152,9 @@ The extracted figures are of the routing picture's layout after step 8c
 of the sign-off (proposals/done/signoff.md), before !317's matched first
 via1s and !325's two cuts: cells of 3183 µm² on GF180MCU and 3054 µm²
 on SKY130. Layout compares them with the rows engine's, which it
-replaced. On today's GF180MCU layout, 4241 µm², the post-layout report
-gives the worst DNL as 0.000328 LSB and the driver energy per update as
-0.874 pJ.
+replaced. On today's GF180MCU layout, 4222 µm², the post-layout report
+gives the worst DNL as 0.000326 LSB and the driver energy per update as
+0.873 pJ.
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | --- | ---: | ---: | ---: |
@@ -244,7 +244,11 @@ matching test's 1 %:
 
 The array's rows and tap rows are their own images top to bottom, which
 the picture declares, so that the gaps that the lowering derives keep
-every member's centroid at the array's middle.
+every member's centroid at the array's middle. On GF180MCU they come to
+625, 955, 625, 1115, 2830, 1115, 625, 955 and 625 nm from the top tap
+row down, in a cell 52.58 µm tall, where !326's widest of each gap and
+its image made them 745 nm rather than 625 nm beside the inner tap rows,
+52.82 µm tall.
 
 The picture draws the parameter files' finger counts, a finger a name,
 and refuses others. The source group remains **precise**, as DAC
