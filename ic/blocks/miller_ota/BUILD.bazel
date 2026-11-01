@@ -215,7 +215,7 @@ py_test(
     srcs = ["sky130_overlap_sensitivity_test.py"],
     deps = [
         ":sky130_overlap_sensitivity",
-        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:extracted_marks",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/sweep:sweep_py_pb2",

@@ -31,6 +31,7 @@ from ic.ledare.layout import (
     drc_check,
     eda,
     extracted,
+    extracted_marks,
     gds,
     lvs_check,
     mirror,
@@ -1486,7 +1487,7 @@ ext2spice -o small.spice small
         )
         self.assertEqual(post_layout.lvs.gds_sha256, eda.gds_sha256(self.gds))
         self.assertEqual(
-            eda.extracted_from(post_layout.netlist.read_text()),
+            extracted_marks.extracted_from(post_layout.netlist.read_text()),
             post_layout.lvs.gds_sha256,
         )
 

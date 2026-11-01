@@ -17,7 +17,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import check, drc_check, dummies, eda, gds, lvs_check
+from ic.ledare.layout import (
+    check,
+    drc_check,
+    dummies,
+    eda,
+    extracted_marks,
+    gds,
+    lvs_check,
+)
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.routing.pictures.crossing_cases import CASES, Case
@@ -115,7 +123,7 @@ class CrossingsCheckTest(unittest.TestCase):
                     block.package,
                     drawn,
                 ).read_text()
-                self.assertEqual(eda.naming_error(extracted) or "", "")
+                self.assertEqual(extracted_marks.naming_error(extracted) or "", "")
                 report = check.symmetry_report(
                     pdk, extracted, block.package, spec_class=None
                 )

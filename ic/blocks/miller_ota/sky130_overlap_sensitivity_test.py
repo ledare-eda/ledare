@@ -11,7 +11,7 @@ from unittest.mock import patch
 from google.protobuf import text_format
 
 from ic.blocks.miller_ota import sky130_overlap_sensitivity as tool
-from ic.ledare.layout import extracted
+from ic.ledare.layout import extracted_marks
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sweep import sweep_pb2
@@ -29,7 +29,7 @@ class OverlapSensitivityTest(unittest.TestCase):
         result, lines, capacitance = tool.without_overlap(source)
         self.assertEqual(lines, removed)
         self.assertAlmostEqual(capacitance / 1e-15, 6.5)
-        self.assertIsNone(extracted.eda.extracted_from(result))
+        self.assertIsNone(extracted_marks.extracted_from(result))
         self.assertIn("Unverified sensitivity", result)
         for line in retained:
             self.assertIn(line, result)

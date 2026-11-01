@@ -307,19 +307,6 @@ class DevicePointsTest(unittest.TestCase):
             [("X0", -8980, 8590), ("X1", 150, 100), ("X2", 250, 100)],
         )
 
-    def test_points_are_read_from_the_netlist(self) -> None:
-        spice = (
-            f"* ledare: extracted from the GDS with sha256 {'0' * 64}\n"
-            "* ledare: device X4 at -9820 17420\n"
-            "* ledare: device X10 at 0 5\n"
-            "X4 a b c d nfet\n"
-        )
-        self.assertEqual(
-            eda.device_points(spice), {"X4": (-9820, 17420), "X10": (0, 5)}
-        )
-        with self.assertRaisesRegex(ValueError, "not a device's point"):
-            eda.device_points("* ledare: device X4 on -9820 17420\n")
-
 
 if __name__ == "__main__":
     unittest.main()

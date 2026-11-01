@@ -386,6 +386,7 @@ py_library(
     name = "eda",
     srcs = ["eda.py"],
     deps = [
+        ":extracted_marks",
         ":names",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -543,10 +544,22 @@ py_test(
 )
 
 py_library(
+    name = "extracted_marks",
+    srcs = ["extracted_marks.py"],
+)
+
+py_test(
+    name = "extracted_marks_test",
+    size = "small",
+    srcs = ["extracted_marks_test.py"],
+    deps = [":extracted_marks"],
+)
+
+py_library(
     name = "extracted",
     srcs = ["extracted.py"],
     deps = [
-        ":eda",
+        ":extracted_marks",
         ":lvs_report_py_pb2",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -690,6 +703,7 @@ py_library(
     deps = [
         ":calibration",
         ":eda",
+        ":extracted_marks",
         ":mirror",
         ":operating_point",
         ":symmetry_report_py_pb2",
@@ -901,7 +915,7 @@ py_library(
     deps = [
         ":cells",
         ":dummies",
-        ":eda",
+        ":extracted_marks",
         ":fingers",
         ":names",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -1145,6 +1159,7 @@ py_test(
             ":check",
             ":eda",
             ":extracted",
+            ":extracted_marks",
             ":gds",
             ":layout",
             ":mirror",

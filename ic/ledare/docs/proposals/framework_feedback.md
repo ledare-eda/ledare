@@ -1998,21 +1998,6 @@ history.
   report action's arguments; the voltage check's readers (done/signoff.md,
   step 6) are its first users.
 
-- **An edit of eda.py reruns every spec check's planning and reports**
-  (!277). The spec checks' runner reads the extracted netlist's marks,
-  `extracted_from`, `naming_error` and `device_points`, from eda.py
-  (through extracted.py and places.py), which also runs DRC, LVS and
-  extraction, so a change to how a deck runs, as step 4's antenna check
-  in `pdk_drc`, reruns every spec check's planning and reports. On three
-  blocks, !277's edits of eda.py and of the reports' proto, either of
-  which would have, reran 336 planning actions (1170 s at a load under
-  20) and 12 reports, none of whose outputs changed, and no simulation.
-  An edit of a check's report no longer does: !277 moved LVS's report,
-  which the runner reads, into a file of its own
-  (decisions/verification.md, "A report is in a file that only its
-  readers load"). *Proposal:* the
-  extracted netlist's marks, which extract.py writes and the runner
-  reads, in a module of their own that eda.py imports.
 - **An action's CPU time is in no log** (!277, !313). Measuring what
   making the checks report actions cost took `--run_under=/usr/bin/time`
   for the tests, and for the actions their command lines from `bazel

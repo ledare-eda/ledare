@@ -42,6 +42,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     calibration,
     eda,
+    extracted_marks,
     mirror,
     operating_point,
     symmetry_report_pb2,
@@ -203,7 +204,7 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
     to find, as its planning does."""
     pdk = pdk_lib.load(args.pdk)
     spice = Path(args.extracted).read_text()
-    problem = eda.naming_error(spice)
+    problem = extracted_marks.naming_error(spice)
     if problem is not None:
         raise ValueError(
             f"The extracted netlist doesn't name its nets as the schematic does: {problem}"
@@ -256,7 +257,7 @@ def plan_symmetry(args: argparse.Namespace) -> bool:
     pdk = pdk_lib.load(args.pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     spice = Path(args.extracted).read_text()
-    problem = eda.naming_error(spice)
+    problem = extracted_marks.naming_error(spice)
     if problem is not None:
         raise ValueError(problem)
     instance = (

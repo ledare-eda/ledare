@@ -987,6 +987,23 @@ by 2 %; simulating the StrongARM takes 5 times as long (a transient: 1.1 s
 against 0.2 s). Extraction is a build action, so its netlist is cached and
 can be looked at (`bazel-bin/.../name_<pdk>_extracted.spice`).
 
+**An extracted netlist's marks live apart from the EDA tool runners.**
+`layout/extracted_marks.py` owns the comment prefixes and their readers,
+`extracted_from`, `naming_error` and `device_points`. `eda.extract_parasitics`
+writes them; `extracted.py` and `places.py` read them without importing
+eda.py, so an edit of how DRC, LVS or extraction runs doesn't rerun the
+spec checks' planning and reports when the extracted netlist and LVS
+report stay the same. `//ic/ledare/spec:extracted_marks_imports_test` holds
+that boundary in the runner's and the readers' runfiles. The SPICE comment
+format and its checks are unchanged ("Post-layout results need a layout
+that passes LVS", "An extracted netlist says where each transistor is"
+and "Nets are extracted with only the pins labelled, then renamed").
+*Rejected:* keeping the readers in eda.py, as before (an edit of a deck's
+runner reran every spec check's planning and reports, 336 planning actions
+and 12 reports on three blocks at !277, with no changed output);
+re-exporting the readers through eda.py (callers would still load the tool
+runners).
+
 **Post-layout netlists of hierarchical layouts are extracted flat.** The
 cells are flattened (`eda._flat`) before extraction with resistance, so that
 the capacitance and resistance of a wire don't depend on which cell it is
@@ -1248,8 +1265,8 @@ that the netlist's devices are on, before the nets are named. So
 by its model and its nodes (devices on the same four nodes, in parallel,
 are paired in order), and writes its point in nm as a comment line after
 the GDS's hash: `* ledare: device X4 at -9820 17420`
-(`eda.device_points`). `places.extracted` finds each device's channel in
-the drawn cell, the finger whose channel holds its point, and takes that
+(`extracted_marks.device_points`). `places.extracted` finds each device's
+channel in the drawn cell, the finger whose channel holds its point, and takes that
 finger's place, after checking that the finger is of the schematic
 device on the device's nets. A device in no channel, two devices in one,
 a device of other nets than its channel's device, a device without a
@@ -1330,8 +1347,8 @@ its labels. A net without a match, two nets at one location, or two nets with
 one name (a net in pieces that aren't connected) is an error. So is a net
 that `names.check` finds on the wrong devices, but it doesn't fail the
 extraction: the netlist keeps Magic's names and says why
-(`eda.naming_error`), and the post-layout and symmetry tests fail with it.
-A layout that doesn't pass LVS rarely has the schematic's nets, and its
+(`extracted_marks.naming_error`), and the post-layout and symmetry tests
+fail with it. A layout that doesn't pass LVS rarely has the schematic's nets, and its
 post-layout check fails saying that it doesn't pass LVS, as before, rather
 than with the names. Post-layout
 results stayed the same, to the last digit, for the inverter, the buffer and

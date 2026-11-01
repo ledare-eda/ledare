@@ -17,7 +17,7 @@ import gdstk
 from python.runfiles import runfiles
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import names
+from ic.ledare.layout import extracted_marks, names
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -29,15 +29,6 @@ _MARK = "LEDARE"
 # are made: Magic writes a cell's time into its .ext file, which would then
 # differ from one extraction to the next.
 _GDS_TIMESTAMP = datetime.datetime(2000, 1, 1)
-
-# The first line of an extracted netlist, which says which GDS it is of.
-_EXTRACTED_FROM = "* ledare: extracted from the GDS with sha256 "
-# The lines of the problem with an extracted netlist's names, after
-# _EXTRACTED_FROM's (see `naming_error`).
-_UNNAMED = "* ledare: not named as the schematic: "
-# A line per transistor of an extracted netlist, with a point of its
-# channel (see `device_points`): "* ledare: device X4 at -9820 17420".
-_DEVICE = "* ledare: device "
 
 
 class ToolError(RuntimeError):
@@ -63,44 +54,6 @@ def gds_sha256(gds: Path) -> str:
     """The SHA-256 of the file `gds`, in hex, which ties an LVS report and an
     extracted netlist to the layout they are of."""
     return hashlib.sha256(gds.read_bytes()).hexdigest()
-
-
-def extracted_from(spice: str) -> str | None:
-    """The `gds_sha256` of the GDS that the netlist `spice` was extracted from
-    by `extract_parasitics`, or None if it doesn't say."""
-    first = spice.split("\n", 1)[0]
-    return (
-        first.removeprefix(_EXTRACTED_FROM)
-        if first.startswith(_EXTRACTED_FROM)
-        else None
-    )
-
-
-def naming_error(spice: str) -> str | None:
-    """Why the netlist `spice` from `extract_parasitics` doesn't name its
-    nets as the schematic does, or None if it does."""
-    problem = [
-        line.removeprefix(_UNNAMED)
-        for line in spice.splitlines()[1:]
-        if line.startswith(_UNNAMED)
-    ]
-    return "\n".join(problem) if problem else None
-
-
-def device_points(spice: str) -> dict[str, tuple[int, int]]:
-    """A point of each transistor's channel in the netlist `spice` from
-    `extract_parasitics`, in nm in the layout's cell, by the device's name
-    ("X4"): where Magic says it is (see `_points`). Every finger is a
-    device of the extracted netlist, so the points say where its fingers
-    are, which ic/ledare/layout/places.py finds in the drawn cell."""
-    found: dict[str, tuple[int, int]] = {}
-    for line in spice.splitlines():
-        if line.startswith(_DEVICE):
-            name, at, x, y = line.removeprefix(_DEVICE).split()
-            if at != "at":
-                raise ValueError(f"not a device's point: {line}")
-            found[name] = (int(x), int(y))
-    return found
 
 
 def _points(spice: str, res_ext: str, um_per_unit: float) -> list[tuple[str, int, int]]:
@@ -922,7 +875,8 @@ def extract_parasitics(
 ) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell,
-    after a comment that records the GDS's hash (see `extracted_from`).
+    after a comment that records the GDS's hash
+    (see `extracted_marks.extracted_from`).
 
     A layout with subcells is extracted flat, so that the capacitance and
     resistance of wires is the same wherever in the hierarchy they are.
@@ -947,14 +901,14 @@ def extract_parasitics(
     module, see `dummies.by_module`).
 
     If the nets can't be named, the netlist has Magic's names and says why
-    (`naming_error`), rather than this failing: a layout that doesn't pass
-    LVS rarely has the schematic's nets, and its post-layout test reports
-    LVS first.
+    (`extracted_marks.naming_error`), rather than this failing: a layout that
+    doesn't pass LVS rarely has the schematic's nets, and its post-layout
+    test reports LVS first.
 
     Every finger is a transistor of its own in the netlist, and a comment
     line after the GDS's hash says where a point of each one's channel is
-    (`device_points`), from Magic's .res.ext file, so that a gradient
-    across the layout can shift each finger by its place (see
+    (`extracted_marks.device_points`), from Magic's .res.ext file, so that a
+    gradient across the layout can shift each finger by its place (see
     ic/ledare/layout/places.py).
     """
     gds_hash = gds_sha256(gds)
@@ -1005,7 +959,7 @@ puts "{_MARK} SCALE [cif scale out]"
     if scale is None or not res_ext.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
     points = "".join(
-        f"{_DEVICE}{name} at {x} {y}\n"
+        f"{extracted_marks.DEVICE}{name} at {x} {y}\n"
         for name, x, y in _points(netlist.read_text(), res_ext.read_text(), scale)
     )
     named = workdir / "names"
@@ -1033,8 +987,12 @@ puts "{_MARK} SCALE [cif scale out]"
         if schematic is not None:
             names.check(spice, schematic, extracted_cells(pdk), dummies)
     except names.NamesError as error:
-        problem = "".join(f"{_UNNAMED}{line}\n" for line in str(error).splitlines())
-    netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n{problem}{points}" + spice)
+        problem = "".join(
+            f"{extracted_marks.UNNAMED}{line}\n" for line in str(error).splitlines()
+        )
+    netlist.write_text(
+        f"{extracted_marks.EXTRACTED_FROM}{gds_hash}\n{problem}{points}" + spice
+    )
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:
         raise ToolError(
