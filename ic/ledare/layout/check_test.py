@@ -119,28 +119,6 @@ ground        [─║─── s ───────────────�
 bottom          ↓                           ↓     ↓
 """
 
-# STAGE, but g's and y's pins only G's and Y's top wires. With g's pin the
-# whole strap, on sky130A, Magic's extraction with resistor networks gave
-# g 0.80 fF to s, and the extraction without them 0.62 fF, which
-# test_extraction_keeps_every_nets_capacitance finds; the straps of
-# inverter_case.py do so too (vdd's 0.90 against 0.80 fF to vss). With
-# y's pin the whole strap and its vias two cuts, it gave y 1.09 fF to s
-# against 1.02 fF on gf180mcuD, and 1.38 against 1.30 fF on sky130A; with
-# them one cut, the two extractions agree. Why is yet to be found.
-CHAIN = """
-                G               X           Y     S
-top             ↑                           ↑     ↑
-                ║@g                         ║@y   ║@s↕
-                •━━━━• g.g↑     • x.g↑      ║     ║
-                ║               ║           ║     ║
-nmos          [ ║     s.sd↓     ║        ]  ║     ║  # M1 M2
-                ║  x.sd↓ •━━━━━━•           ║     ║
-                ║                 y.sd↓ •━━━•     ║
-ground        [─║─── s ──────────────────]──║─────•
-                ║                           ║     ║
-bottom          ↓                           ↓     ↓
-"""
-
 # A mirror's M1 and M2 over a tap: M1's drain x on the gates, which no
 # port's pin joins.
 MIRROR = """
@@ -214,15 +192,10 @@ def _one(layout: Layout) -> None:
     _draw(layout, ONE, row("M1", name="nmos", sd="down"), tap("s", name="ground"))
 
 
-def _stage(layout: Layout, picture: str = STAGE) -> None:
-    """M1 and M2 over their tap, routed from `picture`."""
+def _stage(layout: Layout) -> None:
+    """M1 and M2 over their tap, routed from `STAGE`."""
     rows = (row("M1 M2", name="nmos", sd="down"), tap("s", name="ground"))
-    _draw(layout, picture, *rows)
-
-
-def _chain(layout: Layout) -> None:
-    """M1 and M2 over their tap, routed from `CHAIN`."""
-    _stage(layout, CHAIN)
+    _draw(layout, STAGE, *rows)
 
 
 def _cell(block: Block, pdk: pdk_lib.Pdk, drawn: Callable[[Layout], None]) -> Cell:
@@ -476,6 +449,16 @@ def _capacitances(spice: str) -> dict[frozenset[str], float]:
             nets = frozenset(_net(node) for node in words[1:3])
             capacitances[nets] = capacitances.get(nets, 0.0) + femtofarads
     return capacitances
+
+
+def _records(ext: str, kind: str) -> list[list[str]]:
+    """The records of kind `kind` (`node`, `port`, `rnode`, ...) of one of
+    Magic's .ext or .res.ext files, each as its words, names unquoted."""
+    return [
+        [word.strip('"') for word in line.split()]
+        for line in ext.splitlines()
+        if line.split()[:1] == [kind]
+    ]
 
 
 def _resistors(spice: str) -> list[tuple[str, str, float]]:
@@ -914,17 +897,23 @@ ext2spice -o {netlist}
         eda.run_magic(self.magic, self.pdk, script, workdir)
         return netlist.read_text()
 
-    def test_extraction_keeps_every_nets_capacitance(self) -> None:
-        """Every net has the capacitances with its resistor network that it
-        has without: one without a label (x, from M1's drain to M2's gate),
-        whose network replaces it, and those with one."""
+    def _strap(self) -> Block:
+        """M1's drain x on M2's gate, as STAGE draws them."""
         netlist = Netlist()
         core = self.pdk.device_class("core")
         nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
         netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
-        block = netlist.build("chain", [inp("g"), out("y"), ground("s")])
-        gds = self._write(_cell(block, self.pdk, _chain), "chain.gds")
+        return netlist.build("strap", [inp("g"), out("y"), ground("s")])
+
+    def test_extraction_keeps_every_nets_capacitance(self) -> None:
+        """Every net has the capacitances with its resistor network that it
+        has without: one without a label (x, from M1's drain to M2's gate),
+        whose network replaces it, and those with one, among them g's and
+        y's pins, straps that Magic's tiles split (see
+        test_extraction_keeps_a_pins_nodes_within_their_tiles)."""
+        block = self._strap()
+        gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
         workdir = self.directory / "pex"
         spice = eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
@@ -941,39 +930,74 @@ ext2spice -o {netlist}
                 with_resistance[nets], value, delta=1e-3 * value, msg=sorted(nets)
             )
 
-    def test_extraction_of_a_strap_pins_capacitance(self) -> None:
-        """As test_extraction_keeps_every_nets_capacitance, but g's pin a
-        strap from the cell's bottom edge to its top (STAGE), as the
-        blocks' supplies are. On gf180mcuD g keeps its capacitance to s
-        with its network. On sky130A it doesn't, unexplained
-        (proposals/framework_feedback.md, "On sky130A, a full-height strap
-        extracts more coupling with resistor networks than without"): about
-        0.80 fF with networks against 0.62 fF without, which this pins
-        between 1.1 and 1.5 times, so that it fails once that is fixed, or
-        if it grows."""
-        netlist = Netlist()
-        core = self.pdk.device_class("core")
-        nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
-        netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
-        netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
-        block = netlist.build("strap", [inp("g"), out("y"), ground("s")])
+    def test_extraction_keeps_a_pins_nodes_within_their_tiles(self) -> None:
+        """A pin over more than one of Magic's tiles of its layer, as a
+        strap from the cell's bottom edge to its top is where a via's pad or
+        a branch splits it (STAGE's s's and y's, and g's on sky130A), gets a
+        node of its net's resistor network in each, within the tile (Magic
+        is patched for this: extresist_port_in_tile.patch in tools/magic).
+        Unpatched, all of them were at the pin's lower left corner, outside
+        every tile that doesn't hold it, where a node could take a negative
+        share of its tile's area, and so of the net's capacitance to the
+        substrate; ext2spice then left the pin's nodes out where they added
+        up to less than none (decisions/verification.md, "A pin's nodes in
+        its net's resistor network are within their tiles"). So each pin's
+        nodes are within its rectangle, at more than one point for a pin
+        over several tiles, and no node of a network has negative
+        capacitance; test_extraction_keeps_every_nets_capacitance checks
+        that every net keeps its capacitance."""
+        block = self._strap()
         gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
-        spice = eda.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "strap_pex"
+        workdir = self.directory / "strap_pex"
+        eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+        ext = (workdir / f"{block.name}.ext").read_text()
+        rnodes = _records((workdir / f"{block.name}.res.ext").read_text(), "rnode")
+        self.assertEqual([words for words in rnodes if float(words[3]) < 0], [])
+        split = set()
+        for _, pin, _, *corners, _ in _records(ext, "port"):
+            x0, y0, x1, y1 = map(int, corners)
+            points = {(int(w[4]), int(w[5])) for w in rnodes if w[1] == pin}
+            for x, y in points:
+                self.assertTrue(x0 <= x <= x1 and y0 <= y <= y1, (pin, x, y))
+            if len(points) > 1:
+                split.add(pin)
+        expected = {"sky130A": {"g", "s", "y"}, "gf180mcuD": {"s", "y"}}[PDK]
+        self.assertEqual(split, expected, "pins with nodes at more than one point")
+
+    def test_extraction_writes_capacitances_to_six_digits(self) -> None:
+        """ext2spice writes a capacitance to six significant digits at
+        least, where it wrote five decimals of femtofarads: unpatched, it
+        wrote this test's 0.3 aF and 0.45 aF as 0 and its 5.05516 aF as
+        0.00506f. A resistor network shares out its net's capacitance to the
+        substrate over its nodes, many of them alike, and their rounding
+        added up (Magic is patched for this: ext2spice_small_values.patch in
+        tools/magic). A .ext file of Ledare's own, of two nodes with 0.45 aF
+        and 5.05516 aF to the substrate and 0.3 aF between them, which
+        ext2spice reads alone."""
+        workdir = self.directory / "small_values"
+        workdir.mkdir()
+        (workdir / "small.ext").write_text(
+            f"tech {self.pdk.name}\n"
+            'port "a" 0 0 0 10 10 m1\n'
+            'port "b" 1 100 0 110 10 m1\n'
+            'node "a" 0 0.45 0 0 m1\n'
+            'node "b" 0 5.05516 100 0 m1\n'
+            'cap "a" "b" 0.3\n'
         )
-        with_resistance = _capacitances(spice.read_text())
-        without = _capacitances(self._lumped(gds, self.directory / "strap_c"))
-        pair = frozenset(("g", "s"))
-        if self.pdk.name == "sky130A":
-            ratio = with_resistance[pair] / without[pair]
-            self.assertGreater(ratio, 1.1, "the strap's extraction agrees now")
-            self.assertLess(ratio, 1.5, "the strap's extraction differs more")
-        else:
-            # 0.54992 fF with networks and 0.54993 fF without, as measured;
-            # Magic's capacitances with resistance differ in the fifth digit.
-            self.assertAlmostEqual(
-                with_resistance[pair], without[pair], delta=1e-3 * without[pair]
-            )
+        script = """
+ext2spice format ngspice
+ext2spice cthresh 0
+ext2spice -o small.spice small
+"""
+        eda.run_magic(self.magic, self.pdk, script, workdir)
+        self.assertEqual(
+            _capacitances((workdir / "small.spice").read_text()),
+            {
+                frozenset(("a", "b")): 0.0003,
+                frozenset(("a", "0")): 0.00045,
+                frozenset(("b", "0")): 0.00505516,
+            },
+        )
 
     def test_nets_of_narrow_transistors_get_networks(self) -> None:
         """A net without a label between transistors less than twice as wide

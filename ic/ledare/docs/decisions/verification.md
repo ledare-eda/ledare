@@ -1023,11 +1023,12 @@ largest node. Correcting it made the inverter's post-layout delay 7 %
 shorter on both PDKs and the StrongARM's decision time on GF180MCU 22 %
 shorter; most of what had been attributed to wire resistance was the
 doubled coupling. A test checks that every net has the same capacitances
-with its network as without, labelled or not, in the same extraction:
-Magic's extraction for resistance fills the substrate with p-well, which on
-SKY130 gives "li" over each diffusion contact 1.3 aF to the substrate that
-extraction without resistance leaves out (1.5 to 2 % of the capacitance of
-the drains of the test's 4 um transistors).
+with its network as without, labelled or not, pins over several tiles too
+(below), in the same extraction: Magic's extraction for resistance fills
+the substrate with p-well, which on SKY130 gives "li" over each diffusion
+contact 1.3 aF to the substrate that extraction without resistance leaves
+out (1.5 to 2 % of the capacitance of the drains of the test's 4 um
+transistors).
 *Rejected:* correcting Magic's netlist afterwards, from its .ext and .res.ext
 files, which Ledare did at first, in Python (it relied on file formats and
 node names that Magic doesn't document and could change in any release; it
@@ -1036,6 +1037,59 @@ time by 0.2 % and took twice as long to simulate); spreading coupling over
 the networks' nodes in the patch (Magic would have to keep every network
 until the end of a cell); labelling every net (no net would lose its
 capacitance, but coupling would still count twice).
+
+**A pin's nodes in its net's resistor network are within their tiles.** A
+pin that covers more than one of Magic's tiles of its layer, as a strap
+does where a via's pad or a branch splits it, gets a node of its net's
+network in each tile, and Magic 8.3.685 put every one at the pin's lower
+left corner (`ResAddPortFunc`), outside every tile that doesn't hold it. A
+node outside its tile takes a negative share of the tile's area
+(`ResCalcNorthSouth`, `ResCalcEastWest`), and so of the net's capacitance
+to the substrate, which the network shares out by area; where a pin's
+nodes, one node of the netlist, added up to less than none, ext2spice,
+which writes no capacitor that isn't above its threshold, left them out,
+and the net had that much more capacitance to the substrate with its
+network than without: the voltage divider's `vin` on gf180mcuD 2.02 fF to
+`vss` against 0.92 fF. Ledare's Magic is patched
+(`tools/magic/extresist_port_in_tile.patch`): each tile's node of a pin is
+at the point of the tile nearest the pin's corner, so that a net's
+capacitance doesn't depend on where Magic's tiles split its pin. The
+resistance from a pin to a device's terminal changes too, by up to 9.7 Ω
+(the mirror bank's `outb` on sky130A), and is kept: a node within its tile
+is the more faithful network, its resistors spanning the tile's own metal,
+where a resistor from a node outside the tile spanned metal that the other
+tiles counted again. Tests check that every net of a layout with straps
+keeps its capacitance with its network, and that its pins' nodes are
+within their rectangles, none with negative capacitance. *Rejected:*
+`ext2spice cthresh` below 0 (it writes the pin's negative capacitor,
+−0.18 fF in the strap fixture, and one of 0 F at every node of the
+substrate's network); each pin shrunk to a square at its lower left end in
+the copy extracted with resistance (`eda._flat`; it stands the pin at its
+strap's end, 2.3 Ω further from the divider's `vin` on sky130A, and fails
+where a via's pad splits the square); correcting the netlist afterwards
+(as for capacitance, above); leaving it (a net's capacitance would depend
+on where Magic's tiles split its pin).
+
+**Extracted capacitances are written to six significant digits at least.**
+ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so
+Magic 8.3.685 kept 3 significant digits of a capacitance of 1 to 10 aF,
+written in femto, and wrote one under 1 aF as 0. A resistor network shares
+out its net's capacitance to the substrate over many nodes alike, so the
+rounding added up rather than cancelling: the Miller OTA's `ibias` on
+sky130A had 0.096 fF to `vss` with its network against 0.152 fF without.
+Ledare's Magic is patched (`tools/magic/ext2spice_small_values.patch`): a
+value keeps 5 decimals but takes more where it needs them for 6
+significant digits, a value from 1e-21 up to 1e-18 is written in femto
+too, and a value under 1e-21 is written as 0. With both patches, a net's
+capacitances with its network are those without, to the fifth digit. Every
+netlist changes, as each has capacitances under 1 fF. A test has ext2spice
+write a `.ext` file of Ledare's own with capacitances under 1 aF and of
+5.05516 aF. *Rejected:* `%.6g` (a value under 1e-4 of its unit would be
+written with an exponent, `4.5e-05f`, for each reader of the netlists to
+parse); writing only the values under 1 aF with their digits (the rounding
+of 1 to 10 aF would stay: 1.78 aF more to `vss` on the Miller OTA's `vdd`
+on sky130A); leaving it (the loss grows with a network's nodes, not with
+its capacitance).
 
 **Extraction gives the same netlist in every run.** Magic 8.3.685 wrote
 different files from the same layout from one run to the next (upstream

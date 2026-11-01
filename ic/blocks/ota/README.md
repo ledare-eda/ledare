@@ -308,7 +308,7 @@ Before and after layout, the worst case over each test's conditions:
 |---|---|---|---|---|---|
 | DC gain | 31.51 dB | 31.52 dB | 35.35 dB | 35.35 dB | 30 dB |
 | Unity-gain frequency of the loop (100 fF) | 250.2 MHz | 238.7 MHz | 218.4 MHz | 207.2 MHz | 219 MHz, 194 MHz |
-| Phase margin of the loop | 79.6° | 78.1° | 75.4° | 74.0° | 60° |
+| Phase margin of the loop | 79.6° | 78.1° | 75.4° | 73.9° | 60° |
 | Supply current, highest | 28.27 µA | 28.27 µA | 31.09 µA | 31.09 µA | 33 µA |
 | Offset without mismatch | 7.16 mV | 7.20 mV | -12.99 mV | -12.99 mV | ±15 mV |
 | Output range | 0.459 to 1.505 V | 0.457 to 1.502 V | 1.145 to 2.883 V | 1.145 to 2.882 V | 0.4 to 0.7 of the supply |
