@@ -911,6 +911,21 @@ action).
 
 ## Tools
 
+**Textprotos are formatted by the pinned LLVM toolchain's clang-format,
+in TextProto mode, through `//:format` and `//:format.check`.** The style
+uses two-space indentation and an 80-column limit, reflowing comments and
+aligning adjacent string literals without changing field order or values.
+The language is explicit because clang-format does not recognize `.txtpb`.
+The commands discover tracked and untracked files that Git doesn't ignore,
+or take explicit files and directories, as the other formatters do.
+They honor rules_lint's Git attributes too: `.gitattributes` excludes
+generated `*_golden.txtpb` snapshots, whose entry-per-line form is held by
+layout_library.md, "Golden hashes pin the blocks' layouts".
+*Rejected:* hand formatting (nested comments and adjacent literals drift);
+txtpbfmt (a separate Go toolchain and dependency graph for a language the
+repository's pinned LLVM already formats); protobuf's parse-and-print
+(loses comments).
+
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
 

@@ -11,16 +11,28 @@
 # 3 sigma; fewer, wider fingers weren't swept further. 0.3 um long for
 # gain: 31.5 dB at the worst condition, against 30.6 dB at 0.25 um, for
 # 0.3 % more bandwidth, and 19 dB at 0.15 um.
-input { w { um: 12 } l { um: 0.3 } fingers: 4 }
+input {
+  w { um: 12 }
+  l { um: 0.3 }
+  fingers: 4
+}
 # As short as the pair: 3 um wide, 231 MHz; 2 um, 230 MHz; 2 x 0.4 um,
 # 224 MHz.
-load { w { um: 3 } l { um: 0.3 } fingers: 2 }
+load {
+  w { um: 3 }
+  l { um: 0.3 }
+  fingers: 2
+}
 # The tail takes 27 of the 30 uA, from a short, narrow bias device, as on
 # gf180mcuD: 231 MHz, against 219 MHz with 25 uA (5 uA of bias and a ratio
 # of 5). Its drain is low here, so the tail carries 6 to 15 % less than
 # nine times the bias current over the corners and temperatures: the
 # supply current, which includes the 3 uA of bias, is 25.8 to 28.3 uA.
-bias { w { um: 2 } l { um: 0.5 } fingers: 2 }
+bias {
+  w { um: 2 }
+  l { um: 0.5 }
+  fingers: 2
+}
 tail_ratio: 9
 bias_current { amperes: 3e-6 }
 # Moderate, as the base OTA's: the bandwidth is the target, but the spec
@@ -35,15 +47,15 @@ load_matching: MODERATE
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["out"]
+  nets: [ "out" ]
   why: "two cuts' pads on the pair's via to out can't be proven apart "
-    "from the shapes beside it, and two on the rest break the "
-    "load's same metal, M3/M4's 16.4 % against 1 %"
+       "from the shapes beside it, and two on the rest break the "
+       "load's same metal, M3/M4's 16.4 % against 1 %"
 }
 single_cuts {
-  nets: ["x"]
+  nets: [ "x" ]
   why: "two cuts' pads on the pair's via and the load's gate access to "
-    "x can't be proven apart from the shapes beside them, and two "
-    "on the rest break the load's same metal, M3/M4's 2 % against "
-    "1 %"
+       "x can't be proven apart from the shapes beside them, and two "
+       "on the rest break the load's same metal, M3/M4's 2 % against "
+       "1 %"
 }

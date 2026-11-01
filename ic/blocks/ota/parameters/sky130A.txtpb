@@ -7,17 +7,29 @@
 # transconductance, and the unity-gain frequency, about the same. The large
 # area also keeps the offset from mismatch down. Six fingers, so that both
 # ends are sources and the tail is shared across the layout's axis.
-input { w { um: 12 } l { um: 2 } fingers: 6 }
+input {
+  w { um: 12 }
+  l { um: 2 }
+  fingers: 6
+}
 # 2 um long for a smaller mismatch contribution (the load's offset referred
 # to the input falls with its length); 8 um wide keeps its saturation
 # voltage, and so the output's upper limit, where a 4 um wide load had it.
 # Longer loads load the mirror's node and cost phase margin (3 um long:
 # 70 degrees instead of 77).
-load { w { um: 8 } l { um: 2 } fingers: 4 }
+load {
+  w { um: 8 }
+  l { um: 2 }
+  fingers: 4
+}
 # Two fingers, which the layout puts either side of its axis, sharing
 # their drain; the tail is twice as many of the same fingers, for a ratio
 # that doesn't depend on their size.
-bias { w { um: 4 } l { um: 1 } fingers: 2 }
+bias {
+  w { um: 4 }
+  l { um: 1 }
+  fingers: 2
+}
 # A 20 uA tail from 10 uA of bias.
 # The tail's drain is lower than the diode's, so its current is 10 to 15 %
 # less than twice the bias current here.
@@ -34,12 +46,12 @@ load_matching: MODERATE
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["out"]
+  nets: [ "out" ]
   why: "two cuts on its vias break the load's same metal, M3/M4's "
-    "1.52 % against 1 %"
+       "1.52 % against 1 %"
 }
 single_cuts {
-  nets: ["x"]
+  nets: [ "x" ]
   why: "two cuts on its vias break the load's same metal, M3/M4's "
-    "1.47 % against 1 %"
+       "1.47 % against 1 %"
 }

@@ -1,5 +1,7 @@
 load("@aspect_rules_lint//format:defs.bzl", "format_multirun")
+load("@rules_multirun//:defs.bzl", "command", "multirun")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -24,9 +26,37 @@ py_binary(
     ],
 )
 
-# `bazel run //:format` formats in place; `bazel run //:format.check` checks.
+genrule(
+    name = "clang_format_runfile",
+    srcs = ["@llvm_toolchain//:clang-format"],
+    outs = ["clang_format_runfile.py"],
+    cmd = "echo 'CLANG_FORMAT_RUNFILE = \"$(rlocationpath @llvm_toolchain//:clang-format)\"' > $@",
+)
+
+py_binary(
+    name = "textproto_format",
+    srcs = [
+        "textproto_format.py",
+        ":clang_format_runfile",
+    ],
+    data = ["@llvm_toolchain//:clang-format"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "textproto_format_test",
+    size = "small",
+    srcs = ["textproto_format_test.py"],
+    data = [":textproto_format"],
+    deps = [
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# rules_lint's language dispatch does not include .txtpb files.
 format_multirun(
-    name = "format",
+    name = "code_format",
     python = ":ruff_format",
     python_check_args = ["check"],
     python_fix_args = ["fix"],
@@ -44,3 +74,32 @@ format_multirun(
         "-warnings=all",
     ],
 )
+
+# `bazel run //:format` formats in place; `bazel run //:format.check` checks.
+[
+    command(
+        name = "textproto" + suffix,
+        arguments = [mode],
+        command = ":textproto_format",
+    )
+    for suffix, mode in [
+        ("", "fix"),
+        (".check", "check"),
+    ]
+]
+
+[
+    multirun(
+        name = "format" + suffix,
+        commands = [
+            "code_format" + suffix,
+            "textproto" + suffix,
+        ],
+        jobs = 2,
+        keep_going = True,
+    )
+    for suffix in [
+        "",
+        ".check",
+    ]
+]

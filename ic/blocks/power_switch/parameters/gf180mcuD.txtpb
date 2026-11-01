@@ -4,7 +4,11 @@
 # 250 um of PMOS, 50 fingers 5 um wide, which drop 21.0 mV at the worst
 # condition before layout, of the 29.7 mV that the spec allows, leaving
 # the rest to the wiring (README.md, "Spec").
-header { w { um: 250 } l { um: 0.28 } fingers: 50 }
+header {
+  w { um: 250 }
+  l { um: 0.28 }
+  fingers: 50
+}
 
 # The supplies' wires on m2 and m3 and the rail that the sources strap to,
 # which carry the domain's current, and the arrays of cuts where they meet:

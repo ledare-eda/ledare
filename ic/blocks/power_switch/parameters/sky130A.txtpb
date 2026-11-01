@@ -7,7 +7,11 @@
 # as at 0.15 um the switch leaks 104 uA into the sleeping domain at the
 # fast corner and 125 C, ten times what its requirements allow; at 0.18 um
 # it leaks 5.62 uA (README.md, "Spec").
-header { w { um: 600 } l { um: 0.18 } fingers: 120 }
+header {
+  w { um: 600 }
+  l { um: 0.18 }
+  fingers: 120
+}
 
 # The supplies' wires on m2 and m3 and the rail that the sources strap to,
 # which carry the domain's current, and the arrays of cuts where they meet:

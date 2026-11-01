@@ -9,5 +9,8 @@ tests: "test_operating_point"
 tests: "test_recovery"
 tests: "test_bias_headroom"
 tests: "test_area"
-variants { name: "replica_long_bias" parameters: "bias { w { um: 16 } l { um: 1 } }" }
+variants {
+  name: "replica_long_bias"
+  parameters: "bias { w { um: 16 } l { um: 1 } }"
+}
 variants { name: "chosen_replica" }

@@ -17,7 +17,7 @@ bottom_units: 1
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["vss"]
+  nets: [ "vss" ]
   why: "two cuts on the body's landing make the divider 80.16 um^2, "
-    "past the 80 um^2 that its requirements allow"
+       "past the 80 um^2 that its requirements allow"
 }

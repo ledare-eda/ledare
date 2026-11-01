@@ -23,9 +23,24 @@ axes {
   values { name: "r120" parameters: "rz_length { um: 5.270 }" }
 }
 axes {
-  values { name: "c80" parameters: "cc_width { um: 17.440 } cc_length { um: 17.440 }" }
-  values { name: "c90" parameters: "cc_width { um: 18.500 } cc_length { um: 18.500 }" }
-  values { name: "c100" parameters: "cc_width { um: 19.5 } cc_length { um: 19.5 }" }
-  values { name: "c110" parameters: "cc_width { um: 20.450 } cc_length { um: 20.450 }" }
-  values { name: "c120" parameters: "cc_width { um: 21.360 } cc_length { um: 21.360 }" }
+  values {
+    name: "c80"
+    parameters: "cc_width { um: 17.440 } cc_length { um: 17.440 }"
+  }
+  values {
+    name: "c90"
+    parameters: "cc_width { um: 18.500 } cc_length { um: 18.500 }"
+  }
+  values {
+    name: "c100"
+    parameters: "cc_width { um: 19.5 } cc_length { um: 19.5 }"
+  }
+  values {
+    name: "c110"
+    parameters: "cc_width { um: 20.450 } cc_length { um: 20.450 }"
+  }
+  values {
+    name: "c120"
+    parameters: "cc_width { um: 21.360 } cc_length { um: 21.360 }"
+  }
 }

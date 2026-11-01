@@ -4,10 +4,18 @@
 # The mirror bank's starting point, at the same current density. The
 # sweep and the DAC's own linearity/compliance tests check the addition
 # of the steering switches rather than importing the bank's verdict.
-unit { w { um: 4 } l { um: 8 } fingers: 2 }
+unit {
+  w { um: 4 }
+  l { um: 8 }
+  fingers: 2
+}
 reference_units: 2
 reference_current { amperes: 5e-6 }
-steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
+steering {
+  w { um: 4 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # vss's wires from m2 up, 0.5 um wide: at each layer's least width (an
 # m2 track 0.14 um wide), the sources' return put M1's and M2's sources
 # 48.7 uV apart, against the symmetry test's 65.4 uV, and at 0.5 um
@@ -19,8 +27,8 @@ vss_width { um: 0.5 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["outn"]
+  nets: [ "outn" ]
   why: "two cuts' pads on its via by Q's tap can't be proven apart "
-    "from the shapes beside it, and leave four of vss's vias no "
-    "room either"
+       "from the shapes beside it, and leave four of vss's vias no "
+       "room either"
 }

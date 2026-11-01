@@ -3,12 +3,20 @@
 
 # Start with the mirror bank's long units: 2.5 uA per 4 x 8 um unit,
 # two units per LSB, two fingers sharing a drain per unit.
-unit { w { um: 4 } l { um: 8 } fingers: 2 }
+unit {
+  w { um: 4 }
+  l { um: 8 }
+  fingers: 2
+}
 reference_units: 2
 reference_current { amperes: 5e-6 }
 # Separate steering from current-setting: one switch per binary weight,
 # its width scaled with the current so the on-state drops are alike.
-steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
+steering {
+  w { um: 4 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # vss's wires from m2 up, 0.5 um wide: at each layer's least width (an
 # m2 track 0.28 um wide), the sources' return put M1's and M2's sources
 # 24.5 uV apart, against the symmetry test's 72.2 uV, and the worst DNL

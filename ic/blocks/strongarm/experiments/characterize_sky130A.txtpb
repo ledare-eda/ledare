@@ -3,39 +3,225 @@
 #
 # The picture's thresholds, from its sweep (picture_sky130A.txtpb).
 sweep_report: "scratch/sweeps/strongarm_picture_sky130A/report.txtpb"
-cases { variant: "picture" corner: "tt" temperature_c: -40 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "tt" temperature_c: -40 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "tt" temperature_c: 125 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "tt" temperature_c: 125 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "ff" temperature_c: -40 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "ff" temperature_c: -40 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "ff" temperature_c: 27 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "ff" temperature_c: 27 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "ff" temperature_c: 125 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "ff" temperature_c: 125 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "ss" temperature_c: -40 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "ss" temperature_c: 27 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "ss" temperature_c: 27 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "ss" temperature_c: 125 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "ss" temperature_c: 125 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "fs" temperature_c: -40 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "fs" temperature_c: -40 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "fs" temperature_c: 27 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "fs" temperature_c: 27 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "fs" temperature_c: 125 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "fs" temperature_c: 125 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "sf" temperature_c: -40 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "sf" temperature_c: -40 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "sf" temperature_c: 27 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "sf" temperature_c: 27 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "sf" temperature_c: 125 common_mode_fraction: 0.5 }
-cases { variant: "picture" corner: "sf" temperature_c: 125 common_mode_fraction: 0.8 }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_CLOCK }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_CLOCK }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_SUPPLIES }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_SUPPLIES }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_CLOCK_AND_SUPPLIES }
-cases { variant: "picture" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_CLOCK_AND_SUPPLIES }
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: -40
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: -40
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 125
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 125
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "ff"
+  temperature_c: -40
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "ff"
+  temperature_c: -40
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "ff"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "ff"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "ff"
+  temperature_c: 125
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "ff"
+  temperature_c: 125
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "ss"
+  temperature_c: -40
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "ss"
+  temperature_c: -40
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "ss"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "ss"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "ss"
+  temperature_c: 125
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "ss"
+  temperature_c: 125
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "fs"
+  temperature_c: -40
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "fs"
+  temperature_c: -40
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "fs"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "fs"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "fs"
+  temperature_c: 125
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "fs"
+  temperature_c: 125
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "sf"
+  temperature_c: -40
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "sf"
+  temperature_c: -40
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "sf"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "sf"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "sf"
+  temperature_c: 125
+  common_mode_fraction: 0.5
+}
+cases {
+  variant: "picture"
+  corner: "sf"
+  temperature_c: 125
+  common_mode_fraction: 0.8
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+  intervention: EQUAL_CLOCK
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+  intervention: EQUAL_CLOCK
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+  intervention: EQUAL_SUPPLIES
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+  intervention: EQUAL_SUPPLIES
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.5
+  intervention: EQUAL_CLOCK_AND_SUPPLIES
+}
+cases {
+  variant: "picture"
+  corner: "tt"
+  temperature_c: 27
+  common_mode_fraction: 0.8
+  intervention: EQUAL_CLOCK_AND_SUPPLIES
+}

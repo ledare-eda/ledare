@@ -29,7 +29,7 @@ wire_width { um: 0.46 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["vss"]
+  nets: [ "vss" ]
   why: "a second cut's pad on the body's landing fits its pin's window "
-    "neither way"
+       "neither way"
 }

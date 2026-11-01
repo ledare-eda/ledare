@@ -30,3 +30,10 @@ bazel run //:format.check         # check formatting
 bazel run //:format               # format in place
 bazel run //:requirements.update  # re-lock Python dependencies after editing requirements.in
 ```
+
+Formatting covers Python (including routing pictures), Starlark, Rust and
+textprotos (`.txtpb`). Textprotos use the pinned LLVM toolchain's
+clang-format in TextProto mode, with two-space indentation and an 80-column
+limit. Append `-- path/to/file ...` to either formatting command to limit
+it to those files or directories. Generated golden snapshots keep their
+entry-per-line form and are excluded through `.gitattributes`.
