@@ -7,7 +7,9 @@ automatic rows router. The 62 techniques below retain the original
 inventory; the assessment and
 evidence describe the current code, rather than the first stress-test
 layouts. ESD, pads, seal rings and whole-chip fill remain outside the
-block-level inventory.
+block-level inventory. [A proposal][pdk-rules] inventories the PDKs'
+rules and guidelines that their decks don't check, by rule ID, each with
+the technique that serves it where one does.
 
 ## Direction
 
@@ -391,6 +393,7 @@ automatic router on the authored-routing API are not implemented.
 [verification-deferred]: decisions/verification.md#deferred
 [model-gaps]: proposals/done/matching.md#not-yet-at-all
 [estimates]: proposals/estimates.md#the-inventory
+[pdk-rules]: proposals/pdk_rules.md#the-inventory
 [drc-decisions]: decisions/verification.md#drc-and-lvs
 [composition-contract]: decisions/layout_library.md#composition
 [composition-proposal]: proposals/done/composition.md
