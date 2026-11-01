@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 
-from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec import measurement_pb2, spec_report_pb2
 
 # The errors that a check records of itself, by the test that they name,
 # rather than of one of the spec's methods: that the generator isn't
@@ -23,7 +23,7 @@ CHECKS = ("determinism", "places")
 
 def summarize(report: spec_report_pb2.SpecReport) -> None:
     """Fills in `report.expectations` from its measurements."""
-    groups: dict[tuple[str, str], list[spec_report_pb2.Measurement]] = {}
+    groups: dict[tuple[str, str], list[measurement_pb2.Measurement]] = {}
     for measurement in report.measurements:
         groups.setdefault((measurement.test, measurement.label), []).append(measurement)
     del report.expectations[:]

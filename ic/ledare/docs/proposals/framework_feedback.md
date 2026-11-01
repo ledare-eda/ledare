@@ -1493,7 +1493,11 @@ history.
   in the same output base, whose log lists only the actions whose keys
   changed, since the action cache satisfies the rest. The base's JSON log
   was 12 GB for 14,345 spawns, mostly their inputs' lists, which a script
-  read one object at a time. *Proposal:* a binary in tools/ that
+  read one object at a time. The action cache does so only under the
+  base's `--disk_cache`: !322's head, built with `--disk_cache=` after a
+  base built from the disk cache, ran all 11,828 spawns again, a 10 GB
+  log; built back to the base, with `--disk_cache=` both times, it ran
+  the 248 whose inputs differ. *Proposal:* a binary in tools/ that
   summarises an execution log, the JSON one or the compact, by mnemonic
   and target, what ran and what a cache satisfied, with their time, and
   compares two logs' spawns by digest, which a merge request's "what
@@ -1673,25 +1677,31 @@ history.
   preparation.py) but not how a check records its results, and the
   check's program named for it.
 - **A change to how a Monte Carlo sample is netlisted redraws every
-  layout, and reruns every LVS and extraction** (!319). A block's code
-  imports the spec library, through its spec module, and the library
+  layout, and reruns every LVS and extraction** (!319, !322). A block's
+  code imports the spec library, through its spec module, and the library
   imports the simulator and the netlister, so each block's
   `name_layout_generator`, and each check's program that imports the
-  block's code, carries ic/ledare/spec/conditions.py,
-  sim/simulator.py, sim/netlister.py, sim/mismatch.py and
-  spec_report_pb2.py (which conditions.py imports for `Condition.proto`);
-  and LVS's and the extraction's programs import the netlister, through
-  layout/dummies.py and layout/extracted.py, for the schematic's netlist,
-  where a sample's dealing lives too. So !319, whose estimate a sample's
-  netlist deals, redraws all 57 layouts and reruns their LVS, their
-  extractions and the seven check reports that import the block's code,
-  on both PDKs, though nothing drawn or measured changes: in its runs, a
-  layout took 6.4 s, an extraction 2.8 s, an LVS 2.6 s and a symmetry
-  report 4.2 s, beside planning's 3.3 s and merging's 2.7 s an action.
+  block's code, carries ic/ledare/spec/conditions.py, sim/simulator.py,
+  sim/netlister.py, sim/mismatch.py and the spec's measurement_pb2.py
+  (which conditions.py imports for `Condition.proto`); and LVS's and the
+  extraction's programs import the netlister, through layout/dummies.py
+  and layout/extracted.py, for the schematic's netlist, where a sample's
+  dealing lives too. So !319, whose estimate a sample's netlist deals,
+  redraws all 57 layouts and reruns their LVS, their extractions and the
+  seven check reports that import the block's code, on both PDKs, though
+  nothing drawn or measured changes: in its runs, a layout took 6.4 s, an
+  extraction 2.8 s, an LVS 2.6 s and a symmetry report 4.2 s, beside
+  planning's 3.3 s and merging's 2.7 s an action. !322, which leaves a
+  declined estimate's units undealt (netlister.py, mismatch.py) and
+  changes the runner, reran the same kinds again, with byte-identical
+  outputs: 248 actions, 607 s, for three blocks on both PDKs, about 2.2 h
+  projected over the blocks. It moved the report's own messages out of
+  what block code imports, as block code writes only what
+  measurement.proto holds, so that a field of the report reruns no layout
+  and no check of one; the dealing stays in block code's closure.
   *Proposal:* a sample's dealing in a module that the simulator imports
-  and the netlister takes as an argument, and what a report records out
-  of what block code imports, so that a change to either reruns planning
-  and the reports alone.
+  and the netlister takes as an argument, so that a change to it reruns
+  planning and the reports alone.
 - **A check's action can be rerun only from its command line** (!237).
   To time a spec check's report action, or to step through a check in
   it, its arguments come from `bazel aquery --output=jsonproto

@@ -2,7 +2,13 @@
 // expectation, evaluated at every condition, with its margin.
 //
 // Spec tests write one of these (as textproto) to Bazel's undeclared outputs.
-// Datasheets, margin tracking and optimizers read them.
+// Datasheets, margin tracking and optimizers read them. Only the spec
+// checks' programs and the readers of their reports import this file:
+// block code imports measurement.proto alone, each measurement at its
+// condition against its limit, which the spec library writes, so that a
+// change to what a report records reruns no layout and no check of one
+// (decisions/verification.md, "A report is in a file that only its readers
+// load").
 
 syntax = "proto3";
 
@@ -10,6 +16,7 @@ package ledare;
 
 import "ic/ledare/layout/lvs_report.proto";
 import "ic/ledare/pdk/pdk.proto";
+import "ic/ledare/spec/measurement.proto";
 
 message SpecReport {
   // Bazel label of the block, e.g. "//ic/blocks/inverter:inverter".
@@ -55,18 +62,21 @@ message SpecReport {
 
   // The mismatches of Ledare's choosing that the run's Monte Carlo tests
   // rest on, which no model of the PDK's draws: each of Ledare's estimates
-  // whose cell's units their samples dealt (ic/ledare/pdk/estimates.proto),
-  // in the order of their names, then each mismatch that Ledare reads from
-  // the PDK's documented matching, which the copy of the models adds
-  // (`MismatchCell.added`), in the order of their cells; each with the
-  // tests that rest on it (ic/ledare/spec/runner.py, `record_chosen`).
+  // whose cell's units their samples have (ic/ledare/pdk/estimates.proto),
+  // as they deal it, by the block's own figure where it gives one, or not
+  // at all, where it declines the estimate, and each that it declines or
+  // overrides, though nothing rests on it, in the order of their names;
+  // then each mismatch that Ledare reads from the PDK's documented
+  // matching, which the copy of the models adds (`MismatchCell.added`), in
+  // the order of their cells; each with the tests that rest on it
+  // (ic/ledare/spec/runner.py, `record_chosen`).
   repeated ChosenMismatch chosen = 10;
 }
 
 // A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.
-// It names an estimate in the words that the results quote, as the report's
-// readers import nothing of estimates.proto: neither do the blocks' code
-// and layouts, which import this file.
+// It names an estimate in the words that the results quote, so that the
+// report's readers, the tests and the tables, import nothing of
+// estimates.proto.
 message ChosenMismatch {
   // Of Ledare's estimate: its name, "estimated_resistor_mismatch", and what
   // it estimates, "resistor mismatch"; how far to trust it, as the results
@@ -87,11 +97,20 @@ message ChosenMismatch {
   string device_class = 8;
   string cell = 9;
   // A: a unit's relative standard deviation times the square root of its
-  // area, in % um.
+  // area, in % um: the estimate's, or Ledare's reading's.
   double coefficient_percent_um = 10;
-  // The Monte Carlo tests whose samples dealt a unit of the cell, in the
-  // order of their names.
+  // The Monte Carlo tests whose samples have a unit of the cell, in the
+  // order of their names: which dealt it, or, where the block declines the
+  // estimate, which left it at its nominal value.
   repeated string tests = 11;
+  // Of an estimate, whether the block declines it, as its BUILD.bazel
+  // lists (`declined_estimates`), so that the samples left its cell's units
+  // at their nominal values; and the block's own A in place of the
+  // estimate's, in % um, by which they dealt them, where it gives one
+  // (`estimate_overrides`), 0 where it doesn't. Its reasons are its
+  // BUILD.bazel's, which reach the tests and tables alone.
+  bool declined = 12;
+  double own_percent_um = 13;
 }
 
 // The highest supply that the PDK's voltage figures allow the devices whose
@@ -120,70 +139,6 @@ message CappedTest {
   // The scales of the nominal supply above the cap that it states, in
   // increasing order, each simulated at `SupplyCap.scale`.
   repeated double stated = 2;
-}
-
-message Condition {
-  // The MOSFETs' corner.
-  string corner = 1;
-  // The resistors' and capacitors' corner where it isn't the typical one,
-  // "tt", at which most tests simulate, which leaves it empty.
-  string passive_corner = 6;
-  double temperature_c = 2;
-  // Supply voltage, in volts.
-  double supply = 3;
-  // Block-specific dimensions, sorted by name.
-  repeated NamedValue values = 4;
-  // For Monte Carlo conditions, the sample number; otherwise 0.
-  int32 sample = 5;
-}
-
-message NamedValue {
-  string name = 1;
-  double value = 2;
-}
-
-message Limit {
-  oneof kind {
-    double at_least = 1;
-    double at_most = 2;
-    Range between = 3;
-  }
-}
-
-message Range {
-  double low = 1;
-  double high = 2;
-}
-
-message Measurement {
-  string test = 1;
-  string label = 2;
-  Condition condition = 3;
-  double value = 4;
-  string unit = 5;
-  Limit limit = 6;
-  bool passed = 7;
-
-  // Distance from the limit, positive when passing, in the value's unit.
-  double margin = 8;
-  // The margin relative to the limit's magnitude (or to half the range, for
-  // `between`). Comparable across expectations; what optimizers use.
-  double relative_margin = 9;
-
-  // For a statistic of Monte Carlo samples (`spec.sigma`, `spec.mean`), how
-  // it was estimated. `value`, which `passed` and the margins are of, is
-  // then its one-sided confidence bound towards the limit, not its estimate.
-  Sampled sampled = 10;
-}
-
-// A statistic that Monte Carlo samples estimate, such as a 3-sigma offset.
-message Sampled {
-  // Its point estimate, e.g. 3 times the samples' standard deviation.
-  double estimate = 1;
-  // How many samples it is estimated from.
-  int32 samples = 2;
-  // The one-sided confidence of the bound in `Measurement.value`: 0.95.
-  double confidence = 3;
 }
 
 message ExpectationSummary {

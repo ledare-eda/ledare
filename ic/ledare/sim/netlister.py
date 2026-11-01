@@ -9,7 +9,9 @@ values as instance parameters, which a `mismatch.Dealer` deals by the
 device's identity (see ic/ledare/sim/mismatch.py), and a module placed at
 several paths is written once per path, as each has devices of its own. A
 cell whose mismatch Ledare estimates (`mismatch.Estimated`) varies too, by
-the estimate's coefficient, which its instances' values carry.
+the estimate's coefficient, or the block's own in its place, which its
+instances' values carry; where the block declines the estimate, the cell
+doesn't vary, and the netlist is the one without the estimate.
 """
 
 from __future__ import annotations
@@ -34,7 +36,9 @@ class NetlistError(ValueError):
 class _Mismatch:
     """What a netlist of a Monte Carlo sample deals: the random parameters of
     each cell that varies, by cell, those of Ledare's estimates with their
-    coefficients, and the units of the extracted modules, by module."""
+    coefficients, and the units of the extracted modules, by module; and
+    the cells of the estimates that the block declines, which it deals
+    nothing of."""
 
     def __init__(
         self,
@@ -67,15 +71,24 @@ class _Mismatch:
             if c.HasField("added")
         }
         # Ledare's estimates, by their cells, which the descriptor doesn't
-        # list (ic/ledare/pdk/estimates_test.py).
+        # list (ic/ledare/pdk/estimates_test.py), and those that the block
+        # declines, whose cells don't vary.
         self.estimated: dict[str, Estimated] = {}
+        self.declined: dict[str, Estimated] = {}
         for estimate in estimated:
             cell = estimate.cell.lower()
-            if cell in self.parameters or cell in self.estimated:
+            if (
+                cell in self.parameters
+                or cell in self.estimated
+                or cell in self.declined
+            ):
                 raise NetlistError(
                     f"{estimate.name} estimates the mismatch of {estimate.cell}, "
                     "which another mismatch varies already"
                 )
+            if estimate.scale is None:
+                self.declined[cell] = estimate
+                continue
             self.estimated[cell] = estimate
             self.parameters[cell] = [estimate.parameter]
             self.parallel[cell] = estimate.parallel
@@ -118,6 +131,39 @@ class _Mismatch:
             self.dealer.added.add(self.added[cell])
         parallel = self.parallel.get(cell)
         return dealt + (f" {parallel}={len(indices)}" if parallel else "")
+
+    def note_declined(self, package: circuit_pb2.Package) -> None:
+        """Keeps in the dealer each estimate that the block declines whose
+        cell a schematic's module that the top places has a device of,
+        though it deals nothing of it, so that a report can say which tests
+        would rest on it but for the decline; of an extracted module, its
+        units do (`declined_unit`), as a dummy is none."""
+        if not self.declined:
+            return
+        modules = {m.name: m for m in package.modules}
+        placed: list[str] = [package.top]
+        seen: set[str] = set()
+        while placed:
+            name = placed.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            module = modules[name]
+            if module.WhichOneof("body") != "netlist":
+                continue
+            placed += [instance.module for instance in module.netlist.instances]
+            for device in module.netlist.devices:
+                kind = devices.kind(device)
+                if kind in ("mosfet", "pdk_resistor", "pdk_capacitor"):
+                    self.declined_unit(getattr(device, kind).cell)
+
+    def declined_unit(self, cell: str) -> bool:
+        """Whether `cell` is of an estimate that the block declines, which
+        the dealer then keeps that the circuit has a unit of."""
+        estimate = self.declined.get(cell.lower())
+        if estimate is not None:
+            self.dealer.estimates.add(estimate.name)
+        return estimate is not None
 
 
 class _Names:
@@ -626,7 +672,7 @@ def _dealt_spice(module: str, spice: str, mismatch: _Mismatch, prefix: str) -> s
                     f"{found.device}, {found.cell}"
                 )
             params = mismatch.params(found.cell, prefix + found.device, [found.index])
-            if not params:
+            if not params and not mismatch.declined_unit(found.cell):
                 raise NetlistError(
                     f"{module}: {words[0]}, a unit of {found.device}, is of "
                     f"{found.cell}, which the PDK doesn't list as varying"
@@ -839,9 +885,10 @@ def circuit(
     of instances, each module that has them written once per path; an
     extracted module's by `units`, by module. The devices of the cells of
     `estimated`, Ledare's estimates of a mismatch that their models don't
-    draw, vary too, by each estimate's coefficient; `dealer` keeps which it
-    dealt units of, as it keeps those of a cell whose mismatch the copy of
-    the models adds.
+    draw, vary too, by each estimate's coefficient, or the block's own in
+    its place, but where the block declines it; `dealer` keeps which of
+    them the circuit has units of, as it keeps those of a cell whose
+    mismatch the copy of the models adds.
     """
     fingers: dict[str, list[Place]] = {}
     if gradient is not None:
@@ -852,6 +899,7 @@ def circuit(
         if pdk is None:
             raise NetlistError("a Monte Carlo sample needs a PDK")
         mismatch = _Mismatch(dealer, pdk, units or {}, estimated)
+        mismatch.note_declined(package)
         package, paths, origins = _per_instance(package, mismatch)
         # A module placed at several paths is written once per path: each
         # copy has the places of the module's fingers (`_places` in the

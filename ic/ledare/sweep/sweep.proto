@@ -37,6 +37,18 @@ message Sweep {
   // pool but the high-voltage wells, which read the drawn marker. A spec
   // that measures the layout (Spec.layout_size) still draws it.
   bool schematic_only = 5;
+
+  // Ledare's estimates of what the PDK doesn't publish that the variants
+  // decline, by name, and the sweep's own figures in place of others', by
+  // name, in each one's unit (`ESTIMATES` in ic/ledare/listing.bzl), beside
+  // what the block's BUILD.bazel declines and overrides, of which they take
+  // the place, without a reason: to measure what an estimate costs the
+  // block, or how it fares at another figure, which the sweep's legend and
+  // record say of every result (proposals/estimates.md, decision 2). An
+  // estimate that the PDK doesn't have, one both declined and overridden,
+  // and a figure that isn't above 0, or is the estimate's own, are errors.
+  repeated string declined_estimates = 6;
+  map<string, double> estimate_overrides = 7;
 }
 
 message Variant {
@@ -70,6 +82,13 @@ message SweepReport {
   string pdk = 2;
   // In the order of the sweep's variants.
   repeated VariantReport variants = 3;
+  // What the sweep's file declines and overrides of Ledare's estimates
+  // (`Sweep.declined_estimates`, `Sweep.estimate_overrides`), for every
+  // variant, so that its legend says whose each is; each variant's spec
+  // reports say what its samples dealt, by these or by the block's
+  // BUILD.bazel.
+  repeated string declined_estimates = 4;
+  map<string, double> estimate_overrides = 5;
 }
 
 message VariantReport {

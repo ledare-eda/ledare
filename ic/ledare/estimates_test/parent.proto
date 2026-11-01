@@ -1,0 +1,14 @@
+// The parameters of a block that places the resistor whose own figure
+// stands in place of Ledare's estimate: the resistor's, which the build
+// fills in from its target (`children` in BUILD.bazel).
+
+edition = "2023";
+
+package ledare.estimates_test;
+
+import "ic/ledare/parameters.proto";
+
+message ParentParameters {
+  // The resistor, placed as X1.
+  ledare.NoParameters resistor = 1 [features.field_presence = LEGACY_REQUIRED];
+}

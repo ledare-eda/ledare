@@ -12,7 +12,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ic.ledare.spec import datasheet, reading, spec_report_pb2
+from ic.ledare.spec import datasheet, measurement_pb2, reading, spec_report_pb2
 from ic.ledare.sweep import sweep_pb2
 
 _REPORT = """
@@ -224,6 +224,45 @@ class DatasheetTest(unittest.TestCase):
             ),
         )
 
+    def test_it_marks_the_rows_that_a_decline_or_an_override_moves(
+        self,
+    ) -> None:
+        """A row whose samples would rest on an estimate but for the block's
+        decline, or rest on the block's own figure in its place, is marked
+        too, its note saying so, with the block's reason; of a sweep's
+        variant, the sweep's file's call, which gives none; and one that
+        nothing rests on, which the spec test refuses, marks no row."""
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        report.pdk = "gf180mcuD"
+        text_format.Merge(_CHOSEN, report)
+        del report.chosen[1:]
+        report.chosen[0].declined = True
+        text = datasheet.render(
+            [report], reasons={"gf180mcuD": {"estimated_resistor_mismatch": "why"}}
+        )
+        self.assertIn("| delay† | delay |", text)
+        self.assertIn(
+            "\n† On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at "
+            "nominal, declining Ledare's estimated resistor mismatch, 3.47 % µm "
+            "(another PDK's figure: SKY130's res_high_po and res_xhigh_po): delay. "
+            "Its BUILD.bazel declines it: why.\n",
+            text,
+        )
+        report.chosen[0].declined = False
+        report.chosen[0].own_percent_um = 2.5
+        text = datasheet.render(
+            [report], swept={"gf180mcuD": ["estimated_resistor_mismatch"]}
+        )
+        self.assertIn(
+            "\n† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
+            "the sweep's own resistor mismatch, 2.5 % µm, in place of Ledare's "
+            "estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and "
+            "res_xhigh_po): delay. The sweep's file gives that figure.\n",
+            text,
+        )
+        del report.chosen[0].tests[:]
+        self.assertNotIn("†", datasheet.render([report]))
+
     def test_post_layout_without_lvs_is_unverified(self) -> None:
         extracted = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
@@ -271,7 +310,7 @@ class DatasheetTest(unittest.TestCase):
         report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         report.errors.add(
             test="test_delay",
-            condition=spec_report_pb2.Condition(
+            condition=measurement_pb2.Condition(
                 corner="ss", temperature_c=125, supply=1.62
             ),
             message="made no expectations",

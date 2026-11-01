@@ -5,6 +5,12 @@ simulations, which `spec_simulations_test` tests too."""
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo")
 
+def _absent(env, target, action, flags):
+    """Asserts that `action` has no argument of any of `flags`."""
+    for flag in flags:
+        found = [argument for argument in action.argv if argument.startswith(flag + "=")]
+        asserts.equals(env, [], found, "%s's %s has no %s" % (target.label, action.mnemonic, flag))
+
 def _spec_report_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -29,6 +35,7 @@ def _spec_report_test_impl(ctx):
             "--report=" + outputs[0].path,
         ]:
             asserts.true(env, argument in action.argv, "%s checks with %s" % (target.label, argument))
+        _absent(env, target, action, ctx.attr.absent)
 
         # It reads every file that its arguments name, by its path in the
         # execution root: a source file's, or under bazel-out.
@@ -46,10 +53,12 @@ def _spec_report_test_impl(ctx):
 
 # Tests that `target_under_test`, a spec check's `<check>_report`, checks
 # the spec in `shards` actions, each with `arguments` and the files of
-# `files` ("<flag>=<short path>", in any order), and writing its report.
+# `files` ("<flag>=<short path>", in any order), and none of the flags of
+# `absent`, and writing its report.
 spec_report_test = analysistest.make(
     _spec_report_test_impl,
     attrs = {
+        "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_list(mandatory = True),
         "shards": attr.int(default = 1),
@@ -86,6 +95,7 @@ def _spec_simulations_test_impl(ctx):
     for plan in plans:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
+        _absent(env, target, plan, ctx.attr.absent)
         inputs = [file.short_path for file in plan.inputs.to_list()]
         for flag, path in ctx.attr.files.items():
             asserts.true(env, path in inputs, "%s plans with %s" % (target.label, path))
@@ -103,10 +113,12 @@ def _spec_simulations_test_impl(ctx):
 # Tests that `target_under_test`, a pool of simulations (a spec check's
 # `<check>_simulations`, or the symmetry test's), plans in the stages and
 # batches that its block's schedule gives, with `arguments` and `files`, a
-# dict from flag to the short path of the file that it names.
+# dict from flag to the short path of the file that it names, and none of
+# the flags of `absent`.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     attrs = {
+        "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_dict(mandatory = True),
         "planning_batches": attr.int(default = 1),

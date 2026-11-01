@@ -21,12 +21,12 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.spec import prefixes, spec_report_pb2
+from ic.ledare.spec import measurement_pb2, prefixes, spec_report_pb2
 from ic.ledare.spec.reading import (
     describe_chosen,
     describe_condition,
@@ -68,7 +68,7 @@ def _quantity(value: float, unit: str) -> str:
     return f"{scaled:.4g} {prefix}{unit}"
 
 
-def _limit(limit: spec_report_pb2.Limit, unit: str) -> str:
+def _limit(limit: measurement_pb2.Limit, unit: str) -> str:
     kind = limit.WhichOneof("kind")
     if kind == "at_least":
         return "≥ " + _quantity(limit.at_least, unit)
@@ -110,6 +110,8 @@ def generated(rendered: str, by: str) -> str:
 def render(
     reports: Sequence[spec_report_pb2.SpecReport],
     unsimulated: Mapping[str, str] = {},
+    reasons: Mapping[str, Mapping[str, str]] = {},
+    swept: Mapping[str, Collection[str]] = {},
 ) -> str:
     """The Markdown datasheet of `reports`, which are of one block, whose
     spec checks leave out the tests of the kinds of `unsimulated`, with why,
@@ -117,8 +119,11 @@ def render(
     datasheet says (decisions/specs.md, "A target may leave its spec's tests
     of Monte Carlo samples ..."). A row whose test rests on a mismatch of
     Ledare's choosing, an estimate of Ledare's or its reading of the PDK's
-    documented matching, is marked, the mark's sentence a note after the
-    table (`reading.describe_chosen`)."""
+    documented matching, or would but for the block's decline or its own
+    figure, is marked, the mark's sentence a note after the table
+    (`reading.describe_chosen`), with why the block declines or overrides
+    the estimate, by PDK, then the estimate's name (`reasons`), or, of a
+    sweep's variant, whether its sweep's file does, by PDK (`swept`)."""
     reports = merge(reports)
     blocks = sorted({report.block for report in reports})
     if len(blocks) != 1:
@@ -150,7 +155,14 @@ def render(
     notes: dict[str, int] = {}
     marks: dict[str, list[int]] = {}
     for report in reports:
-        for chosen, sentence in zip(report.chosen, describe_chosen(report)):
+        sentences = describe_chosen(
+            report, reasons.get(report.pdk, {}), swept.get(report.pdk, ())
+        )
+        for chosen, sentence in zip(report.chosen, sentences):
+            # One that nothing rests on, which the spec test refuses, marks
+            # no row.
+            if not chosen.tests:
+                continue
             number = notes.setdefault(sentence, len(notes) + 1)
             for test in chosen.tests:
                 if number not in marks.setdefault(test, []):
@@ -305,7 +317,16 @@ def render_variant(reports: Sequence[sweep_pb2.SweepReport], name: str) -> str:
             "",
             "Matching and parasitic checks count every reported shortfall, including known exceptions. Missing checks are marked —. These results describe this sweep point; adopting it still requires the block's tests.",
             "",
-            render(specs),
+            render(
+                specs,
+                swept={
+                    report.pdk: [
+                        *report.declined_estimates,
+                        *report.estimate_overrides,
+                    ]
+                    for report in reports
+                },
+            ),
         ]
     )
     return "\n".join(lines)

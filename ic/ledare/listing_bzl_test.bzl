@@ -2,7 +2,7 @@
 block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":listing.bzl", "CHECKS", "known_arguments", "known_child_arguments", "listing_problems", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "CHECKS", "estimate_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
 
 _WHY = "a test of the listing"
 
@@ -463,6 +463,104 @@ def _unsimulated_impl(ctx):
 
 _unsimulated_test = unittest.make(_unsimulated_impl)
 
+# Estimates of the tests' own: a mismatch of gf180mcuD's, one of both
+# PDKs', and a check's figure of sky130A's, which no spec check reads.
+_ESTIMATES = {
+    "estimated_both": struct(pdks = ["gf180mcuD", "sky130A"], fills = "mismatch", unit = "% um"),
+    "estimated_mismatch": struct(pdks = ["gf180mcuD"], fills = "mismatch", unit = "% um"),
+    "estimated_rule": struct(pdks = ["sky130A"], fills = "signoff", unit = "V"),
+}
+
+def _taken(declined = {}, overrides = {}, processes = ["gf180mcuD", "sky130A"], spec = True):
+    return estimate_problems("t", processes, declined, overrides, spec = spec, estimates = _ESTIMATES)
+
+def _override(value = 2.5, why = _WHY):
+    return {"value": value, "why": why}
+
+def _estimates_impl(ctx):
+    """What a block declines and overrides of Ledare's estimates, and its lines.
+
+    An estimate that one of its PDKs has, each with why, an override's
+    value a number above 0 of the estimate's one figure, by a PDK that has
+    it, and none both declined and overridden; the actions' lines without
+    the reasons, of the PDK and what it reads, and the tests' and tables'
+    with them.
+    """
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], _taken())
+    asserts.equals(env, [], _taken(
+        declined = {"estimated_mismatch": _WHY, "estimated_rule": _WHY},
+        overrides = {"sky130A": {"estimated_both": _override(3)}},
+    ))
+    _one(env, _taken(declined = ["estimated_mismatch"]), "declined_estimates: t's is a list, not a dict")
+    _one(env, _taken(overrides = []), "estimate_overrides: t's is a list, not a dict")
+    _one(env, _taken(declined = {"estimated_none": _WHY}), "declined_estimates: t's estimated_none is no estimate of Ledare's; those are estimated_both, estimated_mismatch, estimated_rule")
+    _one(env, _taken(declined = {"estimated_rule": _WHY}, processes = ["gf180mcuD"]), "declined_estimates: t's estimated_rule is no estimate of gf180mcuD: it is sky130A's")
+    _one(env, _taken(declined = {"estimated_mismatch": _WHY}, spec = False), "is a mismatch, which only a spec's Monte Carlo samples deal, but the block has no spec")
+    _one(env, _taken(declined = {"estimated_mismatch": " "}), "declined_estimates: t's estimated_mismatch has a why that is blank")
+    _one(env, _taken(declined = {"estimated_mismatch": "a\nb"}), "has a why that has a line feed")
+    _one(env, _taken(overrides = {"tt": {"estimated_mismatch": _override()}}), "estimate_overrides: t on tt: it has no parameters on tt, only on gf180mcuD, sky130A")
+    _one(env, _taken(overrides = {"gf180mcuD": {}}), "estimate_overrides: t on gf180mcuD is {}, not a dict")
+    _one(env, _taken(overrides = {"sky130A": {"estimated_mismatch": _override()}}), "estimate_overrides: t on sky130A: estimated_mismatch is no estimate of sky130A: it is gf180mcuD's")
+    _one(env, _taken(
+        declined = {"estimated_both": _WHY},
+        overrides = {"sky130A": {"estimated_both": _override()}},
+    ), "estimated_both is declined too: a block declines an estimate or gives its own figure in its place, not both")
+    for entry, part in [
+        (2.5, "is a float, not a dict of value and why"),
+        ({"at_most": 2, "value": 2.5, "why": _WHY}, "has at_most, which no override takes"),
+        ({"why": _WHY}, "has no value"),
+        ({"value": 2.5}, "has no why"),
+        (_override(why = ""), "has a why that is blank"),
+        (_override(why = "a\rb"), "has a why that has a carriage return"),
+        (_override(value = {"core: pmos": 0.3}), "names core: pmos, but estimated_mismatch has one figure, named by the estimate alone: give value as a number in % um"),
+        (_override(value = 0), "has value 0, not a number above 0 in % um"),
+        (_override(value = -1.0), "has value -1.0, not a number above 0"),
+        (_override(value = "2.5"), "has value \"2.5\", not a number"),
+    ]:
+        _one(env, _taken(overrides = {"gf180mcuD": {"estimated_mismatch": entry}}), "estimate_overrides: t on gf180mcuD: estimated_mismatch " + part)
+
+    # The actions get the names and values of what they read alone, of
+    # their PDK; the tests and tables the reasons of their PDKs.
+    declined = {"estimated_both": "why | this", "estimated_mismatch": _WHY, "estimated_rule": "another"}
+    overrides = {"sky130A": {"estimated_both": _override(3, "its own")}}
+    asserts.equals(env, [
+        "--declined-estimate=estimated_both",
+        "--declined-estimate=estimated_mismatch",
+    ], estimate_arguments(declined, overrides, "gf180mcuD", "mismatch", estimates = _ESTIMATES))
+    asserts.equals(env, ["--estimate-override=estimated_both|3"], estimate_arguments({"estimated_mismatch": _WHY, "estimated_rule": "another"}, overrides, "sky130A", "mismatch", estimates = _ESTIMATES))
+    asserts.equals(env, ["--estimate-override=estimated_mismatch|2.5"], estimate_arguments({}, {"gf180mcuD": {"estimated_mismatch": _override()}}, "gf180mcuD", "mismatch", estimates = _ESTIMATES))
+    asserts.equals(env, ["--declined-estimate=estimated_rule"], estimate_arguments(declined, overrides, "sky130A", "signoff", estimates = _ESTIMATES))
+    asserts.equals(env, [], estimate_arguments({}, {}, "gf180mcuD", "mismatch", estimates = _ESTIMATES))
+    asserts.equals(env, [
+        "--declined-estimate=estimated_both|why | this",
+        "--declined-estimate=estimated_mismatch|" + _WHY,
+    ], estimate_reason_arguments(declined, overrides, ["gf180mcuD"], estimates = _ESTIMATES))
+    asserts.equals(env, [
+        "--declined-estimate=estimated_both|why | this",
+        "--declined-estimate=estimated_rule|another",
+        "--estimate-override=sky130A|estimated_both|its own",
+    ], estimate_reason_arguments(declined, overrides, ["sky130A"], estimates = _ESTIMATES))
+
+    # A sweep gets what each process's spec checks get, after the process:
+    # no estimate of a check's figure, which no spec check reads, though it
+    # be a figure of several, nor one of another process.
+    asserts.equals(env, [
+        "--declined-estimate=gf180mcuD|estimated_mismatch",
+        "--estimate-override=sky130A|estimated_both|3",
+    ], sweep_estimate_arguments(
+        {"estimated_mismatch": _WHY, "estimated_rule": "another"},
+        {"sky130A": {
+            "estimated_both": _override(3),
+            "estimated_rule": _override(value = {"core: pmos": 0.3}),
+        }},
+        ["gf180mcuD", "sky130A"],
+        estimates = _ESTIMATES,
+    ))
+    return unittest.end(env)
+
+_estimates_test = unittest.make(_estimates_impl)
+
 def listing_bzl_test_suite(name):
     """The tests of listing.bzl, `<name>_<case>` each, and `name`, a suite.
 
@@ -475,6 +573,7 @@ def listing_bzl_test_suite(name):
         "checks": _checks_test,
         "devices": _devices_test,
         "entries": _entries_test,
+        "estimates": _estimates_test,
         "figures": _figures_test,
         "groups": _groups_test,
         "high_voltage_wells": _high_voltage_wells_test,

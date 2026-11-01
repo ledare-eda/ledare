@@ -30,6 +30,8 @@ Usage (see ic/ledare/spec/report.bzl and simulation.bzl):
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
            [--cells=<path>] [--extracted=<path> --lvs=<path>]
            [--unsimulated=monte_carlo] [--unsimulated=gradients]
+           [--declined-estimate=<estimate> ...]
+           [--estimate-override=<estimate>|<value> ...]
            (--report=<path> [--shard-index=i --shard-count=n]
             --simulation-manifest=<path> --simulation-results=<path> ...
             --simulation-mismatch-results=<path> ...
@@ -42,7 +44,14 @@ binary depends on, as ledare.bzl gives it those of its PDK; the planning
 records, of each sample, which estimates its netlist dealt, and which
 cells whose mismatch the copy of the models adds from the PDK's
 documented matching, and each report names them with the tests that
-rest on them (`record_chosen`).
+rest on them (`record_chosen`). With --declined-estimate, which a
+target's `declined_estimates` gives the planning and the reports alike,
+by the estimate's name alone, its samples deal none of that estimate,
+leaving its cell's units at their nominal values; with
+--estimate-override, which its `estimate_overrides` gives them by the
+estimate's name and the target's figure, in % um, they deal it by that
+figure; and the reports say so, the reasons being the tests' and the
+tables', so that an edit of one reruns no action.
 
 Files are named by their paths in the runfiles, or with --input-paths, as
 Bazel's actions name them, by their paths. An argument `@<path>` is a file of
@@ -88,7 +97,7 @@ import sys
 import tempfile
 import threading
 import traceback
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
@@ -109,8 +118,8 @@ from ic.ledare.pdk import estimates as estimates_lib
 from ic.ledare.pdk import estimates_pb2, mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
+from ic.ledare.spec import measurement_pb2, preparation_pb2, spec_report_pb2
 from ic.ledare.spec import preparation as preparation_lib
-from ic.ledare.spec import preparation_pb2, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ic.ledare.spec.reports import summarize
@@ -123,7 +132,7 @@ def _import(reference: str) -> object:
     return getattr(importlib.import_module(module_name), attribute)
 
 
-_Outcome = tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | None]
+_Outcome = tuple[list[measurement_pb2.Measurement], spec_report_pb2.TestError | None]
 
 # The part of a path that says where a program ran: the root of its
 # runfiles, or of an execution root, which a sandbox, a checkout's output
@@ -293,15 +302,21 @@ def record_chosen(
     report: spec_report_pb2.SpecReport,
     plan: preparation_pb2.Preparation,
     estimated: Sequence[estimates_pb2.PdkEstimate],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
 ) -> None:
     """Records in `report` the mismatches of Ledare's choosing that the
     Monte Carlo tests of `plan` rest on, as its sessions say what their
-    netlists dealt: each of `estimated`, Ledare's estimates that the run
-    deals, whose cell's units a sample dealt, and each cell whose mismatch
-    the copy of the models adds from the PDK's documented matching
-    (`MismatchCell.added`), with the tests whose samples dealt one. Each
-    shard of a check records it alike, from the whole plan, so that their
-    merged report has it as each has."""
+    netlists have: each of `estimated`, Ledare's estimates that the run
+    loaded, whose cell's units a sample has, which it dealt, by the block's
+    own figure where `overrides` gives one, or, where the block declines it
+    (`declined`), left at their nominal values, and each that the block
+    declines or overrides though no sample has a unit of it, so that its
+    test can refuse that; and each cell whose mismatch the copy of the
+    models adds from the PDK's documented matching (`MismatchCell.added`);
+    each with the tests whose samples have one. Each shard of a check
+    records it alike, from the whole plan, so that their merged report has
+    it as each has."""
     by_estimate: dict[str, set[str]] = {}
     by_added: dict[str, set[str]] = {}
     for invocation in plan.invocations:
@@ -312,9 +327,11 @@ def record_chosen(
             for cell in session.added:
                 by_added.setdefault(cell, set()).add(test)
     del report.chosen[:]
-    named = {estimate.name: estimate for estimate in estimated}
-    for name, tests in sorted(by_estimate.items()):
-        estimate = named[name]
+    for estimate in sorted(estimated, key=lambda estimate: estimate.name):
+        name = estimate.name
+        tests = by_estimate.get(name, set())
+        if not tests and name not in declined and name not in overrides:
+            continue
         report.chosen.add(
             estimate=name,
             phrase=estimate.phrase,
@@ -327,6 +344,8 @@ def record_chosen(
             cell=estimate.mismatch.cell,
             coefficient_percent_um=estimate.mismatch.coefficient_percent_um,
             tests=sorted(tests),
+            declined=name in declined,
+            own_percent_um=overrides.get(name, 0.0),
         )
     added = {
         c.cell: c.added
@@ -345,7 +364,9 @@ def record_chosen(
 class SpecRun:
     """Runs a spec's tests and collects the report. Its Monte Carlo samples
     deal `estimated`, Ledare's estimates of a mismatch that the PDK's
-    models don't draw, which its report names (`record_chosen`)."""
+    models don't draw, but those that the block declines (`declined`), by
+    the block's own figure where it gives one (`overrides`, in % um), which
+    its report names (`record_chosen`)."""
 
     def __init__(
         self,
@@ -356,6 +377,8 @@ class SpecRun:
         tests: Sequence[str] = (),
         *,
         estimated: Sequence[estimates_pb2.PdkEstimate],
+        declined: Collection[str] = (),
+        overrides: Mapping[str, float] = {},
     ) -> None:
         self.spec = spec
         self.report = report
@@ -363,10 +386,14 @@ class SpecRun:
             spec, report, [name for name in self.tests() if not tests or name in tests]
         )
         self.estimated = tuple(estimated)
+        self.declined = frozenset(declined)
+        self.overrides = dict(overrides)
         # The tests' measurements, which a plan of the same tests prepared,
         # also a check's that leaves some out (`simulated`).
         self.catalog = preparation_lib.Catalog(
-            spec, tests, estimated=estimates_lib.dealt(spec.pdk, estimated)
+            spec,
+            tests,
+            estimated=estimates_lib.dealt(spec.pdk, estimated, declined, overrides),
         )
         self.prepared = prepared
         self.results = results or preparation_lib.Results()
@@ -375,7 +402,9 @@ class SpecRun:
         self._prepare_error: Exception | None = None
         if prepared is not None:
             self.catalog.validate(prepared, complete=True)
-            record_chosen(spec, report, prepared, self.estimated)
+            record_chosen(
+                spec, report, prepared, self.estimated, self.declined, self.overrides
+            )
 
     def close(self) -> None:
         if self._temporary is not None:
@@ -402,7 +431,14 @@ class SpecRun:
                     self.prepared, self.results = preparation_lib.local(
                         self.catalog, Path(self._temporary.name)
                     )
-                record_chosen(self.spec, self.report, self.prepared, self.estimated)
+                record_chosen(
+                    self.spec,
+                    self.report,
+                    self.prepared,
+                    self.estimated,
+                    self.declined,
+                    self.overrides,
+                )
             except Exception as error:
                 self._prepare_error = error
                 self.close()
@@ -435,7 +471,7 @@ class SpecRun:
 
         def evaluate_condition(
             condition: Condition,
-        ) -> tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | None]:
+        ) -> tuple[list[measurement_pb2.Measurement], spec_report_pb2.TestError | None]:
             recording = spec_lib.record(name, condition)
             try:
                 self._prepare()
@@ -646,6 +682,8 @@ def run_spec(
     requirements: Message | None = None,
     *,
     estimated: Sequence[estimates_pb2.PdkEstimate],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
 ) -> spec_report_pb2.SpecReport:
     """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
     their conditions, recording into `report`, which it returns summarized.
@@ -656,7 +694,9 @@ def run_spec(
     those of the block's use on `pdk`, as `Spec` takes them, and its Monte
     Carlo samples deal `estimated`, Ledare's estimates of a mismatch, as
     the block's checks do (`SpecRun`): `mismatch_estimates.load(pdk)`,
-    which a caller gives, so that none leaves them out unsaid."""
+    which a caller gives, so that none leaves them out unsaid; but none of
+    those that `declined` names, and by the block's own figure where
+    `overrides` gives one."""
     cell = None
     package = dut.package
     if layout is not None:
@@ -673,6 +713,8 @@ def run_spec(
         report,
         tests=tests,
         estimated=estimated,
+        declined=declined,
+        overrides=overrides,
     )
     names = run.tests()
     unknown = sorted(set(tests) - set(names))
@@ -763,6 +805,11 @@ def main(argv: Sequence[str]) -> int:
     # Each kind of simulation that the target's checks leave out
     # (`UNSIMULATED`), in planning and in its reports alike.
     parser.add_argument("--unsimulated", action="append", default=[])
+    # Each of Ledare's estimates of a mismatch that the target declines, by
+    # its name, and gives its own figure for, "<estimate>|<value>", in % um
+    # (`estimate_arguments` in ic/ledare/listing.bzl), alike.
+    parser.add_argument("--declined-estimate", action="append", default=[])
+    parser.add_argument("--estimate-override", action="append", default=[])
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     if bool(args.extracted) != bool(args.lvs):
@@ -803,6 +850,20 @@ def main(argv: Sequence[str]) -> int:
 
     pdk = pdk_lib.load(args.pdk)
     estimated = mismatch_estimates.load(pdk)
+    declined = frozenset(args.declined_estimate)
+    overrides: dict[str, float] = {}
+    for argument in args.estimate_override:
+        name, separator, value = argument.partition("|")
+        if not separator or name in overrides:
+            parser.error(
+                f"--estimate-override={argument} isn't <estimate>|<value>, once"
+            )
+        overrides[name] = float(value)
+    try:
+        estimates_lib.taken(estimated, declined, overrides)
+    except ValueError as error:
+        print(f"{args.block} on {pdk.name}: {error}", file=sys.stderr)
+        return 1
     params = _load_params(generator, args.parameters_file, direct=args.input_paths)
     schematic = generator(params, pdk)
     cell = None
@@ -878,7 +939,9 @@ def main(argv: Sequence[str]) -> int:
 
     if planning:
         catalog = preparation_lib.Catalog(
-            instance, tests, estimated=estimates_lib.dealt(pdk, estimated)
+            instance,
+            tests,
+            estimated=estimates_lib.dealt(pdk, estimated, declined, overrides),
         )
         previous = (
             preparation_pb2.Preparation.FromString(
@@ -915,7 +978,14 @@ def main(argv: Sequence[str]) -> int:
         else None
     )
     run = SpecRun(
-        instance, report, prepared, results(prepared), tests, estimated=estimated
+        instance,
+        report,
+        prepared,
+        results(prepared),
+        tests,
+        estimated=estimated,
+        declined=declined,
+        overrides=overrides,
     )
     if not run.tests():
         print(

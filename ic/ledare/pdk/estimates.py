@@ -26,7 +26,7 @@ res_high_po and res_xhigh_po)".
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -129,19 +129,53 @@ def load(
     ]
 
 
+def taken(
+    estimated: Sequence[estimates_pb2.PdkEstimate],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> None:
+    """Raises ValueError unless what a block takes of `estimated`, the
+    estimates that a program loaded, is of them: each of `declined`, the
+    estimates that it declines, and of `overrides`, its own figures in
+    place of others', in each one's unit, one of them, none both, and each
+    figure above 0, as the BUILD file holds them (ic/ledare/listing.bzl,
+    `estimate_problems`)."""
+    names = {estimate.name for estimate in estimated}
+    unknown = sorted((set(declined) | set(overrides)) - names)
+    if unknown:
+        raise ValueError(
+            f"{', '.join(unknown)} is no estimate that the run loaded; it loaded "
+            f"{', '.join(sorted(names)) or 'none'}"
+        )
+    both = sorted(set(declined) & set(overrides))
+    if both:
+        raise ValueError(f"{', '.join(both)} is both declined and overridden")
+    for name, value in sorted(overrides.items()):
+        if not value > 0:
+            raise ValueError(f"{name}'s own figure is {value}, not above 0")
+
+
 def dealt(
-    pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate]
+    pdk: pdk_lib.Pdk,
+    estimated: Sequence[estimates_pb2.PdkEstimate],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
 ) -> tuple[mismatch.Estimated, ...]:
     """`estimated`, estimates of a mismatch, as a Monte Carlo sample's
     netlist deals them: each one's coefficient in the netlists' unit of
-    length (`Simulation.length_unit_m`)."""
+    length (`Simulation.length_unit_m`), or, where the block gives its own
+    in its place (`overrides`, in % um), the block's; or none of those that
+    it declines (`declined`), whose units the netlist leaves at their
+    nominal values."""
+    taken(estimated, declined, overrides)
     unit = pdk.descriptor.simulation.length_unit_m
     found = []
     for estimate in estimated:
         form = estimate.mismatch
         if estimate.WhichOneof("fills") != "mismatch" or unit <= 0:
             raise ValueError(f"{estimate.name} is no mismatch that a netlist deals")
-        scale = form.coefficient_percent_um / 100 * 1e-6 / unit
+        coefficient = overrides.get(estimate.name, form.coefficient_percent_um)
+        scale = None if estimate.name in declined else coefficient / 100 * 1e-6 / unit
         found.append(
             mismatch.Estimated(
                 estimate.name, form.cell, form.parameter, form.parallel, scale

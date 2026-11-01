@@ -24,6 +24,8 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, json.decode(ctx.attr.known_violations), info.known_violations)
     asserts.equals(env, ctx.attr.unchecked, info.unchecked)
     asserts.equals(env, ctx.attr.unsimulated, info.unsimulated)
+    asserts.equals(env, ctx.attr.declined_estimates, info.declined_estimates)
+    asserts.equals(env, json.decode(ctx.attr.estimate_overrides), info.estimate_overrides)
     asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
     asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
     asserts.equals(env, bool(ctx.attr.layout), info.layout_generator != None, "a block has a layout generator if it has a layout")
@@ -67,6 +69,11 @@ block_info_test = analysistest.make(
         "block": attr.string(mandatory = True),
         # Dict from a field to its child's label, for a parent.
         "children": attr.string_dict(),
+        # Dict from an estimate of Ledare's that the block declines to why.
+        "declined_estimates": attr.string_dict(),
+        # A dict from process to estimate to its override, as json.encode
+        # gives it.
+        "estimate_overrides": attr.string(default = "{}"),
         "generator": attr.string(mandatory = True),
         # A dict from process to check to item to its entry, as
         # json.encode gives it.

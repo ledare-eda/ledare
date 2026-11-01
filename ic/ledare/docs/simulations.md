@@ -160,8 +160,9 @@ device's values from its instance; their sessions' plans name these models
 (`PreparedSession.mismatch_models`). Where a PDK's models draw no mismatch
 of a cell, the samples deal one from the PDK's documented matching or,
 where it documents none, from Ledare's estimate, as gf180mcuD's poly
-resistor's, and the spec's report, its test and its tables name it, with
-the tests that rest on it
+resistor's, or the block's own figure in its place, or none where the
+block declines it ([BUILD](writing_a_block.md#build)), and the spec's
+report, its test and its tables name it, with the tests that rest on it
 ([decisions/specs.md](decisions/specs.md#expectations)).
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's

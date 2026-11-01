@@ -211,6 +211,22 @@ A sweep file is a textproto of `ledare.Sweep`
   gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A, by the
   machine's load; a block with more DC states or activities pays what they
   cost `em` (see [Running](#running)).
+* `declined_estimates` and `estimate_overrides`: Ledare's estimates of
+  what the PDK doesn't publish that every variant declines, by name, and
+  the sweep's own figures in place of others', by name, in each one's unit
+  (`ESTIMATES` in `ic/ledare/listing.bzl`), without a reason. A sweep runs
+  with the block's own declines and overrides, from its BUILD.bazel, as
+  its tests do; the file's take the place of the block's for the same
+  estimate. So a sweep measures what an estimate costs the block, or how
+  it fares at another figure:
+  `declined_estimates: "estimated_resistor_mismatch"` leaves gf180mcuD's
+  `poly_high` units at their nominal values, and
+  `estimate_overrides { key: "estimated_resistor_mismatch" value: 2.5 }`
+  deals them by 2.5 % µm. The table's legend and the record say so of
+  every result, and whose call it is; a variant that you adopt meets the
+  block's own in its tests. An estimate that the PDK doesn't have, one
+  both declined and overridden, and a figure that isn't above 0 or is the
+  estimate's own are the sweep's errors.
 
 A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
 axes:
@@ -337,8 +353,11 @@ In the output directory:
   (`chosen`): Ledare's estimates of what the PDK doesn't publish, as
   gf180mcuD's poly resistor's, which the variants' samples deal as the
   block's checks' do, and Ledare's readings of the PDK's documented
-  matching, each with how far to trust it, which the table's legend says
-  in a sentence each. To see why a variant fails, look for its
+  matching, each with how far to trust it, and what the block or the
+  sweep's file declines or overrides (`declined`, `own_percent_um`), which
+  the table's legend says in a sentence each; the record's
+  `declined_estimates` and `estimate_overrides` are the sweep file's. To
+  see why a variant fails, look for its
   measurements with `passed: false`, or render a point with
   `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`.
   Use `--output` to write a generated table, and `--check` to check it

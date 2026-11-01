@@ -41,6 +41,7 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.layout.signoff.pool import Given
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
+from ic.ledare.pdk import estimates_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
@@ -54,7 +55,7 @@ from ic.ledare.schematic.schematic import (
 )
 from ic.ledare.sim import kernel, session_cache, session_pb2
 from ic.ledare.sim.simulator import Op
-from ic.ledare.spec import preparation, spec_report_pb2
+from ic.ledare.spec import measurement_pb2, preparation, spec_report_pb2
 from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition, nominal
 from ic.ledare.spec.spec import Spec, expect, spec
@@ -212,7 +213,7 @@ class MergedTest(unittest.TestCase):
         # field.
         base = text_format.Parse(
             'condition { corner: "tt" supply: 1.8 values { name: "x" } }',
-            spec_report_pb2.Measurement(),
+            measurement_pb2.Measurement(),
         )
         cases = (
             (["condition"], 'condition { corner: "ss" }', 'condition { corner: "ss" }'),
@@ -233,7 +234,7 @@ class MergedTest(unittest.TestCase):
                 measured = sweep.merged(base, changes, "test", clear)
                 self.assertEqual(
                     measured,
-                    text_format.Parse(expected, spec_report_pb2.Measurement()),
+                    text_format.Parse(expected, measurement_pb2.Measurement()),
                 )
         # A path through a message that the base doesn't set clears nothing.
         unset = parameters.cleared(parameters_pb2.MosfetSize(), ["l.um"], "test")
@@ -1151,7 +1152,7 @@ class TableTest(unittest.TestCase):
 
     def test_table_shows_worst_values_and_failures(self) -> None:
         def spec(value: float, passed: bool) -> spec_report_pb2.SpecReport:
-            worst = spec_report_pb2.Measurement(
+            worst = measurement_pb2.Measurement(
                 test="test_speed", label="delay", value=value, unit="s"
             )
             return spec_report_pb2.SpecReport(
@@ -1631,6 +1632,110 @@ class TableTest(unittest.TestCase):
         )
         self.assertEqual(table.count(stated), 1)
         self.assertTrue(table.endswith("\n\n" + stated))
+
+    def test_a_sweep_file_declines_or_overrides_in_the_blocks_place(
+        self,
+    ) -> None:
+        """What the variants take of Ledare's estimates: the block's
+        BUILD.bazel's declines and its own figures on the sweep's PDK, but
+        where the sweep's file declines or overrides the same estimate, the
+        sweep's, without a reason; an estimate that the run doesn't deal,
+        one both declined and overridden, and a figure that is the
+        estimate's own, or not above 0, are the sweep's errors. The legend
+        says whose each is."""
+        estimate = text_format.Parse(
+            """
+            name: "estimated_resistor_mismatch"
+            mismatch { cell: "ppolyf_u_1k" coefficient_percent_um: 3.47 }
+            """,
+            estimates_pb2.PdkEstimate(),
+        )
+        other = estimates_pb2.PdkEstimate()
+        other.CopyFrom(estimate)
+        other.name = "estimated_other"
+        block = sweep.Block(
+            label="//t:resistor",
+            generator="",
+            spec="",
+            layout=None,
+            parameters_files={},
+            requirements_files={},
+            magic=None,
+            netgen=None,
+            klayout=None,
+            declined_estimates={
+                "gf180mcuD": ["estimated_resistor_mismatch"],
+                "sky130A": ["estimated_other"],
+            },
+            estimate_overrides={
+                "gf180mcuD": {"estimated_other": 2.0},
+                "sky130A": {"estimated_resistor_mismatch": 9.0},
+            },
+        )
+        estimated = [estimate, other]
+        run = sweep_pb2.Sweep(pdk="gf180mcuD")
+        self.assertEqual(
+            sweep.taken(block, run, estimated),
+            (frozenset({"estimated_resistor_mismatch"}), {"estimated_other": 2.0}),
+        )
+        run.estimate_overrides["estimated_resistor_mismatch"] = 2.5
+        run.declined_estimates.append("estimated_other")
+        self.assertEqual(
+            sweep.taken(block, run, estimated),
+            (frozenset({"estimated_other"}), {"estimated_resistor_mismatch": 2.5}),
+        )
+        for broken, message in [
+            ('declined_estimates: "estimated_none"', "estimated_none, which is no"),
+            (
+                'declined_estimates: "estimated_other" '
+                'estimate_overrides { key: "estimated_other" value: 1 }',
+                "both declines and overrides estimated_other",
+            ),
+            (
+                'estimate_overrides { key: "estimated_other" value: 3.47 }',
+                "is the estimate's own figure",
+            ),
+            (
+                'estimate_overrides { key: "estimated_other" value: 0 }',
+                "not above 0",
+            ),
+        ]:
+            with self.assertRaisesRegex(sweep.SweepError, message):
+                sweep.taken(
+                    block,
+                    text_format.Parse(f'pdk: "gf180mcuD" {broken}', sweep_pb2.Sweep()),
+                    estimated,
+                )
+
+        chosen = text_format.Parse(
+            """
+            pdk: "gf180mcuD"
+            chosen {
+              estimate: "estimated_resistor_mismatch"
+              phrase: "resistor mismatch"
+              estimated: "Ledare's estimated"
+              basis: "another PDK's figure"
+              source: "SKY130's res_high_po"
+              device_class: "poly_high"
+              coefficient_percent_um: 3.47
+              tests: "test_offset"
+              declined: true
+            }
+            """,
+            spec_report_pb2.SpecReport(),
+        )
+        variants = [sweep_pb2.VariantReport(name="a", schematic=chosen)]
+        swept = sweep_pb2.SweepReport(
+            variants=variants, declined_estimates=["estimated_resistor_mismatch"]
+        )
+        self.assertTrue(
+            sweep.table(swept, ()).endswith(": offset. The sweep's file declines it.")
+        )
+        self.assertTrue(
+            sweep.table(sweep_pb2.SweepReport(variants=variants), ()).endswith(
+                ": offset. Its BUILD.bazel declines it."
+            )
+        )
 
     def test_symmetry_counts_rules_compared(self) -> None:
         """`sym` counts the rules that the groups fall short of, not their

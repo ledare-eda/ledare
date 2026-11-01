@@ -1,9 +1,19 @@
 """The report of a statistic of resistors alone on gf180mcuD, as its check's
 action wrote it: its samples spread by Ledare's estimate of the resistor's
-mismatch, which the PDK's models don't draw, so that the statistic is
-measured, within the interval of its samples of what the estimate's
-coefficient gives, and the report names the estimate, how firm it is and
-what it rests on, with the test that rests on it."""
+mismatch, which the PDK's models don't draw, or by the block's own figure
+in its place where it gives one, so that the statistic is measured, within
+the interval of its samples of what that figure gives, and the report
+names the estimate, how firm it is and what it rests on, with the test that
+rests on it, and the block's own figure.
+
+Usage: resistor_report_test.py [--own=<% um>] <report's rlocation> ...
+
+`--own` is the block's own figure in place of the estimate's, which its
+samples deal; without it, they deal Ledare's. The parent's report, whose
+child gives its own, is read without it, as the parent's samples follow
+the parent's (proposals/estimates.md, decision 6); its spread can't tell
+the two figures apart over 64 samples, so the analysis tests that its
+actions get none of the child's hold that (BUILD.bazel)."""
 
 from __future__ import annotations
 
@@ -20,6 +30,8 @@ from ic.ledare.spec.sampling_error import assert_sigma
 from ic.ledare.spec.spec import Estimate
 
 REPORTS: list[str] = []
+# The block's own figure in place of the estimate's, in % um; 0 for none.
+OWN: list[float] = [0.0]
 
 
 class ResistorReportTest(unittest.TestCase):
@@ -27,11 +39,13 @@ class ResistorReportTest(unittest.TestCase):
         (self.report,) = reading.merge(reading.read(REPORTS))
         self.pdk = pdk_lib.load("gf180mcuD")
         (self.estimate,) = mismatch_estimates.load(self.pdk)
+        self.own = OWN[0]
 
-    def test_the_estimate_spreads_the_statistic(self) -> None:
-        """By its coefficient over the square root of the resistor's drawn
-        area, its body's share of the resistance alone, as the heads don't
-        vary (ic/ledare/pdk/conformance_test.py)."""
+    def test_the_figure_spreads_the_statistic(self) -> None:
+        """By the figure that the samples deal, the estimate's or the
+        block's own, over the square root of the resistor's drawn area, its
+        body's share of the resistance alone, as the heads don't vary
+        (ic/ledare/pdk/conformance_test.py)."""
         self.assertEqual(list(self.report.errors), [])
         (measured,) = self.report.measurements
         self.assertTrue(measured.passed)
@@ -42,7 +56,7 @@ class ResistorReportTest(unittest.TestCase):
         length_um = units.length_nm(resistor.LENGTH) / 1000
         body = descriptor.sheet_resistance.ohms * length_um / width_um
         share = body / (body + descriptor.end_resistance.ohms)
-        coefficient = self.estimate.mismatch.coefficient_percent_um
+        coefficient = self.own or self.estimate.mismatch.coefficient_percent_um
         expected = coefficient / 100 / math.sqrt(width_um * length_um) * share
         # The relative spread's estimate, which is all that the interval of
         # its samples reads.
@@ -63,7 +77,20 @@ class ResistorReportTest(unittest.TestCase):
             chosen.coefficient_percent_um, self.estimate.mismatch.coefficient_percent_um
         )
         self.assertEqual(list(chosen.tests), ["test_spread"])
-        (sentence,) = reading.describe_chosen(self.report)
+        self.assertFalse(chosen.declined)
+        self.assertEqual(chosen.own_percent_um, self.own)
+        self.assertEqual(reading.problems(self.report, {}), [])
+        (sentence,) = reading.describe_chosen(self.report, {self.estimate.name: "why"})
+        if self.own:
+            self.assertEqual(
+                sentence,
+                "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
+                f"the block's own resistor mismatch, {self.own:g} % µm, in place of "
+                "Ledare's estimate, 3.47 % µm (another PDK's figure: SKY130's "
+                "res_high_po and res_xhigh_po): spread. Its BUILD.bazel gives that "
+                "figure: why.",
+            )
+            return
         self.assertTrue(
             sentence.startswith(
                 "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
@@ -76,6 +103,11 @@ class ResistorReportTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    REPORTS[:] = sys.argv[1:]
+    arguments = sys.argv[1:]
+    for argument in list(arguments):
+        if argument.startswith("--own="):
+            OWN[0] = float(argument.removeprefix("--own="))
+            arguments.remove(argument)
+    REPORTS[:] = arguments
     del sys.argv[1:]
     unittest.main()

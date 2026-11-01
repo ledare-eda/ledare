@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -665,6 +666,59 @@ class NetlisterTest(unittest.TestCase):
         listed = Estimated("estimated_x", "nfet_03v3", "mis_vth", "par", 1e-8)
         with self.assertRaisesRegex(netlister.NetlistError, "varies already"):
             netlister.circuit(package, pdk, dealer=Dealer(), estimated=[listed])
+
+        # The block's own figure in its place writes that figure.
+        own = replace(estimated, scale=2.5e-8)
+        self.assertIn(
+            " m=3 mm_r_rsh0={2.5e-08*ledare_mm_0} par=3\n",
+            netlister.circuit(package, pdk, dealer=Dealer(), estimated=[own]),
+        )
+
+        # Declined, the netlist is the one without the estimate, the cell's
+        # units at their nominal values, and the dealer keeps that the
+        # circuit has them: of a schematic's module that the top places,
+        # not of one that nothing places.
+        declined = replace(estimated, scale=None)
+        dealer = Dealer()
+        self.assertEqual(
+            netlister.circuit(package, pdk, dealer=dealer, estimated=[declined]),
+            netlister.circuit(package, pdk, dealer=Dealer()),
+        )
+        self.assertEqual(dealer.estimates, {"estimated_resistor_mismatch"})
+        self.assertEqual(dealer.draws, [])
+        unplaced = circuit_pb2.Package()
+        unplaced.CopyFrom(package)
+        orphan = unplaced.modules.add()
+        orphan.CopyFrom(module)
+        orphan.name = "unplaced"
+        placed = next(m for m in unplaced.modules if m.name == "inverter")
+        del placed.netlist.devices[:]
+        dealer = Dealer()
+        netlister.circuit(unplaced, pdk, dealer=dealer, estimated=[declined])
+        self.assertEqual(dealer.estimates, set())
+
+        # Of an extracted module, its units of the cell, not a dummy, which
+        # is no unit.
+        module.ClearField("netlist")
+        module.external_spice.spice = (
+            ".subckt inverter a y vdd vss\n"
+            "XR0 y vss vss ppolyf_u_1k r_w=1e-06 r_l=1e-05\n"
+            "XR1 vss vss vss ppolyf_u_1k r_w=1e-06 r_l=1e-05\n"
+            ".ends\n"
+        )
+        module.external_spice.subckt = "inverter"
+        unit = Unit("XR0", "R", 0, "ppolyf_u_1k")
+        for units, found in [([unit], {"estimated_resistor_mismatch"}), ([], set())]:
+            dealer = Dealer()
+            spice = netlister.circuit(
+                package,
+                pdk,
+                dealer=dealer,
+                units={"inverter": units},
+                estimated=[declined],
+            )
+            self.assertEqual(dealer.estimates, found)
+            self.assertIn("XR0 y vss vss ppolyf_u_1k r_w=1e-06 r_l=1e-05\n", spice)
 
     def test_sources(self) -> None:
         source = circuit_pb2.SourceValue(

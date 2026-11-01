@@ -18,8 +18,8 @@ from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim import kernel, session_pb2
 from ic.ledare.sim.simulator import Op
+from ic.ledare.spec import measurement_pb2, preparation_pb2, reading, spec_report_pb2
 from ic.ledare.spec import preparation as prep
-from ic.ledare.spec import preparation_pb2, reading, spec_report_pb2
 from ic.ledare.spec.bench import (
     Bench,
     Done,
@@ -106,24 +106,24 @@ class AdaptiveBench(ExampleBench):
         self.finish = finish
 
     def _start(self) -> Step:
-        return Step((self._request(),), spec_report_pb2.NamedValue(value=0))
+        return Step((self._request(),), measurement_pb2.NamedValue(value=0))
 
     def _advance(self, data: MeasurementData) -> Step | Done:
-        state = data.state_as(spec_report_pb2.NamedValue)
+        state = data.state_as(measurement_pb2.NamedValue)
         if state.value >= self.finish:
             return Done(
-                state=spec_report_pb2.NamedValue(
+                state=measurement_pb2.NamedValue(
                     value=data.sessions[0][0].scalar_v("value")
                 )
             )
         # An identical next request must reuse an earlier stage's session.
         return Step(
-            (self._request(),), spec_report_pb2.NamedValue(value=state.value + 1)
+            (self._request(),), measurement_pb2.NamedValue(value=state.value + 1)
         )
 
     @measurement(prepare=_start, advance=_advance, max_stages=3)
     def adaptive(self, data: MeasurementData) -> float:
-        return data.state_as(spec_report_pb2.NamedValue).value
+        return data.state_as(measurement_pb2.NamedValue).value
 
 
 @dataclass(frozen=True)
@@ -146,16 +146,16 @@ class SameDeckBench(ExampleBench):
         return _SameDeck(_block(), self.condition, (Op(),), dealt=dealt)
 
     def _start(self) -> Step:
-        return Step((self._simulation(False),), spec_report_pb2.NamedValue(value=0))
+        return Step((self._simulation(False),), measurement_pb2.NamedValue(value=0))
 
     def _advance(self, data: MeasurementData) -> Step | Done:
-        if data.state_as(spec_report_pb2.NamedValue).value:
-            return Done(state=spec_report_pb2.NamedValue(value=1))
-        return Step((self._simulation(True),), spec_report_pb2.NamedValue(value=1))
+        if data.state_as(measurement_pb2.NamedValue).value:
+            return Done(state=measurement_pb2.NamedValue(value=1))
+        return Step((self._simulation(True),), measurement_pb2.NamedValue(value=1))
 
     @measurement(prepare=_start, advance=_advance, max_stages=2)
     def twice(self, data: MeasurementData) -> float:
-        return data.state_as(spec_report_pb2.NamedValue).value
+        return data.state_as(measurement_pb2.NamedValue).value
 
 
 class ExampleSpec(

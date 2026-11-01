@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare.listing import Entry, known, known_children, unchecked
+from ic.ledare.listing import (
+    Entry,
+    declined,
+    known,
+    known_children,
+    overridden,
+    unchecked,
+)
 
 
 class KnownTest(unittest.TestCase):
@@ -92,6 +99,39 @@ class UncheckedTest(unittest.TestCase):
             unchecked(["drops|clocked"], checks)
         with self.assertRaisesRegex(ValueError, "names electromigration twice"):
             unchecked(["electromigration|a", "electromigration|b"], checks)
+
+
+class EstimatesTest(unittest.TestCase):
+    def test_reads_reasons_by_estimate(self) -> None:
+        """A decline's reason, the same on every PDK, and an override's, by
+        PDK; a reason keeps every `|`."""
+        self.assertEqual(
+            declined(["estimated_resistor_mismatch|why, with | in it"]),
+            {"estimated_resistor_mismatch": "why, with | in it"},
+        )
+        self.assertEqual(
+            overridden(
+                [
+                    "gf180mcuD|estimated_resistor_mismatch|why | this",
+                    "sky130A|estimated_well_bias|another",
+                ]
+            ),
+            {
+                "gf180mcuD": {"estimated_resistor_mismatch": "why | this"},
+                "sky130A": {"estimated_well_bias": "another"},
+            },
+        )
+        self.assertEqual((declined([]), overridden([])), ({}, {}))
+
+    def test_refuses_what_no_rule_writes(self) -> None:
+        with self.assertRaisesRegex(ValueError, "isn't <estimate>"):
+            declined(["estimated_resistor_mismatch"])
+        with self.assertRaisesRegex(ValueError, "names estimated_x twice"):
+            declined(["estimated_x|a", "estimated_x|b"])
+        with self.assertRaisesRegex(ValueError, "isn't <pdk>"):
+            overridden(["estimated_resistor_mismatch|why"])
+        with self.assertRaisesRegex(ValueError, "names estimated_x on gf180mcuD twice"):
+            overridden(["gf180mcuD|estimated_x|a", "gf180mcuD|estimated_x|b"])
 
 
 if __name__ == "__main__":

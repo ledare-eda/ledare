@@ -19,8 +19,9 @@ what the block lists and why:
 - the PDK's answers to its catalogue, its descriptor's and its sign-off
   file's (`signoff.load`): the sources of the figures that a check holds,
   and why what nothing checks is unchecked;
-- what the block lists, `known_violations` and `unchecked`, from its
-  LedareBlockInfo, which no report carries.
+- what the block lists, `known_violations` and `unchecked`, and why it
+  declines or overrides an estimate of Ledare's, `declined_estimates` and
+  `estimate_overrides`, from its LedareBlockInfo, which no report carries.
 
 It is a test and a binary, as the qualification table's are
 (decisions/specs.md, "Current qualification tables are rendered from
@@ -51,6 +52,13 @@ which the table's first line names. The file of arguments, which
     --unchecked=<check>|<why> ...  what its `unchecked` names
     --unsimulated=<kind>|<why> ... what its spec checks leave out, as its
                                    `unsimulated` names it
+    --declined-estimate=<estimate>|<why> ...
+                                   Ledare's estimates that it declines
+                                   (`declined_estimates`)
+    --estimate-override=<pdk>|<estimate>|<why> ...
+                                   its own figures in place of Ledare's
+                                   estimates (`estimate_overrides`), whose
+                                   values the reports give
     --process=<pdk>                each of its processes, in order, then:
     --report=<check>|<rlocation>   each report on the process: drc, lvs,
                                    signoff, matching, symmetry,
@@ -159,8 +167,9 @@ class Process:
 @dataclass
 class Block:
     """What the table reads of a block or a variant (`--block`, `--layout`,
-    `--spec`, `--unfinishing`, `--unchecked`, `--unsimulated`), and of each
-    of its processes."""
+    `--spec`, `--unfinishing`, `--unchecked`, `--unsimulated`,
+    `--declined-estimate`, `--estimate-override`), and of each of its
+    processes."""
 
     label: str = ""
     layout: bool = False
@@ -168,6 +177,8 @@ class Block:
     unfinishing: set[str] = field(default_factory=set)
     unchecked: list[str] = field(default_factory=list)
     unsimulated: list[str] = field(default_factory=list)
+    declined: list[str] = field(default_factory=list)
+    overridden: list[str] = field(default_factory=list)
     processes: list[Process] = field(default_factory=list)
 
 
@@ -203,6 +214,10 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
             block.unchecked.append(value)
         elif name == "--unsimulated":
             block.unsimulated.append(value)
+        elif name == "--declined-estimate":
+            block.declined.append(value)
+        elif name == "--estimate-override":
+            block.overridden.append(value)
         elif name == "--process":
             process = Process(value)
             block.processes.append(process)
@@ -225,13 +240,16 @@ class Listed:
     """What a block lists on a process: its `--known` lines and its
     `--unchecked` lines, by which each check's test reads them, its entries,
     by check and item, the checks whose listed shortfall marks it
-    unfinished, and its `--unsimulated` lines, what its spec checks leave
-    out."""
+    unfinished, its `--unsimulated` lines, what its spec checks leave out,
+    and why it declines or overrides each of Ledare's estimates there that
+    it does, by the estimate's name (`--declined-estimate` and the
+    process's `--estimate-override`)."""
 
     known: Sequence[str] = ()
     unchecked: Sequence[str] = ()
     unfinishing: frozenset[str] = frozenset()
     unsimulated: Sequence[str] = ()
+    estimates: Mapping[str, str] = field(default_factory=dict)
 
     def known_of(self, *checks: str) -> list[str]:
         """The `--known` lines of `checks`, as a test that reads them gets
@@ -1241,8 +1259,16 @@ def spec_line(
         if not report.measurements and not report.errors:
             found.append("the reports record no evaluation")
         problems += [f"{when}, {problem}" for problem in found]
+    # The mismatches of Ledare's choosing that its Monte Carlo tests rest
+    # on, before layout and after it, each once: in the result by what it
+    # says, its tests too, and after the rating by what it is, also where
+    # the spec fails.
+    chosen = {
+        _chosen(found, listed): found for report in merged for found in report.chosen
+    }
+    resting = _resting(list(chosen.values()))
     if problems:
-        return _failing("Spec", by, problems)
+        return Line("Spec", by, _fails(problems), NOT_OK, resting)
     count = len(merged[0].expectations)
     every = f"All {count} expectations" if count != 1 else "Its expectation"
     entries = listed.entries(_POSTLAYOUT)
@@ -1272,37 +1298,82 @@ def spec_line(
             f"{stated:g} of the nominal supply, simulated at {cap.scale:.4g} of it, "
             f"{cap.highest:.4g} V, the highest that the PDK's voltage figures allow"
         )
-    # The mismatches of Ledare's choosing that its Monte Carlo tests rest
-    # on, before layout and after it, each once: in the result by what it
-    # says, its tests too, and after the rating by what it is.
-    chosen = {_chosen(found): found for report in merged for found in report.chosen}
     parts += list(chosen)
-    resting = _and(list(dict.fromkeys(map(spec_reading.resting, chosen.values()))))
     # A listed shortfall after layout is an issue that the block accepts;
     # tests that its checks leave out, a part that it leaves unchecked.
     status = NOT_OK if entries else UNCHECKED if left_out else OK
-    return Line("Spec", by, _join(parts), status, f"with {resting}" if resting else "")
+    return Line("Spec", by, _join(parts), status, resting)
 
 
-def _chosen(chosen: spec_report_pb2.ChosenMismatch) -> str:
+def _resting(chosen: Sequence[spec_report_pb2.ChosenMismatch]) -> str:
+    """What the spec's results rest on that the PDK doesn't publish, after
+    its rating, each once: "with Ledare's estimated resistor mismatch and
+    the `mim` mismatch that Ledare reads from the PDK's documented
+    matching"; then each figure that the block gives in place of an
+    estimate, a clause of its own, "with the block's own resistor
+    mismatch, in place of Ledare's estimate"; then what they would rest on
+    but for the block's decline, "without Ledare's estimated resistor
+    mismatch"; joined by semicolons; "" for none."""
+
+    def words(found: Sequence[spec_report_pb2.ChosenMismatch]) -> list[str]:
+        return list(dict.fromkeys(map(spec_reading.resting, found)))
+
+    dealt = [c for c in chosen if not c.declined and not c.own_percent_um]
+    plain = [word.removeprefix("with ") for word in words(dealt)]
+    groups = [f"with {_and(plain)}"] if plain else []
+    groups += words([c for c in chosen if c.own_percent_um])
+    declined = [
+        word.removeprefix("without ")
+        for word in words([c for c in chosen if c.declined])
+    ]
+    if declined:
+        groups.append(f"without {_and(declined)}")
+    return "; ".join(groups)
+
+
+def _chosen(chosen: spec_report_pb2.ChosenMismatch, listed: Listed) -> str:
     """A mismatch of Ledare's choosing that the spec's Monte Carlo tests
     rest on, as the spec's line says it: "Its Monte Carlo tests vary
     `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's
     figure, SKY130's res_high_po and res_xhigh_po, as <what the PDK
-    publishes of it>: `offset`"."""
+    publishes of it>: `offset`"; where the block gives its own figure in
+    its place, "... vary `poly_high` by the block's own figure, 2.5 % µm,
+    in place of Ledare's estimate, 3.47 % µm, from ...: `offset`. Its
+    BUILD.bazel gives that figure: <why>"; where it declines it, "... leave
+    `poly_high` at nominal, declining Ledare's estimate, ...: `offset`. Its
+    BUILD.bazel declines it: <why>", with the reason that the block's
+    BUILD.bazel gives (`listed.estimates`)."""
     tests = _and([_code(test.removeprefix("test_")) for test in chosen.tests])
     figure = f"{chosen.coefficient_percent_um:g} % µm"
-    if chosen.estimate:
-        by = (
-            f"{chosen.firmness}, {figure}, from {chosen.basis}, {chosen.source}, "
-            f"as {chosen.missing}"
-        )
-    else:
+    if not chosen.estimate:
         by = (
             f"the mismatch that Ledare reads from the PDK's documented matching, "
             f"{figure}, as the PDK's models draw none"
         )
-    return f"Its Monte Carlo tests vary {_code(chosen.device_class)} by {by}: {tests}"
+        return (
+            f"Its Monte Carlo tests vary {_code(chosen.device_class)} by {by}: {tests}"
+        )
+    estimate = (
+        f"{chosen.firmness}, {figure}, from {chosen.basis}, {chosen.source}, "
+        f"as {chosen.missing}"
+    )
+    device = _code(chosen.device_class)
+    if chosen.declined:
+        does = f"leave {device} at nominal, declining {estimate}"
+        call = "declines it"
+    elif chosen.own_percent_um:
+        does = (
+            f"vary {device} by the block's own figure, "
+            f"{chosen.own_percent_um:g} % µm, in place of {estimate}"
+        )
+        call = "gives that figure"
+    else:
+        return f"Its Monte Carlo tests vary {device} by {estimate}: {tests}"
+    why = listed.estimates.get(chosen.estimate, "")
+    reason = f"Its BUILD.bazel {call}" + (f": {why}" if why else "")
+    if not chosen.tests:
+        return f"No Monte Carlo test's samples have a unit of {device}. {reason}"
+    return f"Its Monte Carlo tests {does}: {tests}. {reason}"
 
 
 def _unanswered_line(
@@ -1567,6 +1638,10 @@ def render(block: Block, target: str) -> str:
                 block.unchecked,
                 frozenset(block.unfinishing),
                 block.unsimulated,
+                {
+                    **listing.declined(block.declined),
+                    **listing.overridden(block.overridden).get(process.pdk, {}),
+                },
             ),
             block.layout,
             block.spec,

@@ -444,16 +444,17 @@ _locks_lock = threading.Lock()
 
 @dataclass(frozen=True)
 class Lowered:
-    """A simulation's request, as a planner writes it
-    (`_Simulator.lowered`): the request; the length of its deck's lines
-    that it may share a solver session by, 0 if none
-    (`_Simulator.shared_request`); and of a Monte Carlo sample's, the
-    mismatches of Ledare's choosing that its netlist deals, which no model
-    of the PDK's draws, so that a spec's report can say which tests rest
-    on each: Ledare's estimates whose cells' units it varies, by their
-    names (`Estimated`), and the cells whose mismatch the copy of the
-    models adds from the PDK's documented matching (`MismatchCell.added`),
-    as the descriptor names them."""
+    """A simulation's request, as a planner writes it (`_Simulator.lowered`):
+    the request; the length of its deck's lines that it may share a solver
+    session by, 0 if none (`_Simulator.shared_request`); and of a Monte
+    Carlo sample's, the mismatches of Ledare's choosing whose units its
+    netlist has, which no model of the PDK's draws, so that a spec's report
+    can say which tests rest on each: Ledare's estimates whose cells' units
+    it has, by their names (`Estimated`), which it varies, or leaves at
+    their nominal values where the block declines the estimate, and the
+    cells whose mismatch the copy of the models adds from the PDK's
+    documented matching (`MismatchCell.added`), as the descriptor names
+    them."""
 
     request: session_pb2.SessionRequest
     shared: int

@@ -425,6 +425,41 @@ it); the package of the target that the variant names (a variant, in
 another package, of a variant or an alias in the block's would set any
 field); the owner found by comparing modules (exact only by the label).
 
+**A block declines one of Ledare's estimates in `declined_estimates`, with
+why, the same on every PDK that has it, or gives its own figure in its
+place in `estimate_overrides`, by PDK, with why; each is the target's own,
+and a parent's spec follows the parent's alone, for its children's devices
+too (decided by the user: proposals/estimates.md, decisions 5 and 6).**
+`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`,
+`{"<pdk>": {"<estimate>": {"value": 2.5, "why": "..."}}}`, on
+`ledare_block` and `ledare_variant`, are no check's listings
+(verification.md, "A check's accepted shortfalls are entries of
+`known_violations`, ..."), so that a writer may "make the call about how
+conservative they want to be", as the user asked. Each works as
+`unchecked` does, a name and a reason, strict both ways, under its own
+rule: it is refused where nothing in the block rests on the estimate, as
+its reports record it, which each PDK's spec test judges of its own, until
+an estimate of two PDKs comes (then the sign-off table, which reads every
+PDK's reports, could judge a decline, which holds on each). A decline has
+no figure, so it needn't repeat itself per PDK, where an override's figure
+is one PDK's. A variant's are its own, as its listings are. A parent's
+planning reads the parent's own alone, though its spec simulates its
+children's devices flat, so a child's decline or override, given for its
+own use, reaches its own tests and no parent's: a parent that takes none
+rests on Ledare's estimate for its children's devices too, the safe
+direction. *Rejected* (decision 5): one attribute by PDK for both, an
+entry without a value declining (a missing value would be the difference);
+the declines as keys of `unchecked`, with the opposite rule for those keys
+(a reader would have to tell the rule by a key's prefix); the declines by
+PDK too; the overrides in `known_violations`' `at_most` (it accepts a
+ratio to a figure that stays the estimate's, and a model's data has no
+shortfall to list). *Rejected* (decision 6): each child's following its
+devices into the parent's simulation, or a unit left at nominal if either
+declines (a child's reason, for its own use, would change a parent's
+results unnamed by the parent); a parent that must repeat its children's,
+which the BUILD file checks (it would force a call that may not apply to
+the parent).
+
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
 transistors must match declares them (the current mirror, the three OTAs,

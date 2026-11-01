@@ -1,0 +1,75 @@
+// What a spec's expectations record, as block code's spec library writes
+// it (ic/ledare/spec/spec.py, conditions.py): each measurement at its
+// condition, against its limit, with its margins, and of a statistic of
+// Monte Carlo samples how it was estimated. A spec check's report
+// (spec_report.proto), which block code doesn't import, holds them, so
+// that a change to what a report records beside them reruns no layout and
+// no check of one.
+
+syntax = "proto3";
+
+package ledare;
+
+message Condition {
+  // The MOSFETs' corner.
+  string corner = 1;
+  // The resistors' and capacitors' corner where it isn't the typical one,
+  // "tt", at which most tests simulate, which leaves it empty.
+  string passive_corner = 6;
+  double temperature_c = 2;
+  // Supply voltage, in volts.
+  double supply = 3;
+  // Block-specific dimensions, sorted by name.
+  repeated NamedValue values = 4;
+  // For Monte Carlo conditions, the sample number; otherwise 0.
+  int32 sample = 5;
+}
+
+message NamedValue {
+  string name = 1;
+  double value = 2;
+}
+
+message Limit {
+  oneof kind {
+    double at_least = 1;
+    double at_most = 2;
+    Range between = 3;
+  }
+}
+
+message Range {
+  double low = 1;
+  double high = 2;
+}
+
+message Measurement {
+  string test = 1;
+  string label = 2;
+  Condition condition = 3;
+  double value = 4;
+  string unit = 5;
+  Limit limit = 6;
+  bool passed = 7;
+
+  // Distance from the limit, positive when passing, in the value's unit.
+  double margin = 8;
+  // The margin relative to the limit's magnitude (or to half the range, for
+  // `between`). Comparable across expectations; what optimizers use.
+  double relative_margin = 9;
+
+  // For a statistic of Monte Carlo samples (`spec.sigma`, `spec.mean`), how
+  // it was estimated. `value`, which `passed` and the margins are of, is
+  // then its one-sided confidence bound towards the limit, not its estimate.
+  Sampled sampled = 10;
+}
+
+// A statistic that Monte Carlo samples estimate, such as a 3-sigma offset.
+message Sampled {
+  // Its point estimate, e.g. 3 times the samples' standard deviation.
+  double estimate = 1;
+  // How many samples it is estimated from.
+  int32 samples = 2;
+  // The one-sided confidence of the bound in `Measurement.value`: 0.95.
+  double confidence = 3;
+}
