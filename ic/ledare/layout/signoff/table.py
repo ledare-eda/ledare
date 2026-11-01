@@ -11,10 +11,11 @@ checked against the committed table, or written.
 Its words are the reports' and the PDK's, never the block author's, but for
 what the block lists and why:
 - each check's report, which its action wrote, judged as the check's test
-  judges it, by the tests' own verdicts (reading.py, matching_reading.py,
-  the electromigration package's report.py, voltages_reading.py,
-  resistor_currents_reading.py, high_voltage_wells_reading.py and the spec's
-  reading.py), so that a line says what the test decides;
+  judges it, by the tests' own verdicts (reading.py, answers_reading.py,
+  matching_reading.py, the electromigration package's report.py,
+  voltages_reading.py, resistor_currents_reading.py,
+  high_voltage_wells_reading.py and the spec's reading.py), so that a line
+  says what the test decides;
 - the PDK's answers to its catalogue, its descriptor's and its sign-off
   file's (`signoff.load`): the sources of the figures that a check holds,
   and why what nothing checks is unchecked;
@@ -79,7 +80,14 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, listing
-from ic.ledare.layout import eda, matching_reading, mirror, reading, verification_pb2
+from ic.ledare.layout import (
+    answers_reading,
+    eda,
+    matching_reading,
+    mirror,
+    reading,
+    verification_pb2,
+)
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.signoff import (
     catalogue,
@@ -558,18 +566,18 @@ def drc_verdict(
 ) -> dict[str, list[str]]:
     """What fails `report` by what the block lists for `drc` and for each
     hazard that a deck of `answers` answers, by key, as the DRC test judges
-    it (`reading.drc_problems`), with `rules`, every rule that a deck
-    checked (`Reports.drc_rules`)."""
-    keys = [reading.DRC, *catalogue.decked(answers)]
+    it (`answers_reading.drc_problems`), with `rules`, every rule that a
+    deck checked (`Reports.drc_rules`)."""
+    keys = [answers_reading.DRC, *catalogue.decked(answers)]
     known = listing.known(listed.known_of(*keys), keys)
-    return reading.drc_problems(
+    return answers_reading.drc_problems(
         report, answers, {key: items for key, items in known.items() if items}, rules
     )
 
 
 def _rules_result(
     key: str,
-    found: Sequence[reading.DrcFinding],
+    found: Sequence[answers_reading.DrcFinding],
     problems: Sequence[str],
     listed: Listed,
 ) -> tuple[str, str]:
@@ -639,10 +647,14 @@ def drc_line(
     the rules of no hazard that a deck answers, by the DRC test's
     `verdict` (`drc_verdict`), with what the decks as they ran leave out,
     as the PDK's answers say (`LeftOut.drc`)."""
-    found = [f for f in reading.drc_findings(report, answers) if f.key == reading.DRC]
+    found = [
+        f
+        for f in answers_reading.drc_findings(report, answers)
+        if f.key == answers_reading.DRC
+    ]
     decks = [deck for deck in report.decks if deck.kind not in catalogue.WHOLE]
     result, status = _rules_result(
-        reading.DRC, found, verdict.get(reading.DRC, []), listed
+        answers_reading.DRC, found, verdict.get(answers_reading.DRC, []), listed
     )
     return Line(
         "DRC",
@@ -676,7 +688,9 @@ def deck_line(
         )
     if answer.source:
         by += f" ({_qualified(answer.source, answer.guideline)})"
-    found = [f for f in reading.drc_findings(report, answers) if f.key == hazard]
+    found = [
+        f for f in answers_reading.drc_findings(report, answers) if f.key == hazard
+    ]
     return Line(
         _title(hazard),
         by,
@@ -971,7 +985,7 @@ def signoff_line(
     """A hazard that a check of the sign-off checks' action answers by the
     PDK's figures or rules (`answer`), from the cell and the circuit: its
     worst item against its figure, or what breaks its rule, as the sign-off
-    test holds them (`reading.signoff_problems`)."""
+    test holds them (`answers_reading.signoff_problems`)."""
     name = _title(hazard)
     by = _qualified(answer.source, answer.guideline)
     findings = [f for f in report.findings if f.hazard == hazard]
@@ -982,7 +996,9 @@ def signoff_line(
         findings=findings,
         errors=[error for error in report.errors if error.hazard == hazard],
     )
-    problems = reading.signoff_problems(one, {hazard: entries} if entries else {})
+    problems = answers_reading.signoff_problems(
+        one, {hazard: entries} if entries else {}
+    )
     if problems:
         return _failing(name, by, problems)
     if hazard not in report.checked:
@@ -991,7 +1007,7 @@ def signoff_line(
         return Line(name, by, _NONE_HELD.get(hazard, "None falls short"), OK)
     parts = []
     held = [f for f in findings if f.limit]
-    worst = _worst((f.item, f.ratio, reading.falls_short(f)) for f in held)
+    worst = _worst((f.item, f.ratio, answers_reading.falls_short(f)) for f in held)
     least = [f for f in held if f.at_least]
     if least:
         # A least, the value's ratio to it, the worst the lowest.
@@ -1008,7 +1024,7 @@ def signoff_line(
         )
         parts.append(_at_worst(worst, of))
     parts += _listing(hazard, listed, least=bool(least))
-    short = any(reading.falls_short(f) for f in findings)
+    short = any(answers_reading.falls_short(f) for f in findings)
     return Line(name, by, _join(parts), NOT_OK if short else OK)
 
 
@@ -1439,7 +1455,7 @@ _Report = TypeVar("_Report", bound=Message)
 def _binary(message: type[_Report], rlocations: Sequence[str] | None) -> _Report | None:
     """The report of `message` at `rlocations`, one, as its action wrote it,
     binary; None for none. Refuses one that names no cell, as the tests do
-    (`reading._read`)."""
+    (`report_files.read_report`)."""
     if not rlocations:
         return None
     if len(rlocations) != 1:

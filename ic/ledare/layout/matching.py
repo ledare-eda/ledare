@@ -113,25 +113,23 @@ own checks. Groups of resistors, capacitors and instances are listed as
 not checked, until they have rules of their own.
 
     matching report --layout=module:generator --parameters-file=<path>
-                    --pdk=<pdk> [--cells=<path>]
+                    --pdk=<pdk> --cells=<path>
                     [--tested=<module:generator>|<path> ...]
                     [--other=<target>|<module:function>|<module>,... ...]
                     --report=<path>
 
-With `--cells`, the cells that the block's layout action drew (a binary
-Library), the action reads the layout rather than drawing it, and builds
+`--cells` is the cells that the block's layout action drew (a binary
+Library), which the action reads rather than drawing the layout, building
 only the schematic, from the layout generator's schematic generator; a
-cell of another module than the schematic's is an error. Without, as for
-another layout that a block's package keeps, which no layout action draws,
-it draws the layout in its process. A `--tested` entry is a block's layout
-generator and the parameters that its own matching test checks it at on
-the PDK; an `--other` entry, a block whose code another block's is, as the
-children test reads it (ic/ledare/child.py). `ledare_block` gives the
-action those of every block that its library depends on, and
-`layout_matching_test` alike for another layout that a block's package
-keeps. An action given neither takes every module placed as the block's
-own and every shortfall as the block's. The action names its files by
-their paths, as Bazel's actions do.
+cell of another module than the schematic's is an error. A sweep, which
+has no layout action, gives `report` the cell that it draws itself. A
+`--tested` entry is a block's layout generator and the parameters that
+its own matching test checks it at on the PDK; an `--other` entry, a block
+whose code another block's is, as the children test reads it
+(ic/ledare/child.py). `ledare_block` gives the action those of every
+block that its library depends on. An action given neither takes every
+module placed as the block's own and every shortfall as the block's. The
+action names its files by their paths, as Bazel's actions do.
 """
 
 from __future__ import annotations
@@ -140,13 +138,12 @@ import argparse
 import importlib
 import itertools
 import math
-import re
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
@@ -161,37 +158,20 @@ from ic.ledare.layout.cell import Cell, Nets, Shape, from_library
 from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
+from ic.ledare.layout.matching_rules import (
+    LEVELS,
+    RULES,
+    Level,
+    group_name,
+    in_words,
+    natural,
+    three_digits,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk import signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
-
-Level = Literal["minimal", "moderate", "precise"]
-LEVELS: tuple[Level, ...] = ("minimal", "moderate", "precise")
-
-
-# The rules, in the order they are reported, each with the lowest level
-# that asks for it.
-RULES: dict[str, Level] = {
-    "unit devices": "minimal",
-    "gate direction": "minimal",
-    "distance": "minimal",
-    "current direction": "moderate",
-    "interdigitation": "moderate",
-    "dummies": "moderate",
-    "same diffusion lengths": "moderate",
-    "same metal": "moderate",
-    "common centroid": "precise",
-    "dispersion": "precise",
-    "compactness": "precise",
-    "same well edges": "precise",
-    "no unrelated metal": "precise",
-    # Moderate's too, last, as their intents' numbers are, which order a
-    # group's rules (circuit/canonical.py).
-    "no MIM above": "moderate",
-    "non-minimum size": "moderate",
-}
 
 # The tolerances, from proposals/done/matching.md's measurements: each between
 # what the arrangements that do what its rule is for measure and what those
@@ -283,31 +263,6 @@ class Group:
         return group_name(self.path, self.members)
 
 
-def group_name(path: str, members: Sequence[str]) -> str:
-    """A group's name: its members joined by "/", in the order of their
-    names' letters and numbers (M9 before M10), after its instance's path
-    and ":" for a group of a placed block."""
-    joined = "/".join(sorted(members, key=_natural))
-    return f"{path}:{joined}" if path else joined
-
-
-def _natural(name: str) -> list[tuple[int, str]]:
-    """A key that orders names by their letters and numbers: M9 before
-    M10."""
-    return [
-        (int(part), "") if part.isdigit() else (-1, part)
-        for part in re.split(r"(\d+)", name)
-        if part
-    ]
-
-
-def normal_name(name: str) -> str:
-    """The name of the group that `name` names, its members in any order:
-    "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2"."""
-    path, _, members = name.rpartition(":")
-    return group_name(path, members.split("/"))
-
-
 def _rules(level: Level) -> list[str]:
     """The rules of `level`: its own and those of the levels below it."""
     top = LEVELS.index(level)
@@ -345,7 +300,7 @@ def groups(cell: Cell, package: circuit_pb2.Package) -> list[Group]:
             if not match.geometry:
                 continue
             level = circuit_intents.geometric_grade(match.geometry)
-            members = tuple(sorted(match.members, key=_natural))
+            members = tuple(sorted(match.members, key=natural))
             rules = tuple(circuit_intents.GEOMETRY[p] for p in match.geometry)
             found.append(Group(path, module, members, level, rules))
     found.sort(key=lambda g: (g.path != "", g.path, g.name))
@@ -407,7 +362,7 @@ def _untested(
     fingerprints: dict[str, str] = {}
 
     def visit(parent: Cell, prefix: str) -> None:
-        for instance in sorted(parent.instances, key=lambda i: _natural(i.name)):
+        for instance in sorted(parent.instances, key=lambda i: natural(i.name)):
             placed = instance.cell
             module = modules.get(placed.name)
             if module is None or placed.external is not None:
@@ -531,16 +486,6 @@ def _centroid(fingers: Sequence[Finger]) -> tuple[float, float]:
     )
 
 
-def three_digits(value: float) -> str:
-    """`value` to three significant digits, without an exponent or
-    trailing zeros: 4.6412 -> "4.64", 0.5 -> "0.5", 160.2 -> "160"."""
-    if value == 0 or not math.isfinite(value):
-        return f"{value:g}"
-    digits = max(0, 2 - math.floor(math.log10(abs(value))))
-    text = f"{value:.{digits}f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
-
-
 def _um(nm: float) -> str:
     return f"{three_digits(nm / 1000)} um"
 
@@ -551,14 +496,6 @@ def _of(counts: Sequence[tuple[int, str, int]]) -> str:
     parts = [f"{n} of {name}'s {total}" for n, name, total in counts]
     parts[0] += " finger" if counts[0][2] == 1 else " fingers"
     return in_words(parts)
-
-
-def in_words(items: Sequence[str]) -> str:
-    """`items` as a list in words: "a", "a and b", "a, b and c"."""
-    items = list(items)
-    if len(items) <= 1:
-        return "".join(items)
-    return ", ".join(items[:-1]) + " and " + items[-1]
 
 
 # The quantities that a rule's verdict depends on, by name, each the worse
@@ -883,7 +820,7 @@ def _non_minimum(
         )
     else:
         alike: dict[tuple[float, str, int, int], list[str]] = defaultdict(list)
-        for name, shortest in sorted(short.items(), key=lambda item: _natural(item[0])):
+        for name, shortest in sorted(short.items(), key=lambda item: natural(item[0])):
             alike[shortest].append(name)
         parts = [
             f"the {what} of {in_words(names)}, {_um(size)}, {r:.2f} times the "
@@ -1341,15 +1278,12 @@ def layout_of(
     generator: LayoutGenerator[Any],
     params: Message,
     pdk: Pdk,
-    cells: str = "",
+    cells: str,
     locate: Callable[[str], Path] = _runfile,
 ) -> tuple[Cell, Block]:
-    """The layout that `generator` draws from `params` on `pdk`, and its
-    schematic: read from `cells`, the cells that the block's layout action
-    drew, which `locate` finds, if given; otherwise drawn here."""
-    if not cells:
-        layout = generator.draw(params, pdk)
-        return layout.cell, layout.schematic
+    """The layout that `generator` draws from `params` on `pdk`, read from
+    `cells`, the cells that the block's layout action drew, which `locate`
+    finds, and its schematic, built here."""
     schematic = generator.schematic(params, pdk)
     library = cell_pb2.Library.FromString(locate(cells).read_bytes())
     if library.top != schematic.name:
@@ -1390,7 +1324,7 @@ def main(argv: Sequence[str]) -> int:
     measuring.add_argument("--pdk", required=True)
     measuring.add_argument(
         "--cells",
-        default="",
+        required=True,
         help="path of the cells that the layout action drew, a Library",
     )
     measuring.add_argument(

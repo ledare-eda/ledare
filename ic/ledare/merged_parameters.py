@@ -37,11 +37,6 @@ and for a variant, with its block's children as `--child`:
 
     merged_parameters ... --variant-of=<block's target> --base=<textproto>
                       [--exposed-by=<the target of the message's block>]
-
-and for a block's parameters at other sizes, which merge as a variant's
-but are no variant (`parameters_library` in ic/ledare/ledare.bzl), as its
-file's header says, `--sizes-of=<block's target>` in place of
-`--variant-of`.
 """
 
 from __future__ import annotations
@@ -74,9 +69,6 @@ class Variant:
     path: str
     text: str
     exposed_by: str | None
-    # False for no variant's parameters, but the block's at other sizes for
-    # its tests (`parameters_library`), which merge alike.
-    variant: bool = True
 
 
 def exposed(message_type: type[Message]) -> list[str]:
@@ -233,9 +225,7 @@ def write(
         "#\n"
     )
     if variant is not None:
-        origin = parameters.variant_origin(
-            "parameters", variant.block, path, values, variant.variant
-        )
+        origin = parameters.variant_origin("parameters", variant.block, path, values)
         header += f"# The parameters of {source}{origin}"
         if children:
             header += "# and its block's children's filled in from their targets:\n"
@@ -285,27 +275,18 @@ def main(argv: Sequence[str]) -> int:
     # variant is outside the package of the block whose parameters message
     # it is, that block's target; its `--child`s are the block's children.
     parser.add_argument("--variant-of")
-    # Or for parameters at other sizes, merged alike (`parameters_library`).
-    parser.add_argument("--sizes-of")
     parser.add_argument("--base")
     parser.add_argument("--exposed-by")
     args = parser.parse_args(argv)
-    if args.variant_of is not None and args.sizes_of is not None:
-        parser.error("--variant-of and --sizes-of are alternatives")
-    block = args.variant_of if args.variant_of is not None else args.sizes_of
-    if (block is None) != (args.base is None):
-        parser.error("--variant-of or --sizes-of and --base go together")
+    if (args.variant_of is None) != (args.base is None):
+        parser.error("--variant-of and --base go together")
     generator = child_lib.generator(args.generator)
     values = json.loads(args.values)
     text = Path(args.file).read_text() if args.file else ""
     variant = None
-    if block is not None:
+    if args.variant_of is not None:
         variant = Variant(
-            block,
-            args.base,
-            Path(args.base).read_text(),
-            args.exposed_by,
-            args.variant_of is not None,
+            args.variant_of, args.base, Path(args.base).read_text(), args.exposed_by
         )
     try:
         children = [child_lib.parse(argument) for argument in args.child]

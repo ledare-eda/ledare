@@ -23,7 +23,19 @@ py_proto_library(
     deps = [":sweep_proto"],
 )
 
-# The main module of ledare_block's name_sweep targets.
+# The main module of ledare_block's name_sweep targets: sweep.py's command
+# line, with the numeric libraries' threads held to one, which `bazel run`
+# doesn't hold.
+py_library(
+    name = "main",
+    srcs = ["main.py"],
+    deps = [
+        ":sweep",
+        "//ic/ledare:threads",
+    ],
+)
+
+# What a sweep checks, and its command line.
 py_library(
     name = "sweep",
     srcs = ["sweep.py"],
@@ -48,6 +60,7 @@ py_library(
         "//ic/ledare/layout:matching_reading",
         "//ic/ledare/layout:mirror",
         "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout:answers_reading",
         "//ic/ledare/layout:reading",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/layout/electromigration",

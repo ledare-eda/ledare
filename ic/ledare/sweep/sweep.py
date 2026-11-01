@@ -1,6 +1,7 @@
 """Sweeps: checks variants of a block's parameters against its spec, through
-layout and post-layout simulation. The main module of `ledare_block`'s
-`name_sweep` targets; see ic/ledare/docs/sweeps.md.
+layout and post-layout simulation. The command line of `ledare_block`'s
+`name_sweep` targets, whose main module, main.py, holds BLAS and OpenMP to
+one thread before it imports this one; see ic/ledare/docs/sweeps.md.
 
     bazel run //ic/blocks/strongarm:strongarm_sweep -- my_sweep.txtpb
 
@@ -57,6 +58,7 @@ from ic.ledare import requirements as requirements_lib
 from ic.ledare.child import Child, Other
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
+    answers_reading,
     check,
     drc_check,
     dummies,
@@ -1051,15 +1053,17 @@ def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
 
 def _signoff(report: report_pb2.SignoffReport) -> str:
     """How many items the sign-off checks of the cell and the circuit find
-    short (`reading.falls_short`), as the target's `known_violations` keys
-    them, by hazard and item, "tap_distance: M3", once each wherever it
-    falls short, the block's known shortfalls too: "ok" if none;
-    "-" if no check ran, as the PDK answers each that the variant's checks
-    measure as unchecked; "error" if a check couldn't measure
-    (`report.errors` says why)."""
+    short (`answers_reading.falls_short`), as the target's
+    `known_violations` keys them, by hazard and item, "tap_distance: M3",
+    once each wherever it falls short, the block's known shortfalls too:
+    "ok" if none; "-" if no check ran, as the PDK answers each that the
+    variant's checks measure as unchecked; "error" if a check couldn't
+    measure (`report.errors` says why)."""
     if report.errors:
         return "error"
-    count = len({(f.hazard, f.item) for f in report.findings if reading.falls_short(f)})
+    count = len(
+        {(f.hazard, f.item) for f in report.findings if answers_reading.falls_short(f)}
+    )
     if not count and not report.checked:
         return "-"
     return str(count) if count else "ok"
@@ -1386,7 +1390,3 @@ def main(argv: Sequence[str]) -> int:
     print(table(report, block.pool_checks))
     print(f"\nReport, parameters, layouts and netlists: {output}")
     return 1 if any(variant.error for variant in report.variants) else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

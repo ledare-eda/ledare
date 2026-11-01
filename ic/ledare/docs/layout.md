@@ -667,7 +667,7 @@ reads the cells that the block's layout action drew, as the golden test
 reads its Drawing, so it takes about a second however long the layout
 takes to draw, without PDK files or extraction:
 
-| Level | Rules (`RULES` in `ic/ledare/layout/matching.py`) |
+| Level | Rules (`RULES` in `ic/ledare/layout/matching_rules.py`) |
 |---|---|
 | minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other) |
 | moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it; not measured on sky130A) |

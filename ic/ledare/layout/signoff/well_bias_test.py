@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import inverter_case, reading
+from ic.ledare.layout import answers_reading, inverter_case
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, report_pb2, well_bias
 from ic.ledare.pdk import pdk as pdk_lib
@@ -254,7 +254,7 @@ class ReportTest(unittest.TestCase):
 
 
 class SignoffTestTest(unittest.TestCase):
-    """The sign-off test (reading.py's `signoff`) of a report with the well
+    """The sign-off test (answers_reading.py's `signoff`) of a report with the well
     bias's findings: it passes exactly where the target lists each, without
     `at_most`, as the rule states no figure; and of one where the check ran
     and found nothing, which it says."""
@@ -281,7 +281,7 @@ class SignoffTestTest(unittest.TestCase):
             ),
             contextlib.redirect_stdout(printed),
         ):
-            code = reading.main(
+            code = answers_reading.main(
                 ["signoff", f"--report={self.report}", *(f"--known={k}" for k in known)]
             )
         return code, " ".join(printed.getvalue().split())

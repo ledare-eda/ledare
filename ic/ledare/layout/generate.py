@@ -74,9 +74,9 @@ def main(argv: Sequence[str]) -> int:
         print(
             f"The layout of {args.block} on {pdk.name} can't be drawn: building "
             "its schematic or drawing its layout failed (below). Nothing that "
-            "reads the layout can be built until it can: its DRC, LVS, "
-            "extraction, golden, matching and symmetry tests, and, if the block "
-            "has a spec, its spec checks and their planning.",
+            "reads the layout can be built until it can: every check of the "
+            "layout and its golden test, and, if the block has a spec, its spec "
+            "checks and their planning.",
             file=sys.stderr,
             flush=True,
         )

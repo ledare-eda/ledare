@@ -6,8 +6,9 @@ report (`mark_known`), the report for people (`summary`), and what fails it
 (`problems`). Apart from the check's action's program
 (ic/ledare/layout/matching.py), so that an edit of how the test judges
 reruns no action (decisions/verification.md, "No action's program
-contains a test's judging code"); the test's command line is
-ic/ledare/layout/reading.py's `matching`.
+contains a test's judging code"), and from what it measures by: the two
+share the rules and how groups are named (matching_rules.py) alone. The
+test's command line is ic/ledare/layout/reading.py's `matching`.
 """
 
 from __future__ import annotations
@@ -19,7 +20,12 @@ from collections.abc import Mapping, Sequence
 
 from ic.ledare import listing
 from ic.ledare.layout import verification_pb2
-from ic.ledare.layout.matching import RULES, in_words, normal_name, three_digits
+from ic.ledare.layout.matching_rules import (
+    RULES,
+    in_words,
+    normal_name,
+    three_digits,
+)
 
 # The key that names the check in `known_violations` (ic/ledare/listing.bzl,
 # `CHECKS`).
@@ -87,7 +93,7 @@ def mark_known(
             elif rule not in RULES:
                 out.unknown.append(
                     f"{listed}, but {rule!r} is no rule of the check's (see "
-                    "matching.RULES)"
+                    "matching_rules.RULES)"
                 )
             elif rule not in {r.rule for r in entry.rules}:
                 out.unknown.append(f"{listed}, which {group}'s intents don't ask for")

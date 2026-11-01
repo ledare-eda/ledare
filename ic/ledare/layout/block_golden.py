@@ -1,10 +1,9 @@
 """Golden tests of what a layout generator draws (see golden.py): a
 block's own, `<block>_layout_golden`, which `ledare_block` makes, of the
-layout from the block's parameters on each PDK; a layout that a block's
-package keeps beside the block's; and ic/framework_tests's size variants,
-of the layout from variants of those parameters' sizes.
+layout from the block's parameters on each PDK; and ic/framework_tests's
+size variants, of the layout from variants of those parameters' sizes.
 `_block_golden_test` in ic/ledare/ledare.bzl makes a block's own, and
-`layout_golden_test` the others.
+`layout_golden_test` the size variants.
 
     block_golden --layout=module:generator
                  --parameters-file=<pdk>=<rlocation> ...
@@ -17,9 +16,9 @@ of the layout from variants of those parameters' sizes.
                  [--update] [--dump=<dir>] [@<rlocation>]
 
 The test gets its arguments in a file, one a line, named by its path in
-the runfiles (`@`), which `layout_golden_test` writes from the block's
-LedareBlockInfo and its layouts' LedareLayoutInfo, or from the layout and
-parameter files that it is given.
+the runfiles (`@`), which a rule of ic/ledare/ledare.bzl writes from the
+block's LedareBlockInfo, and for its own test from its layouts'
+LedareLayoutInfo.
 
 A block's own golden test draws nothing: its layout action
 (`name_<pdk>_layout`, ic/ledare/layout/generate.py) has drawn the layout

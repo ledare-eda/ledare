@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import inverter_case, reading
+from ic.ledare.layout import answers_reading, inverter_case
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
@@ -217,7 +217,7 @@ class ReportTest(unittest.TestCase):
 
 
 class SignoffTestTest(unittest.TestCase):
-    """The sign-off test (reading.py's `signoff`) of the inverter's report
+    """The sign-off test (answers_reading.py's `signoff`) of the inverter's report
     held to 99 % of its channels' area, where both regions fall short: it
     passes exactly where the target lists both within their `at_most`, the
     worst ratio of the figure to the value that it accepts."""
@@ -245,7 +245,7 @@ class SignoffTestTest(unittest.TestCase):
             ),
             contextlib.redirect_stdout(printed),
         ):
-            code = reading.main(
+            code = answers_reading.main(
                 ["signoff", f"--report={self.report}", *(f"--known={k}" for k in known)]
             )
         return code, " ".join(printed.getvalue().split())

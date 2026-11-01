@@ -517,37 +517,37 @@ parameters with the spec's tests at all their conditions, before and after
 layout, with DRC, LVS and the sign-off checks (next entry); a sweep of a
 block without a layout stops before layout, as the block's checks do.
 Exploring the StrongARM by hand showed why each part matters: five
-hand-picked conditions missed the real worst one, so a change predicted
-to reach 1.28 ns reached 1.34 ns (with the extraction of
-the time); and without LVS, an extraction can look right and be wrong
-(verification.md, "Post-layout results need a layout that passes LVS").
-Variants are textproto merged over the block's parameter file, after
-the fields that they clear, so a sweep states only what changes, and the
-result is a parameter file to copy;
-every variant keeps the block's requirements (see "What a use requires of
-a block is data"). A variant may change a parent's children's fields; it
-then places a cell that no target declares, which the sweep reports and
-checks all the same (schematics.md, "A parent names its children's
-targets, ...").
-Each variant runs in a process of its own, as many at once as the CPUs and
-memory allow, and the report keeps every measurement. A variant's layout
-is held to the electromigration limits as the block's test holds it, at
-every DC state and over every activity's period at every condition
-(verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ..."), and its
-`em` column counts the nets' layers over their limits, as `match` counts
-the rules that the matched groups fall short of: a sweep reads neither
-the block's `known_violations` nor its target's `unchecked`, so it
-counts the block's listed shortfalls too, and a spec that declares no DC
-state and no activity reads `-`; a variant of a comparator simulates its
-activities' 60 transients, about 12.5 minutes of CPU on SKY130 before
-!253, which a variant after it with the same schematic reads (next
-entry). *Rejected:* a sweep
-with its own conditions or figures of merit, which would drift from the
-spec; a Bazel target per variant, which builds one at a time and can't be
-generated from a grid; counting the wires and cuts over their limits (a
-net's layer that falls short would count once for each, where
-`known_violations` lists it once).
+hand-picked conditions missed the real worst one, so a change predicted to
+reach 1.28 ns reached 1.34 ns (with the extraction of the time); and
+without LVS, an extraction can look right and be wrong (verification.md,
+"Post-layout results need a layout that passes LVS"). Variants are
+textproto merged over the block's parameter file, after the fields that
+they clear, so a sweep states only what changes, and the result is a
+parameter file to copy; every variant keeps the block's requirements (see
+"What a use requires of a block is data"). A variant may change a parent's
+children's fields; it then places a cell that no target declares, which
+the sweep reports and checks all the same (schematics.md, "A parent names
+its children's targets, ..."). Each variant runs in a process of its own,
+as many at once as the CPUs and memory allow, and the report keeps every
+measurement; each process holds BLAS and OpenMP to one thread, as the
+sweep's program sets them before numpy loads (netlists_and_simulation.md,
+"Every Bazel action and test uses one CPU unless it declares more"). A
+variant's layout is held to the electromigration limits as the block's
+test holds it, at every DC state and over every activity's period at every
+condition (verification.md, "A layout's wires and cuts are held to the
+PDK's electromigration limits ..."), and its `em` column counts the nets'
+layers over their limits, as `match` counts the rules that the matched
+groups fall short of: a sweep reads neither the block's `known_violations`
+nor its target's `unchecked`, so it counts the block's listed shortfalls
+too, and a spec that declares no DC state and no activity reads `-`; a
+variant of a comparator simulates its activities' 60 transients, about
+12.5 minutes of CPU on SKY130 before !253, which a variant after it with
+the same schematic reads (next entry). *Rejected:* a sweep with its own
+conditions or figures of merit, which would drift from the spec; a Bazel
+target per variant, which builds one at a time and can't be generated from
+a grid; counting the wires and cuts over their limits (a net's layer that
+falls short would count once for each, where `known_violations` lists it
+once).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`,
 the checks of a variant's cell and circuit, and `volts`, the checks that

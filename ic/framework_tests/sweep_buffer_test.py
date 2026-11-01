@@ -8,23 +8,31 @@ sky130A, places a declared child's cell, and reports none. And, as a
 schematic_only sweep runs what needs no layout of the sign-off checks, the
 voltages and the resistor currents from the pool that it simulates for them,
 the electromigration check's, which ledare.bzl gives it (`--pool-check`),
-and the well bias, which sky130A answers unchecked."""
+and the well bias, which sky130A answers unchecked. And the binary runs
+the sweep's command line through its main module, ic/ledare/sweep/main.py,
+which holds BLAS and OpenMP to one thread."""
 
 from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from google.protobuf import text_format
+from python.runfiles import runfiles
 
 from ic.ledare.sweep import sweep, sweep_pb2
 
 # The buffer's sweep's arguments, in the runfiles of `:buffer_sweep`,
 # which BUILD gives the test (`<name>_sweep_arguments`, ic/ledare/ledare.bzl).
 _ARGUMENTS = "_main/ic/blocks/buffer/buffer_sweep_arguments.args"
+
+# The binary itself, whose main module, ic/ledare/sweep/main.py, names the
+# sweep's module by a string that only running it checks.
+_BINARY = "_main/ic/blocks/buffer/buffer_sweep"
 
 # The schematics only, and the one test that simulates nothing, the area
 # of the layout that the layout generator draws; and of the sign-off checks
@@ -116,6 +124,17 @@ class SweepBufferTest(unittest.TestCase):
             "wp.um: 7.5, not 6.3\n",
             out,
         )
+
+    def test_the_binary_runs_the_sweeps_command_line(self) -> None:
+        files = runfiles.Create()
+        binary = files.Rlocation(_BINARY) if files is not None else None
+        self.assertIsNotNone(binary)
+        assert binary is not None
+        done = subprocess.run(
+            [binary, "--help"], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Checks variants of a block's parameters", done.stdout)
 
 
 if __name__ == "__main__":

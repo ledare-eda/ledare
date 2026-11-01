@@ -61,12 +61,12 @@ from typing import Any
 from python.runfiles import runfiles
 
 from ic.ledare.layout import (
+    answers_reading,
     drc_check,
     eda,
     gds,
     matching,
     operating_point,
-    reading,
     verification_pb2,
 )
 from ic.ledare.layout.signoff import (
@@ -149,7 +149,9 @@ def problems(
         )
         return [] if listed in signoff.unchecked else ["it isn't reported unchecked"]
     falling_short = [
-        f for f in signoff.findings if f.hazard == hazard and reading.falls_short(f)
+        f
+        for f in signoff.findings
+        if f.hazard == hazard and answers_reading.falls_short(f)
     ]
     return [] if falling_short else ["Ledare's check finds nothing that falls short"]
 

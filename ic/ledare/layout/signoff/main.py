@@ -13,10 +13,11 @@ the well bias (well_bias.py), of the circuit, and writes their
 SignoffReport, binary, whether or not the layout passes, with the hazards
 that the PDK answers as unchecked, in its descriptor or its sign-off file
 (`signoff.load`). Its test, `:<block>_<pdk>_signoff`, is
-ic/ledare/layout/reading.py's `signoff`, which judges the report by what the
-target lists; this program holds none of that (decisions/verification.md,
-"No action's program contains a test's judging code"). The action names its
-files by their paths, as Bazel's actions do.
+ic/ledare/layout/answers_reading.py's `signoff`, which judges the report by
+what the target lists; this program holds none of that
+(decisions/verification.md, "No action's program contains a test's
+judging code"). The action names its files by their paths, as Bazel's
+actions do.
 """
 
 from __future__ import annotations
