@@ -128,8 +128,8 @@ The area ceiling follows the repository's rule for blocks with no
 floorplan: the selected cell's area, rounded up to whole square
 micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 4265 µm² on SKY130, from the rows-engine layout's baselines of 4058 and
-3412 µm² when the limits were set; the picture's cell takes 3394 and
-3054 µm².
+3412 µm² when the limits were set; the picture's cell takes 4241 and
+3421 µm².
 
 The receiver's range and resistance and these limits are the block's
 requirements (`requirements/<pdk>.txtpb`, `CurrentDacRequirements`),
@@ -148,8 +148,13 @@ updates across 45 PVT conditions, plus 100 nominal mismatch samples and
 the linear-gradient measurements. The table gives maximum magnitudes,
 schematic → extracted; mismatch is the largest per-code three-sigma
 spread at nominal PVT, while the other electrical rows are worst over PVT.
-The extracted figures are of the routing picture's layout; Layout
-compares them with the rows engine's, which it replaced.
+The extracted figures are of the routing picture's layout after step 8c
+of the sign-off (proposals/done/signoff.md), before !317's matched first
+via1s and !325's two cuts: cells of 3183 µm² on GF180MCU and 3054 µm²
+on SKY130. Layout compares them with the rows engine's, which it
+replaced. On today's GF180MCU layout, 4241 µm², the post-layout report
+gives the worst DNL as 0.000328 LSB and the driver energy per update as
+0.874 pJ.
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | --- | ---: | ---: | ---: |
@@ -260,7 +265,7 @@ SKY130's models are valid, where the spec now caps it; wiring
 capacitances are the extraction's, without the devices' own. The
 picture's GF180MCU figures are of its layout before step 8c's metal
 around the matched contacts, in a cell 3164 rather than 3183 µm²; the
-acceptance table gives today's:
+acceptance table gives the 3183 µm² layout's, and its text today's:
 
 | | GF180MCU: rows engine → picture | SKY130: rows engine → picture |
 | --- | --- | --- |
