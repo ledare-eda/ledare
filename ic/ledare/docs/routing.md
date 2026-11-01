@@ -1045,30 +1045,42 @@ where a sound proof holds too. Narrowing an infeasible solve's rows to a
 conflict shares the budget, drops rows only on verdicts without presolve, and
 checks the sum that a linear conflict reports in exact arithmetic.
 
-Straight-run normalization permits collinear splits, branches and intermediate
-vias without independently enforcing minimum area on every syntactic segment.
-A run meets its layer's minimum area with the pads at its ends, which are one
-conductor with its wire: its ends are at least as far apart as the union of the
-wire and those pads needs, so two vias that one run joins stand closer than a
-wire of that area alone would, their pads overlapping (a column's via beside
-the access it lands on, `•━•` in a picture, 0.14 µm off the contact on
-gf180mcuD rather than 0.24). Named segments and intermediate points remain
-inspectable. Joint fills close
-the small same-net notches found so far, between an access's pad and its native
-bar, between two via pads on one run, and between a via pad on a run that
-leaves a native pin and the native metal that holds the pin, and between an
-access's pad and other native metal of its net that it faces across its lane,
-each only where the gap is under the spacing, while preserving the chosen
-construction.
+Straight-run normalization permits collinear splits, branches and
+intermediate vias without independently enforcing minimum area on every
+syntactic segment. A run meets its layer's minimum area with the pads at
+its ends, which are one conductor with its wire: its ends are at least as
+far apart as the union of the wire and those pads needs, so two vias that
+one run joins stand closer than a wire of that area alone would, their
+pads overlapping (a column's via beside the access it lands on, `•━•` in a
+picture, 0.14 µm off the contact on gf180mcuD rather than 0.24). Named
+segments and intermediate points remain inspectable. Joint fills close the
+small same-net notches found so far, between an access's pad and its
+native bar, between two shapes of one net that the separation proof takes
+as one conductor (two via pads on one run, or either side of the axis over
+what joins them between, less tall), and between a via pad on a run that
+leaves a native pin and the native metal that holds the pin, and between
+an access's pad and other native metal of its net that it faces across its
+lane, each only where the gap is under the spacing, while preserving the
+chosen construction; the second is never narrower than the layer's least
+width, as two pads side by side on one run stand on its line, the
+smaller's extent across it within the other's, and other shapes get no
+fill as narrow; nor is the last. The proof holds a fill apart from what it
+doesn't take as one with it, another net's shapes and those of its own net
+that it isn't joined to, and a lack of its proof names the objects whose
+shapes it joins, so that `draw` can order them. `Layout.finish` names a
+gap under a conductor's least space between two shapes of one net that
+face each other, which nothing fills, a fill's own among them.
 `DrawnGraph` reports points, named emitted shapes, normalized run membership
 and native-access bounds for inspection.
 
-This is conservative modeled clearance, not a complete DRC engine. Arbitrary
-polygon unions, every same-net notch case, general hierarchy, automatic layer
-selection, topology search and placement of grouped or composed row stacks remain
-outside this interface. Terminal windows and fixed-object bounds must describe the actual
-placed geometry. Inspect the finished cell and run the normal verification flow.
-A geometrically reflected route can still have unequal surroundings and parasitics.
+This is conservative modeled clearance, not a complete DRC engine.
+Arbitrary polygon unions, one net's corners nearer than the space and its
+wide metal's space, general hierarchy, automatic layer selection, topology
+search and placement of grouped or composed row stacks remain outside this
+interface. Terminal windows and fixed-object bounds must describe the
+actual placed geometry. Inspect the finished cell and run the normal
+verification flow. A geometrically reflected route can still have unequal
+surroundings and parasitics.
 
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing [golden workflow](layout.md#changing-what-layout-code-draws),

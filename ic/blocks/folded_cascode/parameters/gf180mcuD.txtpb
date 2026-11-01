@@ -108,12 +108,11 @@ supply_width { um: 0.9 }
 # connections keep single cuts, ...").
 single_cuts {
   nets: ["f1", "f2"]
-  why: "with two cuts on their vias, f1's and f2's vias at "
-    "y = 41.70 um keep one cut, and DRC finds four violations of M2.2a, "
-    "as where, with vss's two cuts too, the m2 pads of ibias's two-cut "
-    "via2s either side of the axis leave notches 0.18 um wide "
-    "(proposals/framework_feedback.md, 'Two-cut vias either side of the "
-    "axis leave notches between their pads')"
+  why: "with two cuts on their vias, two via1s of each at y = 41.70 um "
+    "and two via2s, at 41.70 and 42.37 um, on the folding nodes' tracks "
+    "in the upper sink row, keep one cut, which the lowering finds "
+    "between native pins that the rows fix or whose constraints "
+    "contradict, and the cell is 3586.14 um^2 rather than 3496.51 um^2"
 }
 single_cuts {
   nets: ["nb"]
@@ -122,9 +121,10 @@ single_cuts {
 }
 single_cuts {
   nets: ["p1", "p2"]
-  why: "two cuts' pads on their vias by the axis can't be proven apart "
-    "from the shapes beside them, nor then ibias's, inn's and inp's "
-    "via2, DRC finds two violations of M2.2a, and the cell is "
+  why: "with two cuts on their vias, a via1 of each by the axis, at "
+    "y = 68.92 um, keeps one cut, its pads not proven apart from another "
+    "shape, and so do two via2s each of ibias, inn and inp, which stand "
+    "between native pins that the rows fix; and the cell is "
     "3528.29 um^2 rather than 3496.51 um^2"
 }
 single_cuts {

@@ -903,6 +903,11 @@ def _crowded(expansion: Expansion, lacks: Sequence[Lack], pdk: str) -> None:
     if native is None:
         return
     for lack in lacks:
+        if lack.first_fill or lack.second_fill:
+            # A fill's lack names the objects whose pads it joins, not the
+            # shape too near it, so their contacts don't say whether an
+            # order can part the two.
+            continue
         a, b = expansion.shared.get(lack.first), expansion.shared.get(lack.second)
         if a is None or b is None or a[0] != b[0] or a[1] == b[1]:
             continue

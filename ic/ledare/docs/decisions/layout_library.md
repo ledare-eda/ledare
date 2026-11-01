@@ -67,13 +67,25 @@ checks.
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one
 layer that touch, cuts joining the layers they overlap), and reports shorts
-by the two nets' names and where they touch, opens by the net's pieces, and
-a piece that reaches no device's terminal and no pin as floating
-(verification.md, "No conductor floats"). It takes milliseconds and points
-at the code that drew the shape; DRC and LVS, which decide, report Magic's
-and netgen's view a minute later.
+by the two nets' names and where they touch, opens by the net's pieces, a
+piece that reaches no device's terminal and no pin as floating
+(verification.md, "No conductor floats"), and a gap under a conductor's
+space between two shapes of one net, which nothing drawn fills, by the
+two shapes (`connectivity.notches`). It takes milliseconds and points at
+the code that drew the shape; DRC and LVS, which decide, report Magic's
+and netgen's view a minute later. The gap is one that DRC's space rule
+finds whatever the nets: a notch where the layer joins the two shapes
+elsewhere, a space where it doesn't; the routing's lowering fills it
+between shapes that its proof takes as one conductor (authored_routing.md,
+"The lowering fills the gap between two shapes of one net ..."), so that
+what it names is what no fill closed. It reads the edges that face each
+other along x or y, at the layer's least space, which every PDK's space
+rule holds; corners nearer than the space, and the wide metal's space,
+are DRC's.
 *Rejected:* only LVS; KLayout's LayoutToNetlist (it reports clusters of
-shapes rather than which nets meet, and needs a KLayout layout).
+shapes rather than which nets meet, and needs a KLayout layout); one
+net's corners and its wide metal's space too (a DRC of Ledare's own,
+where the decks' measures differ by PDK).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first
 metal everywhere, `li` SKY130's local interconnect, `contact` the cut from

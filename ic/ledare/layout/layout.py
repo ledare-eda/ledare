@@ -2173,6 +2173,7 @@ class Layout:
                     shapes, self.tech, self.cell.pins, placed
                 )
             ]
+            problems += [p.message for p in connectivity.notches(shapes, self.tech)]
         if problems:
             description = self.describe()
             raise LayoutError(

@@ -28,7 +28,7 @@ from math import gcd
 from ic.ledare.circuit import symmetry
 from ic.ledare.layout import abutment, cut_room, primitives
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect, union_area
+from ic.ledare.layout.geometry import Rect, covered, union_area
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.constraints import Constraints, Difference
 from ic.ledare.layout.routing.graph import (
@@ -98,6 +98,10 @@ class Footprint:
     x1: Expr
     y1: Expr
     joins: frozenset[str] = frozenset()
+    # For a fill, the routing objects whose shapes it joins, which a lack
+    # of its proof names, so that an order between them and what it lacks
+    # apart from can give the fill room (`_check_separation`).
+    of: tuple[str, ...] = ()
 
     def shape(self, coordinates: Mapping[str, int]) -> Shape:
         return Shape(
@@ -224,12 +228,18 @@ def _separated(
 @dataclass(frozen=True)
 class Lack:
     """Two shapes that the separation proof lacks apart: each one's owner,
-    as the lowering names it, and layer."""
+    as the lowering names it, and layer; for a fill, one of the objects
+    whose shapes it joins (`Footprint.of`), with the fill's owner, else
+    "", so that what blames an object for the lack blames the other shape
+    first (`_named_vias`), and `draw` orders the fill's objects against
+    it."""
 
     first: str
     first_layer: str
     second: str
     second_layer: str
+    first_fill: str = ""
+    second_fill: str = ""
 
 
 class Unproven(UnspecifiedGeometry):
@@ -1559,6 +1569,7 @@ def _lower(
                 Expr("$zero", right),
                 high,
                 joins,
+                (access.landing,),
             )
         )
     # And between a landing's pad and other native metal of its net, which
@@ -1608,30 +1619,17 @@ def _lower(
             hi = min(ar.y1, br.y1) if horizontal else min(ar.x1, br.x1)
             if hi <= lo:
                 continue
-            # Preserve symbolic edges so separation proofs follow the chosen
-            # run when its coordinates vary within the original constraints.
-            lower = (
-                (a.y0 if ar.y0 >= br.y0 else b.y0)
-                if horizontal
-                else (a.x0 if ar.x0 >= br.x0 else b.x0)
-            )
-            upper = (
-                (a.y1 if ar.y1 <= br.y1 else b.y1)
-                if horizontal
-                else (a.x1 if ar.x1 <= br.x1 else b.x1)
-            )
-            footprints.append(
-                Footprint(
-                    f"$pad_join:{first.name}:{i}",
-                    first.layer,
-                    a.net,
-                    a.x1 if horizontal else lower,
-                    lower if horizontal else a.y1,
-                    b.x0 if horizontal else upper,
-                    upper if horizontal else b.y0,
-                    a.joins | b.joins,
-                )
-            )
+            fill, _ = _between(a, b, ar, br, "x" if horizontal else "y")
+            footprints.append(replace(fill, owner=f"$pad_join:{first.name}:{i}"))
+    # And between any two shapes of one net that the proof takes as one
+    # conductor, and so doesn't hold apart, where they face each other
+    # across a gap under the space that the net's metal leaves open: two
+    # pads either side of the axis on one run, over what joins them between
+    # that is less tall than they are.
+    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
+    held = _held(layout, graph, terminals, sources, footprints, continued)
+    one = partial(_one_conductor, continued=continued, sources=sources, held=held)
+    footprints += _joined_gaps(tech, footprints, base_shapes, one, at)
     # And between a via pad on a run that leaves a native pin and the native
     # metal of the pin's net that holds the pin, the run's start: a wire from
     # a rail's end that lifts just past it leaves a sub-spacing slot between
@@ -1643,32 +1641,14 @@ def _lower(
     # Every separation that the proof lacks, so that a caller can supply them
     # all at once (draw() completes a picture's orders so).
     lacks: list[tuple[Lack, str]] = []
-    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
-    held = _held(layout, graph, terminals, sources, footprints, continued)
+    # How many pairs lack one: a fill's lack is one for each of its objects.
+    pairs = 0
     for a, b in _facing(tech, footprints):
-        if a.owner == b.owner or a.joins & b.joins:
+        if one(a, b):
             continue
-        # What touches a native terminal is joined, through it, to a wire
-        # that continues it.
-        if a.net == b.net and any(
-            continued.get(f.owner) in {sources[j] for j in g.joins if j in sources}
-            for f, g in ((a, b), (b, a))
-        ):
-            continue
-        # A via's pad that a rail holds within it adds no metal to the rail,
-        # so it needs no space from what else of its net touches the rail on
-        # that layer: a strap's foot, another landing's pad, a wire.
-        if (
-            a.net == b.net
-            and a.layer == b.layer
-            and any(
-                held.get(f.owner) == (rail, f.layer)
-                for f, g in ((a, b), (b, a))
-                for rail in {sources[j] for j in g.joins if j in sources}
-            )
-        ):
-            continue
-        lacks += _check_separation(layout, constraints, coordinates, a, b, spaced, at)
+        found = _check_separation(layout, constraints, coordinates, a, b, spaced, at)
+        pairs += bool(found)
+        lacks += found
     base: list[Footprint] = []
     for shape in base_shapes:
         r = shape.rect
@@ -1693,11 +1673,13 @@ def _lower(
         plate = plates.get(id(b), 0) if a.layer == b.layer else 0
         if a.net == b.net and not plate:
             continue
-        lacks += _check_separation(
+        found = _check_separation(
             layout, constraints, coordinates, a, b, spaced, at, plate
         )
+        pairs += bool(found)
+        lacks += found
     if lacks:
-        others = len(lacks) - 1
+        others = pairs - 1
         more = (
             f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
             if others
@@ -3667,6 +3649,171 @@ def _unjoinable(
     return 0 < across < tech.width(layer)
 
 
+def _one_conductor(
+    a: Footprint,
+    b: Footprint,
+    *,
+    continued: Mapping[str, str],
+    sources: Mapping[str, str],
+    held: Mapping[str, tuple[str, str]],
+) -> bool:
+    """Whether the separation proof takes ``a`` and ``b`` as one conductor,
+    and so doesn't hold them apart, where a fill between them may close a
+    notch that they leave (`_joined_gaps`): shapes of one object, or that
+    meet at a point of the graph (their joins); and of one net, what
+    touches a native terminal and a wire that continues it, which it joins
+    through the terminal, and a via's pad that a rail holds within it and
+    what else of its net touches the rail on that layer. ``sources`` are
+    the graph's pins' sources, ``held`` the vias whose pads a rail holds
+    (`_held`)."""
+    if a.owner == b.owner or a.joins & b.joins:
+        return True
+    if a.net != b.net:
+        return False
+    # What touches a native terminal is joined, through it, to a wire that
+    # continues it.
+    if any(
+        continued.get(f.owner) in {sources[j] for j in g.joins if j in sources}
+        for f, g in ((a, b), (b, a))
+    ):
+        return True
+    # A via's pad that a rail holds within it adds no metal to the rail, so
+    # it needs no space from what else of its net touches the rail on that
+    # layer: a strap's foot, another landing's pad, a wire.
+    return a.layer == b.layer and any(
+        held.get(f.owner) == (rail, f.layer)
+        for f, g in ((a, b), (b, a))
+        for rail in {sources[j] for j in g.joins if j in sources}
+    )
+
+
+def _joined_gaps(
+    tech: Tech,
+    footprints: Sequence[Footprint],
+    base_shapes: Sequence[Shape],
+    one: Callable[[Footprint, Footprint], bool],
+    at: Callable[[Footprint], Shape],
+) -> list[Footprint]:
+    """The fills between two of ``footprints`` of one net on one conductor
+    that the proof takes as one conductor (``one``), and so doesn't hold
+    apart, where they face each other along x or y across a gap under the
+    layer's space, or the wide metal's: the gap, within their common extent
+    across it, unless the net's metal, routed (the fills between pads side
+    by side on one run among it, which `_lower` draws first, whatever else
+    covers their gap) or drawn before the routing (``base_shapes``),
+    covers it already, or that extent is under the layer's least width,
+    where a fill would trade the notch for a width violation. Two pads
+    either side of the axis on one run leave such a gap where what joins
+    them between is less tall than they are. The proof holds the layer's
+    space between shapes of one net that it doesn't take as one, as
+    between two nets', so no fill joins what the routing doesn't.
+
+    The nearest pairs first, then in the order of ``footprints``, each
+    fill covering what one after it would. A fill isn't paired with other
+    shapes in turn, so it may leave a gap of its own; `Layout.finish`
+    names what no fill closes under the layer's least space
+    (`connectivity.notches`), and DRC what stays open under the wide
+    metal's. A fill's edges are
+    those of its two shapes, so that the proof follows them wherever the
+    solve could put them, and it joins what they join; it names the
+    objects whose shapes it joins (``Footprint.of``). ``at`` draws each
+    footprint where the solve put it."""
+    groups: dict[tuple[str, str], list[Footprint]] = {}
+    for f in footprints:
+        if tech.is_conductor(f.layer):
+            groups.setdefault((f.layer, f.net), []).append(f)
+    native: dict[tuple[str, str], list[Rect]] = {}
+    for s in base_shapes:
+        native.setdefault((s.layer, s.net), []).append(s.rect)
+    fills: list[Footprint] = []
+    for (layer, net), members in groups.items():
+        rects = [at(f).rect for f in members]
+        widest = max(
+            (tech.wide_space(layer, min(r.width, r.height)) for r in rects),
+            default=0,
+        )
+        reach = max(tech.space(layer), widest)
+        # By their left edges, to pair only those that stand near enough.
+        order = sorted(range(len(members)), key=lambda i: (rects[i].x0, i))
+        pairs: list[tuple[int, int, int, str]] = []
+        for k, i in enumerate(order):
+            r = rects[i]
+            for j in order[k + 1 :]:
+                s = rects[j]
+                if s.x0 >= r.x1 + reach:
+                    break
+                space = max(
+                    tech.space(layer),
+                    tech.wide_space(layer, min(r.width, r.height)),
+                    tech.wide_space(layer, min(s.width, s.height)),
+                )
+                across_y = min(r.y1, s.y1) - max(r.y0, s.y0)
+                across_x = min(r.x1, s.x1) - max(r.x0, s.x0)
+                gap_x = max(s.x0 - r.x1, r.x0 - s.x1)
+                gap_y = max(s.y0 - r.y1, r.y0 - s.y1)
+                if across_y > 0 and 0 < gap_x < space:
+                    axis = "x"
+                elif across_x > 0 and 0 < gap_y < space:
+                    axis = "y"
+                else:
+                    continue
+                low, high = min(i, j), max(i, j)
+                if one(members[low], members[high]):
+                    pairs.append((gap_x if axis == "x" else gap_y, low, high, axis))
+        mine = native.get((layer, net), [])
+        added: list[Rect] = []
+        least = tech.width(layer)
+        for _, i, j, axis in sorted(pairs):
+            a, b, r, s = members[i], members[j], rects[i], rects[j]
+            fill, rect = _between(a, b, r, s, axis)
+            if (rect.height if axis == "x" else rect.width) < least:
+                # A fill as narrow would trade the notch for a width
+                # violation: the gap stays open, for finish to name under
+                # the least space, and for DRC between it and the wide
+                # metal's.
+                continue
+            near = [m for m in (*rects, *added, *mine) if m.overlaps(rect)]
+            if covered(rect, near):
+                continue
+            fills.append(replace(fill, owner=f"{fill.owner}:{len(fills)}"))
+            added.append(rect)
+    return fills
+
+
+def _between(
+    a: Footprint, b: Footprint, r: Rect, s: Rect, axis: str
+) -> tuple[Footprint, Rect]:
+    """The fill between ``a`` and ``b``, drawn at ``r`` and ``s``, which
+    face each other along ``axis`` across a gap, and where it is drawn: the
+    gap, from the facing edge of one to the other's, within their common
+    extent across it, each edge the inner of the two. Its edges are theirs,
+    symbolic, so that the separation proof follows them wherever the
+    constraints let the solve put them."""
+    if axis == "x":
+        (left, lr), (right, rr) = sorted(((a, r), (b, s)), key=lambda p: p[1].x0)
+        x0, x1, rx0, rx1 = left.x1, right.x0, lr.x1, rr.x0
+        y0, ry0 = (a.y0, r.y0) if r.y0 >= s.y0 else (b.y0, s.y0)
+        y1, ry1 = (a.y1, r.y1) if r.y1 <= s.y1 else (b.y1, s.y1)
+    else:
+        (low, lr), (high, hr) = sorted(((a, r), (b, s)), key=lambda p: p[1].y0)
+        y0, y1, ry0, ry1 = low.y1, high.y0, lr.y1, hr.y0
+        x0, rx0 = (a.x0, r.x0) if r.x0 >= s.x0 else (b.x0, s.x0)
+        x1, rx1 = (a.x1, r.x1) if r.x1 <= s.x1 else (b.x1, s.x1)
+    of = tuple(dict.fromkeys((*(a.of or (a.owner,)), *(b.of or (b.owner,)))))
+    fill = Footprint(
+        f"$pad_join:{a.owner}:{b.owner}",
+        a.layer,
+        a.net,
+        x0,
+        y0,
+        x1,
+        y1,
+        a.joins | b.joins,
+        of,
+    )
+    return fill, Rect(rx0, ry0, rx1, ry1)
+
+
 def _native_notches(
     tech: Tech,
     access: NativeAccess,
@@ -3728,6 +3875,7 @@ def _native_notches(
             Expr("$zero", right),
             high,
             joins,
+            (access.landing,),
         )
         rect = fill.shape(coordinates).rect
         if not any(
@@ -3860,6 +4008,7 @@ def _native_end(
         x1,
         y1,
         pad.joins | held,
+        (pad.owner,),
     )
 
 
@@ -4004,7 +4153,24 @@ def _check_separation(
         "add a spatial order between the relevant segments, junctions or placed objects, "
         "or change the explicit path. No detour was chosen."
     )
-    return [(Lack(a.owner, a.layer, b.owner, b.layer), message)]
+    # A fill's lack is its objects', whose shapes it joins: it stands within
+    # what they span, so that orders that keep the other shape from them
+    # give it room.
+    return [
+        (
+            Lack(
+                first,
+                a.layer,
+                second,
+                b.layer,
+                a.owner if a.of else "",
+                b.owner if b.of else "",
+            ),
+            message,
+        )
+        for first in a.of or (a.owner,)
+        for second in b.of or (b.owner,)
+    ]
 
 
 def _check_spacings(
@@ -4940,14 +5106,22 @@ def _named_vias(
     conflict: Conflict | None = None,
 ) -> set[str]:
     """The vias of ``plan``, made two cuts, that ``error`` names, through
-    the objects that hold them: a separation's two owners, else the objects
-    of ``conflict``'s rows, where it is given, else the names in its
-    message, a via's own, an access's for its landing and envelope, a
-    segment's for the vias at its ends, a pin's or a junction's for the vias
-    at it."""
+    the objects that hold them: a separation's two owners, but of a fill's
+    the other shape's, else the objects of ``conflict``'s rows, where it is
+    given, else the names in its message, a via's own, an access's for its
+    landing and envelope, a segment's for the vias at its ends, a pin's or
+    a junction's for the vias at it, and so a fill's, whose own name holds
+    its objects', its access's or its run's."""
     lacks = getattr(error, "lacks", None)
     if lacks:
-        owners = {lack.first for lack in lacks} | {lack.second for lack in lacks}
+        # Of a fill's lack, the other shape's first, as it may have come
+        # too near the fill; where none is a via made two cuts, the names
+        # in the message, the fill's own name among them, blame the
+        # fill's objects, as it grows from their pads, whose second cuts
+        # may have made it.
+        owners = {lack.first for lack in lacks if not lack.first_fill} | {
+            lack.second for lack in lacks if not lack.second_fill
+        }
         found = {v for v in plan if v in owners}
         if found:
             return found

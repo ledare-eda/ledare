@@ -12,6 +12,10 @@ and the substrate must have taps of one net.
 `floating` finds the floating conductors of a cell: the pieces of a net
 that reach no device's terminal and no pin of the cell, which connect
 nothing (decisions/verification.md, "No conductor floats").
+
+`notches` finds where one net's metal leaves a notch or a gap narrower
+than its layer's space, which DRC's space rule finds whatever the nets
+(decisions/layout_library.md, "Every shape has a net, ...").
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
 from ic.ledare.layout.cell import Pin, Shape
-from ic.ledare.layout.geometry import Rect, Transform
+from ic.ledare.layout.geometry import Rect, Transform, covered
 from ic.ledare.layout.tech import Tech
 
 # The size of the squares the index sorts shapes into, in nm.
@@ -81,7 +85,7 @@ class Problem:
     """A short, an open, a stray shape or a floating piece of a net,
     described for a person."""
 
-    kind: str  # "short", "open", "shape" or "floating"
+    kind: str  # "short", "open", "shape", "floating" or "notch"
     message: str
 
 
@@ -382,6 +386,79 @@ def floating(
             )
         )
     return sorted(problems, key=lambda p: p.message)
+
+
+def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
+    """The notches and gaps that one net's metal leaves narrower than its
+    layer's space, on the conductors that cuts join above diffusion and
+    poly (`Tech.conductors`): two shapes of one net there that face each
+    other along x or along y across a gap under the space, within a common
+    extent across it that what is drawn on the layer doesn't all cover.
+    DRC's space rule finds it whatever the nets: a notch where the layer
+    joins the two elsewhere, a space between them where it doesn't. The
+    routing's lowering fills such a gap where its proof takes the two as
+    one conductor (decisions/authored_routing.md, "The lowering fills the
+    gap between two shapes of one net ..."), so that one here is what no
+    fill closed. Only edges that face each other are read, not corners
+    nearer than the space, nor the wide metal's space: DRC checks those."""
+    by_layer: dict[str, list[Shape]] = defaultdict(list)
+    conductors = set(tech.conductors)
+    for shape in shapes:
+        if shape.layer in conductors:
+            by_layer[shape.layer].append(shape)
+    problems: list[Problem] = []
+    for layer in tech.conductors:
+        on = by_layer.get(layer)
+        space = tech.layer(layer).min_space_nm
+        if not on or not space:
+            continue
+        index = _Index()
+        for i, shape in enumerate(on):
+            index.add(i, shape.rect)
+        for i, a in enumerate(on):
+            if not a.net:
+                continue
+            for j in sorted(index.near(a.rect.grown(space))):
+                b = on[j]
+                if j <= i or b.net != a.net:
+                    continue
+                found = _facing_gap(a.rect, b.rect, space)
+                if found is None:
+                    continue
+                gap, strip = found
+                near = [on[k].rect for k in sorted(index.near(strip))]
+                if covered(strip, [r for r in near if r.overlaps(strip)]):
+                    continue
+                problems.append(
+                    Problem(
+                        "notch",
+                        f"{a.net} leaves a gap narrower than {layer}'s space, "
+                        f"{space / 1000:g} um: {_where(a)} and {_where(b)} face "
+                        f"each other {gap / 1000:g} um apart, and the metal "
+                        f"between them, {strip}, isn't all drawn, which DRC "
+                        "finds as a notch or a space",
+                    )
+                )
+    return problems
+
+
+def _facing_gap(a: Rect, b: Rect, space: int) -> tuple[int, Rect] | None:
+    """How far apart `a` and `b` face each other along x or along y, under
+    `space`, and the strip between their facing edges within their common
+    extent across them; None where they don't so face."""
+    across_y = (max(a.y0, b.y0), min(a.y1, b.y1))
+    across_x = (max(a.x0, b.x0), min(a.x1, b.x1))
+    if across_y[1] > across_y[0]:
+        left, right = (a, b) if a.x0 <= b.x0 else (b, a)
+        gap = right.x0 - left.x1
+        if 0 < gap < space:
+            return gap, Rect(left.x1, across_y[0], right.x0, across_y[1])
+    if across_x[1] > across_x[0]:
+        low, high = (a, b) if a.y0 <= b.y0 else (b, a)
+        gap = high.y0 - low.y1
+        if 0 < gap < space:
+            return gap, Rect(across_x[0], low.y1, across_x[1], high.y0)
+    return None
 
 
 def _pairs(items: list[str]) -> Iterator[tuple[str, str]]:
