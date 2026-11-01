@@ -583,10 +583,19 @@ the Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets
 `codegen_units=1`, LLD `--threads=1` in the target and exec
 configurations, and the schematic parser's Rust test `--test-threads=1`.
 A new action, test or tool is capped alike, and a test that needs more
-declares it with `parallel_py_test` (next entry).
+declares it with `parallel_py_test` (next entry). The sweep's program,
+which runs outside Bazel's scheduler with the environment that `bazel run`
+gives it, holds BLAS and OpenMP to one thread itself: its main module,
+ic/ledare/sweep/main.py, sets their variables and only then imports the
+sweep (`threads.run`), as the libraries read them when they load, and its
+worker processes, which it forks, inherit them; without, a folded cascode
+sweep's workers took 47 to 78 threads each in numpy's and scipy's
+libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
 *Rejected:* tools' default thread counts (each would claim the whole
 machine); larger test sizes or timeouts to absorb oversubscription
-(they don't fix the accounting).
+(they don't fix the accounting); the sweep's variables in its binary's
+`env` (they hold `bazel run` alone, not the binary run from `bazel-bin`);
+set in sweep.py's `main` (numpy has loaded by then, with its threads).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's

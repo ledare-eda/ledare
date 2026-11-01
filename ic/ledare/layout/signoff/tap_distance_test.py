@@ -14,7 +14,7 @@ from unittest import mock
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import inverter_case, reading
+from ic.ledare.layout import answers_reading, inverter_case
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, report_pb2, tap_distance, taps
@@ -178,7 +178,7 @@ class ReportTest(unittest.TestCase):
 
 
 class SignoffTestTest(unittest.TestCase):
-    """The sign-off test (reading.py's `signoff`) of the report of the
+    """The sign-off test (answers_reading.py's `signoff`) of the report of the
     inverter on sky130A held to 0.5 um, where both devices fall short: it
     passes exactly where the target lists both within their `at_most`."""
 
@@ -203,7 +203,7 @@ class SignoffTestTest(unittest.TestCase):
             ),
             contextlib.redirect_stdout(printed),
         ):
-            code = reading.main(
+            code = answers_reading.main(
                 ["signoff", f"--report={self.report}", *(f"--known={k}" for k in known)]
             )
         return code, " ".join(printed.getvalue().split())

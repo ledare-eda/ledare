@@ -850,10 +850,11 @@ py_test(
 # schematics only: the area, which simulates nothing, and of the sign-off
 # checks those that need no layout, the voltages and the resistor currents
 # among them, which read the electromigration check's pool, which a
-# schematic_only sweep simulates for them. Medium: 50 and 80 s at a load
-# of 26 to 30, most of it that pool, the buffer's activity at its use's
-# conditions on sky130A, for each of its three variants at one worker (a
-# small test's 60 s timed out at a load of 33).
+# schematic_only sweep simulates for them; and its binary's `--help`,
+# through its main module, which holds its threads. Medium: 50 and 80 s
+# at a load of 26 to 30, most of it that pool, the buffer's activity at
+# its use's conditions on sky130A, for each of its three variants at one
+# worker (a small test's 60 s timed out at a load of 33).
 py_test(
     name = "sweep_buffer_test",
     size = "medium",
@@ -871,6 +872,7 @@ py_test(
         "//ic/ledare/sweep",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

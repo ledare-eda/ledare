@@ -18,18 +18,13 @@ history.
   construction casts the name to `Layer`. *Proposal:* `layers` typed to
   take a cut layer too, which reruns every layout, as the authoring module
   is in every block's code.
-- **What the kept layouts' macros needed has no caller** (!316). With
-  `parameters_library` and `layout_matching_test` gone,
-  merged_parameters.py still takes `--sizes-of` and
-  `parameters.variant_origin` its `variant` flag, for parameters at other
-  sizes, and matching.py's docstring names `layout_matching_test` and its
-  path that draws a layout that no layout action drew (a sweep's
-  in-process call still draws so); block_golden.py names "the others".
-  They stay, as an edit of merged_parameters.py reruns every block's and
-  variant's parameters actions, one of parameters.py every action of every
-  block's code, and one of matching.py every matching report action.
-  *Proposal:* remove them with the next change that reruns those actions
-  anyway.
+- **What the kept layouts' macros needed has no caller** (!316, !321).
+  With `parameters_library` gone, and merged_parameters.py's `--sizes-of`
+  with it (!321), `parameters.variant_origin` still takes its `variant`
+  flag, for parameters at other sizes, which no caller passes. It stays,
+  as an edit of parameters.py reruns every action of every block's code,
+  every spec check's and pool's planning among them. *Proposal:* remove it
+  with the next change that reruns those actions anyway.
 - **A variant's checks before layout repeat its block's simulations where
   only its layout differs** (!316). The StrongARM's four tracks place the
   block's circuit, so their spec before layout simulates what the block's
@@ -452,8 +447,17 @@ history.
   that place them) is held to 6 µm by the rows' placement check alone, and
   nothing holds a tap that isn't a row's. A layout that a block keeps is a
   variant's now, with every check (decisions/blocks.md, "A block is its
-  schematic, bench and spec, ..."). *Proposal:* the sign-off checks of the
-  sizes that a decision promises, such as a range's ends.
+  schematic, bench and spec, ..."). A range's ends as targets aren't
+  small (!321): a variant of the buffer can't set its stages, which its
+  children fill in, so each end would be a target of the buffer's code
+  with children of its own and an inverter variant at its stage's sizes,
+  each with requirements for a use that nobody has, and a whole suite;
+  and at 4.95 times on gf180mcuD the stage falls short of `tap_contacts`,
+  2.793 % against more than 3 % (!311's probe), which only a choice of
+  the range, or of the stage's well tap, settles (decisions/blocks.md,
+  "The inverter's signal pins reach its top edge, ..."). *Proposal:* the
+  sign-off checks of the sizes that a decision promises, such as a
+  range's ends.
 - **A rule added to a matching level renames every module with a group
   of it** (!301, !304). A preset expands into its geometric intents before
   the module is hashed (decisions.md, "Schematic intents combine
@@ -1475,9 +1479,13 @@ history.
   code of the voltage check's action, but its module docstring said that
   the activities weren't judged yet, so correcting it reran all 49 voltage
   reports (145 s), where the listings and the test's verdict rerun tests
-  alone. *Proposal:* a check's program's docstrings say what the program
-  measures, and what a test makes of it is said in the test's library and
-  in decisions/verification.md, which no action loads.
+  alone. !321 left one so: drc_check.py's docstring says that the DRC
+  test is reading.py's `drc`, which is answers_reading.py's now, as
+  correcting it reruns every DRC action. *Proposal:* a check's program's
+  docstrings say what the program measures, and what a test makes of it is
+  said in the test's library and in decisions/verification.md, which no
+  action loads; drc_check.py's corrected with the next change that reruns
+  DRC.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap
@@ -1865,10 +1873,13 @@ history.
   check that ran past its test's limit, took up to 31 threads in numpy's
   BLAS, at a load of 30 on a shared machine. The checks run in report
   actions since !277, which get the caps from their environment
-  (`single_cpu_action`), but a test or a check's program run by hand
-  doesn't. *Proposal:* Ledare's mains cap their numeric libraries'
-  threads themselves, as `ty` and Ruff are capped, so that a run outside
-  Bazel keeps to one CPU.
+  (`single_cpu_action`), and the sweep's program caps its own
+  (ic/ledare/threads.py), but a test's or a check's program run by hand
+  doesn't. *Proposal:* their main modules hand their command lines to
+  `threads.run`, as the sweep's does, with the next change that reruns
+  them anyway: a check's program is its report actions', and for the
+  symmetry and electromigration checks its pool's planner too, and a
+  test's program is every test of its kind's.
 - **An activity's electromigration test grows with its period's times**
   (!271). The check takes each cross-section's current at every time of
   the period (`figures.over_period`), so the folded cascode's slewing at
@@ -1929,20 +1940,6 @@ history.
   readers load"). *Proposal:* the
   extracted netlist's marks, which extract.py writes and the runner
   reads, in a module of their own that eda.py imports.
-- **Every test of a layout's checks imports the sign-off catalogue**
-  (!313). reading.py, the library of every check's verdict, loads a PDK's
-  whole catalogue for the DRC test's (`drc_problems`), which tells a
-  hazard's rules from DRC's own, and the sign-off test's
-  (`check_signoff`), so that the LVS, symmetry, matching,
-  electromigration, voltage, resistor current and high-voltage wells'
-  tests import signoff.proto's generated code too: a new hazard there
-  reruns 682 tests, 590 of them the ten of each layout's checks and 92
-  others, the 26 sign-off table checks among them, where one in pdk.proto
-  reran 1,139, though of a layout's checks' tests only the DRC and
-  sign-off tests' verdicts read the catalogue. *Proposal:* the DRC and
-  sign-off tests' verdicts in a library of their own, which the other
-  checks' tests don't load, with the next change that reruns those tests
-  anyway.
 - **An action's CPU time is in no log** (!277, !313). Measuring what
   making the checks report actions cost took `--run_under=/usr/bin/time`
   for the tests, and for the actions their command lines from `bazel
@@ -2173,7 +2170,13 @@ history.
   `inputs('<those binaries>(\.runfiles)?(/.*)?', ...)`, which names the
   actions that run them (236 report actions and 8 tests), as an action's
   inputs hold a tool's runfiles tree, not its files; with the reports
-  byte-identical, nothing that reads them reran. *Proposal:* a script in
+  byte-identical, nothing that reads them reran. !321 met a third way:
+  `somepath(//ic/ledare/layout/signoff:high_voltage_wells_reading,
+  //ic/ledare/pdk:signoff_py_pb2)` found no path, though signoff_pb2.py
+  was in its runfiles: its report's proto imported signoff.proto, whose
+  code py_proto_library's aspect generates on
+  `//ic/ledare/pdk:signoff_proto`, to which `somepath` found it.
+  *Proposal:* a script in
   tools/ that lists the targets of named packages that depend on a label,
   by that intersection a package at a time, or the actions that read a
   changed source, by those two steps, which a merge request's "what

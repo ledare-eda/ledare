@@ -177,6 +177,7 @@ proto_library(
     name = "signoff_proto",
     srcs = ["signoff.proto"],
     deps = [
+        ":high_voltage_well_rule_proto",
         ":pdk_proto",
         "//ic/ledare:units_proto",
     ],
@@ -185,6 +186,20 @@ proto_library(
 py_proto_library(
     name = "signoff_py_pb2",
     deps = [":signoff_proto"],
+)
+
+# The high-voltage wells' rule, which the sign-off file's answer and the
+# check's report both hold, in a file of its own, so that the report's
+# readers load none of signoff.proto.
+proto_library(
+    name = "high_voltage_well_rule_proto",
+    srcs = ["high_voltage_well_rule.proto"],
+    deps = ["//ic/ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "high_voltage_well_rule_py_pb2",
+    deps = [":high_voltage_well_rule_proto"],
 )
 
 # That the programs that every block's checks share, which draw, verify,

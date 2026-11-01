@@ -7,14 +7,17 @@
 // (`DescriptorSignoff`), which imports nothing of this file, so that a
 // new hazard here, or an edit of one of these messages, reruns no layout
 // and no planning, only the programs that load a sign-off file and the
-// tests of a layout's checks, which import it through reading.py
+// tests of a layout's checks whose verdicts read the PDK's answers, which
+// import it through answers_reading.py
 // (ic/ledare/docs/decisions/pdks_and_tools.md, "A sign-off answer is in a
-// file that only its readers load, ...").
+// file that only its readers load, ..."). The high-voltage wells' rule,
+// which the check's report holds too, is high_voltage_well_rule.proto's.
 
 syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/pdk/high_voltage_well_rule.proto";
 import "ic/ledare/pdk/pdk.proto";
 import "ic/ledare/units.proto";
 
@@ -357,26 +360,4 @@ message HighVoltageWells {
   // Where `limits` come from ("SkyWater's periphery rules, ..."); required
   // with them.
   string source = 5;
-}
-
-// The rule: every shape of `well` whose net is above `above` at the
-// supply that `supply_scale` states is covered by `marker`'s shapes.
-message HighVoltageWellRule {
-  // A layer of the descriptor's layout, e.g. "nwell".
-  string well = 1;
-  // The voltage that the rule names: a well's net's above it at
-  // `supply_scale`, at its every corner, DC state and activity, needs the
-  // marker.
-  Voltage above = 2;
-  // The marker's layer, e.g. "hvi": where the descriptor's layout has no
-  // such layer, no cell draws it, and every well above `above` falls short.
-  string marker = 3;
-  // The supply, as a scale of the use's nominal supplies, at which the
-  // check reads a well's net, which the rule's source gives, as its
-  // voltage names: of the conditions that the use's lifetime states, those
-  // at this scale (`Condition.supply_scale`). Required; a use that states
-  // none fails the check. SKY130's is 1.0, its nominal supply: its 1.8 V
-  // names the core devices' domain, which the supplies' tolerance takes to
-  // 1.95 V at 1.083 of it (decided by the user, 2026-10-30).
-  double supply_scale = 4;
 }

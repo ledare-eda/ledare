@@ -63,7 +63,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_measuring
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import signoff_pb2
+from ic.ledare.pdk import high_voltage_well_rule_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import Condition
@@ -261,7 +261,7 @@ def _readings(
 
 
 def findings(
-    rule: signoff_pb2.HighVoltageWellRule,
+    rule: high_voltage_well_rule_pb2.HighVoltageWellRule,
     found_wells: Sequence[Well],
     markers: Sequence[Rect],
     states: Mapping[At, Mapping[str, float]],

@@ -1358,21 +1358,21 @@ groups in `unchecked`:
 A group is named by its members joined by `/`, in any order, and a group
 of a block placed in this one by its instance's path, `X1:M1/M2: same
 metal`; the matching test reads the rules of `RULES` in
-`ic/ledare/layout/matching.py`, under `matching`, and the symmetry test
-the coupling, `M1/M2: same coupling`, under `symmetry`, and the drops, by
-group, `M1/M2`, under `drops`, of the block's own groups (`RULES` in
-`ic/ledare/layout/mirror.py`); every entry needs a reason. Each test then
-passes if the items that it reads that fall short are exactly those
-listed, and names any other one that does, and any listed one that
-doesn't, by its item as `known_violations` takes it, so copy it from the
-failure. They aren't tagged manual: the group's other rules, and the
-other groups, stay checked, so that a change that draws the pair
-otherwise is still caught. A reason says why this group falls short of this rule, as the
-StrongARM's and the double tail's `BUILD.bazel` do: a missing dummy at a
-row's end, which the block can put there with `row(..., dummies=1)` (see
-"Dummies" in [layout.md](layout.md#dummies)), or one at the axis, where
-the two sides' nets differ, which dummies at the row's ends don't reach,
-is fixed differently.
+`ic/ledare/layout/matching_rules.py`, under `matching`, and the symmetry
+test the coupling, `M1/M2: same coupling`, under `symmetry`, and the
+drops, by group, `M1/M2`, under `drops`, of the block's own groups
+(`RULES` in `ic/ledare/layout/mirror.py`); every entry needs a reason.
+Each test then passes if the items that it reads that fall short are
+exactly those listed, and names any other one that does, and any listed
+one that doesn't, by its item as `known_violations` takes it, so copy it
+from the failure. They aren't tagged manual: the group's other rules, and
+the other groups, stay checked, so that a change that draws the pair
+otherwise is still caught. A reason says why this group falls short of
+this rule, as the StrongARM's and the double tail's `BUILD.bazel` do: a
+missing dummy at a row's end, which the block can put there with `row(...,
+dummies=1)` (see "Dummies" in [layout.md](layout.md#dummies)), or one at
+the axis, where the two sides' nets differ, which dummies at the row's
+ends don't reach, is fixed differently.
 
 A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed

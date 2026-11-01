@@ -219,6 +219,7 @@ py_test(
     # None of the block's code: the tests read the reports alone, and DRC's
     # the PDKs' sign-off files, by which it tells a hazard's rules.
     deps = [
+        "//ic/ledare/layout:answers_reading",
         "//ic/ledare/layout:reading",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:sky130A_signoff",

@@ -23,8 +23,8 @@ from ic.ledare.layout.signoff import (
     table,
     voltages_report_pb2,
 )
+from ic.ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec import spec_report_pb2
 
@@ -252,7 +252,7 @@ def _reports() -> table.Reports:
             cell="toy",
             pdk="sky130A",
             declared=_DECLARED,
-            rule=signoff_pb2.HighVoltageWellRule(
+            rule=high_voltage_well_rule_pb2.HighVoltageWellRule(
                 well="nwell", above=units_pb2.Voltage(volts=1.8), marker="hvi"
             ),
             source="SkyWater's note on hvnwell",

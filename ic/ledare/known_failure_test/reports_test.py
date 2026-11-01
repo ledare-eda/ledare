@@ -24,7 +24,7 @@ import unittest
 from collections.abc import Callable, Sequence
 from unittest import mock
 
-from ic.ledare.layout import reading
+from ic.ledare.layout import answers_reading, reading
 from ic.ledare.spec import reading as spec_reading
 
 # As in BUILD.bazel: the block's shortfalls, which its tests read, and its
@@ -84,7 +84,7 @@ class ReportsTest(unittest.TestCase):
     def test_drc(self) -> None:
         files = ARGS.drc.replace("_drc_report.binpb", "_drc_files")
         code, printed = _run(
-            reading.main, "drc", f"--report={ARGS.drc}", f"--files={files}"
+            answers_reading.main, "drc", f"--report={ARGS.drc}", f"--files={files}"
         )
         self.assertEqual(code, 0, printed)
 
@@ -282,7 +282,7 @@ class UnfinishedTest(unittest.TestCase):
         report = ARGS.unfinished_drc[pdk]
         files = report.replace("_drc_report.binpb", "_drc_files")
         return _run(
-            reading.main,
+            answers_reading.main,
             "drc",
             f"--report={report}",
             f"--files={files}",

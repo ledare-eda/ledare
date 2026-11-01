@@ -32,7 +32,7 @@ from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import resistor_currents, voltages
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
+from ic.ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.parts import Mosfet, Part
@@ -705,7 +705,7 @@ class HighVoltageWellFixture:
 
 
 def high_voltage_well(
-    pdk: Pdk, rule: signoff_pb2.HighVoltageWellRule
+    pdk: Pdk, rule: high_voltage_well_rule_pb2.HighVoltageWellRule
 ) -> HighVoltageWellFixture:
     """A PMOS of the least size of the PDK's core devices over its well's
     tap, its source, drain and body `w`, which the tap ties the well to,

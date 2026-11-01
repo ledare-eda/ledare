@@ -24,6 +24,7 @@ from python.runfiles import runfiles
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
+    answers_reading,
     cell_pb2,
     check,
     connectivity,
@@ -647,7 +648,7 @@ class CheckTest(unittest.TestCase):
             mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
             contextlib.redirect_stdout(printed),
         ):
-            code = reading.main(
+            code = answers_reading.main(
                 [
                     "drc",
                     f"--report={report}",
@@ -756,7 +757,9 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         rule = "Antenna violation detected at plane metal1"
         self.assertIn(
-            f"1  {rule} (antenna)\n" + " " * 12 + reading.describe_antenna(violation),
+            f"1  {rule} (antenna)\n"
+            + " " * 12
+            + answers_reading.describe_antenna(violation),
             printed,
         )
         self.assertIn(

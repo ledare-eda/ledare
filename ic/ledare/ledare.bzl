@@ -1163,10 +1163,10 @@ def ledare_block(
       `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
       layout passes, and fails, with the decks' logs, where a deck does.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
-      and LVS (ic/ledare/layout/reading.py). Each reads its report, prints
-      it, and writes it as a DrcReport
-      or LvsReport textproto to the test's undeclared outputs, with
-      KLayout's `drc/drc.lyrdb` or netgen's report. Rules write their arguments
+      and LVS (ic/ledare/layout/answers_reading.py and reading.py). Each
+      reads its report, prints it, and writes it as a DrcReport or
+      LvsReport textproto to the test's undeclared outputs, with KLayout's
+      `drc/drc.lyrdb` or netgen's report. Rules write their arguments
       (`name_<pdk>_drc_arguments`, `name_<pdk>_lvs_arguments`) from DRC's
       LedareDrcInfo and LVS's LedareLvsInfo, the DRC test's with what the
       block lists for `drc` and for the hazards that a deck answers on
@@ -1182,16 +1182,17 @@ def ledare_block(
 
     Each of the checks below is, as DRC is, a build action that writes its
     report, binary, `name_<pdk>_<check>_report.binpb`, whether or not the
-    layout passes, without what the block lists, and a small test that reads it
-    (ic/ledare/layout/reading.py, a program that contains no action's code and
-    that no action's contains), judges it by what the block lists
-    (`known_violations`, `unchecked`), prints it and writes it, marked, as
-    textproto to the test's undeclared outputs; so the check runs once, for its
-    test and for anything else that reads its report, and editing what the
-    block lists reruns only the test. The actions run on one CPU, with no
-    deadline of their own: a command's outer timeout stops one that hangs
-    (decisions/verification.md, "Every check of a layout is a build action that
-    writes its report, ...").
+    layout passes, without what the block lists, and a small test that reads
+    it (ic/ledare/layout/reading.py, or answers_reading.py for the sign-off
+    checks', whose verdict reads the PDK's answers, programs that contain no
+    action's code and that no action's contains), judges it by what the
+    block lists (`known_violations`, `unchecked`), prints it and writes it,
+    marked, as textproto to the test's undeclared outputs; so the check runs
+    once, for its test and for anything else that reads its report, and
+    editing what the block lists reruns only the test. The actions run on
+    one CPU, with no deadline of their own: a command's outer timeout stops
+    one that hangs (decisions/verification.md, "Every check of a layout is a
+    build action that writes its report, ...").
 
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
@@ -2008,7 +2009,8 @@ def _drc_arguments_impl(ctx):
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
-# (`@` and its path in the runfiles; see ic/ledare/layout/reading.py): DRC's
+# (`@` and its path in the runfiles; see ic/ledare/layout/reading.py and
+# answers_reading.py): DRC's
 # report and the directory of KLayout's report of where each violation is,
 # from its LedareDrcInfo, with them in its runfiles, and the target's
 # entries of `known_violations` for `drc` and for the hazards that a deck
@@ -2161,11 +2163,11 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
     py_test(
         name = name + "_drc",
         size = "small",
-        main_module = "ic.ledare.layout.reading",
+        main_module = "ic.ledare.layout.answers_reading",
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
         data = [":" + name + "_drc_arguments"],
         deps = [
-            "//ic/ledare/layout:reading",
+            "//ic/ledare/layout:answers_reading",
             "//ic/ledare/pdk:" + pdk + "_signoff",
         ],
     )
@@ -2299,7 +2301,6 @@ def _matching_report_impl(ctx):
     process = layout_process(ctx.label, info, drawn)
     if process != pdk:
         fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
-    cells = [drawn.cells]
     tested = [
         (layout, file)
         for layout, process, file in ctx.attr.block[_DependedOnInfo].blocks.to_list()
@@ -2314,11 +2315,12 @@ def _matching_report_impl(ctx):
             "--layout=" + info.layout,
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
-        ] + ["--cells=" + file.path for file in cells] + [
+            "--cells=" + drawn.cells.path,
+        ] + [
             "--tested=%s|%s" % (layout, file.path)
             for layout, file in tested
         ] + _other_arguments(ctx.attr.block) + ["--report=" + report.path],
-        inputs = [parameters_file] + cells + [file for _, file in tested],
+        inputs = [parameters_file, drawn.cells] + [file for _, file in tested],
         outputs = [report],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -2721,7 +2723,8 @@ def _signoff_arguments_impl(ctx):
     )]
 
 # The sign-off test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py
+# and answers_reading.py):
 # the report of the sign-off checks' action, and the target's entries of
 # `known_violations` for the checks that it runs on the process, from its
 # LedareBlockInfo, as listing.bzl writes them for every check. With the
@@ -2795,13 +2798,13 @@ def _layout_checks(name, block, pdk):
     py_test(
         name = signoff,
         size = "small",
-        main_module = "ic.ledare.layout.reading",
+        main_module = "ic.ledare.layout.answers_reading",
         args = ["@$(rlocationpath :" + signoff + "_arguments)"],
         data = [":" + signoff + "_arguments"],
         # The PDK's answers, the descriptor's and the sign-off file's, whose
         # sources the test prints for a check that finds nothing.
         deps = [
-            "//ic/ledare/layout:reading",
+            "//ic/ledare/layout:answers_reading",
             "//ic/ledare/pdk:" + pdk + "_signoff",
         ],
     )
@@ -3519,12 +3522,12 @@ def _block_checks(
     )
     py_binary(
         name = name + "_sweep",
-        main_module = "ic.ledare.sweep.sweep",
+        main_module = "ic.ledare.sweep.main",
         args = ["@$(rlocationpath :" + name + "_sweep_arguments)"],
         data = [":" + name + "_sweep_arguments"],
         deps = [
             block,
-            "//ic/ledare/sweep",
+            "//ic/ledare/sweep:main",
         ] + ["//ic/ledare/pdk:" + pdk for pdk in processes] + (list({
             # The programs of the checks that read the pool beside the
             # electromigration check, and what counts their shortfalls

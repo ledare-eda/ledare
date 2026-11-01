@@ -259,6 +259,9 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   A sweep runs outside Bazel's action scheduler: Bazel's `--jobs` and
   `--local_resources` do not limit the binary after `bazel run` launches it.
   On a busy machine, pass the sweep `--jobs=1 --workers=1` explicitly.
+  The sweep holds BLAS and OpenMP to one thread in each of its processes
+  (ic/ledare/threads.py), as Bazel holds a test, so that numpy and scipy
+  start no threads beyond its jobs and workers.
 * Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file
   name>/` in the workspace. The report there is rewritten as each variant
   finishes, so a long sweep's results can be read before it ends.

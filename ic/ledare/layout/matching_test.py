@@ -18,7 +18,13 @@ from typing import Literal
 from ic.ledare import units
 from ic.ledare.child import Other
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import matching, matching_reading, reading, verification_pb2
+from ic.ledare.layout import (
+    matching,
+    matching_reading,
+    matching_rules,
+    reading,
+    verification_pb2,
+)
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.geometry import Rect
@@ -670,7 +676,7 @@ class ShapesTest(unittest.TestCase):
         that falls short of it meets the level below."""
         passing = [
             verification_pb2.MatchingRule(rule=rule, passed=True)
-            for rule, level in matching.RULES.items()
+            for rule, level in matching_rules.RULES.items()
             if level in ("minimal", "moderate") and rule != matching.NON_MINIMUM
         ]
         self.assertEqual(
@@ -782,7 +788,7 @@ class PlacedTest(unittest.TestCase):
         # group to, as it gives the report no PDK's sizes.
         self.assertEqual(
             [r.rule for r in x1.rules],
-            [r for r in matching.RULES if r != matching.NON_MINIMUM],
+            [r for r in matching_rules.RULES if r != matching.NON_MINIMUM],
         )
         for group in (x1, x2):
             self.assertEqual([r.rule for r in group.rules if r.inner], SIDE_BY_SIDE)
@@ -1319,20 +1325,31 @@ class MainTest(unittest.TestCase):
     """The check's action and its test, from their arguments, of a layout
     that places the routed pair."""
 
-    def _run(self, *extra: str, known: Sequence[str] = ()) -> tuple[int, str]:
+    def _run(
+        self, *extra: str, known: Sequence[str] = (), cells: Cell | None = None
+    ) -> tuple[int, str]:
         """The test's exit code and what it prints, of the report that the
-        action writes with `extra` arguments, in which <empty> is the path
-        of an empty parameter file, by what `known` lists."""
+        action writes of `cells`, as the block's layout action wrote them,
+        by default the holder's, which its layout generator draws, with
+        `extra` arguments, in which <empty> is the path of an empty
+        parameter file, by what `known` lists."""
+        pdk = pdk_lib.load("gf180mcuD")
+        drawn = cells or holder_layout(NoParameters(), pdk)
         with tempfile.TemporaryDirectory() as directory:
             empty = Path(directory) / "parameters.txtpb"
             empty.write_text("")
+            library = Path(directory) / "cells.binpb"
+            library.write_bytes(
+                drawn.library(pdk.name).SerializeToString(deterministic=True)
+            )
             report = Path(directory) / "matching_report.binpb"
             action = matching.main(
                 [
                     "report",
                     f"--layout={__name__}:holder_layout",
                     f"--parameters-file={empty}",
-                    "--pdk=gf180mcuD",
+                    f"--pdk={pdk.name}",
+                    f"--cells={library}",
                     *(argument.replace("<empty>", str(empty)) for argument in extra),
                     f"--report={report}",
                 ]
@@ -1388,49 +1405,36 @@ class MainTest(unittest.TestCase):
             + untested,
             printed,
         )
-        # Told of no other block, as a test of a layout that a package keeps
-        # may be, the pair is the block's own; its shortfalls are this
-        # block's then, but for those of the cell that its test draws.
+        # Told of no other block, the pair is the block's own; its
+        # shortfalls are this block's then, but for those of the cell that
+        # its test draws.
         code, printed = self._run()
         self.assertEqual(code, 1)
         self.assertNotIn(untested, printed)
         self.assertEqual(self._run(tested)[0], 0)
 
     def test_the_cells_that_the_layout_action_drew(self) -> None:
-        """With --cells, the test measures the cells that the block's layout
-        action drew, as it measures the layout drawn in process; it reads
-        them rather than drawing the layout, and cells of another module
-        than the layout generator's schematic's are an error."""
+        """The action measures the cells that the block's layout action
+        drew, rather than drawing the layout: the cells of the module that
+        place the pair drawn as a quad, which the layout generator doesn't
+        draw, as they are; and cells of another module than the layout
+        generator's schematic's are an error."""
         pdk = pdk_lib.load("gf180mcuD")
         other = f"--other=//ic/ledare/layout:routed|{__name__}:routed|"
         tested = f"--tested={__name__}:routed_layout|<empty>"
-
-        def library(cell: Cell) -> bytes:
-            return cell.library(pdk.name).SerializeToString(deterministic=True)
-
-        with tempfile.TemporaryDirectory() as directory:
-            cells = Path(directory) / "cells.binpb"
-            cells.write_bytes(library(holder_layout(NoParameters(), pdk)))
-            read = self._run(other, tested, f"--cells={cells}")
-            self.assertEqual(read, self._run(other, tested))
-            self.assertEqual(read[0], 0, read[1])
-            # Cells of the module that place the pair drawn as a quad,
-            # which the layout generator doesn't draw: the test measures
-            # them, a cell that no test of its own checks.
-            parent = Cell(holder(NoParameters(), pdk).name)
-            parent.place("X1", _drawn(routed(NoParameters(), pdk), pdk, *QUAD))
-            parent.freeze()
-            cells.write_bytes(library(parent))
-            code, printed = self._run(other, tested, f"--cells={cells}")
-            self.assertEqual(code, 1)
-            self.assertIn("is placed as a cell that no test of its own checks", printed)
-            cells.write_bytes(library(routed_layout(NoParameters(), pdk)))
-            with self.assertRaisesRegex(
-                ValueError,
-                r"has the cells of routed_\w+, not of the module that "
-                r"holder_layout lays out from these parameters, holder_\w+",
-            ):
-                self._run(f"--cells={cells}")
+        # The test measures them, a cell that no test of its own checks.
+        parent = Cell(holder(NoParameters(), pdk).name)
+        parent.place("X1", _drawn(routed(NoParameters(), pdk), pdk, *QUAD))
+        parent.freeze()
+        code, printed = self._run(other, tested, cells=parent)
+        self.assertEqual(code, 1)
+        self.assertIn("is placed as a cell that no test of its own checks", printed)
+        with self.assertRaisesRegex(
+            ValueError,
+            r"has the cells of routed_\w+, not of the module that "
+            r"holder_layout lays out from these parameters, holder_\w+",
+        ):
+            self._run(cells=routed_layout(NoParameters(), pdk))
 
 
 # --- The report and what the target lists ------------------------------------
@@ -1526,7 +1530,7 @@ class ReportTest(unittest.TestCase):
                 "known_violations lists MA/MB: same drops for matching, which the "
                 "symmetry test checks: list it under drops as MA/MB",
                 "known_violations lists MA/MB: x for matching, but 'x' is no rule of "
-                "the check's (see matching.RULES)",
+                "the check's (see matching_rules.RULES)",
                 "known_violations lists MA/MC: dummies for matching, but MA/MC is no "
                 f"matched group of {self.block.name}",
             ],

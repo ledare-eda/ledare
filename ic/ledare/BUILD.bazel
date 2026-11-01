@@ -311,3 +311,21 @@ py_test(
         "//tools/python:protobuf",
     ],
 )
+
+# What holds a program's BLAS and OpenMP to one thread outside Bazel's
+# tests and actions: the sweep's (ic/ledare/sweep/main.py).
+py_library(
+    name = "threads",
+    srcs = ["threads.py"],
+)
+
+py_test(
+    name = "threads_test",
+    size = "small",
+    srcs = ["threads_test.py"],
+    deps = [
+        ":threads",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)

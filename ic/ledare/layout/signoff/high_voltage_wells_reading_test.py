@@ -12,7 +12,7 @@ from ic.ledare.layout.signoff import (
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
 )
-from ic.ledare.pdk import signoff_pb2
+from ic.ledare.pdk import high_voltage_well_rule_pb2
 
 TARGET = "//t:block"
 
@@ -27,7 +27,7 @@ def _report() -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
         pdk="sky130A",
         declared=["the DC state typical"],
         no_activity="biased at DC",
-        rule=signoff_pb2.HighVoltageWellRule(
+        rule=high_voltage_well_rule_pb2.HighVoltageWellRule(
             well="nwell",
             above=units_pb2.Voltage(volts=1.8),
             marker="hvi",
