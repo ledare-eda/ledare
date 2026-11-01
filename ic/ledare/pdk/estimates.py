@@ -1,0 +1,150 @@
+"""Ledare's estimates of what a PDK doesn't publish (estimates.proto), apart
+from the PDK's descriptor and sign-off file, which hold the PDK's answers
+alone (ic/ledare/docs/decisions/pdks_and_tools.md, "Estimates").
+
+Each PDK's are in `ic/ledare/pdk/<pdk>_estimates.txtpb`, each compiled to a
+binary of its own, `<pdk>_<name>.binpb`, of which a build step extracts
+the part that programs read, `<pdk>_<name>_read.binpb`, its figure and the
+words that results quote, in a library of its own,
+`//ic/ledare/pdk:<pdk>_<name>`, on which only the programs that read it
+depend, so that an edit of one reruns its readers alone, and an edit of
+what they don't read, as its citations, none of them. A program loads
+those that it reads by their names (`load`): each that `ESTIMATES` in
+ic/ledare/listing.bzl gives the PDK must be in its runfiles, and one that
+it doesn't give the PDK loads nothing, so that a program's estimates
+never depend on what its dependencies happen to carry. This module knows
+of no estimate: a program reads `ESTIMATES` through a listing of the kind
+that it reads, generated (estimates.bzl), as mismatch_estimates.py does
+of a mismatch, so that an estimate of another kind reruns none of it.
+
+Every result that rests on an estimate names it, how far to trust it and
+what it rests on, in the words of `FIRMNESS`, `ESTIMATED` and `BASIS`:
+"Ledare's estimated resistor mismatch (another PDK's figure: SKY130's
+res_high_po and res_xhigh_po)".
+"""
+
+from __future__ import annotations
+
+import functools
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import NamedTuple
+
+from python.runfiles import runfiles
+
+from ic.ledare.pdk import estimates_pb2
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.sim import mismatch
+
+# How far to trust an estimate, in the words that the results quote: of the
+# estimate, and before its phrase.
+FIRMNESS = {
+    estimates_pb2.MEASURED: "Ledare's estimate",
+    estimates_pb2.ROUGH: "Ledare's rough estimate",
+}
+ESTIMATED = {
+    estimates_pb2.MEASURED: "Ledare's estimated",
+    estimates_pb2.ROUGH: "Ledare's roughly estimated",
+}
+
+# What an estimate rests on, in the words that the results quote.
+BASIS = {
+    estimates_pb2.SAME_PDK_FIGURE: "the same PDK's figure",
+    estimates_pb2.OTHER_PDK_FIGURE: "another PDK's figure",
+    estimates_pb2.OTHER_PDK_RULE: "another PDK's rule",
+    estimates_pb2.OTHER_PDK_MODEL_RANGE: "another PDK's model range",
+    estimates_pb2.OTHER_PDK_FORMULA: "another PDK's formula",
+    estimates_pb2.MEASUREMENT: "a published measurement",
+    estimates_pb2.RULE_OF_THUMB: "a rule of thumb",
+}
+
+# The bases of which an estimate may be "Ledare's estimate", a measured
+# figure of a like device; of any other, it is "Ledare's rough estimate".
+MEASURED_BASES = (
+    estimates_pb2.SAME_PDK_FIGURE,
+    estimates_pb2.OTHER_PDK_FIGURE,
+    estimates_pb2.MEASUREMENT,
+)
+
+
+class Listed(NamedTuple):
+    """An estimate as `ESTIMATES` gives it: the PDKs that have it, what it
+    fills (`PdkEstimate.fills`) and the unit of its figure."""
+
+    pdks: tuple[str, ...]
+    fills: str
+    unit: str
+
+
+def listed(
+    listing: Mapping[str, tuple[tuple[str, ...], str, str]],
+) -> dict[str, Listed]:
+    """A generated listing's `ESTIMATES` (estimates.bzl), by each
+    estimate's name."""
+    return {name: Listed(*entry) for name, entry in listing.items()}
+
+
+def library(pdk: str, name: str, whole: bool = False) -> str:
+    """The library that carries `pdk`'s estimate `name`: the part that a
+    program reads, or the whole."""
+    return f"//ic/ledare/pdk:{pdk}_{name}" + ("_whole" if whole else "")
+
+
+@functools.cache
+def _file(pdk: str, name: str, whole: bool) -> estimates_pb2.PdkEstimate:
+    path = f"_main/ic/ledare/pdk/{pdk}_{name}{'' if whole else '_read'}.binpb"
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{path}, compiled from ic/ledare/pdk/{pdk}_estimates.txtpb, is not "
+            f"in the runfiles; {pdk}'s estimate {name} is "
+            f"{library(pdk, name, whole)}'s"
+        )
+    return estimates_pb2.PdkEstimate.FromString(Path(located).read_bytes())
+
+
+def load(
+    pdk: pdk_lib.Pdk,
+    names: Sequence[str],
+    listing: Mapping[str, Listed],
+    whole: bool = False,
+) -> list[estimates_pb2.PdkEstimate]:
+    """`pdk`'s estimates of `names`, in their order, as `listing` gives
+    them: each that it gives the PDK, from its library, which must be in
+    the runfiles; one that it doesn't give the PDK loads nothing. A name
+    that `listing` doesn't have is an error. Each is the part that a
+    program reads, its figure and the words that results quote, which a
+    build step extracts (`estimate_part`), or with `whole`, for the
+    estimates' test, the whole, with its citations, its derivation, its
+    spread and its pins."""
+    unknown = [name for name in names if name not in listing]
+    if unknown:
+        raise ValueError(
+            f"no estimate is named {', '.join(unknown)} here: ESTIMATES in "
+            "ic/ledare/listing.bzl names each, with what it fills"
+        )
+    return [
+        _file(pdk.name, name, whole) for name in names if pdk.name in listing[name].pdks
+    ]
+
+
+def dealt(
+    pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate]
+) -> tuple[mismatch.Estimated, ...]:
+    """`estimated`, estimates of a mismatch, as a Monte Carlo sample's
+    netlist deals them: each one's coefficient in the netlists' unit of
+    length (`Simulation.length_unit_m`)."""
+    unit = pdk.descriptor.simulation.length_unit_m
+    found = []
+    for estimate in estimated:
+        form = estimate.mismatch
+        if estimate.WhichOneof("fills") != "mismatch" or unit <= 0:
+            raise ValueError(f"{estimate.name} is no mismatch that a netlist deals")
+        scale = form.coefficient_percent_um / 100 * 1e-6 / unit
+        found.append(
+            mismatch.Estimated(
+                estimate.name, form.cell, form.parameter, form.parallel, scale
+            )
+        )
+    return tuple(found)

@@ -1,0 +1,85 @@
+# proto-file: ic/ledare/pdk/estimates.proto
+# proto-message: ledare.Estimates
+
+# Ledare's estimates of what GF180MCU doesn't publish, which simulations use
+# and which every result that rests on one names
+# (decisions/pdks_and_tools.md, "Estimates"). They are not GF's: the PDK's
+# answers are its descriptor's, gf180mcuD.txtpb, and its sign-off file's,
+# gf180mcuD_signoff.txtpb. Each is compiled to a binary of its own,
+# gf180mcuD_<name>.binpb, which a program names to load (estimates.py), so
+# that an edit of one reruns its readers alone, and an edit that changes
+# none, as a comment's, its compile alone. The estimates' names, and the
+# PDKs that have each, are `ESTIMATES` in ic/ledare/listing.bzl.
+
+estimates {
+  name: "estimated_resistor_mismatch"
+  phrase: "resistor mismatch"
+  missing:
+    "GF's model document gives ppolyf_u_1k no local statistical model "
+    "(table 1.4.4), and its models draw no mismatch of it"
+  # The user's choice among the candidates (proposals/estimates.md,
+  # decision 9): SKY130's two high-resistance poly resistors, at about 390
+  # and 2000 Ohm a square, which bracket the 1k's 1000, share it, and IHP's
+  # process spec's 3.4 % um a device agrees.
+  basis: OTHER_PDK_FIGURE
+  firmness: MEASURED
+  source: "SKY130's res_high_po and res_xhigh_po"
+  citations:
+    "sky130A/libs.ref/sky130_fd_pr/spice/"
+    "sky130_fd_pr__res_high_po_0p35.model.spice, lines 28 and 48"
+  citations:
+    "sky130A/libs.ref/sky130_fd_pr/spice/"
+    "sky130_fd_pr__res_xhigh_po__base.model.spice, lines 34 and 43"
+  derivation:
+    "body_pelgrom = 0.0347, with w and l in um, in both: 3.47 % um a "
+    "device, of the body alone, as ppolyf_u_1k's heads aren't varied"
+  spread:
+    "the candidates span 1.48 to 5.0 % um a device; none is of a 1 kOhm a "
+    "square poly in GF's process"
+  # The basis: SKY130's figure, in both of its high-resistance poly
+  # resistors' models.
+  pins {
+    file:
+      "sky130A/libs.ref/sky130_fd_pr/spice/"
+      "sky130_fd_pr__res_high_po_0p35.model.spice"
+    cell: "sky130_fd_pr__res_high_po_0p35"
+    parameter: "body_pelgrom"
+    value: "0.0347"
+  }
+  pins {
+    file:
+      "sky130A/libs.ref/sky130_fd_pr/spice/"
+      "sky130_fd_pr__res_xhigh_po__base.model.spice"
+    cell: "sky130_fd_pr__res_xhigh_po__base"
+    parameter: "body_pelgrom"
+    value: "0.0347"
+  }
+  # The same PDK's figures that the choice weighed: GF's own poly
+  # resistors' pair coefficients, in its Xyce models, each a device's 0.7071
+  # times it, 1.48 and 4.11 % um.
+  pins {
+    file: "gf180mcuD/libs.tech/xyce/sm141064.xyce"
+    cell: "ppolyf_u"
+    parameter: "par_r"
+    value: "0.021"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/xyce/sm141064.xyce"
+    cell: "npolyf_u"
+    parameter: "par_r"
+    value: "0.05808"
+  }
+  # The copy's form, Ledare's choice: the body varies, as GF's Xyce models
+  # vary their other classes', over the effective area that they use, r_l
+  # times r_w. The heads, rt1 and rt2, are elements of a model of their own,
+  # ppolyf_u_1k_t, whose rsh is in a .model card that the copy can't
+  # multiply, so they don't vary: 170 Ohm together, the descriptor's
+  # end_resistance, against 1029 Ohm a square of body.
+  mismatch {
+    cell: "ppolyf_u_1k"
+    parameter: "r_rsh0"
+    area: ["r_l", "r_w"]
+    parallel: "par"
+    coefficient_percent_um: 3.47
+  }
+}

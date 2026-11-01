@@ -9,7 +9,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import estimates_pb2, pdk_pb2
 from ic.ledare.pdk.mismatch_models import (
     Added,
     Dealing,
@@ -60,7 +60,36 @@ c_cap 1 2 c=c_c0
 .ends mim
 """
 
-_ADDED = Added("c_c0", "c_area", "par", 5.27e-8)
+_ADDED = Added("c_c0", ("c_area",), "par", 5.27e-8)
+
+# As GF180MCU defines its 1 kOhm a square poly resistor: its body's sheet
+# resistance assigned once, before the length and width that its area is
+# of, and a `par` that it declares and doesn't use.
+_RESISTOR = """\
+.subckt res 1 2 3 r_length=l r_width=w dtemp=0 par=1 s=1
+.param r_rsh0='rsh_res*(1+mc_rsh_res/(rsh_res)*res_mc_skew*sw_stat_global)'
+.param r_l='s*(r_length-2*r_dl)'
+.param r_w='r_width-2*r_dw'
+.model res_t r rsh='85.45+mc_rt_res'
+rt1 1 11 res_t l='s*1u' w=r_w
+rb 11 21 res_body r='r_rsh0*r_l/r_w'
+rt2 21 2 res_t l='s*1u' w=r_w
+.ends res
+"""
+
+_ESTIMATE = text_format.Parse(
+    """
+    name: "estimated_resistor_mismatch"
+    mismatch {
+      cell: "res"
+      parameter: "r_rsh0"
+      area: ["r_l", "r_w"]
+      parallel: "par"
+      coefficient_percent_um: 3.47
+    }
+    """,
+    estimates_pb2.PdkEstimate(),
+)
 
 
 class TransformTest(unittest.TestCase):
@@ -171,8 +200,50 @@ class TransformTest(unittest.TestCase):
             parameter="c_c0", area="c_area", parallel="par", coefficient_percent_um=5
         )
         # In netlists in meters, A in % um is A / 100 um.
-        self.assertAlmostEqual(Added.of("mim", whole, 1).scale, 5e-8)
-        self.assertAlmostEqual(Added.of("mim", whole, 1e-6).scale, 5e-2)
+        for unit_m, scale in ((1, 5e-8), (1e-6, 5e-2)):
+            found = Added.of("mim", whole, unit_m).scale
+            assert found is not None
+            self.assertAlmostEqual(found, scale)
+
+    def test_an_estimate_multiplies_the_value_by_its_form_alone(self) -> None:
+        """Over the product of its area's parameters, without its
+        coefficient, which each instance's mm_<parameter> carries."""
+        added = Added.estimated(_ESTIMATE.name, _ESTIMATE.mismatch)
+        self.assertEqual(added, Added("r_rsh0", ("r_l", "r_w"), "par", None))
+        text, defined = transform(_RESISTOR, {"res": []}, added={"res": added})
+        self.assertEqual(defined, {"res": set()})
+        self.assertIn(" par=1 s=1 mm_r_rsh0=0", text)
+        self.assertIn(
+            ".param r_rsh0='(rsh_res*(1+mc_rsh_res/(rsh_res)*res_mc_skew*"
+            "sw_stat_global))*(1+mm_r_rsh0/sqrt(r_l*r_w*par))'",
+            text,
+        )
+        self.assertNotIn("3.47", text)
+        # The heads' model card is as it was.
+        self.assertIn(".model res_t r rsh='85.45+mc_rt_res'", text)
+        for broken, error in (
+            (_RESISTOR.replace(".param r_w=", ".param r_width2="), "assign r_w"),
+            (
+                _RESISTOR.replace("rt2 21 2", ".param r_x='agauss(0,1,1)'\nrt2 21 2"),
+                r"draws mismatch for \['r_x'\]",
+            ),
+        ):
+            with (
+                self.subTest(error=error),
+                self.assertRaisesRegex(MismatchModelsError, error),
+            ):
+                transform(broken, {"res": []}, added={"res": added})
+
+    def test_an_estimate_of_a_listed_cell_is_an_error(self) -> None:
+        """The PDK's own mismatch wins: an estimate fills only what it
+        leaves out."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.simulation.mismatch_cells.add(cell="res", parameters=["mis_r"])
+        with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
+            Dealing.of(descriptor, [_ESTIMATE])
+        dealing = Dealing.of(pdk_pb2.Pdk(), [_ESTIMATE])
+        self.assertEqual(dealing.cells, {"res": []})
+        self.assertIsNone(dealing.added["res"].scale)
 
     def test_every_listed_cell_and_parameter_is_drawn(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

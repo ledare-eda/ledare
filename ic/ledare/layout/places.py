@@ -32,7 +32,7 @@ from __future__ import annotations
 import dataclasses
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import dummies, eda, fingers, names
@@ -203,10 +203,17 @@ def _path(flat: str) -> str:
 
 
 def units(
-    spice: str, package: circuit_pb2.Package, pdk: Pdk, places: Sequence[Place]
+    spice: str,
+    package: circuit_pb2.Package,
+    pdk: Pdk,
+    places: Sequence[Place],
+    # Every program reaches it through `attach`, from `runner.with_places`,
+    # which states the estimates that its check loaded.
+    estimated: Collection[str] = (),
 ) -> list[Unit]:
     """Which unit of which schematic device of `package` each device of the
-    extracted netlist `spice` of a cell that varies is (see
+    extracted netlist `spice` of a cell that varies is, those of
+    `estimated` too, the cells whose mismatch Ledare estimates (see
     ic/ledare/sim/mismatch.py): a MOSFET's finger by its rank among its
     device's fingers by its place (`extracted`'s `places`), y then x; a
     resistor's or a capacitor's unit by its rank among its device's in the
@@ -218,7 +225,7 @@ def units(
     same nets, or a device has another number of units than the
     schematic's."""
     simulation = pdk.descriptor.simulation
-    varying = {c.cell for c in simulation.mismatch_cells}
+    varying = {c.cell for c in simulation.mismatch_cells} | set(estimated)
     found: list[Unit] = []
     fingers: dict[str, list[Place]] = defaultdict(list)
     for place in places:
@@ -277,7 +284,13 @@ def units(
 
 
 def attach(
-    dut: Block, cell: Callable[[], Cell], package: circuit_pb2.Package, pdk: Pdk
+    dut: Block,
+    cell: Callable[[], Cell],
+    package: circuit_pb2.Package,
+    pdk: Pdk,
+    # Every program reaches it through `runner.with_places`, which states
+    # the estimates that its check loaded.
+    estimated: Collection[str] = (),
 ) -> Block:
     """`dut` with the places of its fingers, found when a simulation first
     asks for them: from the block's cell, which `cell` gives when it is
@@ -286,8 +299,9 @@ def attach(
     `package`'s, the schematic's; and after layout, from the extracted
     netlist that `dut` is (`extracted.block`) too; and an extracted `dut`
     with its units, which a Monte Carlo sample deals its mismatch by (see
-    ic/ledare/sim/mismatch.py). `cell` is called once, for both. A cell or
-    a `dut` before layout of another module than `package`'s top is an
+    ic/ledare/sim/mismatch.py), those of the cells of `estimated`, whose
+    mismatch Ledare estimates, too. `cell` is called once, for both. A cell
+    or a `dut` before layout of another module than `package`'s top is an
     error."""
     lock = threading.Lock()
     cells: list[Cell] = []
@@ -317,7 +331,7 @@ def attach(
 
     def find_units() -> Sequence[Unit]:
         spice = dut.module.external_spice.spice
-        return units(spice, package, pdk, found())
+        return units(spice, package, pdk, found(), estimated)
 
     found = Places(find)
 

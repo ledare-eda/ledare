@@ -25,6 +25,16 @@ message PreparedSession {
   // or Monte Carlo seeds. It is the request's, in every session that names
   // it.
   uint32 shared = 6;
+  // Of a Monte Carlo sample's: the mismatches of Ledare's choosing that its
+  // netlist deals, which no model of the PDK's draws, by which a spec's
+  // report says which tests rest on each (ic/ledare/spec/runner.py):
+  // Ledare's estimates whose cells' units it varies, by their names
+  // (ic/ledare/pdk/estimates.proto), and the cells whose mismatch the copy
+  // of the models adds from the PDK's documented matching
+  // (`MismatchCell.added` in pdk.proto), as the descriptor names them, each
+  // in order.
+  repeated string estimates = 7;
+  repeated string added = 8;
 }
 
 // A solver session that simulates several requests: by its own request's

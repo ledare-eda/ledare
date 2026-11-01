@@ -212,8 +212,9 @@ a machine's last bit of libm doesn't change a request. Each PDK's
 conformance test checks that a sample doesn't depend on ngspice's seed for
 any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor
 and a capacitor as the PDK's models do (a capacitor whose mismatch it adds,
-next entry, by its coefficient), and that a device of several fingers
-moves with its fingers written one at a time.
+next entry, by its coefficient, and a resistor whose mismatch Ledare
+estimates by the estimate's), and that a device of several fingers moves
+with its fingers written one at a time.
 *Rejected:* sorting the extracted netlist into a canonical order (a finger
 gained or lost moves every later device's draws); `alter` of each
 instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is
@@ -239,29 +240,67 @@ knows); a field of `SessionRequest` for them (a change to session.proto
 reruns every simulation: "A solver action runs the kernel alone").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
-matching.** GF180MCU's models vary its MIM capacitor with the die alone
-(`mc_c_cox_2p0ff`), which moves a DAC's gain and not its steps, so the
-CDAC's 3-sigma DNL and INL on gf180mcuD were 0 and passed, measuring
-nothing. The descriptor states a Pelgrom coefficient A with its source
-(`MismatchCell.added`), and the copy of the models multiplies the cell's
-value by 1 + A / sqrt(area n) times `mm_<parameter>`, in its definitions
-and in those of the cell that Magic extracts it as; n, the units that an
-instance is, is the definition's unused `par`, which only a Monte Carlo
-sample's netlist writes, as LVS reports it as a property error. The copy
-fails to build if a definition assigns the value otherwise than once, as
-one expression, or uses `par`, and if the models come to draw a mismatch
-of the cell that the descriptor doesn't list, so that the two don't add up
-unnoticed. GF's
+matching, or, where it documents none, from Ledare's estimate, whose
+coefficient a sample's netlist writes.** GF180MCU's models vary its MIM
+capacitor with the die alone (`mc_c_cox_2p0ff`), which moves a DAC's gain
+and not its steps, so the CDAC's 3-sigma DNL and INL on gf180mcuD were 0
+and passed, measuring nothing. The descriptor states a Pelgrom
+coefficient A with its source (`MismatchCell.added`), and the copy of the
+models multiplies the cell's value by 1 + A / sqrt(area n) times
+`mm_<parameter>`, in its definitions and in those of the cell that Magic
+extracts it as; n, the units that an instance is, is the definition's
+unused `par`, which only a Monte Carlo sample's netlist writes, as LVS
+reports it as a property error. The copy fails to build if a definition
+assigns the value otherwise than once, as one expression, or uses `par`,
+and if the models come to draw a mismatch of the cell that the
+descriptor doesn't list, so that the two don't add up unnoticed. GF's
 electrical specification gives only that adjacent 1 pF capacitors match
 to at most 1 %; Ledare reads that as 3 sigma of their difference, A =
-5.27 % µm, a 5 µm unit's 1.05 %. *Rejected:* reading it as one sigma (A =
-16 % µm, for a figure in a column of maxima; the CDAC's units would need
-about nine times the area for the same DNL); a coefficient from other
-processes' MIM capacitors (not this PDK's); the instance's width scaled by
-its value (it would scale the sidewall's capacitance and the leakage too,
-and an extracted netlist's widths are Magic's); a capacitor beside each
-instance (a device that neither the schematic nor the extracted netlist
-has).
+5.27 % µm, a 5 µm unit's 1.05 %. That reading stays the PDK's answer, in
+the descriptor, as the user decided on 2026-10-31 ("the most conservative
+reading results in a matching figure that's much worse than other
+examples we found, so it makes sense to keep the actual number"), and
+the results that rest on it name it, "the mismatch that Ledare reads
+from the PDK's documented matching" (specs.md, "A spec check's report
+names the mismatches of Ledare's choosing ..."). GF's models draw no
+mismatch of its 1 kOhm a square poly resistor, ppolyf_u_1k, either, and
+GF documents none (its model document marks its local statistical model
+N, table 1.4.4), so a statistic of resistors alone was refused and one
+of MOSFETs and resistors under-reported its spread (!191): Ledare
+estimates it (pdks_and_tools.md, "Estimates"), 3.47 % µm a device, of the
+body alone, SKY130's res_high_po's and res_xhigh_po's, as the user
+decided (proposals/estimates.md, decision 9). The estimate's form, which
+parameter varies over which area, is the estimate's, as it is Ledare's
+choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k, `r_rsh0`, its
+body's sheet resistance, over `r_l` times `r_w`, the effective area that
+GF's Xyce models vary their other poly resistors' bodies over; its heads
+are elements of a model card of their own, which the copy can't
+multiply. The copy multiplies the value by 1 + `mm_<parameter>` /
+sqrt(area n), and a sample's netlist writes `mm_<parameter>` as A, in the
+netlists' unit of length, times the unit's value
+("{3.47e-08*ledare_mm_7}"), so that the coefficient reaches only the
+requests of circuits that have the cell, where `added`'s is in the copy,
+on which every Monte Carlo solver action of the PDK depends. The
+netlist's dealer keeps which of the two kinds it dealt units of, which
+the plan records of each session (`PreparedSession.estimates` and
+`added`). A unit's index after layout
+is its rank among its device's, as for the cells that the descriptor
+lists (`places.units`, given the estimates' cells). The conformance test
+holds an estimated resistor's spread to the estimate's coefficient, its
+body's share of the resistance alone, as it holds the MIM's to the
+descriptor's. *Rejected:* reading GF's MIM figure as one sigma (A = 16 %
+µm, for a figure in a column of maxima; the CDAC's units would need about
+nine times the area for the same DNL); for the MIM, a coefficient from
+other processes' MIM capacitors (not this PDK's, which publishes a
+figure; for a cell of which the PDK publishes none, it is an estimate's
+basis); the instance's width scaled by its value (it would scale the
+sidewall's capacitance and the leakage too, and an extracted netlist's
+widths are Magic's); a capacitor beside each instance (a device that
+neither the schematic nor the extracted netlist has); the estimate's form
+in the descriptor's `mismatch_cells` (the descriptor would say how to
+vary a cell that its PDK doesn't vary, decision 7); the estimate's
+coefficient in the copy, as `added`'s (an edit of it would rerun every
+Monte Carlo solver action of the PDK).
 
 **Every deck selects the KLU solver, and each analysis its tolerance.** ngspice
 is built with KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is

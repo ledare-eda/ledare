@@ -11,7 +11,7 @@ from google.protobuf.message import Message
 
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import session_pb2
-from ic.ledare.sim.simulator import Analysis, Result
+from ic.ledare.sim.simulator import Analysis, Lowered, Result
 from ic.ledare.spec.conditions import Condition
 
 B = TypeVar("B", bound="Bench")
@@ -41,6 +41,11 @@ class Simulation:
         return self.condition._simulator.shared_request(
             self.bench, self.analyses, self.probes
         )
+
+    def lowered(self) -> Lowered:
+        """The request, as `shared_request` gives it, and the mismatches of
+        Ledare's choosing that its netlist deals (`_Simulator.lowered`)."""
+        return self.condition._simulator.lowered(self.bench, self.analyses, self.probes)
 
     @property
     def mismatch_models(self) -> bool:

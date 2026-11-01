@@ -133,6 +133,52 @@ def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
     )
 
 
+def resting(chosen: spec_report_pb2.ChosenMismatch) -> str:
+    """A mismatch of Ledare's choosing that a result rests on, after
+    "with", in the words of how far to trust it, as the sign-off table's
+    spec line says it after its rating: "Ledare's estimated resistor
+    mismatch", or of Ledare's reading of the PDK's documented matching,
+    "the `mim` mismatch that Ledare reads from the PDK's documented
+    matching"."""
+    if chosen.estimate:
+        return f"{chosen.estimated} {chosen.phrase}"
+    return (
+        f"the `{chosen.device_class}` mismatch that Ledare reads from the PDK's "
+        "documented matching"
+    )
+
+
+def describe_chosen(report: spec_report_pb2.SpecReport) -> list[str]:
+    """Each mismatch of Ledare's choosing that `report`'s Monte Carlo tests
+    rest on, a sentence each, with the tests, as the spec test, the
+    qualification table and a sweep's table say it: "On gf180mcuD, the
+    Monte Carlo tests' samples vary `poly_high` by Ledare's estimated
+    resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's res_high_po
+    and res_xhigh_po), as <what the PDK publishes of it>: offset."; or of
+    Ledare's reading of the PDK's documented matching, "... vary `mim` by
+    the mismatch that Ledare reads from the PDK's documented matching,
+    5.27 % µm, as the PDK's models draw none: mismatch."."""
+    found = []
+    for chosen in report.chosen:
+        tests = _listed([test.removeprefix("test_") for test in chosen.tests])
+        figure = f"{chosen.coefficient_percent_um:g} % µm"
+        if chosen.estimate:
+            by = (
+                f"{chosen.estimated} {chosen.phrase}, {figure} ({chosen.basis}: "
+                f"{chosen.source}), as {chosen.missing}"
+            )
+        else:
+            by = (
+                "the mismatch that Ledare reads from the PDK's documented "
+                f"matching, {figure}, as the PDK's models draw none"
+            )
+        found.append(
+            f"On {report.pdk}, the Monte Carlo tests' samples vary "
+            f"`{chosen.device_class}` by {by}: {tests}."
+        )
+    return found
+
+
 # What a target's spec checks leave out, by the key of its `unsimulated`
 # (ic/ledare/listing.bzl's UNSIMULATED, runner.py's, as
 # :unsimulated_kinds_test checks), as the tables name the tests that
@@ -325,6 +371,8 @@ def print_summary(
     capped = describe_supply_cap(report)
     if capped is not None:
         print(f"  {capped}")
+    for chosen in describe_chosen(report):
+        print(f"  {chosen}")
     for summary in report.expectations:
         worst = summary.worst
         status = "PASS" if summary.passed else "FAIL"

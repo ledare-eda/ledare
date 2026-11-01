@@ -27,6 +27,13 @@ own, from a hash of the seed and the device's units:
   device as its units' values move its units, to first order. So the same
   sample before and after layout differs by what the layout does, and a
   layout change that keeps a device keeps its values.
+
+A cell whose models draw no mismatch varies in the copy too where Ledare
+estimates its mismatch (`Estimated`, ic/ledare/pdk/mismatch_estimates.py):
+the copy multiplies its value by 1 + mm_<parameter> / sqrt(area n), and
+the netlist writes mm_<parameter> as the estimate's coefficient times the
+unit's value, so that the coefficient reaches only the requests of
+circuits that have the cell.
 """
 
 from __future__ import annotations
@@ -75,21 +82,49 @@ class Draw:
         return float(f"{total / math.sqrt(len(self.units)):.12g}")
 
 
+@dataclass(frozen=True)
+class Estimated:
+    """Ledare's estimate of a mismatch that a cell's models don't draw,
+    which a Monte Carlo sample's netlist deals: the copy of the models
+    multiplies the cell's `parameter` by 1 + mm_<parameter> / sqrt(area n)
+    (ic/ledare/pdk/mismatch_models.py), and the netlist writes
+    mm_<parameter> as `scale` times the unit's standard normal value, and
+    n, how many units the instance is, as `parallel`."""
+
+    # The estimate's name, "estimated_resistor_mismatch".
+    name: str
+    # As the netlists name it, "ppolyf_u_1k".
+    cell: str
+    parameter: str
+    parallel: str
+    # The coefficient, A, in the netlists' unit of length: 3.47 % um is
+    # 3.47e-08 where the unit is the meter.
+    scale: float
+
+
 @dataclass
 class Dealer:
     """Gives each instance parameter that a netlist deals a parameter of the
-    deck of its own, and keeps their draws in the order given."""
+    deck of its own, and keeps their draws in the order given; and keeps
+    which of Ledare's estimates it dealt units of, by name, and which cells
+    whose mismatch the copy of the models adds (`MismatchCell.added`), so
+    that a report can say which tests rest on each."""
 
     draws: list[Draw] = field(default_factory=list)
+    estimates: set[str] = field(default_factory=set)
+    added: set[str] = field(default_factory=set)
 
-    def deal(self, units: Sequence[str]) -> str:
+    def deal(self, units: Sequence[str], scale: float | None = None) -> str:
         """The expression of an instance parameter that `units` vary:
-        "{ledare_mm_17}"."""
+        "{ledare_mm_17}", or with `scale`, an estimate's coefficient,
+        "{3.47e-08*ledare_mm_17}"."""
         if not units:
             raise ValueError("a draw needs at least one unit")
         draw = Draw(f"ledare_mm_{len(self.draws)}", tuple(units))
         self.draws.append(draw)
-        return "{" + draw.parameter + "}"
+        if scale is None:
+            return "{" + draw.parameter + "}"
+        return "{" + f"{scale:.6g}*" + draw.parameter + "}"
 
 
 @dataclass(frozen=True)

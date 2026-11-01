@@ -35,6 +35,15 @@ Usage (see ic/ledare/spec/report.bzl and simulation.bzl):
             --simulation-mismatch-results=<path> ...
            | --simulation-plan-out=<path> --simulation-requests-out=<path> ...)
 
+Its Monte Carlo samples deal Ledare's estimates of a mismatch that the
+PDK's models don't draw too, which it loads by their names
+(ic/ledare/pdk/mismatch_estimates.py), from the libraries that its
+binary depends on, as ledare.bzl gives it those of its PDK; the planning
+records, of each sample, which estimates its netlist dealt, and which
+cells whose mismatch the copy of the models adds from the PDK's
+documented matching, and each report names them with the tests that
+rest on them (`record_chosen`).
+
 Files are named by their paths in the runfiles, or with --input-paths, as
 Bazel's actions name them, by their paths. An argument `@<path>` is a file of
 arguments, one a line (ic/ledare/arguments.py).
@@ -96,6 +105,8 @@ from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parallel import map_conditions
+from ic.ledare.pdk import estimates as estimates_lib
+from ic.ledare.pdk import estimates_pb2, mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import preparation as preparation_lib
@@ -269,8 +280,72 @@ def record_supply_cap(
             recorded.capped.add(test=name, stated=stated)
 
 
+def _device_class(pdk: pdk_lib.Pdk, cell: str) -> str:
+    """The resistor or capacitor class of `pdk` whose cell is `cell`."""
+    for found in (*pdk.descriptor.resistor_classes, *pdk.descriptor.capacitor_classes):
+        if found.cell.lower() == cell.lower():
+            return found.name
+    raise ValueError(f"{pdk.name} has no resistor or capacitor class of {cell}")
+
+
+def record_chosen(
+    spec: spec_lib.Spec,
+    report: spec_report_pb2.SpecReport,
+    plan: preparation_pb2.Preparation,
+    estimated: Sequence[estimates_pb2.PdkEstimate],
+) -> None:
+    """Records in `report` the mismatches of Ledare's choosing that the
+    Monte Carlo tests of `plan` rest on, as its sessions say what their
+    netlists dealt: each of `estimated`, Ledare's estimates that the run
+    deals, whose cell's units a sample dealt, and each cell whose mismatch
+    the copy of the models adds from the PDK's documented matching
+    (`MismatchCell.added`), with the tests whose samples dealt one. Each
+    shard of a check records it alike, from the whole plan, so that their
+    merged report has it as each has."""
+    by_estimate: dict[str, set[str]] = {}
+    by_added: dict[str, set[str]] = {}
+    for invocation in plan.invocations:
+        test = invocation.id.split("/", 1)[0]
+        for session in invocation.sessions:
+            for name in session.estimates:
+                by_estimate.setdefault(name, set()).add(test)
+            for cell in session.added:
+                by_added.setdefault(cell, set()).add(test)
+    del report.chosen[:]
+    named = {estimate.name: estimate for estimate in estimated}
+    for name, tests in sorted(by_estimate.items()):
+        estimate = named[name]
+        report.chosen.add(
+            estimate=name,
+            phrase=estimate.phrase,
+            firmness=estimates_lib.FIRMNESS[estimate.firmness],
+            estimated=estimates_lib.ESTIMATED[estimate.firmness],
+            basis=estimates_lib.BASIS[estimate.basis],
+            source=estimate.source,
+            missing=estimate.missing,
+            device_class=_device_class(spec.pdk, estimate.mismatch.cell),
+            cell=estimate.mismatch.cell,
+            coefficient_percent_um=estimate.mismatch.coefficient_percent_um,
+            tests=sorted(tests),
+        )
+    added = {
+        c.cell: c.added
+        for c in spec.pdk.descriptor.simulation.mismatch_cells
+        if c.HasField("added")
+    }
+    for cell, tests in sorted(by_added.items()):
+        report.chosen.add(
+            device_class=_device_class(spec.pdk, cell),
+            cell=cell,
+            coefficient_percent_um=added[cell].coefficient_percent_um,
+            tests=sorted(tests),
+        )
+
+
 class SpecRun:
-    """Runs a spec's tests and collects the report."""
+    """Runs a spec's tests and collects the report. Its Monte Carlo samples
+    deal `estimated`, Ledare's estimates of a mismatch that the PDK's
+    models don't draw, which its report names (`record_chosen`)."""
 
     def __init__(
         self,
@@ -279,15 +354,20 @@ class SpecRun:
         prepared: preparation_pb2.Preparation | None = None,
         results: preparation_lib.Results | None = None,
         tests: Sequence[str] = (),
+        *,
+        estimated: Sequence[estimates_pb2.PdkEstimate],
     ) -> None:
         self.spec = spec
         self.report = report
         record_supply_cap(
             spec, report, [name for name in self.tests() if not tests or name in tests]
         )
+        self.estimated = tuple(estimated)
         # The tests' measurements, which a plan of the same tests prepared,
         # also a check's that leaves some out (`simulated`).
-        self.catalog = preparation_lib.Catalog(spec, tests)
+        self.catalog = preparation_lib.Catalog(
+            spec, tests, estimated=estimates_lib.dealt(spec.pdk, estimated)
+        )
         self.prepared = prepared
         self.results = results or preparation_lib.Results()
         self._temporary: tempfile.TemporaryDirectory[str] | None = None
@@ -295,6 +375,7 @@ class SpecRun:
         self._prepare_error: Exception | None = None
         if prepared is not None:
             self.catalog.validate(prepared, complete=True)
+            record_chosen(spec, report, prepared, self.estimated)
 
     def close(self) -> None:
         if self._temporary is not None:
@@ -321,6 +402,7 @@ class SpecRun:
                     self.prepared, self.results = preparation_lib.local(
                         self.catalog, Path(self._temporary.name)
                     )
+                record_chosen(self.spec, self.report, self.prepared, self.estimated)
             except Exception as error:
                 self._prepare_error = error
                 self.close()
@@ -537,14 +619,20 @@ def with_places(
     cell: Callable[[], Cell] | None,
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
+    *,
+    estimated: Sequence[estimates_pb2.PdkEstimate],
 ) -> Block:
     """`dut`, with the places of its fingers if the block has a layout,
     `cell` (`drawn_cell` or `read_cell`), whose modules are `package`'s, the
     schematic's: from the fingers in the cell, and if `dut` is the
-    extracted netlist, from the points of its devices there too (see
-    ic/ledare/layout/places.py). They are found when a test first simulates
-    under a gradient."""
-    return dut if cell is None else places.attach(dut, cell, package, pdk)
+    extracted netlist, from the points of its devices there too, and its
+    units, those of the cells of `estimated`, Ledare's estimates of a
+    mismatch, too (see ic/ledare/layout/places.py). They are found when a
+    test first simulates under a gradient or a sample deals them."""
+    if cell is None:
+        return dut
+    cells = [estimate.mismatch.cell for estimate in estimated]
+    return places.attach(dut, cell, package, pdk, cells)
 
 
 def run_spec(
@@ -556,6 +644,8 @@ def run_spec(
     tests: Sequence[str] = (),
     layout: LayoutGenerator[P] | None = None,
     requirements: Message | None = None,
+    *,
+    estimated: Sequence[estimates_pb2.PdkEstimate],
 ) -> spec_report_pb2.SpecReport:
     """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
     their conditions, recording into `report`, which it returns summarized.
@@ -563,7 +653,10 @@ def run_spec(
     layout generator, if it has one, for tests that measure its layout or
     simulate it under a gradient (see `with_places`), which it draws in
     process: a sweep's variants have no layout action. `requirements` are
-    those of the block's use on `pdk`, as `Spec` takes them."""
+    those of the block's use on `pdk`, as `Spec` takes them, and its Monte
+    Carlo samples deal `estimated`, Ledare's estimates of a mismatch, as
+    the block's checks do (`SpecRun`): `mismatch_estimates.load(pdk)`,
+    which a caller gives, so that none leaves them out unsaid."""
     cell = None
     package = dut.package
     if layout is not None:
@@ -571,7 +664,7 @@ def run_spec(
         package = layout.schematic(parameters, pdk).package
     run = SpecRun(
         spec_class(
-            with_places(dut, cell, package, pdk),
+            with_places(dut, cell, package, pdk, estimated=estimated),
             pdk,
             parameters,
             layout_size(cell),
@@ -579,6 +672,7 @@ def run_spec(
         ),
         report,
         tests=tests,
+        estimated=estimated,
     )
     names = run.tests()
     unknown = sorted(set(tests) - set(names))
@@ -708,6 +802,7 @@ def main(argv: Sequence[str]) -> int:
         return Path(path) if args.input_paths else _runfile(path)
 
     pdk = pdk_lib.load(args.pdk)
+    estimated = mismatch_estimates.load(pdk)
     params = _load_params(generator, args.parameters_file, direct=args.input_paths)
     schematic = generator(params, pdk)
     cell = None
@@ -757,7 +852,7 @@ def main(argv: Sequence[str]) -> int:
         input_file(args.requirements_file) if args.requirements_file else None,
         f"{args.block} on {pdk.name}",
     )
-    dut = with_places(dut, cell, schematic.package, pdk)
+    dut = with_places(dut, cell, schematic.package, pdk, estimated=estimated)
     instance = spec_class(
         dut,
         pdk,
@@ -782,7 +877,9 @@ def main(argv: Sequence[str]) -> int:
         )
 
     if planning:
-        catalog = preparation_lib.Catalog(instance, tests)
+        catalog = preparation_lib.Catalog(
+            instance, tests, estimated=estimates_lib.dealt(pdk, estimated)
+        )
         previous = (
             preparation_pb2.Preparation.FromString(
                 input_file(args.simulation_previous).read_bytes()
@@ -817,7 +914,9 @@ def main(argv: Sequence[str]) -> int:
         if args.simulation_manifest
         else None
     )
-    run = SpecRun(instance, report, prepared, results(prepared), tests)
+    run = SpecRun(
+        instance, report, prepared, results(prepared), tests, estimated=estimated
+    )
     if not run.tests():
         print(
             f"{args.spec} has no tests (methods decorated with @spec)", file=sys.stderr

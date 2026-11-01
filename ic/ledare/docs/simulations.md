@@ -157,7 +157,12 @@ statistical reductions do not depend on scheduling. Nominal results and
 mismatch samples remain different requests, and mismatch samples simulate in
 solver actions of their own, with the copy of the models that takes each
 device's values from its instance; their sessions' plans name these models
-(`PreparedSession.mismatch_models`).
+(`PreparedSession.mismatch_models`). Where a PDK's models draw no mismatch
+of a cell, the samples deal one from the PDK's documented matching or,
+where it documents none, from Ledare's estimate, as gf180mcuD's poly
+resistor's, and the spec's report, its test and its tables name it, with
+the tests that rest on it
+([decisions/specs.md](decisions/specs.md#expectations)).
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's
 stable order. Use `gradient_sensitivity([bench.offset() for bench in benches])`

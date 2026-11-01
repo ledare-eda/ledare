@@ -45,6 +45,9 @@ class CouplingTest(unittest.TestCase):
             spec_report_pb2.SpecReport(),
             tests=("test_coupling",),
             requirements=double_tail_parameters.requirements("sky130A"),
+            # sky130A has no estimate of a mismatch, and the test deals
+            # none.
+            estimated=(),
         )
         self.assertFalse(report.errors, report)
         self.assertEqual(

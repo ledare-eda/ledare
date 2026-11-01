@@ -36,7 +36,9 @@ import "ic/ledare/units.proto";
 //   publish, why the hazard doesn't apply, or that its check isn't built
 //   yet.
 //
-// Ledare never chooses a figure that a PDK doesn't publish. A PDK answers
+// Ledare never presents a figure that it chose as the PDK's: what a PDK
+// doesn't publish, Ledare estimates in a file of its own,
+// <name>_estimates.txtpb (estimates.proto). A PDK answers
 // the hazards that programs which draw or simulate read in its descriptor,
 // `Pdk.signoff`, a `DescriptorSignoff`, each field of which is this
 // message's of the same name, number and message, and every other in its

@@ -110,6 +110,8 @@ def _figures(
         tests=["test_gradient"],
         layout=None if plain else ota_low_offset_layout,
         requirements=ota_low_offset_parameters.requirements(pdk_name),
+        # The gradients' cases, which deal no mismatch, so no estimate.
+        estimated=(),
     )
     if report.errors:
         raise AssertionError(report.errors[0].message)

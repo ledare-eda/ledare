@@ -333,12 +333,15 @@ UNLISTED = "Unlisted"
 class Line:
     """A line of the table: the check, what checked the block, what came of
     it, and its rating (`OK`, `NOT_OK`, `UNCHECKED`, `UNSUPPORTED` or
-    `UNLISTED`, which the table doesn't list)."""
+    `UNLISTED`, which the table doesn't list); and what its result rests on
+    that the PDK doesn't publish, which follows its rating: "with Ledare's
+    estimated resistor mismatch"."""
 
     check: str
     by: str
     result: str
     status: str
+    resting: str = ""
 
 
 def ratio(value: float) -> str:
@@ -1269,10 +1272,37 @@ def spec_line(
             f"{stated:g} of the nominal supply, simulated at {cap.scale:.4g} of it, "
             f"{cap.highest:.4g} V, the highest that the PDK's voltage figures allow"
         )
+    # The mismatches of Ledare's choosing that its Monte Carlo tests rest
+    # on, before layout and after it, each once: in the result by what it
+    # says, its tests too, and after the rating by what it is.
+    chosen = {_chosen(found): found for report in merged for found in report.chosen}
+    parts += list(chosen)
+    resting = _and(list(dict.fromkeys(map(spec_reading.resting, chosen.values()))))
     # A listed shortfall after layout is an issue that the block accepts;
     # tests that its checks leave out, a part that it leaves unchecked.
     status = NOT_OK if entries else UNCHECKED if left_out else OK
-    return Line("Spec", by, _join(parts), status)
+    return Line("Spec", by, _join(parts), status, f"with {resting}" if resting else "")
+
+
+def _chosen(chosen: spec_report_pb2.ChosenMismatch) -> str:
+    """A mismatch of Ledare's choosing that the spec's Monte Carlo tests
+    rest on, as the spec's line says it: "Its Monte Carlo tests vary
+    `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's
+    figure, SKY130's res_high_po and res_xhigh_po, as <what the PDK
+    publishes of it>: `offset`"."""
+    tests = _and([_code(test.removeprefix("test_")) for test in chosen.tests])
+    figure = f"{chosen.coefficient_percent_um:g} % µm"
+    if chosen.estimate:
+        by = (
+            f"{chosen.firmness}, {figure}, from {chosen.basis}, {chosen.source}, "
+            f"as {chosen.missing}"
+        )
+    else:
+        by = (
+            f"the mismatch that Ledare reads from the PDK's documented matching, "
+            f"{figure}, as the PDK's models draw none"
+        )
+    return f"Its Monte Carlo tests vary {_code(chosen.device_class)} by {by}: {tests}"
 
 
 def _unanswered_line(
@@ -1434,6 +1464,14 @@ def heading(pdk: str, found: Sequence[Line]) -> str:
     )
 
 
+def _rated(line: Line) -> str:
+    """A line's first column: its check and its rating, and what its result
+    rests on that the PDK doesn't publish, "Spec: OK, with Ledare's
+    estimated resistor mismatch"."""
+    rated = f"{line.check}: {line.status}"
+    return f"{rated}, {line.resting}" if line.resting else rated
+
+
 def _cell(text: str) -> str:
     """`text` as a cell of a Markdown table: on one line, its pipes
     escaped."""
@@ -1540,8 +1578,7 @@ def render(block: Block, target: str) -> str:
             "| Check | Result | What checked it |",
             "|---|---|---|",
             *(
-                f"| {_cell(f'{line.check}: {line.status}')} | {_cell(line.result)} | "
-                f"{_cell(line.by)} |"
+                f"| {_cell(_rated(line))} | {_cell(line.result)} | {_cell(line.by)} |"
                 for line in found
             ),
         ]

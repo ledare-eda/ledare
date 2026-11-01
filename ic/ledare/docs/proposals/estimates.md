@@ -1,10 +1,11 @@
 # Proposal: Ledare's estimates of what the PDKs don't publish
 
 Status: decided by the user on 2026-10-31, every decision taken
-([Decisions](#decisions)); nothing is built yet, so it stays in
-proposals/, and each decision is recorded in decisions/ as the step that
-builds it lands. The proposal is to be implemented as a whole: its
-[Steps](#steps) are an order of merge requests, not of priority.
+([Decisions](#decisions)); step 1a, the estimate and its names, is built
+(!319), and the rest isn't, so it stays in proposals/; each decision is
+recorded in decisions/ as the step that builds it lands. The proposal is
+to be implemented as a whole: its [Steps](#steps) are an order of merge
+requests, not of priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things,
 which this proposal takes as given ([Summary](#summary)):
@@ -1324,8 +1325,12 @@ Estimates load the same way, one binary each:
 - **The compile.** `<pdk>_estimates.txtpb` is compiled by
   `binary_proto` into one binary proto per estimate, its outputs declared
   from `ESTIMATES` in listing.bzl, and the compile fails where the file's
-  names differ from them. Each binary is a library of its own, which a
-  program names to load ([Loading an estimate](#loading-an-estimate)).
+  names differ from them. Of each binary a build step extracts the part
+  that programs read, its figure and the words that results quote, a
+  library of its own, which a program names to load
+  ([Loading an estimate](#loading-an-estimate)), so that an edit of its
+  citations, its derivation, its spread or its pins reruns that step
+  alone, whose output stays the same (!319).
 - **A check's figure.** Its readers are the check's program, its test,
   the sign-off tables' checks and the sweep, as a sign-off answer's. An
   edit reruns those actions on that PDK, the tests that read their
@@ -1339,7 +1344,9 @@ Estimates load the same way, one binary each:
   the estimate reaches, so only those simulations rerun. The copy of the
   models changes only where an estimate's form for a cell is added or
   removed, which reruns every Monte Carlo solver action of the PDK, as an
-  edit of `added` does today.
+  edit of `added` does today; it reads the form alone, which a build step
+  extracts, so an edit of the coefficient or the words reruns no copy
+  (!319).
 - **A decline or an override.** Adding or removing a decline of a model's
   data, or changing an override's value, reruns the block's planning on
   that PDK and the simulations that it changes, and the tests and tables;
@@ -1348,7 +1355,11 @@ Estimates load the same way, one binary each:
 - **Its messages.** Neither pdk.proto nor signoff.proto imports
   estimates.proto, so a change of its messages reruns the estimates'
   compile and their readers alone.
-- **A new estimate** adds a binary and its readers' dependency on it.
+- **A new estimate** adds a binary and its readers' dependency on it,
+  and changes `ESTIMATES`' listing of its kind, which a build step
+  extracts for the programs that read that kind (!319): one of a model's
+  data reruns every planning action that deals the kind, on both PDKs,
+  one of a check's figure none.
   It changes every sign-off table of its PDK, where a line that was
   Unlisted is rated, or every table whose rows rest on it, whose checks
   fail until they are updated (decisions.md, "A check's reports are build

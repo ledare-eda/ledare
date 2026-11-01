@@ -86,6 +86,7 @@ from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
 from ic.ledare.layout.signoff import report as signoff_report
 from ic.ledare.layout.signoff.pool import Given, Simulations
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.schematic.schematic import Generator
@@ -93,7 +94,7 @@ from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, preparation, runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.reading import describe_supply_cap
+from ic.ledare.spec.reading import describe_chosen, describe_supply_cap
 from ic.ledare.sweep import sweep_pb2
 
 
@@ -408,6 +409,9 @@ def _check_variant(
 ) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     pdk = pdk_lib.load(sweep.pdk)
+    # Ledare's estimates of a mismatch that the PDK's models don't draw,
+    # which the variants' samples deal, as the block's checks' do.
+    estimated = mismatch_estimates.load(pdk)
     generator = _generator(block)
     spec_class = _spec_class(block)
     path = block.parameters_files[sweep.pdk]
@@ -448,6 +452,7 @@ def _check_variant(
         sweep.tests,
         layout,
         requirements,
+        estimated=estimated,
     )
     report.schematic.block = block.label
     report.schematic.pdk = pdk.name
@@ -533,6 +538,7 @@ def _check_variant(
             sweep.tests,
             layout,
             requirements,
+            estimated=estimated,
         )
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name
@@ -1207,6 +1213,14 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
         for spec_report in (variant.schematic, variant.extracted)
         if (found := describe_supply_cap(spec_report)) is not None
     )
+    # The mismatches of Ledare's choosing that the variants' Monte Carlo
+    # tests rest on, as their records name them, a sentence each, once.
+    chosen = dict.fromkeys(
+        sentence
+        for variant in report.variants
+        for spec_report in (variant.schematic, variant.extracted)
+        for sentence in describe_chosen(spec_report)
+    )
     instances = (
         [
             "",
@@ -1227,6 +1241,7 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
             "",
             legend,
             *(line for found in capped for line in ("", found)),
+            *(line for found in chosen for line in ("", found)),
             *instances,
         ]
     )

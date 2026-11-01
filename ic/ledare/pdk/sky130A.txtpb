@@ -1,5 +1,10 @@
 # proto-file: ic/ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
+#
+# sky130A. Its answers are SkyWater's, each with its source, as Ledare
+# reads them; what SkyWater doesn't publish, Ledare estimates apart, in
+# sky130A_estimates.txtpb, and names as its own in every result that
+# rests on it (decisions/pdks_and_tools.md, "Estimates").
 
 name: "sky130A"
 family: "sky130"

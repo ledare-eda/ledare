@@ -28,6 +28,7 @@ from google.protobuf import text_format
 
 from ic.ledare.spec import prefixes, spec_report_pb2
 from ic.ledare.spec.reading import (
+    describe_chosen,
     describe_condition,
     describe_supply_cap,
     describe_unsimulated,
@@ -91,6 +92,15 @@ def _column(report: spec_report_pb2.SpecReport) -> str:
     return report.pdk
 
 
+# The marks of a row's notes, in their order, each doubled after the last.
+_MARKS = "†‡§¶"
+
+
+def _mark(number: int) -> str:
+    """The mark of note `number`, from 1: "†", then "‡", "§", "¶", "††"."""
+    return _MARKS[(number - 1) % len(_MARKS)] * ((number - 1) // len(_MARKS) + 1)
+
+
 def generated(rendered: str, by: str) -> str:
     """A generated file's text: a datasheet, `rendered`, after a comment that
     says what writes it, `by`."""
@@ -105,7 +115,10 @@ def render(
     spec checks leave out the tests of the kinds of `unsimulated`, with why,
     as `reading.unsimulated` gives them: they have no rows, which the
     datasheet says (decisions/specs.md, "A target may leave its spec's tests
-    of Monte Carlo samples ...")."""
+    of Monte Carlo samples ..."). A row whose test rests on a mismatch of
+    Ledare's choosing, an estimate of Ledare's or its reading of the PDK's
+    documented matching, is marked, the mark's sentence a note after the
+    table (`reading.describe_chosen`)."""
     reports = merge(reports)
     blocks = sorted({report.block for report in reports})
     if len(blocks) != 1:
@@ -130,8 +143,21 @@ def render(
             rows.setdefault((summary.test, summary.label), {})[_column(report)] = (
                 summary
             )
+    # Each mismatch of Ledare's choosing that a test's results rest on, its
+    # sentence a note, which marks each row of the test (decisions/specs.md,
+    # "A spec check's report names the mismatches of Ledare's choosing
+    # ..."): alike before layout and after it, a note once.
+    notes: dict[str, int] = {}
+    marks: dict[str, list[int]] = {}
+    for report in reports:
+        for chosen, sentence in zip(report.chosen, describe_chosen(report)):
+            number = notes.setdefault(sentence, len(notes) + 1)
+            for test in chosen.tests:
+                if number not in marks.setdefault(test, []):
+                    marks[test].append(number)
     for (test, label), by_column in sorted(rows.items()):
-        cells = [test.removeprefix("test_"), label]
+        marked = "".join(_mark(number) for number in sorted(marks.get(test, [])))
+        cells = [test.removeprefix("test_") + marked, label]
         for report in reports:
             summary = by_column.get(_column(report))
             if summary is None:
@@ -177,6 +203,9 @@ def render(
     ):
         lines.append("")
         lines.append(capped)
+    for sentence, number in notes.items():
+        lines.append("")
+        lines.append(f"{_mark(number)} {sentence}")
     if any(
         report.netlist == spec_report_pb2.SpecReport.EXTRACTED and not _verified(report)
         for report in reports

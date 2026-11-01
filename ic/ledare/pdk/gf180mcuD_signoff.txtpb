@@ -16,6 +16,8 @@
 # reads, with their source and each with a comment naming its rule, or as
 # unchecked, with the reason. A hazard whose check isn't built yet is
 # unchecked, naming the step of proposals/done/signoff.md that builds it.
+# They are GF's answers alone, as Ledare reads them: what GF doesn't
+# publish, Ledare estimates apart, in gf180mcuD_estimates.txtpb.
 
 # The signoff deck's antenna.rb, which `decks=all,-density` keeps: the
 # design manual's 8.0, ANT.1 to ANT.15, with ANT.16's credit of the

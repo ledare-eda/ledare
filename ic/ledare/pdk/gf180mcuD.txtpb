@@ -1,7 +1,10 @@
 # proto-file: ic/ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
 #
-# gf180mcuD: five metal layers, MIM option B.
+# gf180mcuD: five metal layers, MIM option B. Its answers are GF's, each
+# with its source, as Ledare reads them; what GF doesn't publish, Ledare
+# estimates apart, in gf180mcuD_estimates.txtpb, and names as its own in
+# every result that rests on it (decisions/pdks_and_tools.md, "Estimates").
 
 name: "gf180mcuD"
 family: "gf180mcu"
@@ -258,8 +261,12 @@ simulation {
   monte_carlo_session: 8
   # The random parameters of each cell that varies, in its definition,
   # which the copy of the models for Monte Carlo samples takes from each
-  # instance. The resistors have no mismatch: a resistor's `mis_r` is a
-  # parameter of its subcircuit, 0 unless an instance sets it.
+  # instance. GF's ngspice models draw no resistor's mismatch: they set
+  # `mis_r` to 0 in nplus_u, pplus_u, npolyf_u and ppolyf_u, whose Xyce
+  # models draw it (libs.tech/xyce/sm141064.xyce), and ppolyf_u_1k,
+  # `poly_high`, has none in either, as GF's model document marks its
+  # local statistical model N (table 1.4.4). Its mismatch is Ledare's
+  # estimate (gf180mcuD_estimates.txtpb).
   mismatch_cells { cell: "nfet_03v3" parameters: ["mis_k", "mis_vth"] }
   mismatch_cells { cell: "pfet_03v3" parameters: ["mis_k", "mis_vth"] }
   mismatch_cells { cell: "nfet_06v0" parameters: ["mis_k", "mis_vth"] }

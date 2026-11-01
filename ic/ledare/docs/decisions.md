@@ -44,6 +44,14 @@ no value, as a comment's, reruns that action alone.
 are protobuf, ..." and "Block parameters and requirements use protobuf
 editions, ..."; [compiled](decisions/pdks_and_tools.md#pdks).
 
+**A data file keeps the form in which people read and write it; a
+program that needs a part of it reads that part, which a build step
+extracts**, rather than the file split by what each reader needs, so
+that an edit of what a program doesn't read reruns the extraction alone,
+whose output stays the same. A PDK's estimates are extracted so.
+[Details](decisions/pdks_and_tools.md#estimates), "A program reads the
+part of a PDK's file that it needs, ...".
+
 **Tests and tools read built parameters and requirements.** Use the
 block's typed parameters library, so merged target values are respected.
 [Details](decisions/blocks.md#all-blocks).
@@ -183,14 +191,29 @@ no MOSFET's model reads their parameters (a conformance case on each PDK).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its
 rules, by the figures that Ledare's generic check reads, each with its
-source, or as unchecked with a reason. Ledare never chooses a figure that
-a PDK doesn't publish.** A descriptor's test finds the hazards by
+source, or as unchecked with a reason. Ledare never presents a figure that
+it chose as the PDK's.** A descriptor's test finds the hazards by
 reflection, so a new PDK answers each, and a new hazard fails every PDK
 until each answers it. A PDK answers in its descriptor what a program that
 draws or simulates reads, and every other hazard in its sign-off file,
 `<pdk>_signoff.txtpb`, which only the checks and tests that read it
 load, with its message in signoff.proto, which pdk.proto doesn't import.
 [Details](decisions/pdks_and_tools.md#sign-off).
+
+**What a PDK doesn't publish, Ledare estimates where anything gives a
+basis, in a file of its own per PDK, each estimate with its basis and how
+firm it is: on by default, declined or overridden by a block one at a time
+with a reason, and named in every result that rests on one. A PDK's own
+figure always wins; an estimate loosens no figure that Ledare holds, and
+never changes what a layout draws.** The file is
+`ic/ledare/pdk/<pdk>_estimates.txtpb`, beside the PDK's descriptor and
+sign-off file, which hold the PDK's answers alone; each estimate is a
+binary of its own, which a program names to load, and its messages are
+estimates.proto's, which neither pdk.proto nor signoff.proto imports. A
+result that rests on one says so in its words, "with Ledare's estimated
+resistor mismatch", as one that rests on Ledare's reading of a PDK's
+figure says that.
+[Details](decisions/pdks_and_tools.md#estimates).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use
 the same PDK files; host tools and machine-local paths cannot define a

@@ -29,7 +29,9 @@ a descriptor, the netlister or the PDK's models broke once:
   (ic/ledare/sim/mismatch.py), into a copy of the models that takes them
   from each instance. A cell that the descriptor doesn't list would draw
   from ngspice's sequence again; the copy must vary as the PDK's models
-  do; and a device must vary as its fingers, written one at a time, do.
+  do, and a cell whose mismatch it adds, or Ledare estimates, by its
+  coefficient; and a device must vary as its fingers, written one at a
+  time, do.
 * Library sections: a deck includes each section from a file of its own
   (ic/ledare/pdk/sections.py), as `.lib` made ngspice read the whole
   library; it must simulate as the PDK's library does.
@@ -50,8 +52,8 @@ from functools import cache, partial
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
+from ic.ledare.pdk import estimates, mismatch_estimates, sections
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import sections
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -77,6 +79,14 @@ PDK = ""
 def _nominal(pdk: pdk_lib.Pdk) -> Condition:
     (condition,) = nominal.resolve(pdk)
     return condition
+
+
+def _estimated(pdk: pdk_lib.Pdk) -> Condition:
+    """The nominal condition, with Ledare's estimates of a mismatch that the
+    PDK's models don't draw, which a spec check's samples deal."""
+    return replace(
+        _nominal(pdk), estimated=estimates.dealt(pdk, mismatch_estimates.load(pdk))
+    )
 
 
 def _map_samples[T, R](
@@ -304,6 +314,10 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
 # holds (`_map_samples`).
 _DEALT_SAMPLES = 64
 
+# The length of `_pair_and_passives`'s resistor, of its class's least
+# width.
+_RESISTOR_LENGTH = units.um(10)
+
 
 def _pair_and_passives(
     condition: Condition, dealt: bool, pdk: pdk_lib.Pdk
@@ -320,7 +334,7 @@ def _pair_and_passives(
     pmos_pair = _mosfet_bench(
         [("C", pmos), ("D", pmos)], circuit_pb2.PMOS, condition.vdd
     )
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(10))
+    resistor = pdk.resistor_class("poly_high").resistor(l=_RESISTOR_LENGTH)
     capacitor_class = pdk.capacitor_class("mim")
     side = capacitor_class.descriptor.min_width_nm
     capacitor = capacitor_class.capacitor(w=side, l=side)
@@ -344,9 +358,11 @@ def _pair_and_passives(
 
 @cache
 def _dealt_runs(pdk_name: str) -> dict[bool, list[dict[str, float]]]:
-    """`_pair_and_passives` in `_DEALT_SAMPLES` samples, dealt and not."""
+    """`_pair_and_passives` in `_DEALT_SAMPLES` samples, dealt and not, with
+    Ledare's estimates of a mismatch that the models don't draw, which
+    only the dealt ones deal."""
     pdk = pdk_lib.load(pdk_name)
-    samples = _monte_carlo_conditions(_nominal(pdk), _DEALT_SAMPLES)
+    samples = _monte_carlo_conditions(_estimated(pdk), _DEALT_SAMPLES)
     cases = [(dealt, sample) for dealt in (True, False) for sample in samples]
     measured = _map_samples(
         lambda c: _pair_and_passives(c[1], c[0], pdk), cases, lambda c: c[1]
@@ -717,12 +733,13 @@ class ConformanceTest(unittest.TestCase):
     def test_a_samples_mismatch_is_dealt_by_ledare_alone(self) -> None:
         """Every cell of the descriptor's classes, each device class's NMOS
         and PMOS, each resistor's and capacitor's, takes its mismatch from
-        its instance or has none: a sample simulated with another of
-        ngspice's seeds gives the same results, to the bit. (The cells that
-        Magic extracts capacitors as, which only an extracted netlist has,
-        the copy of the models checks draw nothing.)"""
+        its instance, Ledare's estimate's too, or has none: a sample
+        simulated with another of ngspice's seeds gives the same results, to
+        the bit. (The cells that Magic extracts capacitors as, which only an
+        extracted netlist has, the copy of the models checks draw
+        nothing.)"""
         pdk = self.pdk
-        (sample,) = _monte_carlo_conditions(_nominal(pdk), 1)
+        (sample,) = _monte_carlo_conditions(_estimated(pdk), 1)
         ngspice, environment = simulation._ngspice()
         benches: list[tuple[str, Block, list[Analysis]]] = []
         for device_class in pdk.descriptor.device_classes:
@@ -789,16 +806,23 @@ class ConformanceTest(unittest.TestCase):
     def test_dealt_mismatch_varies_as_the_models_do(self) -> None:
         """The copy of the models, given standard normal values, spreads an
         NMOS pair's and a PMOS pair's currents, a resistance and a
-        capacitance as the PDK's models do with their own draws; resistors
-        that don't vary (GF180MCU's) vary neither way; and a capacitor whose
-        mismatch the copy adds, as the models draw none (GF180MCU's), by its
-        coefficient over the square root of its area."""
+        capacitance as the PDK's models do with their own draws; a capacitor
+        whose mismatch the copy adds, as the models draw none (GF180MCU's),
+        by its coefficient over the square root of its area; and a resistor
+        whose mismatch Ledare estimates, as the models draw none
+        (GF180MCU's), its body by the estimate's coefficient over the
+        square root of its area, its heads not at all, where the models'
+        own draws vary it not at all."""
         runs = _dealt_runs(self.pdk.name)
         capacitor = self.pdk.capacitor_class("mim").descriptor
+        resistor = self.pdk.resistor_class("poly_high").descriptor
         added = {
             c.cell: c.added
             for c in self.pdk.descriptor.simulation.mismatch_cells
             if c.HasField("added")
+        }
+        estimated = {
+            e.mismatch.cell: e.mismatch for e in mismatch_estimates.load(self.pdk)
         }
 
         def values(dealt: bool, name: str) -> list[float]:
@@ -819,6 +843,22 @@ class ConformanceTest(unittest.TestCase):
                     expected /= side_um
                     self.assertEqual(statistics.stdev(drawn), 0)
                     assert_sigma(_relative_spread(dealt), expected)
+                    continue
+                if name == "R" and resistor.cell in estimated:
+                    # Its body's share of the resistance, by the
+                    # descriptor's sheet and end resistances, of the class's
+                    # least width, over its drawn area: the models' own,
+                    # after r_dw and r_dl, is 3 % less on gf180mcuD, which
+                    # moves the spread by 1.5 %, well within what 64
+                    # samples tell (`_DEALT_SAMPLES`).
+                    width_um = resistor.min_width_nm / 1000
+                    length_um = units.length_nm(_RESISTOR_LENGTH) / 1000
+                    body = resistor.sheet_resistance.ohms * length_um / width_um
+                    share = body / (body + resistor.end_resistance.ohms)
+                    coefficient = estimated[resistor.cell].coefficient_percent_um
+                    expected = coefficient / 100 / math.sqrt(width_um * length_um)
+                    self.assertEqual(statistics.stdev(drawn), 0)
+                    assert_sigma(_relative_spread(dealt), expected * share)
                     continue
                 if statistics.stdev(drawn) == 0:
                     self.assertEqual(statistics.stdev(dealt), 0)

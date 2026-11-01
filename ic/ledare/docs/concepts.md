@@ -126,6 +126,12 @@ names directly. The PDK owns design rules, supply ranges, corner names,
 mismatch setup and the files for physical checks. Each supported PDK
 has its own parameters: sizes do not transfer between processes.
 
+What a PDK doesn't publish, Ledare estimates where anything gives a
+basis, in a file of its own apart from the PDK's, so that a gap is a
+named figure rather than a silent zero: a search meets it in what it
+ranks by. Every result that rests on an estimate names it and how far to
+trust it, so that no one mistakes it for the foundry's.
+
 ## Layout
 
 A layout draws the circuit that its schematic declares. Native placement

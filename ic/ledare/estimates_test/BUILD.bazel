@@ -1,0 +1,41 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+# A statistic of resistors alone on gf180mcuD, whose models draw no
+# mismatch of `poly_high`: its Monte Carlo samples vary the resistor by
+# Ledare's estimate (ic/ledare/pdk/gf180mcuD_estimates.txtpb), as a spec
+# check's planning deals it, where without it the samples wouldn't spread
+# and the statistic would be refused; and its report, its spec test's
+# summary, its qualification table, with the row's mark, and its sign-off
+# table's spec line name the estimate, with how firm it is
+# (decisions/specs.md, "A spec check's report names the mismatches of
+# Ledare's choosing ...").
+ledare_block(
+    name = "resistor",
+    srcs = ["resistor.py"],
+    generator = "resistor:resistor",
+    parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    qualification_table = "qualification.md",
+    spec = "resistor:ResistorSpec",
+)
+
+# Its report, as its check's action wrote it: the statistic measured, within
+# the interval of its samples of what the estimate's coefficient gives, and
+# the estimate named, with the test that rests on it.
+py_test(
+    name = "resistor_report_test",
+    size = "small",
+    srcs = ["resistor_report_test.py"],
+    args = ["$(rlocationpaths :resistor_gf180mcuD_report)"],
+    data = [":resistor_gf180mcuD_report"],
+    deps = [
+        ":resistor",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ic/ledare/pdk:mismatch_estimates",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:reading",
+        "//ic/ledare/spec:sampling_error",
+    ],
+)

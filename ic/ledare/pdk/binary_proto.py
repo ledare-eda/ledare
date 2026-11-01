@@ -12,8 +12,15 @@ no field for it (`DescriptorSignoff` in pdk.proto), and one that programs
 which draw or simulate read, `DescriptorSignoff`'s, in the sign-off file
 (`ledare.Signoff`).
 
+With --split, each message of a repeated field goes to a file of its own,
+by its key, as a PDK's estimates do (`<pdk>_estimates.txtpb`, one binary
+per estimate, so that an edit of one reruns its readers alone): `out` then
+marks that the file was checked, and the file's keys must be the parts'
+alone, each once, as `--parts-from` names them.
+
     binary_proto --message=<module>.<Message> --source=<path in the
-        repository> <textproto> <out>
+        repository> [--split=<field>.<key> --parts-from=<where>
+        --part=<key>=<out> ...] <textproto> <out>
 """
 
 from __future__ import annotations
@@ -77,9 +84,28 @@ def main(argv: Sequence[str]) -> int:
         required=True,
         help="the textproto's path in the repository, which errors name",
     )
+    parser.add_argument(
+        "--split",
+        help="the repeated field whose messages each go to a file of their "
+        "own, and the key that names them: estimates.name",
+    )
+    parser.add_argument(
+        "--parts-from",
+        default="the build",
+        help="what names the parts, which an error of a key names: "
+        "ESTIMATES in ic/ledare/listing.bzl for gf180mcuD",
+    )
+    parser.add_argument(
+        "--part",
+        action="append",
+        default=[],
+        help="with --split, <key>=<out>: where the message of that key goes",
+    )
     parser.add_argument("textproto")
     parser.add_argument("out")
     args = parser.parse_args(argv)
+    if args.part and not args.split:
+        parser.error("--part goes with --split")
     module, _, name = args.message.rpartition(".")
     message = getattr(importlib.import_module(module), name)()
     text = Path(args.textproto).read_text()
@@ -111,7 +137,52 @@ def main(argv: Sequence[str]) -> int:
         if misplaced:
             print("\n".join(misplaced), file=sys.stderr)
             return 1
+    if args.split:
+        return _split(message, text, args)
     Path(args.out).write_bytes(message.SerializeToString(deterministic=True))
+    return 0
+
+
+def _split(message: Message, text: str, args: argparse.Namespace) -> int:
+    """Writes each message of `args.split`'s field of `message`, parsed
+    from `text`, to its part's file, by its key, and marks `args.out`;
+    or prints why the file's keys aren't the parts', each once, and
+    returns 1."""
+    field, _, key = args.split.partition(".")
+    parts = dict(part.split("=", 1) for part in args.part)
+    found: dict[str, Message] = {}
+    problems: list[str] = []
+
+    seen: dict[str, int] = {}
+
+    def where(name: str) -> str:
+        """Where the file names `name` for the time that `seen` counts."""
+        pattern = rf'(?<![\w.]){key}\s*:\s*"{re.escape(name)}"'
+        at = list(re.finditer(pattern, text))[seen[name] - 1 :][:1]
+        line = text.count("\n", 0, at[0].start()) + 1 if at else 0
+        return f"{args.source}:{line}:1" if line else args.source
+
+    for part in getattr(message, field):
+        name = getattr(part, key)
+        seen[name] = seen.get(name, 0) + 1
+        if name in found:
+            problems.append(f"{where(name)}: {name}, a second time")
+        elif name not in parts:
+            problems.append(
+                f"{where(name)}: {name or f'one without a {key}'}, which "
+                f"{args.parts_from} doesn't name"
+            )
+        found[name] = part
+    problems += [
+        f"{args.source}: has no {name}, which {args.parts_from} names"
+        for name in sorted(set(parts) - set(found))
+    ]
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    for name, out in parts.items():
+        Path(out).write_bytes(found[name].SerializeToString(deterministic=True))
+    Path(args.out).write_bytes(b"")
     return 0
 
 

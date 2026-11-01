@@ -75,7 +75,9 @@ def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
     pdk = pdk_lib.load(pdk_name)
     block = strongarm(params, pdk)
     cell = runner.drawn_cell(strongarm_layout, params, pdk)
-    dut = runner.with_places(block, cell, block.package, pdk)
+    # Its places, for the gradients, and no estimate's units: its tests deal
+    # no Monte Carlo sample.
+    dut = runner.with_places(block, cell, block.package, pdk, estimated=())
     (condition,) = nominal.resolve(pdk)
     requirements = strongarm_parameters.requirements(pdk_name)
     return StrongArmSpec(dut, pdk, params, requirements=requirements), condition

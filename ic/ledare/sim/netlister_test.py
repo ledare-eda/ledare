@@ -13,7 +13,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import netlister
 from ic.ledare.sim.gradient import Gradient, Place
-from ic.ledare.sim.mismatch import Dealer, Unit
+from ic.ledare.sim.mismatch import Dealer, Estimated, Unit
 
 
 def _runfile(path: str) -> Path:
@@ -625,6 +625,46 @@ class NetlisterTest(unittest.TestCase):
             dealer.draws[0].units, tuple(f"dut/C#{i}:c_c0" for i in range(4))
         )
         self.assertNotIn("par=", netlister.circuit(package, pdk))
+        self.assertEqual(dealer.added, {"cap_mim_2f0fF"})
+        self.assertEqual(dealer.estimates, set())
+
+    def test_an_estimated_mismatch_writes_its_coefficient(self) -> None:
+        """A cell whose mismatch Ledare estimates varies in a Monte Carlo
+        sample's netlist by the estimate's coefficient times each unit's
+        value, with how many units the instance is, and the dealer keeps
+        that it dealt the estimate; without the estimate, the cell doesn't
+        vary, and a cell that the descriptor lists can't be estimated."""
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        del module.netlist.devices[:]
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        resistor = circuit_pb2.PdkResistor(
+            a="y",
+            b="vss",
+            body="vss",
+            cell="ppolyf_u_1k",
+            width_nm=1000,
+            length_nm=10000,
+            multiplier=3,
+        )
+        module.netlist.devices.add(name="R", pdk_resistor=resistor)
+        estimated = Estimated(
+            "estimated_resistor_mismatch", "ppolyf_u_1k", "r_rsh0", "par", 3.47e-8
+        )
+        dealer = Dealer()
+        spice = netlister.circuit(package, pdk, dealer=dealer, estimated=[estimated])
+        self.assertIn(" m=3 mm_r_rsh0={3.47e-08*ledare_mm_0} par=3\n", spice)
+        self.assertEqual(
+            dealer.draws[0].units, tuple(f"dut/R#{i}:r_rsh0" for i in range(3))
+        )
+        self.assertEqual(dealer.estimates, {"estimated_resistor_mismatch"})
+        self.assertEqual(dealer.added, set())
+        dealer = Dealer()
+        self.assertNotIn("mm_r_rsh0", netlister.circuit(package, pdk, dealer=dealer))
+        self.assertEqual(dealer.estimates, set())
+        listed = Estimated("estimated_x", "nfet_03v3", "mis_vth", "par", 1e-8)
+        with self.assertRaisesRegex(netlister.NetlistError, "varies already"):
+            netlister.circuit(package, pdk, dealer=Dealer(), estimated=[listed])
 
     def test_sources(self) -> None:
         source = circuit_pb2.SourceValue(

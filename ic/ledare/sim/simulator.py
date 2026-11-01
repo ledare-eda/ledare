@@ -45,7 +45,7 @@ from ic.ledare.pdk import pdk_pb2, sections
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, netlister, rawfile, session_cache, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
-from ic.ledare.sim.mismatch import Dealer, Unit
+from ic.ledare.sim.mismatch import Dealer, Estimated, Unit
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -443,6 +443,25 @@ _locks_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
+class Lowered:
+    """A simulation's request, as a planner writes it
+    (`_Simulator.lowered`): the request; the length of its deck's lines
+    that it may share a solver session by, 0 if none
+    (`_Simulator.shared_request`); and of a Monte Carlo sample's, the
+    mismatches of Ledare's choosing that its netlist deals, which no model
+    of the PDK's draws, so that a spec's report can say which tests rest
+    on each: Ledare's estimates whose cells' units it varies, by their
+    names (`Estimated`), and the cells whose mismatch the copy of the
+    models adds from the PDK's documented matching (`MismatchCell.added`),
+    as the descriptor names them."""
+
+    request: session_pb2.SessionRequest
+    shared: int
+    estimates: frozenset[str] = frozenset()
+    added: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class _Simulator:
     """Runs analyses at one corner of a PDK's MOSFETs, one of its resistors
     and capacitors, and one temperature."""
@@ -471,6 +490,11 @@ class _Simulator:
     # in the PDK's descriptor), as `corner` is of the MOSFETs; a circuit
     # without the PDK's (`pdk_passives`) simulates at the typical one.
     passive_corner: str = TYPICAL_PASSIVE_CORNER
+    # Ledare's estimates of a mismatch that the PDK's models don't draw,
+    # which a sample that deals mismatch deals too (`mismatch_models`; see
+    # ic/ledare/pdk/mismatch_estimates.py): its condition's, which
+    # `Condition._simulator` gives it (`Condition.estimated`).
+    estimated: tuple[Estimated, ...] = ()
 
     @property
     def mismatch_models(self) -> bool:
@@ -509,7 +533,7 @@ class _Simulator:
         directory/<s>_<i>.raw (seed 0 without Monte Carlo). `probes` are
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
-        shared, own = self._deck(bench, analyses, directory, probes)
+        shared, own, _ = self._deck(bench, analyses, directory, probes)
         return shared + own
 
     def _deck(
@@ -518,13 +542,14 @@ class _Simulator:
         analyses: Sequence[Analysis],
         directory: Path,
         probes: Sequence[str],
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, Dealer | None]:
         """The deck in two parts: the lines that a deck which `shares` its
         session shares with the decks of testbenches that differ from
         `bench` only in their own sources' DC values, which it writes at 0
         (`_structure`), up to what it saves; and the rest, which sets those
         values by `alter` and runs the analyses. "" and the whole deck for
-        one that doesn't share."""
+        one that doesn't share. Then, for a sample that deals mismatch, what
+        dealt it, which keeps what of Ledare's choosing it dealt."""
         shares = self.shares(analyses)
         package = _structure(bench) if shares else bench.package
         lines = [f"* ledare testbench {package.top}"]
@@ -574,6 +599,7 @@ class _Simulator:
             places,
             dealer,
             _units(bench) if dealer is not None else None,
+            self.estimated,
         )
         # Each device's random values, which each seed sets (below).
         for draw in dealer.draws if dealer is not None else ():
@@ -615,7 +641,7 @@ class _Simulator:
                     lines.extend(_source_commands(bench, analysis.sources))
                 lines.append(analysis.command())
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
-        return shared, "\n".join(lines) + "\n" + _END
+        return shared, "\n".join(lines) + "\n" + _END, dealer
 
     def run(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
@@ -670,11 +696,19 @@ class _Simulator:
         DC values share, after which it sets them (`shares`), and which a
         solver session may simulate together (ic/ledare/spec/combined.py);
         0 for a request that simulates alone."""
+        lowered = self.lowered(bench, analyses, probes)
+        return lowered.request, lowered.shared
+
+    def lowered(
+        self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
+    ) -> Lowered:
+        """The request, as `shared_request` gives it, and what of Ledare's
+        choosing its netlist deals (`Lowered`)."""
         if bench.module.kind != circuit_pb2.Module.TESTBENCH:
             raise SimulationError(f"{bench.name} is not a testbench")
         if not analyses:
             raise SimulationError("a simulation needs at least one analysis")
-        shared, own = self._deck(bench, analyses, Path(kernel.OUTPUT), probes)
+        shared, own, dealer = self._deck(bench, analyses, Path(kernel.OUTPUT), probes)
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
         if self.pdk is not None:
             root = str(self._root())
@@ -698,7 +732,12 @@ class _Simulator:
                 for index, a in enumerate(analyses)
             ],
         )
-        return request, len(shared)
+        return Lowered(
+            request,
+            len(shared),
+            frozenset(dealer.estimates) if dealer is not None else frozenset(),
+            frozenset(dealer.added) if dealer is not None else frozenset(),
+        )
 
     def _simulate(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]

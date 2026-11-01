@@ -1597,6 +1597,41 @@ class TableTest(unittest.TestCase):
             "capped", sweep.table(sweep_pb2.SweepReport(variants=[uncapped]), ())
         )
 
+    def test_table_names_the_chosen_mismatches_once(self) -> None:
+        """The mismatches of Ledare's choosing that the variants' Monte
+        Carlo tests rest on, as their reports name them, a sentence each
+        after the legend, once for every variant's reports before and after
+        layout."""
+        chosen = text_format.Parse(
+            """
+            pdk: "gf180mcuD"
+            chosen {
+              estimate: "estimated_resistor_mismatch"
+              phrase: "resistor mismatch"
+              estimated: "Ledare's estimated"
+              basis: "another PDK's figure"
+              source: "SKY130's res_high_po"
+              missing: "GF publishes none"
+              device_class: "poly_high"
+              coefficient_percent_um: 3.47
+              tests: "test_offset"
+            }
+            """,
+            spec_report_pb2.SpecReport(),
+        )
+        variants = [
+            sweep_pb2.VariantReport(name="a", schematic=chosen, extracted=chosen),
+            sweep_pb2.VariantReport(name="b", schematic=chosen),
+        ]
+        table = sweep.table(sweep_pb2.SweepReport(variants=variants), ())
+        stated = (
+            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
+            "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's "
+            "figure: SKY130's res_high_po), as GF publishes none: offset."
+        )
+        self.assertEqual(table.count(stated), 1)
+        self.assertTrue(table.endswith("\n\n" + stated))
+
     def test_symmetry_counts_rules_compared(self) -> None:
         """`sym` counts the rules that the groups fall short of, not their
         comparisons or the groups, and those left unchecked; it says `-`

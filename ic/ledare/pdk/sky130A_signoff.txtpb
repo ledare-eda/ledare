@@ -16,6 +16,8 @@
 # and each with a comment naming its rule, or as unchecked, with the reason.
 # A hazard whose check isn't built yet is unchecked, naming the step of
 # proposals/done/signoff.md that builds it.
+# They are SkyWater's answers alone, as Ledare reads them: what SkyWater
+# doesn't publish, Ledare estimates apart, in sky130A_estimates.txtpb.
 
 # SkyWater's antenna rules (rules/antenna.html), which Magic's
 # antennacheck checks (`verification.magic_antenna`), every violation of

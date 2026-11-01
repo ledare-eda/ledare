@@ -475,10 +475,15 @@ class ParametersTypeTest(unittest.TestCase):
 
 
 class RunnerTest(unittest.TestCase):
+    # Each run states `estimated=()`: the fixtures are on sky130A, which has
+    # no estimate of a mismatch, and deal none.
+
     def _run(self) -> tuple[runner.SpecRun, spec_report_pb2.SpecReport]:
         report = spec_report_pb2.SpecReport()
         run = runner.SpecRun(
-            _ExampleSpec(_empty_block(), _sky130(), NoParameters()), report
+            _ExampleSpec(_empty_block(), _sky130(), NoParameters()),
+            report,
+            estimated=(),
         )
         return run, report
 
@@ -596,6 +601,7 @@ class RunnerTest(unittest.TestCase):
             _ExampleSpec(_empty_block(), _sky130(), NoParameters()),
             selected,
             tests=["test_threshold"],
+            estimated=(),
         )
         self.assertEqual(selected.supply_cap.highest, 1.95)
         self.assertEqual(list(selected.supply_cap.capped), [])
@@ -603,7 +609,9 @@ class RunnerTest(unittest.TestCase):
         # A PDK that gives no figure states none.
         none = spec_report_pb2.SpecReport()
         runner.SpecRun(
-            _ExampleSpec(_empty_block(), _unchecked(_sky130()), NoParameters()), none
+            _ExampleSpec(_empty_block(), _unchecked(_sky130()), NoParameters()),
+            none,
+            estimated=(),
         )
         self.assertFalse(none.HasField("supply_cap"))
 
@@ -783,7 +791,8 @@ class _AreaAtConditionsSpec(
 
 def _run_counted(tests: list[str]) -> tuple[spec_report_pb2.SpecReport, int]:
     """Runs `tests` of `_AreaAtConditionsSpec` on the inverter, with a
-    counting layout generator: the report, and the cells asked of it."""
+    counting layout generator: the report, and the cells asked of it. On
+    sky130A, which has no estimate of a mismatch, so `estimated=()`."""
     pdk = _sky130()
     counting = _CountingLayout()
     report = runner.run_spec(
@@ -794,6 +803,7 @@ def _run_counted(tests: list[str]) -> tuple[spec_report_pb2.SpecReport, int]:
         spec_report_pb2.SpecReport(),
         tests,
         layout=counting,
+        estimated=(),
     )
     return report, counting.calls
 
@@ -846,6 +856,7 @@ class LayoutSizeTest(unittest.TestCase):
             area.layout_size()
 
     def test_run_spec_measures_the_layout(self) -> None:
+        # On sky130A, which has no estimate of a mismatch: `estimated=()`.
         pdk = _sky130()
         report = runner.run_spec(
             _AreaSpec,
@@ -854,6 +865,7 @@ class LayoutSizeTest(unittest.TestCase):
             NoParameters(),
             spec_report_pb2.SpecReport(),
             layout=inverter_layout,
+            estimated=(),
         )
         by_label = {m.label: m for m in report.measurements}
         self.assertAlmostEqual(by_label["area"].value / _inverter_area(), 1)
@@ -1005,13 +1017,15 @@ class RequirementsTest(unittest.TestCase):
 
     def test_prepared_measurements_are_for_their_requirements(self) -> None:
         def identity(farads: float) -> str:
+            # Its catalog's identity alone, of a block on sky130A, which has
+            # no estimate of a mismatch: `estimated=()`.
             given = Requirements()
             given.load.farads = farads
             given.max_area.square_meters = 1e-6
             instance = _RequirementsSpec(
                 _empty_block(), _sky130(), NoParameters(), requirements=given
             )
-            return preparation.Catalog(instance).identity
+            return preparation.Catalog(instance, estimated=()).identity
 
         self.assertEqual(identity(1e-15), identity(1e-15))
         self.assertNotEqual(identity(1e-15), identity(2e-15))

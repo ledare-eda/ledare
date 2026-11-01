@@ -29,17 +29,31 @@ becomes
     .param c_c0='((c_cox*c_area+c_capsw*c_peri)*(1+mc_c_cox_2p0ff))*(1+5.27e-08/sqrt(c_area*par)*mm_c_c0)'
 
 which a Monte Carlo sample's netlist gives `par`, its units, besides
-`mm_c_c0`. Every other file is copied as it is. So that a new version of a
-PDK that draws its mismatch otherwise fails here rather than in the
-netlist's order again, these are errors: a definition of a listed cell
-whose random parameters aren't the ones listed, that draws with another
-function (`gauss`, `aunif`, `unif`, `limit`), or with two `agauss` in one
-assignment; a listed cell that no file defines, or a parameter that none
-draws; a definition of a cell with an added mismatch that doesn't assign
-its parameter once, its area or its count of units; and a definition of
-any other cell that the descriptor's classes name (`extracted_cell` too)
-that draws a random number. models.py makes the copy, `--mismatch`, with
-`Dealing`.
+`mm_c_c0`. A cell whose mismatch Ledare estimates, as the PDK publishes
+none (`PdkEstimate.mismatch` in estimates.proto), varies by the
+estimate's form alone: GF180MCU's 1 kOhm a square poly resistor's
+
+    .param r_rsh0='rsh_ppolyf_u_1k*(1+...)'
+
+becomes
+
+    .param r_rsh0='(rsh_ppolyf_u_1k*(1+...))*(1+mm_r_rsh0/sqrt(r_l*r_w*par))'
+
+where a sample's netlist writes `mm_r_rsh0` as the estimate's coefficient
+times the unit's value (ic/ledare/sim/netlister.py), so that an edit of
+the coefficient changes no file of the copy. Every other file is copied as
+it is. So that a new version of a PDK that draws its mismatch otherwise
+fails here rather than in the netlist's order again, these are errors: a
+definition of a listed cell whose random parameters aren't the ones
+listed, that draws with another function (`gauss`, `aunif`, `unif`,
+`limit`), or with two `agauss` in one assignment; a listed cell that no
+file defines, or a parameter that none draws; a definition of a cell with
+an added or estimated mismatch that doesn't assign its parameter once,
+each parameter of its area or its count of units, and one of an
+estimated mismatch that draws a random number; an estimate of a cell that
+the descriptor lists as varying; and a definition of any other cell that
+the descriptor's classes name (`extracted_cell` too) that draws a random
+number. models.py makes the copy, `--mismatch`, with `Dealing`.
 """
 
 from __future__ import annotations
@@ -48,7 +62,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import estimates_pb2, pdk_pb2
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
 # The functions of ngspice's expressions that draw random numbers.
@@ -68,12 +82,16 @@ class Added:
     """A mismatch that the copy adds to a cell's definitions: `parameter`'s
     value times 1 + scale / sqrt(area * parallel) times mm_<parameter>,
     where scale is the coefficient in the netlists' unit of length
-    (`AddedMismatch` in pdk.proto)."""
+    (`AddedMismatch` in pdk.proto) and area the product of the parameters
+    of `area`; or, of Ledare's estimate, whose `scale` is None, times 1 +
+    mm_<parameter> / sqrt(area * parallel), as a sample's netlist writes
+    the coefficient into mm_<parameter> (`MismatchEstimate` in
+    estimates.proto)."""
 
     parameter: str
-    area: str
+    area: tuple[str, ...]
     parallel: str
-    scale: float
+    scale: float | None
 
     @staticmethod
     def of(cell: str, added: pdk_pb2.AddedMismatch, length_unit_m: float) -> Added:
@@ -87,7 +105,20 @@ class Added:
                 "length"
             )
         scale = added.coefficient_percent_um / 100 * 1e-6 / length_unit_m
-        return Added(added.parameter, added.area, added.parallel, scale)
+        return Added(added.parameter, (added.area,), added.parallel, scale)
+
+    @staticmethod
+    def estimated(name: str, mismatch: estimates_pb2.MismatchEstimate) -> Added:
+        """The form of `mismatch`, Ledare's estimate `name`, whose
+        coefficient each instance gives, so that the copy doesn't read
+        it."""
+        names = (mismatch.cell, mismatch.parameter, mismatch.parallel)
+        if not all(names) or not mismatch.area or not all(mismatch.area):
+            raise MismatchModelsError(
+                f"{name} needs its cell, its parameter, the parameters of its "
+                "area and its parallel count named"
+            )
+        return Added(mismatch.parameter, tuple(mismatch.area), mismatch.parallel, None)
 
 
 # A .param line's value that the copy can multiply: one quoted or braced
@@ -126,12 +157,13 @@ def _added(lines: list[str], cell: str, added: Added) -> list[str]:
             f"a definition of {cell} uses {added.parallel}, which a sample's netlist "
             f"sets to count the units of its added mismatch: {using.strip()}"
         )
-    area = re.compile(rf"\b{re.escape(added.area)}\s*=", re.IGNORECASE)
-    if not any(_code(line) and area.search(line) for line in lines):
-        raise MismatchModelsError(
-            f"a definition of {cell} doesn't assign {added.area}, the area of "
-            "its added mismatch"
-        )
+    for each in added.area:
+        area = re.compile(rf"\b{re.escape(each)}\s*=", re.IGNORECASE)
+        if not any(_code(line) and area.search(line) for line in lines):
+            raise MismatchModelsError(
+                f"a definition of {cell} doesn't assign {each}, of the area of "
+                "its added mismatch"
+            )
     (index,) = found
     match = assignment.match(lines[index])
     assert match is not None
@@ -145,7 +177,11 @@ def _added(lines: list[str], cell: str, added: Added) -> list[str]:
     quoted = (value[0], value[-1]) in (("'", "'"), ("{", "}"))
     opening, closing = (value[0], value[-1]) if quoted else ("'", "'")
     inner = value[1:-1] if quoted else value
-    factor = f"(1+{added.scale:.6g}/sqrt({added.area}*{added.parallel})*mm_{name})"
+    area = "*".join([*added.area, added.parallel])
+    if added.scale is None:
+        factor = f"(1+mm_{name}/sqrt({area}))"
+    else:
+        factor = f"(1+{added.scale:.6g}/sqrt({area})*mm_{name})"
     out = list(lines)
     out[index] = f"{head}{opening}({inner})*{factor}{closing}"
     return out
@@ -343,10 +379,13 @@ class Dealing:
     drawn: dict[str, set[str]] = field(default_factory=dict)
 
     @staticmethod
-    def of(descriptor: pdk_pb2.Pdk) -> Dealing:
+    def of(
+        descriptor: pdk_pb2.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] = ()
+    ) -> Dealing:
         """What `descriptor` lists as varying (`Simulation.mismatch_cells`),
-        the cells that Magic extracts its capacitors as alike, and the other
-        cells of its classes."""
+        the cells that Magic extracts its capacitors as alike, the cells of
+        `estimated`, Ledare's estimates of a mismatch that the PDK's models
+        don't draw, and the other cells of its classes."""
         simulation = descriptor.simulation
         cells = {c.cell: list(c.parameters) for c in simulation.mismatch_cells}
         added = {
@@ -354,6 +393,21 @@ class Dealing:
             for c in simulation.mismatch_cells
             if c.HasField("added")
         }
+        for estimate in estimated:
+            if estimate.WhichOneof("fills") != "mismatch":
+                raise MismatchModelsError(
+                    f"{estimate.name} estimates no mismatch, which the copy of "
+                    "the models would vary"
+                )
+            cell = estimate.mismatch.cell
+            if cell in cells:
+                raise MismatchModelsError(
+                    f"{estimate.name} estimates the mismatch of {cell}, which the "
+                    "descriptor lists as varying (mismatch_cells): the PDK's own "
+                    "wins, and the estimate goes"
+                )
+            cells[cell] = []
+            added[cell] = Added.estimated(estimate.name, estimate.mismatch)
         # The cell that Magic extracts a capacitor as varies as the capacitor.
         for capacitor in descriptor.capacitor_classes:
             if capacitor.extracted_cell and capacitor.cell in added:

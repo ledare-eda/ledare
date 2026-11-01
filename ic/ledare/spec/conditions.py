@@ -38,6 +38,7 @@ from dataclasses import dataclass, field, replace
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.gradient import Gradient
+from ic.ledare.sim.mismatch import Estimated
 from ic.ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
 from ic.ledare.spec import spec_report_pb2
 
@@ -85,6 +86,14 @@ class Condition:
     gradient: Gradient | None = None
     # The resistors' and capacitors' corner.
     passive_corner: str = TYPICAL_PASSIVE_CORNER
+    # Ledare's estimates of a mismatch that the PDK's models don't draw,
+    # which a Monte Carlo sample with mismatch deals too: those that a spec
+    # check's planning loads (ic/ledare/pdk/mismatch_estimates.py), which
+    # `preparation.Catalog` gives the conditions of its benches, as every
+    # caller of a catalog gives them (`estimated`, which each must state).
+    # Empty elsewhere: no other sample deals one, as the symmetry test's
+    # calibration, which deals MOSFET units alone.
+    estimated: tuple[Estimated, ...] = ()
 
     @property
     def vdd(self) -> float:
@@ -124,6 +133,7 @@ class Condition:
             gradient=self.gradient,
             mismatch=self.mismatch,
             passive_corner=self.passive_corner,
+            estimated=self.estimated,
         )
 
     @property

@@ -22,7 +22,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Tap contacts: OK | Worst 1.1 of at least 3 %, `n-well of M1` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M1: contact` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
-| Spec: OK | All 17 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
+| Spec: OK, with Ledare's estimated resistor mismatch and the `mim` mismatch that Ledare reads from the PDK's documented matching | All 17 expectations met, before and after layout. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `offset`. Its Monte Carlo tests vary `mim` by the mismatch that Ledare reads from the PDK's documented matching, 5.27 % µm, as the PDK's models draw none: `offset` | Its requirements, before and after layout, at their conditions |
 
 ## sky130A: 13 OK, 2 Not OK
 

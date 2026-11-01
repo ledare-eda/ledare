@@ -1,8 +1,9 @@
 # Ledare design decisions: PDKs and tools
 
 Which PDKs, where they come from and how they are checked, what their
-corners mean, how each answers what sign-off checks, how the EDA tools are
-built and run, and type checking of scratch code.
+corners mean, how each answers what sign-off checks, Ledare's estimates of
+what they don't publish, how the EDA tools are built and run, and type
+checking of scratch code.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -161,8 +162,8 @@ them as text, and writing a block's file again spares as much).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its
 rules, by the figures that Ledare's generic check reads, each with its
-source, or as unchecked with a reason. Ledare never chooses a figure that
-a PDK doesn't publish.** A hazard is something that sign-off checks and
+source, or as unchecked with a reason. Ledare never presents a figure that
+it chose as the PDK's.** A hazard is something that sign-off checks and
 that a block's own layout or circuit can break, and `Signoff`
 (signoff.proto) has a field for each, which a PDK answers in its
 descriptor where a program that draws or simulates reads it, and else in
@@ -200,9 +201,16 @@ without rules or, a deck of the hazard alone, with them, Magic's DRC, or
 an unchecked hazard without a reason; so a new PDK answers every hazard,
 and a new hazard fails every PDK until each answers it. A floating gate and a
 floating conductor are no hazards, but Ledare's invariants on every PDK,
-as shorts and opens are. The decision's last sentence matches the
-electromigration check, which fails a use hotter than every column of
-limits rather than extrapolate.
+as shorts and opens are. No PDK's answer extrapolates, as the
+electromigration check fails a use hotter than every column of limits
+rather than extrapolate; what a PDK doesn't publish, Ledare estimates in
+a file of its own, named as Ledare's in every result that rests on it
+("Estimates", below). The last sentence was "Ledare never chooses a
+figure that a PDK doesn't publish" until the user restated it on
+2026-10-31 (proposals/estimates.md, "The principle, restated"), as it
+left each gap unchecked, a silent zero that a search pays nothing for:
+"Ledare shouldn't make up PDK numbers to go along with actual PDK data,
+but Ledare could provide the tooling for the missing PDK data".
 *Rejected* (proposals/done/signoff.md, "A catalogue of hazards"): a hazard's
 figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by
 the tap distance, but the check is what it serves, and a hazard's
@@ -736,6 +744,151 @@ n-well that holds 5 V diffusion, as a deck's answer (it reads devices,
 not a net's voltage, and Magic's DRC names no rules to answer by); an
 `hvi` layer in sky130A's layout now (a layer that no row draws, for a
 check that no block needs).
+
+## Estimates
+
+**What a PDK doesn't publish, Ledare estimates in a file of its own per
+PDK, `ic/ledare/pdk/<pdk>_estimates.txtpb`, apart from the PDK's
+descriptor and sign-off file, which hold the PDK's answers alone; every
+gap with any basis gets an estimate, on by default, and the PDK's own
+figure always wins (decided by the user, 2026-10-31:
+proposals/estimates.md).** The user: "Ledare shouldn't make up PDK
+numbers to go along with actual PDK data, but Ledare could provide the
+tooling for the missing PDK data", and "I think a named rough estimate
+beats a silent zero": an agent that designs sees a rough estimate and
+makes a call, where it wouldn't consider a gap at all. An estimate fills
+only what the PDK leaves out, data that its models lack; the estimates'
+test fails one of what the PDK gives, and the copy of the models fails to
+build where the models come to draw a mismatch of a cell that the
+descriptor doesn't list (netlists_and_simulation.md, "A cell whose models
+draw no mismatch gets one from the PDK's documented matching, or, where
+it documents none, from Ledare's estimate"), so that the change that
+brings the PDK's figure into its files retires the estimate in the same
+change. An estimate loosens no figure that Ledare holds, and fills no
+figure by which drawing reads, so that no layout depends on one.
+Ledare's readings of a figure that a PDK's files publish, as the MIM
+capacitor's matching on gf180mcuD, stay the PDK's answers, in the
+descriptor, as the user decided on 2026-10-31, and the results that rest
+on one name it as Ledare's reading. *Rejected:* each estimate in the
+descriptor or the sign-off file, marked as Ledare's (the user's words;
+a mark is easier to miss than a file of its own, and an edit of the
+descriptor reruns every program of both PDKs); estimates in `ic/blocks`,
+as `ic/blocks/process.py` states the gradients (Ledare's copy of the
+models and its checks read an estimate, and ic/ledare never depends on
+ic/blocks; the gradients are a budget of the design, where an estimate
+is of the PDK); one file for every PDK (an estimate fills one PDK's gap,
+which that PDK's update retires).
+
+**Each estimate says what the PDK publishes of it, what it rests on, a
+basis of a kind that the results quote, and how firm it is, in one of two
+words, "Ledare's estimate", a measured figure of a like device within its
+range, or "Ledare's rough estimate", anything else; and it pins the
+figures of the PDKs that Ledare pins that it rests on or that its choice
+weighed (decided by the user: proposals/estimates.md, decisions 8 and
+9).** A `PdkEstimate`
+(estimates.proto) gives its name, `estimated_<what>`, by which results
+name it, its `phrase` ("resistor mismatch"), `missing`, `basis`,
+`firmness`, `source`, `citations`, `derivation`, `spread`, the facts of
+what the candidates span, its `pins` (its basis where a pinned PDK's
+figure is, as SKY130's `body_pelgrom`, and the same PDK's figures that
+its choice weighed, as GF's `par_r`) and what it fills, a `mismatch`;
+`ESTIMATES` in ic/ledare/listing.bzl names each with the PDKs whose file
+has it, what it fills and its unit.
+The estimates' test (ic/ledare/pdk/estimates_test.py) fails an estimate
+without any of them, or whose name isn't `estimated_<what>`; "Ledare's
+estimate" of another basis than the same PDK's figure, another PDK's or a
+published measurement; a `mismatch` of a cell that no class names, that
+`mismatch_cells` lists, or whose definitions draw a random number; a
+pinned figure that a pinned PDK's file no longer gives as the estimate
+states it, so that an update that changes one shows in the estimate that
+rests on it; and a PDK whose estimates aren't those that `ESTIMATES`
+gives it. The results quote the firmness, the basis's kind and its
+source: "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's
+figure: SKY130's res_high_po and res_xhigh_po)". *Rejected* (decision 8):
+three levels, a third for the PDK's own figures (the basis's kind says
+so already); no level (a reader would have to know which kinds are
+measured).
+
+**Each estimate is compiled to a binary of its own, of which a build step
+extracts the part that programs read, so that an edit of one reruns its
+readers alone, an edit of what they don't read its compile and the
+extraction alone, and one that changes nothing, as a comment's, its
+compile alone.** `split_binary_proto` (ic/ledare/pdk/binary_proto.bzl)
+compiles `<pdk>_estimates.txtpb` to `<pdk>_<name>.binpb`, one a name that
+`ESTIMATES` gives the PDK, and fails, naming the file and the line, where
+the file's names aren't those, each once, a file of none too
+(binary_proto.py, `--split`). `estimate_part` (estimates.bzl,
+estimate_part.py) extracts of each the part that programs read,
+`<pdk>_<name>_read.binpb`, its figure and the words that results quote,
+the library `//ic/ledare/pdk:<pdk>_<name>`, on which a program that reads
+it depends, and of a mismatch's its form alone, without its coefficient,
+`<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole,
+with its citations, derivation, spread and pins, is
+`<pdk>_<name>_whole`'s, the estimates' test's. A program loads the
+estimates of a kind by their names through a listing of that kind,
+`mismatch_estimates.load(pdk)` (ic/ledare/pdk/mismatch_estimates.py):
+each that `ESTIMATES` gives the PDK must be in its runfiles, and the
+loader fails naming its library where it isn't, as `signoff.load` does;
+one that it doesn't give the PDK loads nothing. The listings are
+generated from `ESTIMATES` (`estimates_listing_python`, estimates.bzl),
+as the gradients' cases reach spec.py: one of every estimate, the
+estimates' test's, and one of the mismatches, which the spec checks'
+planning and reports, the sweeps and the conformance tests carry. Neither
+pdk.proto nor signoff.proto imports estimates.proto, nor does a spec
+report, whose readers import nothing of it, so that an edit of its
+messages reruns only the programs that load an estimate, as
+`estimates_imports_test` holds of block code's libraries, the spec's and
+the layout's, and of the programs that every block's checks share.
+What an edit reruns, by kind (measured in !319):
+- an estimate's citations, derivation, spread or pins: its compile and
+  its extractions, which write the same bytes, and the estimates' test;
+- a mismatch's figure, or the words that results quote: the planning
+  and the reports of its PDK's spec checks, which ledare.bzl makes depend
+  on its library, as which circuits have the cell isn't known when the
+  build is analysed, and only the simulations of the requests of
+  circuits that have its cell; the sweeps' and the conformance test's
+  runs; and the tests and tables that read the reports. The copy of the
+  models reads its form, whose extraction writes the same bytes, so no
+  copy and no other Monte Carlo solver action reruns;
+- a new or removed mismatch: also the listing of mismatches, so every
+  spec check's planning and report on both PDKs, and its PDK's copy of
+  the models, so every Monte Carlo solver action of the PDK;
+- a new estimate of a check's figure (proposals/estimates.md, steps 3 to
+  5): its compile, the listing of every estimate, which only the
+  estimates' test reads, and its own readers; no planning.
+*Rejected:* one binary per PDK (an edit of one estimate would rerun the
+readers of every one); a source file per estimate (one file per PDK is
+Ledare's list of its gaps, read in one place, and the compile splits it
+as finely); one listing of every estimate in every reader (a new check's
+figure would rerun every planning action of both PDKs); the loader in
+pdk.py, or a merge of whatever estimates a target has (every program
+imports pdk.py, and a program's figures would depend on its
+dependencies, as `pdk.load` merging the sign-off file would have, "A
+sign-off answer is in a file that only its readers load, ..."); the
+names that a program reads on its command line (each reader, the
+conformance test's and the fixtures' too, would carry what `ESTIMATES`
+says, and a program couldn't tell a name that its PDK lacks from one
+that its target left out); estimates.proto's enums in the spec report
+(block code imports spec_report.proto, so that an edit of estimates.proto
+would rerun every layout).
+
+**A program reads the part of a PDK's file that it needs, which a build
+step extracts, and the file keeps the form in which people read and
+write it, rather than files split by what each program reads (asked for
+by the user, 2026-10-31: "consider keeping the file structure and then
+adding a build step that extracts only the part a later build action
+needs").** An edit of the file reruns each extraction, whose output stays
+the same where the edit isn't of its part, so that nothing that reads it
+runs again. The estimates' entry above applies it. The descriptor and
+the sign-off file, which every reader loads whole, could follow
+(proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns
+every block's layout checks"). *Rejected:* splitting the sources by what
+each reader needs, as a listing per kind in listing.bzl or an estimate's
+words in a file apart from its figure (the files would follow the build's
+readers rather than what they say, and change shape with each new
+reader); a reader that loads the whole file (an edit of what it doesn't
+read reruns it, as a new check's figure would rerun every planning
+action).
 
 ## Tools
 
