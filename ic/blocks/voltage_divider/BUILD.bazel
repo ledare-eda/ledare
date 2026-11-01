@@ -36,6 +36,7 @@ ledare_block(
     generator = "voltage_divider:voltage_divider",
     layout = "voltage_divider_layout:voltage_divider_layout",
     parameters_files = _PARAMETERS_FILES,
+    qualification_table = "qualification.md",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
@@ -121,10 +122,11 @@ py_test(
 # parameters choose it (`routing: AUTHORED`): at the parameter files' odd
 # chain and at voltage_divider_units2_2's even one, which take the two sides
 # of its one choice that depends on the parameters, which units turn over.
-# Their whole suites run, as the targets of a block that nothing places;
-# their spec has no Monte Carlo or gradients to leave out. Their matching
-# and symmetry tests report the units' group as not checked, as their rules
-# are for transistors so far, as the block's do.
+# Their whole suites run, as the targets of a block that nothing places,
+# the spread's Monte Carlo test too, eight sessions of an operating point
+# on each PDK, before layout and after, of a few seconds each. Their
+# matching and symmetry tests report the units' group as not checked, as
+# their rules are for transistors so far, as the block's do.
 ledare_variant(
     name = "voltage_divider_authored",
     block = ":voltage_divider",

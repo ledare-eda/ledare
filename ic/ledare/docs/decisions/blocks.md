@@ -2369,13 +2369,15 @@ reconcile with the pictures' being constants, is to lift it
 of any length: the layout draws it where the parameters choose it
 (`routing: AUTHORED`), as the variants `voltage_divider_authored` and
 `voltage_divider_units2_2_authored` do at both targets' chains, whose
-whole suites check it (their spec has no Monte Carlo or gradients to leave
-out), and a sweep's variants may. Its matching and symmetry tests report
-the units' group as not checked, as the block's do. On GF180MCU it runs
-the chain as the pictures do, each head left by two landings and the chain
-on `m2` ("On GF180MCU, each head that the divider's chain leaves is left
-by two landings, ..."), as its `m1` at the least width carried 1.66 of
-the limit at 2 + 1 there, which its electromigration test, which its own
+whole suites check it (their spec has no gradients, and its Monte Carlo
+test takes eight sessions of an operating point on each PDK before
+layout and eight after), and a sweep's variants may. Its matching and
+symmetry tests report the units' group as not checked, as the block's
+do. On GF180MCU it runs the chain as the pictures do, each head left by
+two landings and the chain on `m2` ("On GF180MCU, each head that the
+divider's chain leaves is left by two landings, ..."), as its `m1` at
+the least width carried 1.66 of the limit at 2 + 1 there, which its
+electromigration test, which its own
 tests lacked, found. *Rejected:* a picture generated from the parameters (a
 block's pictures are module constants, which the edit tools, the
 formatter, explain and the picture test read, and a generator of them
@@ -2531,6 +2533,46 @@ requirement asks for (0.68 of the limit, about 1.8 µm² more area at each
 chain, 2 + 2's margin on its area 5.9 % rather than 8.6 %); a constant in
 the picture (the same on every PDK, and no sweep could vary it); a width
 per net and column (above).
+
+**The divider's spec holds its ratio's 3-sigma spread from its units'
+mismatch, by Monte Carlo, to a limit of its requirements, on both PDKs, on
+gf180mcuD through Ledare's estimate of `poly_high`'s mismatch (decided by
+the user: proposals/estimates.md, step 2).** It takes 64 samples at the
+nominal condition, eight of each PDK's sessions. The units set the ratio,
+which `test_ratio` holds within 0.1 % over corners and temperatures
+without mismatch; SKY130's models vary res_high_po, and GF's draw no
+mismatch of ppolyf_u_1k, which Ledare's estimate fills (pdks_and_tools.md,
+"Estimates"), so that on both PDKs a search that shrinks the units meets
+their spread in what it ranks by. The spread is relative to the target, as
+the ratio's error is. No use gives the divider one, so its limit is the
+block's own, as its area's and current's are: on each PDK, a quarter more
+than the larger of the 95 % bound that its samples gave when the limit was
+set and the bound that 64 samples give of Pelgrom's figure for the ratio's
+spread, 1.174 times it. The samples' bound is one draw, which a change
+that deals them again moves by its sampling error, where an area or a
+current is the same in every run; Pelgrom's figure is the arithmetic of
+what the netlists deal, taken as the population's. On sky130A this draw
+fell at 0.89 of it, so a quarter over the draw's bound alone, 4.24 %,
+would fail a redraw about one time in ten, where the larger, 4.78 %, fails
+one about 0.3 % of the time, and on gf180mcuD, 5.21 %, 0.06 %. The even
+chain, `voltage_divider_units2_2`, shares the limits, as it shares the
+area's and the current's: a limit is the use's requirement, not a size's,
+and the variant is the same use at another chain (the requirements'
+comments give the figures, and the README weighs them against Pelgrom's
+law). *Rejected:* a quarter over the samples' bound alone (one draw, as
+above); a quarter over the bound of Pelgrom's figure alone (it is a model
+of what the netlists deal, not what the block took, as its other limits
+are, and the larger keeps both); a round figure, as 5 % on both PDKs (no
+basis that the requirements could state); a limit of its own for
+`voltage_divider_units2_2` (a limit is the use's, and at a quarter over
+its own bound, 2.97 % on sky130A, a redraw would fail it about 13 % of the
+time); a limit from the 0.1 % (the spread is 29 to 36 times it, and by
+Pelgrom's law a ratio that held 0.1 % at 3 sigma would take units of more
+than 1000 times the area, which no use asks for); a check of the samples'
+mean within 0.1 % (at 64 samples its 95 % bound is 0.14 % or more from the
+mean by sampling alone, and `test_ratio` checks the ratio without
+mismatch); the test on gf180mcuD alone (SKY130's models draw the mismatch,
+and its units' spread is its own).
 
 ## Inverter
 

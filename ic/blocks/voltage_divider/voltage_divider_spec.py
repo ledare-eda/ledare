@@ -1,8 +1,8 @@
 """Specification of the voltage divider.
 
-What a use requires, the limits on the ratio's error, the current and the
-area, are the requirements (`requirements/<pdk>.txtpb`), whose
-comments say where each comes from.
+What a use requires, the limits on the ratio's error and its spread, the
+current and the area, are the requirements (`requirements/<pdk>.txtpb`),
+whose comments say where each comes from.
 """
 
 from __future__ import annotations
@@ -15,7 +15,20 @@ from ic.blocks.voltage_divider.voltage_divider_pb2 import (
 from ic.ledare import units
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
-from ic.ledare.spec.spec import Spec, expect, operating_point, spec
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    MonteCarlo,
+    Spec,
+    expect,
+    operating_point,
+    sigma,
+    spec,
+)
+
+# How many Monte Carlo samples test_ratio_spread takes: eight of each
+# PDK's sessions, at which the 95 % upper bound of a standard deviation is
+# 1.17 times its estimate.
+_SAMPLES = 64
 
 
 class VoltageDividerSpec(
@@ -44,6 +57,20 @@ class VoltageDividerSpec(
         target = p.bottom_units / (p.top_units + p.bottom_units)
         expect(measured.ratio, "ratio").within_relative(
             target, self.requirements.max_ratio_error
+        )
+
+    @spec(benches=(MonteCarlo((_bench, VoltageDividerBench.measure.call()), _SAMPLES),))
+    def test_ratio_spread(
+        self, condition: Condition, samples: BenchSamples[VoltageDividerBench]
+    ) -> None:
+        """The ratio's 3-sigma spread from its units' mismatch, relative
+        to its target, over Monte Carlo samples at the nominal
+        condition."""
+        p = self.parameters
+        target = p.bottom_units / (p.top_units + p.bottom_units)
+        ratios = [bench.measure().ratio for bench in samples]
+        expect(3 * sigma(ratios) / target, "ratio_3sigma").at_most(
+            self.requirements.max_ratio_3sigma
         )
 
     @spec(

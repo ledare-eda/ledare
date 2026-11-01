@@ -8,7 +8,9 @@ PDK, every port's pin on M3, which a parent's `connect` joins
 beside it as Ledare's example of authored routing on passive terminals,
 which the layout draws where the parameters choose it (`routing:
 AUTHORED`); its results when it was the layout are below. Schematic parameters and spec limits are
-the block's.
+the block's. The spec's current results at the parameter files' sizes,
+on both PDKs before and after layout, are its generated [qualification
+table](../qualification.md).
 
 ## Reproduce
 
@@ -46,12 +48,13 @@ for pdk in gf180mcuD sky130A; do
 done
 ```
 
-It takes about 10 s on GF180 and half a minute on SKY130. Each directory
-contains `report.txtpb` (`ledare.SweepReport`), each variant's
-complete parameters, GDS, extracted SPICE and verification logs. The
-sweeps run the complete spec (ratio and current over corners and
-temperatures, total resistance and area) before and after extraction,
-with DRC, LVS and the electromigration check.
+It takes about 10 s on GF180 and 45 s on SKY130 (on 2026-11-01, with the
+spread's test). Each directory contains `report.txtpb`
+(`ledare.SweepReport`), each variant's complete parameters, GDS, extracted
+SPICE and verification logs. The sweeps run the complete spec (ratio and
+current over corners and temperatures, the ratio's spread over Monte Carlo
+samples, total resistance and area) before and after extraction, with DRC,
+LVS and the electromigration check.
 
 The authored construction's SKY130 figures beside the pictures', in
 "Nominal measurements" below and the README's "Layout", come from the
@@ -119,14 +122,21 @@ are their own targets' of 2026-10-31, after step 8c's metal around the
 matched contacts (proposals/done/signoff.md), which moved them by
 0.0001 %, and after !317's metal around the first vias on their heads,
 which moved the base's by 0.0001 % more; the other points' GF180 figures
-are the sweep's, before both, until the sweep runs again:
+are the sweep's, before both, until the sweep runs again. The spread is
+of 2026-11-01, a sweep of the test that measures it alone
+(`--tests=test_ratio_spread`), which came after them: the 95 % upper
+bound of the ratio's 3-sigma spread from the units' mismatch after
+layout, of 64 Monte Carlo samples (the limit is 5.21 % on GF180 and
+4.78 % on SKY130; on GF180 the samples vary the units by Ledare's
+estimate of their mismatch, as GF's models draw none, README.md,
+"Matching"):
 
-| Variant | Ratio error GF180 / SKY130 | Area GF180 / SKY130 (um²) | Current GF180 / SKY130 (uA) | Electromigration GF180 / SKY130 |
-|---|---:|---:|---:|---:|
-| Base (2 + 1) | +0.0124 / +0.0122 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
-| 2 + 2 | +0.0007 / +0.0003 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
-| 2 um units | +0.0379 / **+0.1001** % | 26.8 / 23.5 | **540** / **210** | **2.62** / 0.94 |
-| 20 um units | +0.0030 / +0.0115 % | **126** / **82.9** | 57.0 / 27.1 | 0.28 / 0.11 |
+| Variant | Ratio error GF180 / SKY130 | Spread GF180 / SKY130 | Area GF180 / SKY130 (um²) | Current GF180 / SKY130 (uA) | Electromigration GF180 / SKY130 |
+|---|---:|---:|---:|---:|---:|
+| Base (2 + 1) | +0.0124 / +0.0122 % | 4.17 / 3.39 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
+| 2 + 2 | +0.0007 / +0.0003 % | 2.92 / 2.37 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
+| 2 um units | +0.0379 / **+0.1001** % | **6.83** / **9.42** % | 26.8 / 23.5 | **540** / **210** | **2.62** / 0.94 |
+| 20 um units | +0.0030 / +0.0115 % | 2.33 / 3.31 % | **126** / **82.9** | 57.0 / 27.1 | 0.28 / 0.11 |
 
 Bold values fail the unchanged spec, or the electromigration limits. Base and
 2 + 2 are the qualified variants, declared targets that `bazel test //...`
@@ -140,9 +150,10 @@ their ratio after layout is past its 0.1 % limit, at 5 conditions, as the
 vias between the chain and the `vin` and `vss` straps are a larger part of
 units of about 2.2 kOhm, which on GF180, two stacks in parallel at each end,
 they no longer are (+0.153 % with one stack, before step 7 of
-`proposals/done/electromigration.md`). 20 um units exceed the area limit on
-both PDKs, 67 um² on GF180 and 80 um² on SKY130, which bounds SKY130's
-units at 19 um.
+`proposals/done/electromigration.md`); and on both their ratio spreads
+past its limit, as a unit's mismatch goes as one over the square root of
+its area. 20 um units exceed the area limit on both PDKs, 67 um² on
+GF180 and 80 um² on SKY130, which bounds SKY130's units at 19 um.
 
 ### The authored construction, when it was the layout
 

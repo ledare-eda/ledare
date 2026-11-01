@@ -2,9 +2,10 @@
 
 Status: decided by the user on 2026-10-31, every decision taken
 ([Decisions](#decisions)); steps 1a, the estimate and its names (!319),
-and 1b, declines and overrides (!322), are built, and the rest isn't, so
-it stays in proposals/; each decision is recorded in decisions/ as the
-step that builds it lands. The proposal is to be implemented as a whole:
+1b, declines and overrides (!322), and 2, the voltage divider's Monte
+Carlo test of its ratio (!323), are built, and the rest isn't, so it
+stays in proposals/; each decision is recorded in decisions/ as the step
+that builds it lands. The proposal is to be implemented as a whole:
 its [Steps](#steps) are an order of merge requests, not of priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things,
