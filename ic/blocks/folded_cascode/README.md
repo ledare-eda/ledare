@@ -677,7 +677,7 @@ each group falls short of are those that `known_violations` in
 | M9, M10 | precise | minimal | dummies, no unrelated metal (22.3 and 21.9 %) |
 | MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.29 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's) |
 | MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart) |
-| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same metal (42.9 % of MB3's gate area, 21.3 % of M0's) |
+| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart) |
 | M5, M6; M7, M8 | minimal | minimal | |
 | MB1, MB6; MB3, MB4 | minimal | minimal | |
 
@@ -713,8 +713,12 @@ along x. But both are in one of the sinks' two rows, so MB1's centroid
 is 3.25 µm from the sinks' along y, half the group's extent there; they
 end the row's diffusion, so their stress term, 1/(SA + L/2) +
 1/(SB + L/2), is 1.09 per µm against the sinks' 0.212; the columns over
-the sinks' array cover 17.3 % of the sinks' gate area and miss MB1; and
-nothing stands at the upper sink row's ends.
+the sinks' array cover 17.3 % of the sinks' gate area and miss MB1, and
+the same share for MB1 can't hold (`same_metal("MB1", "M3", "M4",
+coverage="equal")`, which the lowering refuses), as no column reaches
+MB1's gates while each of the 16 that cross the sinks' rows covers
+0.28 µm or more of M4's gates' length where it can stand; and nothing
+stands at the upper sink row's ends.
 
 MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and
 the tap row over MB1's: at the lower sink row's ends beside MB1 they made
@@ -735,23 +739,27 @@ interdigitation and the current direction. But MB3's fingers share runs of
 2.52 µm with MB4's at the row's ends, which end at MB3's drain beside M0's
 source (1.94 per µm against M0's 0.347). And MB3 has no `m3` of its own:
 `bp`'s and `bnc`'s columns, which join MB3's and MB4's drains at the row's
-ends, cross its gate where the lowering puts them, against MB3's drain
-contact, and the straps near the axis cross M0's. At 0.5 µm long they met
-the same metal by that coincidence, 24.0 % of MB3's gate area against
-23.3 % of M0's (22.5 % with the supplies 0.84 µm wide, which fell short);
-at 0.56 µm, MP.9's length (Results), MB3's gate grows away from its drain
-contact under `bnc`'s column, which covers 0.24 µm of each finger's
+ends, cross its gate, and the straps near the axis cross M0's. Placed by
+wire length against MB3's drain contact, at 0.5 µm long they met the same
+metal by that coincidence, 24.0 % of MB3's gate area against 23.3 % of
+M0's (22.5 % with the supplies 0.84 µm wide, which fell short); at
+0.56 µm, MP.9's length (Results), MB3's gate grew away from its drain
+contact under `bnc`'s column, which covered 0.24 µm of each finger's
 0.56 µm, 42.9 % against 21.3 % (M0's all `m3`: `vss`'s straps 8.04 %,
 `vdd`'s 5.65 %, `ibias`'s 2.38 %, `inn`'s and `inp`'s 2.08 % each,
-`tail`'s columns 0.74 %, `x`'s and `out`'s 0.15 % each), which the block
-lists. The same metal kept off both (`same_metal("MB3", "M0",
-coverage="none")`) can't hold: the supplies' straps, 0.9 µm wide, fit
-between none of M0's gates, and the picture holds them over its row; wider
-straps (`supply_width`) bring M0 to 29.6 % at most, at 1.43 µm, the widest
-that draws, for 3.8 % more area, where matching MB3 would take about
-2.3 µm, extrapolated linearly from 0.9 and 1.43 µm; and the tail's row
-reordered, MB3 at its ends, leaves it without `m3`, 0 %
-(decisions/blocks.md, the folded cascode's lengths).
+`tail`'s columns 0.74 %, `x`'s and `out`'s 0.15 % each). So the picture
+states the same share of the two's gates under each metal
+(`same_metal("MB3", "M0", coverage="equal")`, `techniques` in
+`folded_cascode_layout.py`), and the lowering places the two columns for
+it: over 22.3 % of MB3's gate area against M0's 21.4 %, at no area, where
+the user accepted more within the spec's limit to follow GF180MCU's MP.5
+(decisions/blocks.md, the folded cascode's lengths). The same metal kept
+off both (`coverage="none"`) can't hold: the supplies' straps, 0.9 µm
+wide, fit between none of M0's gates, and the picture holds them over its
+row; wider straps (`supply_width`) bring M0 to 29.6 % at most, at
+1.43 µm, the widest that draws, for 3.8 % more area, where matching MB3
+would take about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm; and
+the tail's row reordered, MB3 at its ends, leaves it without `m3`, 0 %.
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`)
 compares the groups' members by the parasitic rules of their levels, at

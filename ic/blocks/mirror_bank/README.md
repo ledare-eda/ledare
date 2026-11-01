@@ -600,7 +600,12 @@ of M0's gate area on gf180mcuD and 21.2 % of M1's and M2's, as the
 middle rows collect the reference's drains as well as their sources, and
 over 14 % of M3's and M4's (10.5, 10.8 and 7.0 % on sky130A): the bank's
 `same metal` shortfall. The unit outputs have equal coverage and meet every precise
-geometric requirement.
+geometric requirement. Stated in the picture, the same metal holds
+neither way: kept off the gates (`same_metal(..., coverage="none")`),
+the lowering refuses after its solver's budget runs out (!320); covered
+alike (`coverage="equal"`), it refuses in under 4 s on either PDK, as
+what covers M0's gates stands where the rows' contacts put it, and M3's
+collectors can't stand where they would cover as much.
 
 After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`) compares
 the members by precise's parasitic rules, at the typical DC state that

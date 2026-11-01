@@ -6,7 +6,7 @@ import unittest
 from itertools import product
 
 from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.metric import CHOICE, ConstraintError, Room, RowGap
+from ic.ledare.layout.routing.metric import CHOICE, ConstraintError, Room, Row, RowGap
 
 
 def _stated(c: Constraints) -> None:
@@ -330,6 +330,33 @@ class ChoiceTest(unittest.TestCase):
         pruned.add("$row.lower", "$row.upper", 300, "as far apart as placed")
         with self.assertRaises(ConstraintError):
             pruned.lowest(["$row.upper"])
+
+    def test_transient_rows_hold_in_the_solve_until_settled(self) -> None:
+        # x, pulled to the origin, stands at least 500 nm from it, on the
+        # side that a binary of the transient rows' own picks: at -500 nm,
+        # the lower of the two that its length ties. Settled, the rows and
+        # the binary are gone, and the room's relations don't have them.
+        c = Constraints(5)
+        c.add("$zero", "x", -1000, "x from -1000")
+        c.add("x", "$zero", -1000, "x up to 1000")
+        c.at_least_apart("length", "x", "$zero", "x's wire")
+        c.objective["length"] = 1
+        c.ties = ["x"]
+        side = f"{CHOICE}side.0"
+        c.transient(
+            [
+                Row((("x", 1), (side, -400)), -300, None, "x right where side"),
+                Row((("x", -1), (side, 400)), 100, None, "x left elsewhere"),
+            ],
+            [side],
+        )
+        self.assertEqual([m for m, _ in c.added][-1], "at_least_apart")
+        solved = c.settle(c.solve())
+        self.assertEqual(solved["x"], -500)
+        self.assertNotIn(side, solved)
+        self.assertEqual(c.auxiliary, set())
+        self.assertNotIn(side, c.variables)
+        self.assertEqual([r.reason for r in c.sums], ["x's wire", "x's wire"])
 
 
 if __name__ == "__main__":

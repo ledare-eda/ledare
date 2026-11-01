@@ -9,6 +9,7 @@ from ic.ledare.layout.routing.metric import (
     CHOICE,
     Conflict,
     ConstraintError,
+    Determined,
     IntegerMetric,
     Row,
     Unanchored,
@@ -89,6 +90,11 @@ class Constraints:
         self.metric: IntegerMetric | None = None
         # The choices that the metric solve makes (one_of), until settled.
         self.choices: list[_Choice] = []
+        # Rows of the solve's alone, their variables, and which coordinates
+        # determine those (transient).
+        self.auxiliary: set[str] = set()
+        self._transient: list[Row] = []
+        self._determined: list[Determined] = []
 
     def add(
         self, a: str, b: str, distance: int, reason: str, names: Sequence[str] = ()
@@ -247,6 +253,29 @@ class Constraints:
             _Choice(tuple(zip(kept, binaries, strict=True)), tuple(rows))
         )
 
+    def transient(
+        self,
+        rows: Sequence[Row],
+        auxiliary: Sequence[str],
+        determined: Sequence[Determined] = (),
+    ) -> None:
+        """Rows of the solve's alone, over ``auxiliary`` variables of their
+        own, as a statement of the same metal's equal coverage relates
+        where the shapes that cross the gates stand to each member's share:
+        the solve meets them, and ``settle`` drops them and their variables
+        with the choices, as the point that it found meets them. ``freed``
+        doesn't state them again: the room between native rows leaves them
+        out. The auxiliary variables break no tie; those named as a
+        choice's binaries (``metric.CHOICE``) are binaries. Each of
+        ``determined`` names coordinates and auxiliary variables that they
+        determine, which the tie-breaks fix once they have fixed those
+        (``IntegerMetric``'s ``determined``)."""
+        self.sums.extend(rows)
+        self.variables.update(n for row in rows for n, _ in row.terms)
+        self.auxiliary.update(auxiliary)
+        self._transient.extend(rows)
+        self._determined.extend(determined)
+
     def holds(self, a: str, b: str, distance: int) -> bool:
         """Whether the differences prove ``b >= a + distance`` wherever they
         hold, the pinned variables where they stand."""
@@ -318,10 +347,12 @@ class Constraints:
         differences that it states, so that the clearance proofs that
         follow ask about that point's sides; and the coordinates without
         the choices' binaries. The metric keeps its budget."""
-        if not self.choices:
+        if not self.choices and not self._transient:
             return dict(coordinates)
         rows = {id(row) for choice in self.choices for row in choice.rows}
+        rows |= {id(row) for row in self._transient}
         binaries = {binary for choice in self.choices for _, binary in choice.options}
+        binaries |= self.auxiliary
         held: list[Difference] = []
         for choice in self.choices:
             for option, _ in choice.options:
@@ -338,6 +369,9 @@ class Constraints:
                     "of the solver, not contradictory geometry"
                 )
         self.choices = []
+        self._transient = []
+        self._determined = []
+        self.auxiliary = set()
         self.sums = [row for row in self.sums if id(row) not in rows]
         self.variables -= binaries
         for a, b, units, why, of in held:
@@ -444,8 +478,13 @@ class Constraints:
         rows.extend(self.sums)
         rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
         choices = {binary for choice in self.choices for _, binary in choice.options}
+        choices |= self.auxiliary
         return IntegerMetric(
-            sorted(self.variables), rows, grid=self.grid, choices=choices
+            sorted(self.variables),
+            rows,
+            grid=self.grid,
+            choices=choices,
+            determined=self._determined,
         )
 
     def solve(self) -> dict[str, int]:

@@ -107,9 +107,14 @@ class Widened:
 COVERING = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
 
 # How a statement of the same metal over matched devices holds it: "none",
-# no metal over any member's gate. ("equal", each member's gates covered
-# alike, is to come.)
-COVERAGES = ("none",)
+# no metal over any member's gate; "equal", the same share of each member's
+# gate area under each conductor, within the matching test's tolerance.
+COVERAGES = ("none", "equal")
+
+# The matching test's tolerance of the same metal: the members' shares of
+# their gate area under each conductor within this of each other
+# (matching.METAL, which a test holds this to).
+EQUAL_METAL = 0.01
 
 
 @dataclass(frozen=True)
@@ -117,10 +122,14 @@ class SameMetal:
     """The same metal over each of matched devices' gates, as a routing
     picture's `same_metal(*members, coverage=...)` states it
     (`covered_gates`): with coverage "none", no metal of any net, on any
-    conductor of `COVERING`, over any member's gate, as the matching
-    test's same metal measures it, so that each member has none. The
-    members are a matched group of the schematic's that asks for the same
-    metal; the routing lowering keeps its metal off their gates."""
+    conductor of `COVERING`, over any member's gate, so that each member
+    has none; with "equal", on each conductor of `COVERING`, the members'
+    shares of their gate area under metal of any net within
+    `EQUAL_METAL` of each other; as the matching test's same metal
+    measures it. The members are a matched group of the schematic's that
+    asks for the same metal; the routing lowering keeps its metal off
+    their gates, or places the metal that crosses them so that their
+    shares match."""
 
     members: tuple[str, ...]
     coverage: str
@@ -152,7 +161,8 @@ def same_metal_problem(members: Sequence[object], coverage: object) -> str:
     if coverage not in COVERAGES:
         return (
             f'coverage={coverage!r}: say "none", no metal over any member\'s '
-            "gates (equal coverage isn't built yet)"
+            'gates, or "equal", the same share of each member\'s gates under '
+            "each metal"
         )
     return ""
 
@@ -807,6 +817,9 @@ def covered_gates(
             problems.append(f"{statement}: {'; '.join(short)} in the cell")
             continue
         covering = [s for s in metal if s.layer in COVERING]
+        if statement.coverage == "equal":
+            problems += unequal_metal(statement, found, covering)
+            continue
         parts: list[str] = []
         for member, channels in found.items():
             area = sum(c.area for c in channels)
@@ -830,6 +843,62 @@ def covered_gates(
                     )
         if parts:
             problems.append(f"{statement}: " + "; ".join(parts))
+    return problems
+
+
+def shares(
+    found: Mapping[str, Sequence[Rect]], covering: Collection[Shape], layer: str
+) -> dict[str, float]:
+    """Each member's share of its gate area, its channels `found`, under
+    the shapes of `covering` on `layer`, of any net: the union of their
+    parts over its channels, as the matching test's same metal measures
+    it."""
+    on = [s for s in covering if s.layer == layer]
+    return {
+        member: covered_area(channels, on) / sum(c.area for c in channels)
+        for member, channels in found.items()
+    }
+
+
+def covered_area(channels: Iterable[Rect], shapes: Iterable[Shape]) -> int:
+    """The area of `channels` under `shapes`, the union of their parts
+    over each channel, which don't overlap."""
+    on = [s.rect for s in shapes]
+    return sum(
+        union_area(c for r in on if (c := _clipped(r, g)) is not None) for g in channels
+    )
+
+
+def unequal_metal(
+    statement: SameMetal,
+    found: Mapping[str, Sequence[Rect]],
+    covering: Collection[Shape],
+) -> list[str]:
+    """How equal coverage breaks `statement`: each conductor on which the
+    members' shares of their gate area are further apart than
+    `EQUAL_METAL`, with each member's share, the most first
+    (`unequal_shares`)."""
+    return [f"{statement}: {line}" for line in unequal_shares(found, covering)]
+
+
+def unequal_shares(
+    found: Mapping[str, Sequence[Rect]], covering: Collection[Shape]
+) -> list[str]:
+    """Each conductor of `COVERING` on which the shares of the members'
+    gate area, their channels `found`, under `covering` are further apart
+    than `EQUAL_METAL`, with each member's share, the most first."""
+    problems: list[str] = []
+    for layer in COVERING:
+        share = shares(found, covering, layer)
+        spread = max(share.values()) - min(share.values())
+        if spread <= EQUAL_METAL + 1e-12:
+            continue
+        ranked = sorted(share.items(), key=lambda item: (-item[1], item[0]))
+        listed = ", ".join(f"{v * 100:.3g} % of {m}'s" for m, v in ranked)
+        problems.append(
+            f"{layer} over {listed} gate area, {spread * 100:.3g} % apart, past "
+            f"{EQUAL_METAL * 100:g} %"
+        )
     return problems
 
 

@@ -995,13 +995,16 @@ class Design:
     ) -> SameMetal:
         """Keep the same metal over the gates of matched devices
         ``members``, a group of the module's that asks for it, by
-        ``coverage``: "none", no metal of any net over any member's gate,
-        on any conductor that the matching test reads. The lowering keeps
-        every shape that it draws off the members' gates, as constraints of
-        its solve, each shape on a side of each gate that the solve
-        chooses, as it chooses coordinates; where no side can hold, it
-        raises ConstraintError with their conflict. finish checks the drawn
-        cell, the rows' own metal and what is drawn after the routing too."""
+        ``coverage``, on any conductor that the matching test reads: "none",
+        no metal of any net over any member's gate, which the lowering
+        holds by keeping every shape that it draws off the members' gates,
+        each on a side of each gate that its solve chooses, as it chooses
+        coordinates; "equal", the same share of each member's gate area
+        under each conductor, which it holds by placing each column and
+        track that crosses their rows, and keeping any other shape off
+        them. Where nothing can hold, it raises ConstraintError with their
+        conflict. finish checks the drawn cell, the rows' own metal and
+        what is drawn after the routing too."""
         stated = tuple(members)
         wrong = same_metal_problem(stated, coverage)
         if wrong:

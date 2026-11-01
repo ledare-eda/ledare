@@ -144,10 +144,15 @@ class NamedTest(unittest.TestCase):
     ) -> None:
         d = Design("link")
         stated = d.same_metal("off", ("M1", "M2"), coverage="none")
+        d.same_metal("alike", ("M3", "M4"), coverage="equal")
         self.assertEqual(stated.members, ("M1", "M2"))
         source = d.finish()
         self.assertEqual(
-            source.graph().same_metals, (SameMetal("off", ("M1", "M2"), "none"),)
+            source.graph().same_metals,
+            (
+                SameMetal("off", ("M1", "M2"), "none"),
+                SameMetal("alike", ("M3", "M4"), "equal"),
+            ),
         )
         namespace: dict[str, object] = {}
         exec(source.python(), namespace)
@@ -155,7 +160,7 @@ class NamedTest(unittest.TestCase):
         self.assertEqual(source.graph(), replay.graph())
         for members, coverage, message in (
             (("M1",), "none", "at least two devices"),
-            (("M1", "M2"), "equal", "equal coverage isn't built yet"),
+            (("M1", "M2"), "some", "coverage='some': say \"none\""),
         ):
             with (
                 self.subTest(members=members, coverage=coverage),

@@ -207,15 +207,19 @@ def techniques(p: FoldedCascodeParameters) -> tuple[Stated, ...]:
     """The width of vdd's and vss's wires from m2 up, their straps and the
     tracks that collect the mirror's sources and the lower sink row's,
     which the parameters state for the current that they carry (`drawable`
-    refuses parameters that don't); and no metal over the gates of MB1 and
+    refuses parameters that don't); no metal over the gates of MB1 and
     MB2, the sinks' and the NMOS cascodes' bias devices, a matched group
     that asks for the same metal, so that the lowering stands the tracks
     from MB6's and MB2's drains to bpc's and bp's columns, which run inside
-    the NMOS cascodes' row, clear of MB2's narrower fingers (README.md,
-    Matching)."""
+    the NMOS cascodes' row, clear of MB2's narrower fingers; and the same
+    share of MB3's and M0's gates, the tail's diode and the tail, under
+    each metal, so that the lowering places bnc's and bp's columns, which
+    cross MB3's gates, for MB3's share of m3 to match M0's, which the
+    supplies' and the ports' straps cover (README.md, Matching)."""
     return (
         width(("vdd", "vss"), units.length_nm(p.supply_width)),
         same_metal("MB1", "MB2", coverage="none"),
+        same_metal("MB3", "M0", coverage="equal"),
     )
 
 

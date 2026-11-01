@@ -178,7 +178,12 @@ class SameMetal:
     solve: a shape that the other constraints don't keep off a member's
     gate stands in one of the places beside it, or between two gates where
     it fits, which the solve chooses, as it chooses coordinates; where no
-    place can hold, the constraints contradict."""
+    place can hold, the constraints contradict. "equal", the members'
+    shares of their gate area under each of those conductors within the
+    matching test's tolerance of each other: the solve places each shape
+    of a fixed extent that crosses a row of their gates, a column along x
+    or a track along y, so that they are, and keeps any other shape off
+    them, as for "none"."""
 
     name: str
     members: tuple[str, ...]

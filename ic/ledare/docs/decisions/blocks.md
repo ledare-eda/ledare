@@ -2046,28 +2046,37 @@ strap's width allows one.
 
 **The folded cascode's input pair, its mirror and its tail's group are
 0.56 µm long on gf180mcuD, twice the least, as GF180MCU's MP.9 asks of a
-matched group from moderate up, their widths kept, and the tail's group
-lists the same metal (decided by the user, 2026-10-30).** The pair (M1/M2,
-precise), the mirror (M9/M10, precise) and the tail with its diode
-(M0/MB3, moderate) were 0.5 µm long, 1.79 times GF180MCU's least; at
+matched group from moderate up, their widths kept (decided by the user,
+2026-10-30); and the user "would accept increased area within the spec
+limit to follow the PDK rule for the folded cascode" (2026-10-31).** The
+pair (M1/M2, precise), the mirror (M9/M10, precise) and the tail with its
+diode (M0/MB3, moderate) were 0.5 µm long, 1.79 times GF180MCU's least; at
 0.56 µm every expectation of the spec passes after layout, the unity-gain
-frequency at least 67.7 MHz and the phase margin 73.5°, DRC and LVS
-pass, and the cell is the same, 40.74 × 79.93 µm. But M0/MB3 falls short
-of the same metal, a tolerance of Ledare's own, 1 % of the gate area: MB3,
-the tail's diode, two fingers, has no `m3` of its own, so its coverage is
-wherever the bias columns, `bnc`'s and `bp`'s, which the lowering places
+frequency at least 67.7 MHz and the phase margin 73.5°, DRC and LVS pass,
+and the cell is the same, 40.74 × 79.93 µm. But M0/MB3 fell short of the
+same metal, a tolerance of Ledare's own, 1 % of the gate area: MB3, the
+tail's diode, two fingers, has no `m3` of its own, so its coverage is
+wherever the bias columns, `bnc`'s and `bp`'s, which the lowering placed
 by wire length against MB3's drain contact, cross its gate, and M0's, of
 24 fingers, is the supplies' and the ports' straps' near the axis. At
 0.5 µm they covered 24.0 % of MB3's gate area and 23.3 % of M0's, which
 passed by coincidence; at 0.56 µm MB3's gate grows away from that contact,
-under `bnc`'s column, 42.9 % against 21.3 %. The block lists it, with that
-reason. *Rejected:* a picture edit that keeps them within 1 % (a picture
-places a free column by orders and wire length, not by a distance;
-widening `bp`'s column moves `bnc`'s with it, 180 nm over MB3 either way,
-and the edit tool refuses to reorder the two); the same metal kept off
-both (`same_metal("MB3", "M0", coverage="none")`, which the lowering
-refuses: the supplies' straps, 0.9 µm wide, fit between none of M0's
-gates); the tail's row reordered,
+under `bnc`'s column, 42.9 % against 21.3 %. The PDK rule is MP.5,
+identical surroundings, which the matching test's same metal holds for a
+group from moderate up (gf180mcuD's sign-off file). MB1/M3/M4's shortfall
+of the same rule, which equal coverage can't hold without a picture
+change, stays listed until the user decides. The picture states equal
+coverage over MB3 and M0 (`same_metal("MB3", "M0", coverage="equal")`;
+authored_routing.md, "A statement of the same metal by equal coverage,
+..."), which holds it at no area (README.md, Matching). *Rejected:* the
+same metal listed, as the block did from 2026-10-30 (the user would accept
+increased area within the spec limit to follow the PDK rule); a picture
+edit that keeps them within 1 % (a picture places a free column by orders
+and wire length, not by a distance; widening `bp`'s column moves `bnc`'s
+with it, 180 nm over MB3 either way, and the edit tool refuses to reorder
+the two); the same metal kept off both (`same_metal("MB3", "M0",
+coverage="none")`, which the lowering refuses: the supplies' straps,
+0.9 µm wide, fit between none of M0's gates); the tail's row reordered,
 `MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no `m3` over it, 0 % against
 21.3 %, the same cell, DRC and LVS clean); only the pair and the mirror
 lengthened (the rows' new widths move the columns, MB3 at 56 % against
@@ -2075,8 +2084,8 @@ lengthened (the rows' new widths move the columns, MB3 at 56 % against
 29.6 % at 1.43 µm, the widest that draws, for 3.8 % more area, where
 matching MB3 would take about 2.3 µm, extrapolated linearly from 0.9 and
 1.43 µm, the straps beyond the mirror's and the NMOS cascodes' drain
-accesses); listing MP.9 for the three groups
-instead (they lengthen with the spec met at no area).
+accesses); listing MP.9 for the three groups instead (they lengthen with
+the spec met at no area).
 
 ## Preamplifier
 

@@ -251,8 +251,11 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
     same metal, held by `coverage`: "none", no metal of any net over any
     member's gate, on any conductor that the matching test reads (see
     `techniques.covered_gates`), which the routing lowering keeps its
-    metal off. A LayoutError if it names fewer than two devices, one
-    twice, or a coverage that isn't "none"."""
+    metal off; "equal", the same share of each member's gate area under
+    each of them, which it places the columns and tracks that cross the
+    gates for.
+    A LayoutError if it names fewer than two devices, one twice, or a
+    coverage that is neither."""
     return _written(SameMetal(tuple(members), coverage))
 
 

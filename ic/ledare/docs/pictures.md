@@ -1046,6 +1046,7 @@ spacing("clk", ("outp", "outn"), times=2)  # clk's metal twice the least spacing
 width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1.5 um wide
 width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wide
 same_metal("MB1", "MB2", coverage="none")  # no metal over their gates
+same_metal("MB3", "M0", coverage="equal")  # the same share of each one's gates under each metal
 ```
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
@@ -1250,17 +1251,19 @@ same_metal("MB1", "MB2", coverage="none")  # no metal over their gates
   names no position in the picture, so the edit tools' edits leave what it
   sizes as it was.
 
-- **`same_metal(*members, coverage="none")`.** The members of one of the
+- **`same_metal(*members, coverage=...)`.** The members of one of the
   schematic's matched groups, in any order, which asks for the same
   metal (`EqualMetalCoverage`, the moderate and the precise presets'),
-  and how it holds: `coverage="none"`, no metal of any net, the members'
-  own included, over any member's gate, on any conductor that the
-  matching test's same metal reads (`li`, the metals and a MIM
-  capacitor's top plate), so that each member has 0 % on every layer,
-  which the same metal passes, and no unrelated metal and no MIM above
-  too. (Equal coverage, where metal must cross, is to come.) The layout
-  refuses another set of devices, a member that isn't a MOSFET, and a
-  group that doesn't ask for it, as the technique serves that intent.
+  and how it holds, on any conductor that the matching test's same metal
+  reads (`li`, the metals and a MIM capacitor's top plate), of any net,
+  the members' own included: `coverage="none"`, no metal over any
+  member's gate, so that each member has 0 % on every layer, which the
+  same metal passes, and no unrelated metal and no MIM above too; or
+  `coverage="equal"`, where metal must cross the members' rows, each
+  member's share of its gate area under each conductor within 1 % of the
+  others', as the same metal asks. The layout refuses another set of
+  devices, a member that isn't a MOSFET, and a group that doesn't ask
+  for it, as the technique serves that intent.
 
   The picture shows no gate, nor where along a row a column crosses it,
   so `expand` checks only that each member is in one of its rows of
@@ -1297,10 +1300,45 @@ same_metal("MB1", "MB2", coverage="none")  # no metal over their gates
   > beside them or between two where it fits, 15 of the gaps between them
   > narrower than it: one of its options 1 to 2 holds
 
+  With `coverage="equal"`, the lowering places what crosses the members'
+  rows so that their shares match: a column of a fixed width across a row
+  of their gates, or one that ends at a point in it, along x; a track of a
+  fixed height along the row, along y. Between the points where an edge of
+  it meets an edge of a gate its area over each member's gates is linear
+  in where it stands, so the solve chooses among those places as it
+  chooses a side, and how far into one, and holds the shares within 1 %;
+  any other shape it keeps off the gates, as with `"none"`. It adds no
+  metal: where the shapes that the picture draws can't match the shares,
+  wherever they stand, the lowering refuses, with the shares that part and
+  the places that each shape can stand in, each row whole, as on the
+  mirror bank on gf180mcuD, whose collectors cover M0's gates where the
+  rows put them (`$past.0.21.0` is how far into its first place the
+  statement's 22nd crossing shape stands, and `$binary.0.21.1` whether it
+  stands in its second):
+
+  > contradictory geometry constraints: these 3 can't all hold, with each
+  > binary among them 0 or 1:
+  > same_metal("M0", "M1", "M2", "M3", "M4", coverage="equal"):
+  > r1.vss.sd.collect.bus0 (L31C9) (m2, vss), along the gates of M3 and M4
+  > from x = -25.3 to 25.3 um: how far it stands past $row.r1 - 0.14 um:
+  > $past.0.24.1 >= 0 um
+  > same_metal(...): m2 over M0's and M3's gates, their shares of their
+  > gate area within 1 % of each other, as 2 times M0's area under it less
+  > 1 times M3's: -85 <= -$past.0.21.0 - 21 $binary.0.21.1 + $past.0.24.1
+  > <= -69 (in 0.16 um2, each $past a 5 nm step)
+  > same_metal(...): r4.vss.sd.collect.bus0 (L7C9) (m2, vss), along the
+  > gates of M3 and M4 from x = -25.3 to 25.3 um: no further than $row.r4
+  > + 0.14 um, where it stands between the two: 0.105 um $binary.0.21.0 -
+  > $past.0.21.0 >= 0 um
+
+  The room between the rows leaves the shares out, and the solve counts
+  each shape's area alone, where two on one conductor overlap over a gate;
+  the lowering checks the union after it.
+
   `finish` checks the drawn cell, the rows' own metal and what is drawn
   after the routing included, as the matching test measures it. The
   folded cascode's picture states `same_metal("MB1", "MB2",
-  coverage="none")`.
+  coverage="none")` and `same_metal("MB3", "M0", coverage="equal")`.
 
 `expand` refuses a picture that breaks a statement, naming the cells, with
 what the statement asks of the picture:
@@ -1346,15 +1384,21 @@ the cell names them:
   pad, no bigger than its cuts and their enclosure; and that each net has
   metal there, and where `layers=` names its metals, metal, a wire or a
   via's pad, on each, and a wire on one of them;
-- for `same_metal`, that no shape of any net, on a conductor that the
-  matching test reads, covers any of each member's channels among the
-  cell's own shapes, naming, for each member, each layer, its nets and the
-  share of the member's gate area under that layer, as the matching test
-  measures each layer; and that each member has its fingers times its
-  multiplier there, as the matching test asks:
+- for `same_metal`, with `coverage="none"`, that no shape of any net, on
+  a conductor that the matching test reads, covers any of each member's
+  channels among the cell's own shapes, naming, for each member, each
+  layer, its nets and the share of the member's gate area under that
+  layer, as the matching test measures each layer; with
+  `coverage="equal"`, that on each such layer the members' shares are
+  within 1 % of each other, naming each share where they aren't; and
+  that each member has its fingers times its multiplier there, as the
+  matching test asks:
 
   > same_metal("M1", "M2", coverage="none"): m4 of a over 50 % of M2's
   > gate area
+
+  > same_metal("M1", "M2", coverage="equal"): m4 over 50 % of M2's, 0 %
+  > of M1's gate area, 50 % apart, past 1 %
 
 So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps. A layout
@@ -1362,7 +1406,8 @@ without a picture states them with `Layout.state`, `shield`, `clear`,
 `spacing`, `width` and `same_metal` from `ic.ledare.layout.layout`, which
 raise a `LayoutError` rather than a `PictureError`; authored routing keeps
 a spacing with `Design.spacing` too, draws a width with `Design.width`,
-and keeps its metal off a matched group's gates with `Design.same_metal`.
+and keeps its metal off a matched group's gates, or covers them alike,
+with `Design.same_metal`.
 
 Explain lists each statement and whether it holds, and for a spacing, the
 layers where both sets are drawn, the generated orders that keep it on

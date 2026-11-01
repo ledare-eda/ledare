@@ -509,7 +509,7 @@ for errors, and checks promised dummy placement, port exports, device counts
 and connectivity in `finish`. One cell gets one set of rows. `Layout.state`
 takes statements of techniques on the native rows,
 `shield(net, by=...)`, `clear(*rows)`, `spacing(a, b, times=k)`,
-`width(nets, nm)` and `same_metal(*members, coverage="none")` from
+`width(nets, nm)` and `same_metal(*members, coverage=...)` from
 `ic.ledare.layout.layout`, which `finish` checks from the drawn cell; a
 routing picture's `draw` states its own so (see
 [pictures.md](pictures.md#techniques)). It refuses them, and states none, on
@@ -591,23 +591,53 @@ them or between two where it fits; a track that they hold along it, below
 or above them; any other shape on one side of each gate. A choice is a
 disjunction of options, each differences (`Constraints.one_of`): a binary
 for each option relaxes its rows where it is 0, and their sum is at least
-1. The binaries break no tie; the coordinates, each minimised in the
-   graph's order, decide them. Once solved, each choice is the option that
-   the point stands in (`Constraints.settle`), so the separation proof
-   asks about the point's sides, as for any order. Before the solve, an
-   option that the differences rule out is left out, and a choice left one
-   option takes it, in rounds, which rules out others'; a choice left none
-   raises `ConstraintError` with its options' rows, numbered, and the
-   differences that rule out each, through the options taken before it.
-   Each choice is stated with the options left as the rows stand, and
-   `Constraints.freed` states it whole again, for the room between the
-   rows, where they move. A fill drawn after the solve that stands over a
-   gate raises a `LayoutError`. Lowering refuses a statement whose name is
-   empty, starts with `$` or names another one too, members that the
-   schematic doesn't group so, or a member with other than its fingers
-   drawn before it. It keeps the statement for `finish`, which checks the
-   drawn cell, the rows' own metal, what is drawn after the routing and
-   placed blocks' metal included (`techniques.covered_gates`).
+one. The binaries break no tie; the coordinates, each minimised in the
+graph's order, decide them. Once solved, each choice is the option that
+the point stands in (`Constraints.settle`), so the separation proof asks
+about the point's sides, as for any order. Before the solve, an option
+that the differences rule out is left out, and a choice left one option
+takes it, in rounds, which rules out others'; a choice left none raises
+`ConstraintError` with its options' rows, numbered, and the differences
+that rule out each, through the options taken before it. Each choice is
+stated with the options left as the rows stand, and `Constraints.freed`
+states it whole again, for the room between the rows, where they move. A
+fill drawn after the solve that stands over a gate raises a `LayoutError`.
+Lowering refuses a statement whose name is empty, starts with `$` or names
+another one too, members that the schematic doesn't group so, or a member
+with other than its fingers drawn before it. It keeps the statement for
+`finish`, which checks the drawn cell, the rows' own metal, what is drawn
+after the routing and placed blocks' metal included
+(`techniques.covered_gates`).
+
+With `coverage="equal"` the lowering places what crosses the members'
+gates for each member's share of its gate area under each such conductor
+within 1 % of the others':
+
+```python
+d.same_metal("tail_alike", ("MB3", "M0"), coverage="equal")
+```
+
+A shape of a fixed width whose overlap with a row of the gates in y the
+differences fix, a column across the row or one that ends at a point in
+it, is placed along x, from the gates' frame; one of a fixed height whose
+overlap with each gate in x they fix, a track along the row, along y, from
+the row. Its area over each member's gates is linear in where it stands
+between the points where an edge of it meets an edge of a gate: which of
+those places it stands in is a binary each, one of which holds, and how
+far into it a variable from 0 to the place's width there
+(`$binary.<statement>.<shape>.<place>`, of `metric.BINARY`, and
+`$past.<statement>.<shape>.<place>`), in which where it stands and the
+area are linear; a row for each pair of members and conductor holds their
+shares. `Constraints.transient` adds these rows and variables, which break
+no tie, the tie-breaks fix once the shape's coordinate is fixed
+(`determined`), `settle` drops and `freed` leaves out. What stands over
+the gates before the routing counts as it stands; any other shape is kept
+off the gates, as with `"none"`. Where the shares can't match, the solve's
+conflict names their rows, each whole, its binaries as terms. The solve
+counts each shape's area alone, so after it the lowering measures the
+union over each gate and raises a `LayoutError` where shapes that overlap,
+or a fill drawn after the solve, leave the shares apart; `finish` checks
+the drawn cell's shares (`techniques.unequal_metal`).
 
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
