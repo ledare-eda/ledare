@@ -73,6 +73,7 @@ from ic.ledare.layout.routing.pictures import (
     half_turn,
     mirror_x,
     parse,
+    same_metal,
     width,
 )
 
@@ -206,8 +207,16 @@ def techniques(p: FoldedCascodeParameters) -> tuple[Stated, ...]:
     """The width of vdd's and vss's wires from m2 up, their straps and the
     tracks that collect the mirror's sources and the lower sink row's,
     which the parameters state for the current that they carry (`drawable`
-    refuses parameters that don't)."""
-    return (width(("vdd", "vss"), units.length_nm(p.supply_width)),)
+    refuses parameters that don't); and no metal over the gates of MB1 and
+    MB2, the sinks' and the NMOS cascodes' bias devices, a matched group
+    that asks for the same metal, so that the lowering stands the tracks
+    from MB6's and MB2's drains to bpc's and bp's columns, which run inside
+    the NMOS cascodes' row, clear of MB2's narrower fingers (README.md,
+    Matching)."""
+    return (
+        width(("vdd", "vss"), units.length_nm(p.supply_width)),
+        same_metal("MB1", "MB2", coverage="none"),
+    )
 
 
 def routing() -> Picture:

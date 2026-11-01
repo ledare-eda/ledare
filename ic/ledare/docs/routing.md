@@ -508,13 +508,16 @@ added. Layout registers real and dummy fingers, keeps the rows' description
 for errors, and checks promised dummy placement, port exports, device counts
 and connectivity in `finish`. One cell gets one set of rows. `Layout.state`
 takes statements of techniques on the native rows,
-`shield(net, by=...)`, `clear(*rows)` and `spacing(a, b, times=k)` from
+`shield(net, by=...)`, `clear(*rows)`, `spacing(a, b, times=k)`,
+`width(nets, nm)` and `same_metal(*members, coverage="none")` from
 `ic.ledare.layout.layout`, which `finish` checks from the drawn cell; a
 routing picture's `draw` states its own so (see
 [pictures.md](pictures.md#techniques)). It refuses them, and states none, on
 rows that aren't placed, after `finish`, for a shield
 that isn't a supply or ground port, a net shielded by two, a spacing of a net
-that isn't the schematic's, or of a net from its own shield.
+that isn't the schematic's, or of a net from its own shield, and the same
+metal over devices that aren't one of the schematic's matched groups that
+asks for it.
 
 ## Orders and counterpart construction
 
@@ -567,6 +570,44 @@ shield that the layout states for it (see below). The lowering keeps each
 spacing for `finish`, which checks it in the drawn cell, placed blocks'
 metal included, whether or not the rows are native, as it checks those that
 `Layout.state(spacing(...))` takes (see [pictures.md](pictures.md#techniques)).
+
+The same metal over a matched group's gates keeps everything that the
+lowering draws off them:
+
+```python
+d.same_metal("pair_off", ("M1", "M2"), coverage="none")
+```
+
+The members are one of the schematic's matched groups that asks for the
+same metal, and `coverage="none"` is how it holds: no shape that the
+lowering draws, on a conductor that the matching test's same metal reads
+(`li`, the metals and a MIM capacitor's top plate), of any net, stands
+over a member's gate, each of its fingers' channels among the shapes drawn
+before the lowering (`techniques.gates`). A shape that the differences
+keep off a gate already needs nothing. For another, the lowering adds a
+choice, which the metric solve makes as it chooses coordinates: a column
+that the differences hold across a row of the members' gates stands beside
+them or between two where it fits; a track that they hold along it, below
+or above them; any other shape on one side of each gate. A choice is a
+disjunction of options, each differences (`Constraints.one_of`): a binary
+for each option relaxes its rows where it is 0, and their sum is at least
+1. The binaries break no tie; the coordinates, each minimised in the
+   graph's order, decide them. Once solved, each choice is the option that
+   the point stands in (`Constraints.settle`), so the separation proof
+   asks about the point's sides, as for any order. Before the solve, an
+   option that the differences rule out is left out, and a choice left one
+   option takes it, in rounds, which rules out others'; a choice left none
+   raises `ConstraintError` with its options' rows, numbered, and the
+   differences that rule out each, through the options taken before it.
+   Each choice is stated with the options left as the rows stand, and
+   `Constraints.freed` states it whole again, for the room between the
+   rows, where they move. A fill drawn after the solve that stands over a
+   gate raises a `LayoutError`. Lowering refuses a statement whose name is
+   empty, starts with `$` or names another one too, members that the
+   schematic doesn't group so, or a member with other than its fingers
+   drawn before it. It keeps the statement for `finish`, which checks the
+   drawn cell, the rows' own metal, what is drawn after the routing and
+   placed blocks' metal included (`techniques.covered_gates`).
 
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
@@ -891,16 +932,20 @@ states one as `width(nets, nm)` or `width(nets, nm, layers=...)` (see
 
 The input graph has explicit connectivity, layers, directions, orders and point
 correspondence. Lowering binds named terminals and objects to placed geometry.
-Coordinates are integer grid values. Difference constraints handle ordinary
-orders; reflected correspondence and boundaries use a bounded integer metric
-solve. Among its optima, it pulls in each edge that a boundary reaches as far as
-it goes, then breaks the remaining ties by minimising each variable in turn: the
-cell's edges and the reaching junctions' pulls first, then the coordinates in
-the graph's order, the order in which the design adds its objects, which for a
-picture is kind by kind, each in reading order. So renaming an object moves
+Coordinates are integer grid values. Difference constraints handle
+ordinary orders; reflected correspondence, boundaries and the same metal's
+choices use a bounded integer metric solve. Among its optima, it pulls in
+each edge that a boundary reaches as far as it goes, then breaks the
+remaining ties by minimising each variable in turn: the cell's edges and
+the reaching junctions' pulls first, then the coordinates in the graph's
+order, the order in which the design adds its objects, which for a picture
+is kind by kind, each in reading order; a choice's binaries break no tie,
+as the coordinates decide them. So renaming an object moves
 nothing; reordering the code that adds them may. Metric compaction and its
 tie-breaks may choose dimensions, but clearance proofs query the original
-constraints rather than treating a chosen optimum as an author order.
+constraints, with each choice's option that the point stands in
+(`Constraints.settle`), rather than treating a chosen optimum as an author
+order.
 The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
 solve object, and checks its result with exact integer arithmetic before
 accepting geometry. Its presolve's verdicts of infeasible and unbounded are

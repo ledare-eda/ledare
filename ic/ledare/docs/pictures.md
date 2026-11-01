@@ -1036,8 +1036,8 @@ picture draws, written beside its symmetry declarations, and checks the
 picture against them; `draw` states them to the layout (`Layout.state`),
 whose `finish` checks the drawn cell against them, whoever drew it: shields,
 rows kept clear and spacings, as the rows engine's `Stack.shield`,
-`group(columns="clear")` and `Stack.spacing` were, and a width that wires
-of nets are drawn:
+`group(columns="clear")` and `Stack.spacing` were, a width that wires
+of nets are drawn, and the same metal over a matched group's gates:
 
 ```python
 shield("ibias", by="vss")                  # ibias's columns flanked by vss's, landed on its rails
@@ -1045,6 +1045,7 @@ clear("pair")                              # no other net's metal within the pai
 spacing("clk", ("outp", "outn"), times=2)  # clk's metal twice the least spacing from the outputs'
 width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1.5 um wide
 width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wide
+same_metal("MB1", "MB2", coverage="none")  # no metal over their gates
 ```
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
@@ -1249,6 +1250,58 @@ width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wid
   names no position in the picture, so the edit tools' edits leave what it
   sizes as it was.
 
+- **`same_metal(*members, coverage="none")`.** The members of one of the
+  schematic's matched groups, in any order, which asks for the same
+  metal (`EqualMetalCoverage`, the moderate and the precise presets'),
+  and how it holds: `coverage="none"`, no metal of any net, the members'
+  own included, over any member's gate, on any conductor that the
+  matching test's same metal reads (`li`, the metals and a MIM
+  capacitor's top plate), so that each member has 0 % on every layer,
+  which the same metal passes, and no unrelated metal and no MIM above
+  too. (Equal coverage, where metal must cross, is to come.) The layout
+  refuses another set of devices, a member that isn't a MOSFET, and a
+  group that doesn't ask for it, as the technique serves that intent.
+
+  The picture shows no gate, nor where along a row a column crosses it,
+  so `expand` checks only that each member is in one of its rows of
+  transistors, and explain lists what it draws within those rows'
+  brackets. The lowering holds it: the expansion puts it into the
+  routing IR (`Design.same_metal`, see
+  [routing.md](routing.md#orders-and-counterpart-construction)), and
+  each shape that the lowering draws on such a conductor stands off the
+  members' gates, where the solve chooses, as it chooses a coordinate: a
+  column that crosses their row beside the gates or between two where it
+  fits, over a contact; a track along the row below or above them; any
+  other shape on one side of each gate. Nothing in the picture says
+  where, so one picture serves both PDKs: on gf180mcuD an `m3` column
+  fits over the 0.52 µm of a contact between two gates, and on sky130A,
+  over 0.28 µm, none does. Where no place holds, the lowering refuses,
+  with the choice that can't hold, each of its options numbered, and
+  what rules each out, as for the StrongARM's clock column on sky130A,
+  which the picture draws between its internal node's column and the
+  axis (shortened):
+
+  > contradictory geometry constraints: these 9 can't all hold, whichever
+  > of its options each choice among them takes:
+  > wire.C.jog-clock (L22C32) (m3, clk) left of M1's gate at x = -4.5 to
+  > -4.2 um: via.C.clock.x <= -4.65 um (option 1)
+  > ...
+  > order.wire.A.latch+1-pair.wire.C.jog-clock: wire.A.latch+1-pair
+  > (L20C14) left of wire.C.jog-clock (L22C32) on m3: via.C.clock.x >=
+  > pair.M1.d.sd.collect.via0.x + 0.63 um
+  > wire.C.jog-clock (L22C32) (m3, clk) right of M2's gate at x = 4.2 to
+  > 4.5 um: via.C.clock.x >= 4.65 um (option 2)
+  > ...
+  > same_metal("M1", "M2", coverage="none"): wire.C.jog-clock (L22C32)
+  > (m3, clk), across the gates of M1 and M2 from y = 3.72 to 5.72 um,
+  > beside them or between two where it fits, 15 of the gaps between them
+  > narrower than it: one of its options 1 to 2 holds
+
+  `finish` checks the drawn cell, the rows' own metal and what is drawn
+  after the routing included, as the matching test measures it. The
+  folded cascode's picture states `same_metal("MB1", "MB2",
+  coverage="none")`.
+
 `expand` refuses a picture that breaks a statement, naming the cells, with
 what the statement asks of the picture:
 
@@ -1292,14 +1345,24 @@ the cell names them:
   one of its net covers (the pads under a wide track) nor is an array's
   pad, no bigger than its cuts and their enclosure; and that each net has
   metal there, and where `layers=` names its metals, metal, a wire or a
-  via's pad, on each, and a wire on one of them.
+  via's pad, on each, and a wire on one of them;
+- for `same_metal`, that no shape of any net, on a conductor that the
+  matching test reads, covers any of each member's channels among the
+  cell's own shapes, naming, for each member, each layer, its nets and the
+  share of the member's gate area under that layer, as the matching test
+  measures each layer; and that each member has its fingers times its
+  multiplier there, as the matching test asks:
+
+  > same_metal("M1", "M2", coverage="none"): m4 of a over 50 % of M2's
+  > gate area
 
 So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps. A layout
 without a picture states them with `Layout.state`, `shield`, `clear`,
-`spacing` and `width` from `ic.ledare.layout.layout`, which raise a
-`LayoutError` rather than a `PictureError`; authored routing keeps a
-spacing with `Design.spacing` too, and draws a width with `Design.width`.
+`spacing`, `width` and `same_metal` from `ic.ledare.layout.layout`, which
+raise a `LayoutError` rather than a `PictureError`; authored routing keeps
+a spacing with `Design.spacing` too, draws a width with `Design.width`,
+and keeps its metal off a matched group's gates with `Design.same_metal`.
 
 Explain lists each statement and whether it holds, and for a spacing, the
 layers where both sets are drawn, the generated orders that keep it on

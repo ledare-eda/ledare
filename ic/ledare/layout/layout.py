@@ -134,7 +134,14 @@ from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.tech import Tech, TechError
-from ic.ledare.layout.techniques import Cleared, Shielded, Spaced, Stated, Widened
+from ic.ledare.layout.techniques import (
+    Cleared,
+    SameMetal,
+    Shielded,
+    Spaced,
+    Stated,
+    Widened,
+)
 from ic.ledare.parameters_pb2 import EdgePin
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
@@ -169,10 +176,12 @@ __all__ = [
     "Sd",
     "Shielded",
     "Cleared",
+    "SameMetal",
     "Spaced",
     "Stated",
     "Widened",
     "clear",
+    "same_metal",
     "shield",
     "spacing",
     "width",
@@ -236,7 +245,18 @@ def width(
     return _written(techniques.widened(nets, nm, on))
 
 
-_S = TypeVar("_S", Shielded, Cleared, Spaced, Widened)
+def same_metal(*members: str, coverage: str) -> SameMetal:
+    """A statement for `Layout.state`: the same metal over the gates of
+    devices `members`, a matched group of the schematic's that asks for the
+    same metal, held by `coverage`: "none", no metal of any net over any
+    member's gate, on any conductor that the matching test reads (see
+    `techniques.covered_gates`), which the routing lowering keeps its
+    metal off. A LayoutError if it names fewer than two devices, one
+    twice, or a coverage that isn't "none"."""
+    return _written(SameMetal(tuple(members), coverage))
+
+
+_S = TypeVar("_S", Shielded, Cleared, Spaced, Widened, SameMetal)
 
 
 def _width_problem(
@@ -768,15 +788,18 @@ class Layout:
         (`place_rows`), which `finish` checks from the drawn cell, whoever
         drew it: a net's columns shielded by a supply's or ground's
         (`shield`), rows kept clear of other nets' metal (`clear`), nets'
-        metal kept a distance from other nets' (`spacing`), and nets' wires
-        drawn wider than their layers' least (`width`). A routing
-        picture's `draw` states its own so (see ic/ledare/docs/pictures.md,
-        "Techniques"). Raises a LayoutError, and states none of them, if one
-        can't hold here: before `place_rows` or after `finish`; rows that
-        aren't placed; a shield that isn't a supply or ground port, or a net
+        metal kept a distance from other nets' (`spacing`), nets' wires
+        drawn wider than their layers' least (`width`), and no metal over a
+        matched group's gates (`same_metal`). A routing picture's `draw`
+        states its own so (see ic/ledare/docs/pictures.md, "Techniques").
+        Raises a LayoutError, and states none of them, if one can't hold
+        here: before `place_rows` or after `finish`; rows that aren't
+        placed; a shield that isn't a supply or ground port, or a net
         shielded by two; a spacing of a net that isn't the schematic's, or
         of a net from its own shield, which must stand beside it; a width of
-        a net that isn't the schematic's, or of a net stated another width."""
+        a net that isn't the schematic's, or of a net stated another width;
+        the same metal over devices that aren't one of the schematic's
+        matched groups that asks for it (`EqualMetalCoverage`)."""
         if not statements:
             return
         name = self.schematic.name
@@ -840,6 +863,8 @@ class Layout:
                     )
             if not wrong and isinstance(statement, (Shielded, Spaced)):
                 wrong = _spaced_from_shield(statement, stated)
+            if not wrong and isinstance(statement, SameMetal):
+                wrong = self._same_metal_problem(statement)
             if wrong:
                 raise LayoutError(f"{name}: {wrong}")
         for statement in statements:
@@ -852,6 +877,44 @@ class Layout:
         if self.cell.frozen:
             return f"{statement}: {self.schematic.name} is finished"
         return _spaced_from_shield(statement, [*self._stated, statement])
+
+    def _same_metal_problem(self, statement: SameMetal) -> str:
+        """Why `statement` isn't stated of the schematic: a member that
+        isn't its MOSFET, or members that aren't one of its matched groups
+        that asks for the same metal (`EqualMetalCoverage`, which the
+        moderate and precise presets include), the intent that it serves;
+        "" if it can be stated."""
+        if self.cell.frozen:
+            return f"{statement}: {self.schematic.name} is finished"
+        mosfets = self._mosfets()
+        unknown = [m for m in statement.members if m not in mosfets]
+        if unknown:
+            return (
+                f"{statement}: {' and '.join(unknown)} "
+                f"{'is not a MOSFET' if len(unknown) == 1 else 'are not MOSFETs'} "
+                f"of {self.schematic.name}"
+            )
+        members = set(statement.members)
+        groups = [
+            intent.match
+            for intent in self.schematic.module.netlist.intents
+            if intent.WhichOneof("kind") == "match"
+            and set(intent.match.members) == members
+        ]
+        if not groups:
+            return (
+                f"{statement}: {' and '.join(statement.members)} aren't a matched "
+                f"group of {self.schematic.name}'s, whose intent it serves"
+            )
+        if not any(
+            circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE in g.geometry for g in groups
+        ):
+            return (
+                f"{statement}: the group {'/'.join(statement.members)} doesn't ask "
+                "for the same metal (EqualMetalCoverage, which the moderate and "
+                "precise presets include), the intent that it serves"
+            )
+        return ""
 
     def _routed_width_problem(self, statement: Widened) -> str:
         """Why the routing lowering can't draw `statement` here (a net of
@@ -866,9 +929,12 @@ class Layout:
             self.schematic.name,
         )
 
-    def _keep_routed_spacings(self, statements: Sequence[Spaced | Widened]) -> None:
-        """The spacings and widths that the routing lowering kept
-        (`Design.spacing`, `Design.width`), for `finish` to check in the
+    def _keep_routed_spacings(
+        self, statements: Sequence[Spaced | Widened | SameMetal]
+    ) -> None:
+        """The spacings, widths and the same metal over matched devices'
+        gates that the routing lowering kept (`Design.spacing`,
+        `Design.width`, `Design.same_metal`), for `finish` to check in the
         drawn cell as it checks those that `state` takes."""
         for statement in statements:
             if statement not in self._stated:
@@ -1879,6 +1945,19 @@ class Layout:
         widened = [s for s in self._stated if isinstance(s, Widened)]
         if widened:
             problems += techniques.narrow_wires(self.tech, self.cell.shapes, widened)
+        # The same metal over matched devices' gates, stated or kept by
+        # the routing lowering (Design.same_metal), with the placed
+        # blocks' metal.
+        covered = [s for s in self._stated if isinstance(s, SameMetal)]
+        if covered:
+            drawn = (
+                list(_flat(self.cell, self.schematic, "", {}))
+                if self.cell.instances
+                else self.cell.shapes
+            )
+            problems += techniques.covered_gates(
+                self.cell.shapes, drawn, covered, self._mosfets()
+            )
         if not problems:
             flat = list(_flattened(self.cell, self.schematic, "", {}))
             shapes = [s for s in flat if isinstance(s, Shape)]
