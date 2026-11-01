@@ -1763,13 +1763,6 @@ history.
   (decisions/pdks_and_tools.md, "A PDK's descriptor and sign-off file are
   compiled to binary protos, ..."), so that an edit of a comment reruns
   its compile alone; the rest stands for an edit of a value.
-- **Textprotos have no formatter** (!275). `//:format` formats Python,
-  Starlark and Rust; the descriptors, parameters and requirements are
-  formatted by hand. Moving the electromigration limits into `signoff`
-  indented them by four, which pushed their comments past 80 columns, for
-  a script of the MR's own to rewrap, and a reason longer than a line is
-  written as adjacent literals, which no textproto did before.
-  *Proposal:* a textproto formatter in `//:format`, such as txtpbfmt.
 - **A solver action costs a third of a second beside its session**
   (!267). A profile of the OTA's electromigration pools, their solver
   actions run again (`--modify_execution_info=LedareSimulate=+no-cache`),

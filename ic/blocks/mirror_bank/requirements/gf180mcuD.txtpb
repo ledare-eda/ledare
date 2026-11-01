@@ -92,5 +92,5 @@ max_ibias_coupling { farads: 13.8e-15 }
 # the supplies").
 lifetime {
   temperature { celsius: 125 }
-  supply_scales: [0.9, 1.0, 1.1]
+  supply_scales: [ 0.9, 1.0, 1.1 ]
 }

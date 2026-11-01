@@ -12,7 +12,11 @@
 # where 2 x 4 um units had it: 4 x 8 um units leave the band at 0.27 V at
 # the worst condition, 2 x 4 um ones at 0.29 V. Two fingers sharing their
 # drain, so that units side by side share their sources.
-unit { w { um: 4 } l { um: 8 } fingers: 2 }
+unit {
+  w { um: 4 }
+  l { um: 8 }
+  fingers: 2
+}
 # Two units, so that every output has an even number of units, which the
 # layout's common-centroid array places in pairs about its middle.
 reference_units: 2

@@ -1,8 +1,16 @@
 # 400 uA nominal tail current from 50 uA of reference current. The replica
 # keeps the reference tail near the main tail's low drain voltage.
-input { w { um: 64 } l { um: 0.15 } fingers: 16 }
+input {
+  w { um: 64 }
+  l { um: 0.15 }
+  fingers: 16
+}
 # Shorter bias devices reduce the loop's capacitance.
-bias { w { um: 4.8 } l { um: 0.3 } fingers: 2 }
+bias {
+  w { um: 4.8 }
+  l { um: 0.3 }
+  fingers: 2
+}
 tail_ratio: 8
 bias_current { amperes: 50e-6 }
 # The poly loads trade common-mode margin against speed. Parallel strips
@@ -25,6 +33,6 @@ vdd_width { um: 0.3 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["vss"]
+  nets: [ "vss" ]
   why: "two cuts on its vias make M1/M2's compactness 5.26 against 5"
 }

@@ -53,5 +53,5 @@ max_area { square_meters: 67e-12 }
 # the supplies").
 lifetime {
   temperature { celsius: 125 }
-  supply_scales: [0.9, 1.0, 1.1]
+  supply_scales: [ 0.9, 1.0, 1.1 ]
 }

@@ -7,19 +7,31 @@
 # offset than at the minimum length (a 3-sigma offset of 11.7 mV against
 # 13.3 mV at 0.28 um) and more gain than at 0.5 um (10.6 dB against
 # 10.2 dB). Eight fingers, two in each place of the quad.
-input { w { um: 32 } l { um: 0.4 } fingers: 8 }
+input {
+  w { um: 32 }
+  l { um: 0.4 }
+  fingers: 8
+}
 # As short as the PDK allows: shorter loads gain less but put the outputs'
 # common mode higher, which leaves room for more tail current (0.35 um:
 # 11.9 dB, but a common mode of 1.48 V at ss, -40 C and 0.9 of the supply,
 # below half of it). Narrower loads gain more and put the common mode lower
 # (3 um: 12.1 dB and 1.50 V there); wider ones gain less than 10 dB (5 um:
 # 9.4 dB).
-load { w { um: 4 } l { um: 0.28 } fingers: 2 }
+load {
+  w { um: 4 }
+  l { um: 0.28 }
+  fingers: 2
+}
 # Two fingers, which the layout puts either side of its axis; the tail is
 # six times as many of the same fingers, for a ratio that doesn't depend on
 # their size. 24 uA of bias rather than 12 uA for a ratio of 12, whose 24
 # fingers made the layout 41 um wide instead of 23.
-bias { w { um: 4 } l { um: 1 } fingers: 2 }
+bias {
+  w { um: 4 }
+  l { um: 1 }
+  fingers: 2
+}
 # A 144 uA tail: the bandwidth is the loads' transconductance over the
 # outputs' capacitance, mostly the comparator's, and after a large input the
 # outputs recover at the tail's current. More current gains more too, as
@@ -35,26 +47,26 @@ bias_current { amperes: 24e-6 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["ibias"]
+  nets: [ "ibias" ]
   why: "the tail's gate access and its via to ibias, and vss's "
-    "landing, have no room for a second cut: their pads can't be "
-    "proven apart from the shapes beside them, or native pins that "
-    "the rows fix stand either side"
+       "landing, have no room for a second cut: their pads can't be "
+       "proven apart from the shapes beside them, or native pins that "
+       "the rows fix stand either side"
 }
 single_cuts {
-  nets: ["inn", "inp"]
+  nets: [ "inn", "inp" ]
   why: "second cuts on the quad's gate accesses contradict the "
-    "routing's constraints, and the room for the rest makes the "
-    "cell 642.04 um^2 rather than 577.69 um^2"
+       "routing's constraints, and the room for the rest makes the "
+       "cell 642.04 um^2 rather than 577.69 um^2"
 }
 single_cuts {
-  nets: ["outn", "outp"]
+  nets: [ "outn", "outp" ]
   why: "the quads' accesses to the outputs have no room for a second "
-    "cut's pads, and the room for the rest makes the cell "
-    "650.59 um^2 rather than 577.69 um^2"
+       "cut's pads, and the room for the rest makes the cell "
+       "650.59 um^2 rather than 577.69 um^2"
 }
 single_cuts {
-  nets: ["tail"]
+  nets: [ "tail" ]
   why: "another net's native metal stands in the lanes of the quads' "
-    "tail vias, or native pins that the rows fix stand either side"
+       "tail vias, or native pins that the rows fix stand either side"
 }

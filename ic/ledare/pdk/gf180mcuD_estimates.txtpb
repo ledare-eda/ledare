@@ -14,9 +14,8 @@
 estimates {
   name: "estimated_resistor_mismatch"
   phrase: "resistor mismatch"
-  missing:
-    "GF's model document gives ppolyf_u_1k no local statistical model "
-    "(table 1.4.4), and its models draw no mismatch of it"
+  missing: "GF's model document gives ppolyf_u_1k no local statistical model "
+           "(table 1.4.4), and its models draw no mismatch of it"
   # The user's choice among the candidates (proposals/estimates.md,
   # decision 9): SKY130's two high-resistance poly resistors, at about 390
   # and 2000 Ohm a square, which bracket the 1k's 1000, share it, and IHP's
@@ -24,32 +23,26 @@ estimates {
   basis: OTHER_PDK_FIGURE
   firmness: MEASURED
   source: "SKY130's res_high_po and res_xhigh_po"
-  citations:
-    "sky130A/libs.ref/sky130_fd_pr/spice/"
-    "sky130_fd_pr__res_high_po_0p35.model.spice, lines 28 and 48"
-  citations:
-    "sky130A/libs.ref/sky130_fd_pr/spice/"
-    "sky130_fd_pr__res_xhigh_po__base.model.spice, lines 34 and 43"
-  derivation:
-    "body_pelgrom = 0.0347, with w and l in um, in both: 3.47 % um a "
-    "device, of the body alone, as ppolyf_u_1k's heads aren't varied"
-  spread:
-    "the candidates span 1.48 to 5.0 % um a device; none is of a 1 kOhm a "
-    "square poly in GF's process"
+  citations: "sky130A/libs.ref/sky130_fd_pr/spice/"
+             "sky130_fd_pr__res_high_po_0p35.model.spice, lines 28 and 48"
+  citations: "sky130A/libs.ref/sky130_fd_pr/spice/"
+             "sky130_fd_pr__res_xhigh_po__base.model.spice, lines 34 and 43"
+  derivation: "body_pelgrom = 0.0347, with w and l in um, in both: 3.47 % um a "
+              "device, of the body alone, as ppolyf_u_1k's heads aren't varied"
+  spread: "the candidates span 1.48 to 5.0 % um a device; none is of a 1 kOhm a "
+          "square poly in GF's process"
   # The basis: SKY130's figure, in both of its high-resistance poly
   # resistors' models.
   pins {
-    file:
-      "sky130A/libs.ref/sky130_fd_pr/spice/"
-      "sky130_fd_pr__res_high_po_0p35.model.spice"
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__res_high_po_0p35.model.spice"
     cell: "sky130_fd_pr__res_high_po_0p35"
     parameter: "body_pelgrom"
     value: "0.0347"
   }
   pins {
-    file:
-      "sky130A/libs.ref/sky130_fd_pr/spice/"
-      "sky130_fd_pr__res_xhigh_po__base.model.spice"
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__res_xhigh_po__base.model.spice"
     cell: "sky130_fd_pr__res_xhigh_po__base"
     parameter: "body_pelgrom"
     value: "0.0347"
@@ -78,7 +71,7 @@ estimates {
   mismatch {
     cell: "ppolyf_u_1k"
     parameter: "r_rsh0"
-    area: ["r_l", "r_w"]
+    area: [ "r_l", "r_w" ]
     parallel: "par"
     coefficient_percent_um: 3.47
   }

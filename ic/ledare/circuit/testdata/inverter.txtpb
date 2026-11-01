@@ -19,7 +19,10 @@ modules {
     devices {
       name: "MN"
       mosfet {
-        d: "y" g: "a" s: "vss" b: "vss"
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
         cell: "sky130_fd_pr__nfet_01v8"
         device_class: "core"
         polarity: NMOS
@@ -32,7 +35,10 @@ modules {
     devices {
       name: "MP"
       mosfet {
-        d: "y" g: "a" s: "vdd" b: "vdd"
+        d: "y"
+        g: "a"
+        s: "vdd"
+        b: "vdd"
         cell: "sky130_fd_pr__pfet_01v8"
         device_class: "core"
         polarity: PMOS
@@ -63,11 +69,19 @@ modules {
     }
     devices {
       name: "VDD"
-      voltage_source { p: "vdd" n: "gnd" value { dc: 1.8 } }
+      voltage_source {
+        p: "vdd"
+        n: "gnd"
+        value { dc: 1.8 }
+      }
     }
     devices {
       name: "VIN"
-      voltage_source { p: "in" n: "gnd" value { dc: 0 ac_magnitude: 1 } }
+      voltage_source {
+        p: "in"
+        n: "gnd"
+        value { dc: 0 ac_magnitude: 1 }
+      }
     }
   }
 }

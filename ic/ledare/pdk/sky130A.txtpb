@@ -77,10 +77,7 @@ capacitor_classes {
 # ic/ledare/layout): between two gates, a contact and licon.11 to each; at an
 # end, licon.11, a contact and licon.5a. Layout tests check them against the
 # rows and against Magic's extraction.
-source_drain {
-  shared_nm: 280
-  end_nm: 265
-}
+source_drain { shared_nm: 280 end_nm: 265 }
 
 simulation {
   mosfet_form: SUBCIRCUIT
@@ -108,19 +105,31 @@ simulation {
     name: "ff"
     passive_corners {
       name: "hh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_hh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_hh"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_hl" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_hl"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_lh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_lh"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_ll" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_ll"
+      }
     }
     passive_corners {
       name: "tt"
@@ -131,19 +140,31 @@ simulation {
     name: "fs"
     passive_corners {
       name: "hh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_hh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_hh"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_hl" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_hl"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_lh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_lh"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_ll" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_ll"
+      }
     }
     passive_corners {
       name: "tt"
@@ -154,19 +175,31 @@ simulation {
     name: "sf"
     passive_corners {
       name: "hh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_hh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_hh"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_hl" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_hl"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_lh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_lh"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_ll" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_ll"
+      }
     }
     passive_corners {
       name: "tt"
@@ -177,19 +210,31 @@ simulation {
     name: "ss"
     passive_corners {
       name: "hh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_hh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_hh"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_hl" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_hl"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_lh" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_lh"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_ll" }
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_ll"
+      }
     }
     passive_corners {
       name: "tt"
@@ -236,12 +281,30 @@ simulation {
   # (in every bin of a MOSFET's; the NMOS draws nfactor only in some of its
   # files, not its corners'), which the copy of the models for Monte Carlo
   # samples takes from each instance.
-  mismatch_cells { cell: "sky130_fd_pr__nfet_01v8" parameters: ["nfactor", "toxe", "voff", "vth0"] }
-  mismatch_cells { cell: "sky130_fd_pr__pfet_01v8" parameters: ["nfactor", "toxe", "voff", "vth0"] }
-  mismatch_cells { cell: "sky130_fd_pr__nfet_g5v0d10v5" parameters: ["nfactor", "toxe", "voff", "vth0"] }
-  mismatch_cells { cell: "sky130_fd_pr__pfet_g5v0d10v5" parameters: ["nfactor", "toxe", "voff", "vth0"] }
-  mismatch_cells { cell: "sky130_fd_pr__res_high_po_0p35" parameters: ["res_match", "rend"] }
-  mismatch_cells { cell: "sky130_fd_pr__cap_mim_m3_1" parameters: ["czero"] }
+  mismatch_cells {
+    cell: "sky130_fd_pr__nfet_01v8"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__pfet_01v8"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__nfet_g5v0d10v5"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__pfet_g5v0d10v5"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__res_high_po_0p35"
+    parameters: [ "res_match", "rend" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__cap_mim_m3_1"
+    parameters: [ "czero" ]
+  }
 }
 
 verification {
@@ -261,29 +324,14 @@ verification {
   # back end and the grid.
   klayout_drc {
     deck: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
-    variables {
-      name: "feol"
-      value: "true"
-    }
-    variables {
-      name: "beol"
-      value: "true"
-    }
-    variables {
-      name: "offgrid"
-      value: "true"
-    }
+    variables { name: "feol" value: "true" }
+    variables { name: "beol" value: "true" }
+    variables { name: "offgrid" value: "true" }
     # A block isn't a die's seal ring, whose cuts may be rings; the deck
     # takes a layout for one unless told otherwise.
-    variables {
-      name: "seal"
-      value: "false"
-    }
+    variables { name: "seal" value: "false" }
     # The deck's name for Ledare's `threads`.
-    variables {
-      name: "thr"
-      value: "1"
-    }
+    variables { name: "thr" value: "1" }
   }
   # SkyWater's antenna rules (rules/antenna.html), which neither deck above
   # checks, as Magic codes them in the tech file's extraction style
@@ -305,9 +353,7 @@ verification {
   # gates that it visits (tools/magic/antenna_from_each_gate.patch). The MiM
   # plates count as made before metal4 and metal5, which mimcc and mim2cc
   # join them to, though the tech file's planeorder puts them after metal5.
-  magic_antenna {
-    style: "ngspice()"
-  }
+  magic_antenna { style: "ngspice()" }
 }
 
 klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
@@ -493,60 +539,24 @@ layout {
   # licon.1, licon.2.
   cuts {
     name: "contact"
-    below: ["diff", "tap", "poly"]
+    below: [ "diff", "tap", "poly" ]
     above: "li"
     size_nm: 170
     space_nm: 170
   }
   # mcon.1, mcon.2.
-  cuts {
-    name: "mcon"
-    below: "li"
-    above: "m1"
-    size_nm: 170
-    space_nm: 190
-  }
+  cuts { name: "mcon" below: "li" above: "m1" size_nm: 170 space_nm: 190 }
   # via.1a, via.2.
-  cuts {
-    name: "via1"
-    below: "m1"
-    above: "m2"
-    size_nm: 150
-    space_nm: 170
-  }
+  cuts { name: "via1" below: "m1" above: "m2" size_nm: 150 space_nm: 170 }
   # via2.1a, via2.2.
-  cuts {
-    name: "via2"
-    below: "m2"
-    above: "m3"
-    size_nm: 200
-    space_nm: 200
-  }
+  cuts { name: "via2" below: "m2" above: "m3" size_nm: 200 space_nm: 200 }
   # via3.1, via3.2.
-  cuts {
-    name: "via3"
-    below: "m3"
-    above: "m4"
-    size_nm: 200
-    space_nm: 200
-  }
+  cuts { name: "via3" below: "m3" above: "m4" size_nm: 200 space_nm: 200 }
   # via4.1, via4.2.
-  cuts {
-    name: "via4"
-    below: "m4"
-    above: "m5"
-    size_nm: 800
-    space_nm: 800
-  }
+  cuts { name: "via4" below: "m4" above: "m5" size_nm: 800 space_nm: 800 }
   # via3 on a MIM capacitor's top plate: Magic's mimcc is the via grown by
   # 60 nm, at least 0.32 um wide and 0.08 apart.
-  cuts {
-    name: "capm_via"
-    below: "capm"
-    above: "m4"
-    size_nm: 200
-    space_nm: 200
-  }
+  cuts { name: "capm_via" below: "capm" above: "m4" size_nm: 200 space_nm: 200 }
 
   # licon.5a, licon.5c.
   rules { layer: "diff" other: "contact" enclosure_nm: 40 end_enclosure_nm: 60 }
@@ -609,7 +619,7 @@ layout {
     # 0.235 from p-diffusion.
     poly_contact_to_diff_nm: 235
   }
-  metals: ["m1", "m2", "m3", "m4", "m5"]
+  metals: [ "m1", "m2", "m3", "m4", "m5" ]
 
   # As the PDK's Magic generator (sky130_fd_pr__res_high_po_0p35_draw) draws
   # it, with RPM 1.27 um wide. Magic makes the body of poly under poly.res,
@@ -704,9 +714,8 @@ signoff {
   # the rows read it.
   matched_cuts {
     unchecked {
-      reason:
-        "SkyWater's periphery rules recommend no enclosure of a contact or a "
-        "via beyond the rules that DRC checks"
+      reason: "SkyWater's periphery rules recommend no enclosure of a contact or a "
+              "via beyond the rules that DRC checks"
     }
   }
   # SkyWater's device details (google/skywater-pdk, docs/rules/
@@ -724,9 +733,8 @@ signoff {
   # not operating voltages, and lie at or above these ranges, and it gives
   # none for the 1.8 V and 5 V devices.
   voltages {
-    source:
-      "SkyWater's device details: the operating voltages where the SPICE "
-      "models are valid"
+    source: "SkyWater's device details: the operating voltages where the SPICE "
+            "models are valid"
     limits {
       kind: MODEL_VALIDITY
       mosfets {
@@ -736,9 +744,7 @@ signoff {
         nmos {
           gate_source { at_most { volts: 1.95 } }
           gate_drain { at_most { volts: 1.95 } }
-          gate_body {
-            unchecked { reason: "SkyWater's ranges give none" }
-          }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
           drain_source { at_most { volts: 1.95 } }
           forward_bias { at_most { volts: 0.3 } }
           reverse_bias { at_most { volts: 1.95 } }
@@ -748,9 +754,7 @@ signoff {
         pmos {
           gate_source { at_most { volts: 1.95 } }
           gate_drain { at_most { volts: 1.95 } }
-          gate_body {
-            unchecked { reason: "SkyWater's ranges give none" }
-          }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
           drain_source { at_most { volts: 1.95 } }
           forward_bias { at_most { volts: 0.1 } }
           reverse_bias { at_most { volts: 1.95 } }
@@ -768,9 +772,7 @@ signoff {
         nmos {
           gate_source { at_most { volts: 5.5 } }
           gate_drain { at_most { volts: 5.5 } }
-          gate_body {
-            unchecked { reason: "SkyWater's ranges give none" }
-          }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
           drain_source { at_most { volts: 11.0 } }
           forward_bias { at_most { volts: 0 } }
           reverse_bias { at_most { volts: 5.5 } }
@@ -780,9 +782,7 @@ signoff {
         pmos {
           gate_source { at_most { volts: 5.5 } }
           gate_drain { at_most { volts: 5.5 } }
-          gate_body {
-            unchecked { reason: "SkyWater's ranges give none" }
-          }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
           drain_source { at_most { volts: 11.0 } }
           forward_bias { at_most { volts: 0 } }
           reverse_bias { at_most { volts: 5.5 } }
@@ -841,8 +841,7 @@ signoff {
   # variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and (lrlc) for
   # the low; but for the MIM capacitor's top plate, which it gives none.
   electromigration {
-    source:
-      "SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C"
+    source: "SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C"
     limits {
       columns {
         temperature { celsius: 90 }
@@ -863,7 +862,7 @@ signoff {
       }
       # Which the LEF doesn't limit: li1 and licon have no current density
       # there, and the MIM capacitor's top plate isn't one of its layers.
-      unlimited: ["li", "contact", "capm"]
+      unlimited: [ "li", "contact", "capm" ]
 
       resistances {
         layer: "li"

@@ -70,10 +70,7 @@ antenna {
 well_bias {
   source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
   guideline: true
-  limits {
-    n_well: "LU.9"
-    substrate: "LU.10"
-  }
+  limits { n_well: "LU.9" substrate: "LU.10" }
 }
 # HRES.11, which the deck doesn't code (drm_16), for the high-resistance
 # poly that poly_high draws: "Maximum current density of Poly2 resistor
@@ -85,27 +82,22 @@ resistor_currents {
   limits {
     kind: RELIABILITY
     # HRES.11: 1 mA per um of width.
-    resistors {
-      device_class: "poly_high"
-      at_most_ma_per_um: 1
-    }
+    resistors { device_class: "poly_high" at_most_ma_per_um: 1 }
   }
 }
 # The manual's resistor sections (10.3) state no current that they prefer
 # below a limit, as SkyWater's res_high_po does.
 preferred_resistor_currents {
   unchecked {
-    reason:
-      "GF180MCU's design manual states no preferred current for its "
-      "resistors, only HRES.11's limit of 1 mA per um, which the resistor "
-      "current line holds"
+    reason: "GF180MCU's design manual states no preferred current for its "
+            "resistors, only HRES.11's limit of 1 mA per um, which the resistor "
+            "current line holds"
   }
 }
 high_voltage_wells {
   unchecked {
-    reason:
-      "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to "
-      "DV.9, which its deck checks), and states no rule by a well's voltage"
+    reason: "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to "
+            "DV.9, which its deck checks), and states no rule by a well's voltage"
   }
 }
 # LU.7 (14.3.1), a guideline that the deck doesn't code (drm_16): "Maximize
@@ -125,10 +117,9 @@ tap_contacts {
 }
 contact_coverage {
   unchecked {
-    reason:
-      "GF180MCU bounds no diffusion that a contact doesn't cover: its "
-      "contact rules, CO.1 to CO.11, have no such rule, and it has no local "
-      "interconnect"
+    reason: "GF180MCU bounds no diffusion that a contact doesn't cover: its "
+            "contact rules, CO.1 to CO.11, have no such rule, and it has no local "
+            "interconnect"
   }
 }
 # The design manual's contact and via pages advise against single cuts, in
@@ -149,18 +140,15 @@ contact_coverage {
 redundant_cuts {
   source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
   guideline: true
-  limits {
-    cuts: ["contact", "via1", "via2", "via3", "via4", "capm_via"]
-  }
+  limits { cuts: [ "contact", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 aging {
   unchecked {
-    reason:
-      "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "
-      "citing R-QR-MI-008, which isn't published, and allows a gate "
-      "excursions above its DC maximum at a duty cycle that TDDB lifetime "
-      "sets, which it doesn't quantify (14.1), so the voltages hold every "
-      "time point to the DC maximum; its models don't age"
+    reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "
+            "citing R-QR-MI-008, which isn't published, and allows a gate "
+            "excursions above its DC maximum at a duty cycle that TDDB lifetime "
+            "sets, which it doesn't quantify (14.1), so the voltages hold every "
+            "time point to the DC maximum; its models don't age"
   }
 }
 stress_migration {
@@ -171,9 +159,8 @@ density_gradients {
 }
 self_heating {
   unchecked {
-    reason:
-      "GF180MCU gives no thermal resistances; it states a design range of "
-      "-40 to 125 C"
+    reason: "GF180MCU gives no thermal resistances; it states a design range of "
+            "-40 to 125 C"
   }
 }
 substrate_injection {
@@ -189,9 +176,8 @@ left_out {
   # which its fill, the manual's 13 (DCF, DPF, DM), brings it up to.
   drc {
     what: "Density"
-    reason:
-      "isn't checked: its rules are a die's, which fill brings up to their "
-      "coverage; a block alone can't be held to them"
+    reason: "isn't checked: its rules are a die's, which fill brings up to their "
+            "coverage; a block alone can't be held to them"
   }
   # The manual's 10.6.2, the matched pair layout guidelines, and what holds
   # each, where a group's level asks for it (matching.py's RULES; the
@@ -227,24 +213,21 @@ left_out {
   # in part, are the table's.
   matching {
     what: "MP.3, MP.7 and MP.8"
-    reason:
-      "state no threshold: the distance, the compactness, the gate and the "
-      "current direction, the interdigitation and the common centroid hold "
-      "them, to tolerances of Ledare's own"
+    reason: "state no threshold: the distance, the compactness, the gate and the "
+            "current direction, the interdigitation and the common centroid hold "
+            "them, to tolerances of Ledare's own"
   }
   matching {
     what: "MP.6"
-    reason:
-      "is held in part: by the symmetry test's mirrored parasitics, drops and "
-      "coupling, where declared; no rule compares the wires' widths and "
-      "lengths"
+    reason: "is held in part: by the symmetry test's mirrored parasitics, drops and "
+            "coupling, where declared; no rule compares the wires' widths and "
+            "lengths"
   }
   matching {
     what: "MP.10"
-    reason:
-      "is held in part: no unrelated metal, at precise, holds other nets' "
-      "metal over the gates to 1 % of their area; not poly or salicided "
-      "diffusion, nor what lies under them"
+    reason: "is held in part: no unrelated metal, at precise, holds other nets' "
+            "metal over the gates to 1 % of their area; not poly or salicided "
+            "diffusion, nor what lies under them"
   }
 }
 # The design manual's 10.6.2, MP.9: "Do not use smallest design rule lines

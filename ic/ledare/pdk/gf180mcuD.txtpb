@@ -14,26 +14,14 @@ device_classes {
   name: "core"
   description: "3.3 V devices"
   nominal_supply { volts: 3.3 }
-  nmos {
-    cell: "nfet_03v3"
-    min_length_nm: 280
-    min_finger_width_nm: 220
-  }
-  pmos {
-    cell: "pfet_03v3"
-    min_length_nm: 280
-    min_finger_width_nm: 220
-  }
+  nmos { cell: "nfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
+  pmos { cell: "pfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
 }
 device_classes {
   name: "thick_oxide"
   description: "6 V devices, normally used at 5 V"
   nominal_supply { volts: 5.0 }
-  nmos {
-    cell: "nfet_06v0"
-    min_length_nm: 700
-    min_finger_width_nm: 300
-  }
+  nmos { cell: "nfet_06v0" min_length_nm: 700 min_finger_width_nm: 300 }
   pmos {
     cell: "pfet_06v0"
     # PL.2_MV of the DRC deck; the model's default is 0.55 too. (0.5 is
@@ -83,10 +71,7 @@ capacitor_classes {
 # ic/ledare/layout): between two gates, a contact and CO.7 to each; at an end,
 # CO.7, a contact and CO.4. Layout tests check them against the rows and
 # against Magic's extraction.
-source_drain {
-  shared_nm: 520
-  end_nm: 440
-}
+source_drain { shared_nm: 520 end_nm: 440 }
 
 simulation {
   # The "fets_mm" section (loaded by every corner) wraps each MOSFET model in
@@ -97,7 +82,10 @@ simulation {
   includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
   # The MIM capacitors' models, whose sizes the passive corners' "mimcap_*"
   # sections set.
-  always { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "cap_mim" }
+  always {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    section: "cap_mim"
+  }
   # Each MOSFET corner's section holds its MOSFETs alone. GF180MCU gives
   # its resistors' ("res_*") corners and its MIM capacitors' ("mimcap_*")
   # apart, "ss" for the high resistance or capacitance and "ff" for the low,
@@ -111,28 +99,58 @@ simulation {
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ff" }
     passive_corners {
       name: "hh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "tt"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
     }
   }
   corners {
@@ -140,28 +158,58 @@ simulation {
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "fs" }
     passive_corners {
       name: "hh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "tt"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
     }
   }
   corners {
@@ -169,28 +217,58 @@ simulation {
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "sf" }
     passive_corners {
       name: "hh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "tt"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
     }
   }
   corners {
@@ -198,57 +276,120 @@ simulation {
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ss" }
     passive_corners {
       name: "hh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "tt"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
     }
   }
   corners {
     name: "tt"
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "typical" }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "typical"
+    }
     passive_corners {
       name: "hh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "hl"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "lh"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
     }
     passive_corners {
       name: "ll"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
     }
     passive_corners {
       name: "tt"
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
     }
   }
   mismatch_params { name: "sw_stat_mismatch" value: "1" }
@@ -267,10 +408,22 @@ simulation {
   # `poly_high`, has none in either, as GF's model document marks its
   # local statistical model N (table 1.4.4). Its mismatch is Ledare's
   # estimate (gf180mcuD_estimates.txtpb).
-  mismatch_cells { cell: "nfet_03v3" parameters: ["mis_k", "mis_vth"] }
-  mismatch_cells { cell: "pfet_03v3" parameters: ["mis_k", "mis_vth"] }
-  mismatch_cells { cell: "nfet_06v0" parameters: ["mis_k", "mis_vth"] }
-  mismatch_cells { cell: "pfet_06v0" parameters: ["mis_k", "mis_vth"] }
+  mismatch_cells {
+    cell: "nfet_03v3"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  mismatch_cells {
+    cell: "pfet_03v3"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  mismatch_cells {
+    cell: "nfet_06v0"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  mismatch_cells {
+    cell: "pfet_06v0"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
   # The models vary the MIM capacitors with the die alone
   # (mc_c_cox_2p0ff), so the copy adds their mismatch. The PDK's electrical
   # specification gives only "Matching (adjacent capacitors), C = 1 pF: at
@@ -300,16 +453,10 @@ verification {
   # The PDK's signoff deck.
   klayout_drc {
     deck: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
-    variables {
-      name: "variant"
-      value: "D"
-    }
+    variables { name: "variant" value: "D" }
     # The density rules are for whole dies, which fill shapes bring up to the
     # required coverage; a block alone can't meet them.
-    variables {
-      name: "decks"
-      value: "all,-density"
-    }
+    variables { name: "decks" value: "all,-density" }
   }
 }
 
@@ -500,7 +647,7 @@ layout {
   # CO.1 (exactly 0.22), CO.2a.
   cuts {
     name: "contact"
-    below: ["diff", "tap", "poly"]
+    below: [ "diff", "tap", "poly" ]
     above: "m1"
     size_nm: 220
     space_nm: 250
@@ -543,13 +690,7 @@ layout {
     array_cuts: 4
   }
   # Via4 on a MIM capacitor's top plate: V4.1 (exactly 0.26), MIMTM.9.
-  cuts {
-    name: "capm_via"
-    below: "capm"
-    above: "m5"
-    size_nm: 260
-    space_nm: 500
-  }
+  cuts { name: "capm_via" below: "capm" above: "m5" size_nm: 260 space_nm: 500 }
 
   # CO.4, CO.3.
   rules { layer: "diff" other: "contact" enclosure_nm: 70 }
@@ -602,7 +743,7 @@ layout {
     # NP.12, PP.12.
     implant_gate_poly_nm: 320
   }
-  metals: ["m1", "m2", "m3", "m4", "m5"]
+  metals: [ "m1", "m2", "m3", "m4", "m5" ]
   fill_exclusion: "ndmy"
 
   # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
@@ -678,9 +819,8 @@ signoff {
   # deep n-wells, which the descriptor has none of; LU.5's guard ring
   # around native NMOS for native devices, of which it has none either.
   tap_distance {
-    source:
-      "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and "
-      "LU.4)"
+    source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and "
+            "LU.4)"
     limits {
       # DF.13 and DF.14 for 3.3 V devices.
       rules {
@@ -726,9 +866,8 @@ signoff {
   # routing's, which a device's guideline doesn't hold, so Via2 to Via4 have
   # no figure here.
   matched_cuts {
-    source:
-      "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, "
-      "of Via1, the first via above a matched device's Metal1)"
+    source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, "
+            "of Via1, the first via above a matched device's Metal1)"
     guideline: true
     limits {
       enclosures { cut: "contact" layer: "m1" enclosure_nm: 120 }
@@ -750,9 +889,8 @@ signoff {
   # n-well-to-substrate figures, 10 V or more, are characterisation
   # minimums, not limits, far above the figures that these hold a device to.
   voltages {
-    source:
-      "GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), "
-      "for the MIM capacitor"
+    source: "GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), "
+            "for the MIM capacitor"
     limits {
       kind: RELIABILITY
       mosfets {
@@ -838,9 +976,8 @@ signoff {
         # coefficients, and no voltage.
         across {
           unchecked {
-            reason:
-              "GF180MCU's electrical specifications give its 1 kOhm/sq poly "
-              "resistor no voltage"
+            reason: "GF180MCU's electrical specifications give its 1 kOhm/sq poly "
+                    "resistor no voltage"
           }
         }
       }
@@ -891,12 +1028,20 @@ signoff {
           unidirectional_ma: 0.43
           bidirectional_ma: 0.65
         }
-        limits { layer: "contact" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits {
+          layer: "contact"
+          unidirectional_ma: 0.58
+          bidirectional_ma: 0.87
+        }
         limits { layer: "via1" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
         limits { layer: "via2" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
         limits { layer: "via3" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
         limits { layer: "via4" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-        limits { layer: "capm_via" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits {
+          layer: "capm_via"
+          unidirectional_ma: 0.58
+          bidirectional_ma: 0.87
+        }
       }
       columns {
         temperature { celsius: 110 }
@@ -911,12 +1056,20 @@ signoff {
           unidirectional_ma: 0.21
           bidirectional_ma: 0.3
         }
-        limits { layer: "contact" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits {
+          layer: "contact"
+          unidirectional_ma: 0.28
+          bidirectional_ma: 0.42
+        }
         limits { layer: "via1" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
         limits { layer: "via2" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
         limits { layer: "via3" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
         limits { layer: "via4" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-        limits { layer: "capm_via" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits {
+          layer: "capm_via"
+          unidirectional_ma: 0.28
+          bidirectional_ma: 0.42
+        }
       }
       columns {
         temperature { celsius: 125 }
@@ -931,12 +1084,20 @@ signoff {
           unidirectional_ma: 0.14
           bidirectional_ma: 0.21
         }
-        limits { layer: "contact" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits {
+          layer: "contact"
+          unidirectional_ma: 0.18
+          bidirectional_ma: 0.28
+        }
         limits { layer: "via1" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
         limits { layer: "via2" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
         limits { layer: "via3" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
         limits { layer: "via4" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-        limits { layer: "capm_via" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits {
+          layer: "capm_via"
+          unidirectional_ma: 0.18
+          bidirectional_ma: 0.28
+        }
       }
       # The top plate of MIM capacitors (FuseTop), which the manual's tables
       # don't name.

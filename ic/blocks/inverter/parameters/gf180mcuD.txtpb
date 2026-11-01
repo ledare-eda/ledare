@@ -10,8 +10,8 @@ l { um: 0.28 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["vdd"]
+  nets: [ "vdd" ]
   why: "the supply's landing and the output's access on the PMOS stand "
-    "too near for the lowering to prove two cuts' pads apart on "
-    "both: with vdd's one cut, y's vias hold two"
+       "too near for the lowering to prove two cuts' pads apart on "
+       "both: with vdd's one cut, y's vias hold two"
 }

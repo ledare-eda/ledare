@@ -13,13 +13,25 @@
 # needs between the load and the pair, a layout of 28.0 x 36.9 um rather
 # than 41.5 x 30.8 um, with 3 to 5 fF less wiring on each of x, out and the
 # inputs.
-input { w { um: 48 } l { um: 2 } fingers: 8 }
+input {
+  w { um: 48 }
+  l { um: 2 }
+  fingers: 8
+}
 # Long, for a small share of the offset (the load's, referred to the
 # input, falls with its area): 8 x 8 um gave 2.23 mV with the pair above,
 # against 2.26 mV. Four fingers, one in each place of the load's quad.
-load { w { um: 6 } l { um: 6 } fingers: 4 }
+load {
+  w { um: 6 }
+  l { um: 6 }
+  fingers: 4
+}
 # As in the base OTA: a 20 uA tail from 10 uA of bias.
-bias { w { um: 4 } l { um: 1 } fingers: 2 }
+bias {
+  w { um: 4 }
+  l { um: 1 }
+  fingers: 2
+}
 tail_ratio: 2
 bias_current { amperes: 10e-6 }
 # Precise: the offset from mismatch is the target. The load is long so
@@ -35,27 +47,27 @@ load_matching: PRECISE
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["out"]
+  nets: [ "out" ]
   why: "the output's landings stand between native pins that the rows "
-    "fix, or contradict the routing's constraints with two cuts, "
-    "and leave the pairs' gate vias no room either"
+       "fix, or contradict the routing's constraints with two cuts, "
+       "and leave the pairs' gate vias no room either"
 }
 single_cuts {
-  nets: ["tail"]
+  nets: [ "tail" ]
   why: "with two cuts on the tail's vias M1's and M2's drains couple "
-    "to it 0.1577 and 0.17 fF a finger, 0.0122 fF apart, past the "
-    "0.0117 fF that the symmetry test allows"
+       "to it 0.1577 and 0.17 fF a finger, 0.0122 fF apart, past the "
+       "0.0117 fF that the symmetry test allows"
 }
 single_cuts {
-  nets: ["vss"]
+  nets: [ "vss" ]
   why: "two cuts' pads on the supply's landings can't be proven apart "
-    "from the shapes beside them, and the room for the rest makes "
-    "the cell 1068.02 um^2 rather than 1027.31 um^2, M1/M2's "
-    "compactness 5.28 against 5"
+       "from the shapes beside them, and the room for the rest makes "
+       "the cell 1068.02 um^2 rather than 1027.31 um^2, M1/M2's "
+       "compactness 5.28 against 5"
 }
 single_cuts {
-  nets: ["x"]
+  nets: [ "x" ]
   why: "x's landings stand between native pins that the rows fix, or "
-    "contradict the routing's constraints with two cuts, and leave "
-    "the pairs' gate vias no room either"
+       "contradict the routing's constraints with two cuts, and leave "
+       "the pairs' gate vias no room either"
 }

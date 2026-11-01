@@ -65,5 +65,5 @@ rate { hertz: 500e6 }
 # done/electromigration.md, "The temperature and the supplies").
 lifetime {
   temperature { celsius: 90 }
-  supply_scales: [0.9, 1.0, 1.083]
+  supply_scales: [ 0.9, 1.0, 1.083 ]
 }

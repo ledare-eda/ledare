@@ -13,13 +13,25 @@
 # step 8b-4): at it, with W kept, the unity-gain frequency is at least 91.3 MHz
 # before layout and 89.5 MHz after, against 96.2 and 94.3 MHz at 0.5 um, and
 # the cell 2073 um^2 rather than 2046 um^2.
-input { w { um: 48 } l { um: 0.56 } fingers: 8 }
+input {
+  w { um: 48 }
+  l { um: 0.56 }
+  fingers: 8
+}
 # 1 um long, as on sky130A; the gain has 23 dB to spare here.
-load { w { um: 16 } l { um: 1 } fingers: 4 }
+load {
+  w { um: 16 }
+  l { um: 1 }
+  fingers: 4
+}
 # 20 uA, an output of four of ic/blocks/mirror_bank's 5 uA units, at the
 # density of the folded-cascode OTA's PMOS bias diode. Two fingers, one
 # each side of the axis.
-bias { w { um: 16 } l { um: 0.5 } fingers: 2 }
+bias {
+  w { um: 16 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # The tail, 120 uA.
 tail_ratio: 6
 # M7, 360 uA. The output's full scale is 1.82 V at 1.1 of the supply, and
@@ -32,7 +44,11 @@ source_ratio: 18
 # 0.5 um long, where the mirror is 1 um: the offset without mismatch is
 # 0.25 mV at most (at ff, 125 C and 1.1 of the supply, against 1.82 mV;
 # 0.23 mV against 1.49 mV at 0.9 of it), and the gain has 23 dB to spare.
-driver { w { um: 60 } l { um: 0.5 } fingers: 12 }
+driver {
+  w { um: 60 }
+  l { um: 0.5 }
+  fingers: 12
+}
 # 0.66 pF, with RZ below: the phase margin is at least 68.2 deg (at sf,
 # 125 C and 0.9 of the supply). 20 x 20 um (0.81 pF) gave 75.7 deg, but the
 # unity-gain frequency fell to 83.1 MHz and the rising step settled in
@@ -81,24 +97,24 @@ rail_width { um: 0.9 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["inn", "inp"]
+  nets: [ "inn", "inp" ]
   why: "second cuts on the inputs' vias leave the bias source's gate "
-    "access no room for its own, the routing's constraints "
-    "contradicting"
+       "access no room for its own, the routing's constraints "
+       "contradicting"
 }
 single_cuts {
-  nets: ["n"]
+  nets: [ "n" ]
   why: "a second cut's pad on the compensation resistor's landing fits "
-    "its pin's window neither way"
+       "its pin's window neither way"
 }
 single_cuts {
-  nets: ["x"]
+  nets: [ "x" ]
   why: "second cuts on x's vias leave the bias source's gate access no "
-    "room for its own, the routing's constraints contradicting"
+       "room for its own, the routing's constraints contradicting"
 }
 single_cuts {
-  nets: ["y"]
+  nets: [ "y" ]
   why: "the load's vias to y stand between native pins that the rows "
-    "fix, and second cuts on the rest leave the bias source's gate "
-    "access no room for its own"
+       "fix, and second cuts on the rest leave the bias source's gate "
+       "access no room for its own"
 }

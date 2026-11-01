@@ -1,0 +1,3 @@
+# Generated layout snapshots keep one entry per line for review; see
+# ic/ledare/docs/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
+*_golden.txtpb rules-lint-ignored

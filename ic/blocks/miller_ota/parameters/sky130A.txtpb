@@ -10,13 +10,25 @@
 # 2 pF exploration rejected 0.25 um length for offset and low-output gain,
 # and 1 um for its extra capacitance on x and y (README.md, Design).
 # Eight fingers, four in each member's two places, M1 M2 | M1 M2.
-input { w { um: 24 } l { um: 0.5 } fingers: 8 }
+input {
+  w { um: 24 }
+  l { um: 0.5 }
+  fingers: 8
+}
 # Kept 1 um long with M6: the original 0.5 um alternatives lost gain at
 # the output's low end, or systematic offset when only one was shortened.
-load { w { um: 12 } l { um: 1 } fingers: 4 }
+load {
+  w { um: 12 }
+  l { um: 1 }
+  fingers: 4
+}
 # The 20 uA diode, and its copies at the same current density. The wider
 # bias devices tried originally bought little tail headroom for their area.
-bias { w { um: 8 } l { um: 0.5 } fingers: 2 }
+bias {
+  w { um: 8 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # The first stage's 120 uA tail.
 tail_ratio: 6
 # M7's 180 uA, down from 300 uA: 320 uA total nominal supply current.
@@ -26,7 +38,11 @@ source_ratio: 9
 # Three times the mirror's current and W/L, 2 * source_ratio / tail_ratio,
 # keeping M6's gate-source voltage near the mirror diode's. Eight fingers
 # retain a legal 4.5 um unit while reducing y's load from the original M6.
-driver { w { um: 36 } l { um: 1 } fingers: 8 }
+driver {
+  w { um: 36 }
+  l { um: 1 }
+  fingers: 8
+}
 # About 0.77 pF. CC and RZ balance passive-corner phase margin against
 # bandwidth at high capacitance (README.md and the checked-in sweeps).
 cc_width { um: 19.5 }
@@ -53,14 +69,14 @@ bias_current { amperes: 20e-6 }
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["inn", "inp"]
+  nets: [ "inn", "inp" ]
   why: "with two cuts on the inputs' vias their capacitances to vss "
-    "differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the "
-    "0.0167 fF that the symmetry test allows"
+       "differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the "
+       "0.0167 fF that the symmetry test allows"
 }
 single_cuts {
-  nets: ["y"]
+  nets: [ "y" ]
   why: "with second cuts on y's vias the routing's constraints "
-    "contradict across both stages, and the lowering keeps one cut "
-    "on vias of y, ibias, out, vdd, x and tail"
+       "contradict across both stages, and the lowering keeps one cut "
+       "on vias of y, ibias, out, vdd, x and tail"
 }

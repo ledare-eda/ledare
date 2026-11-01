@@ -19,12 +19,20 @@
 # the tail's: after layout the unity-gain frequency is at least 67.7 MHz and
 # the phase margin 73.5 deg, in the same cell. 24 fingers, six in each of the
 # quad's four places.
-input { w { um: 96 } l { um: 0.56 } fingers: 24 }
+input {
+  w { um: 96 }
+  l { um: 0.56 }
+  fingers: 24
+}
 # The sinks are 12 copies of this diode, 240 uA each from 20 uA of bias, at
 # 2.5 uA/um, 1 um long for their output resistance. Two fingers, so that
 # the diode, and its copies MB2 and MB6, are split either side of the
 # layout's axis.
-n_bias { w { um: 8 } l { um: 1 } fingers: 2 }
+n_bias {
+  w { um: 8 }
+  l { um: 1 }
+  fingers: 2
+}
 sink_ratio: 12
 # The tail is 12 copies too, 240 uA, as much as a sink. The output slews
 # at the smaller of a sink's current and the tail's, both ways, and the
@@ -38,7 +46,11 @@ sink_ratio: 12
 # 0.31 deg of these.
 # 0.56 um long, as the input pair (MP.9, for the tail's group with its
 # diode).
-p_bias { w { um: 16 } l { um: 0.56 } fingers: 2 }
+p_bias {
+  w { um: 16 }
+  l { um: 0.56 }
+  fingers: 2
+}
 tail_ratio: 12
 # 120 uA each, at 5 uA/um; the diode MB5 that biases them carries the bias
 # current at the same density, so that it has their gate-source voltage.
@@ -46,8 +58,16 @@ tail_ratio: 12
 # 2 um) left the output's low end 57.2 dB of gain rather than 65.3 dB;
 # 48 um wide (8 fingers, 2.5 uA/um, MB5 8 um), 69.6 dB, with the same
 # phase margin, for twice the cascodes' capacitance on the folding nodes.
-n_cascode { w { um: 24 } l { um: 0.5 } fingers: 4 }
-n_cascode_bias { w { um: 4 } l { um: 0.5 } fingers: 2 }
+n_cascode {
+  w { um: 24 }
+  l { um: 0.5 }
+  fingers: 4
+}
+n_cascode_bias {
+  w { um: 4 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # The sinks' drains sit at this transistor's drain-source voltage: 0.29 V at
 # tt and 27 C, 0.23 V at fs and -40 C, 0.35 V at ss and 125 C. That gives
 # the output's low end the most gain where it has the least, at ss, 125 C
@@ -55,24 +75,44 @@ n_cascode_bias { w { um: 4 } l { um: 0.5 } fingers: 2 }
 # 125 C, which left the NMOS cascodes too little there: 59.9 dB. 2.4 um
 # wide, 0.23 V at tt, left the sinks too little: 58.6 dB there, and 4 to
 # 7 dB less gain at tt.
-n_cascode_shift { w { um: 1.6 } l { um: 1 } fingers: 2 }
+n_cascode_shift {
+  w { um: 1.6 }
+  l { um: 1 }
+  fingers: 2
+}
 # 120 uA each, at 1.9 uA/um; MB7 carries the bias current at about the same
 # density (2 uA/um). 32 um wide (3.75 uA/um, MB7 5 um) left the output's
 # high end 59.3 dB of gain rather than 64.6 dB; 128 um wide (MB7 20 um),
 # 65.0 dB, with the phase margin 74.7 deg rather than 75.3 deg.
-p_cascode { w { um: 64 } l { um: 0.5 } fingers: 8 }
-p_cascode_bias { w { um: 10 } l { um: 0.5 } fingers: 2 }
+p_cascode {
+  w { um: 64 }
+  l { um: 0.5 }
+  fingers: 8
+}
+p_cascode_bias {
+  w { um: 10 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # The mirror's drains sit this transistor's source-drain voltage below the
 # supply: 0.33 V at tt, 0.29 V at ff and -40 C, 0.40 V at ss and 125 C. At
 # 6 um wide (0.25 V at tt) the gain at the output's high end was 67.1 dB
 # at tt rather than 69.6 dB, and at 9 um wide, 61.3 dB.
-p_cascode_shift { w { um: 4 } l { um: 1 } fingers: 2 }
+p_cascode_shift {
+  w { um: 4 }
+  l { um: 1 }
+  fingers: 2
+}
 # 120 uA each, at 1.9 uA/um, as the PMOS cascodes. 32 um wide left the
 # output's high end 62.1 dB of gain rather than 64.6 dB. 1 um long, the
 # 3-sigma offset was 6.48 mV rather than 7.31 mV, but the phase margin
 # 66.0 deg rather than 75.3 deg, as the mirror's gates load x, whose pole
 # is the mirror's. 0.56 um long, as the input pair (MP.9).
-load { w { um: 64 } l { um: 0.56 } fingers: 8 }
+load {
+  w { um: 64 }
+  l { um: 0.56 }
+  fingers: 8
+}
 # The sinks and the tail are copies of the bias diodes' fingers, so the
 # bias current sets their fingers' width at a given density. At 10 uA, with
 # every bias device half as wide and 24 copies, the gains were at most
@@ -101,44 +141,43 @@ bias_current { amperes: 20e-6 }
 # (README.md, finding 6).
 supply_width { um: 0.9 }
 
-
 # The nets whose connections keep one cut, each with what a second cut
 # would cost on this layout, measured (routing.md, "Single cuts";
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {
-  nets: ["f1", "f2"]
+  nets: [ "f1", "f2" ]
   why: "with two cuts on their vias, two via1s of each at y = 41.70 um "
-    "and two via2s, at 41.70 and 42.37 um, on the folding nodes' tracks "
-    "in the upper sink row, keep one cut, which the lowering finds "
-    "between native pins that the rows fix or whose constraints "
-    "contradict, and the cell is 3586.14 um^2 rather than 3496.51 um^2"
+       "and two via2s, at 41.70 and 42.37 um, on the folding nodes' tracks "
+       "in the upper sink row, keep one cut, which the lowering finds "
+       "between native pins that the rows fix or whose constraints "
+       "contradict, and the cell is 3586.14 um^2 rather than 3496.51 um^2"
 }
 single_cuts {
-  nets: ["nb"]
+  nets: [ "nb" ]
   why: "the bias stack's sources and drains on nb are fingers too "
-    "narrow for two contacts"
+       "narrow for two contacts"
 }
 single_cuts {
-  nets: ["p1", "p2"]
+  nets: [ "p1", "p2" ]
   why: "with two cuts on their vias, a via1 of each by the axis, at "
-    "y = 68.92 um, keeps one cut, its pads not proven apart from another "
-    "shape, and so do two via2s each of ibias, inn and inp, which stand "
-    "between native pins that the rows fix; and the cell is "
-    "3528.29 um^2 rather than 3496.51 um^2"
+       "y = 68.92 um, keeps one cut, its pads not proven apart from another "
+       "shape, and so do two via2s each of ibias, inn and inp, which stand "
+       "between native pins that the rows fix; and the cell is "
+       "3528.29 um^2 rather than 3496.51 um^2"
 }
 single_cuts {
-  nets: ["pb"]
+  nets: [ "pb" ]
   why: "two cuts' pads on its vias can't be proven apart from the "
-    "shapes beside them, nor then the inputs' via2"
+       "shapes beside them, nor then the inputs' via2"
 }
 single_cuts {
-  nets: ["tail"]
+  nets: [ "tail" ]
   why: "two cuts' pads on its vias can't be proven apart from the "
-    "shapes beside them, nor then the inputs' and bp's"
+       "shapes beside them, nor then the inputs' and bp's"
 }
 single_cuts {
-  nets: ["vss"]
+  nets: [ "vss" ]
   why: "with two cuts on its vias, two of its connections between "
-    "diffusion and m1 keep one contact, at (-8.29, 47.54) um"
+       "diffusion and m1 keep one contact, at (-8.29, 47.54) um"
 }

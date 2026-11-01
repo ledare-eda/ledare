@@ -22,16 +22,13 @@
 # SkyWater's antenna rules (rules/antenna.html), which Magic's
 # antennacheck checks (`verification.magic_antenna`), every violation of
 # which is the hazard's.
-antenna {
-  deck { deck: MAGIC_ANTENNA }
-}
+antenna { deck { deck: MAGIC_ANTENNA } }
 # With the n-well-to-substrate junction, which is no device of the
 # circuit, and for which no model's range gives a figure.
 well_bias {
   unchecked {
-    reason:
-      "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
-      "soft design rules\")"
+    reason: "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
+            "soft design rules\")"
   }
 }
 # SkyWater's device details, "P+ poly precision resistors" (res_high_po),
@@ -44,16 +41,12 @@ well_bias {
 # (diffusion, well, li, metal), which have no figure, don't apply: the
 # descriptor has no class of them.
 resistor_currents {
-  source:
-    "SkyWater's device details, res_high_po: the currents where the SPICE "
-    "models are valid"
+  source: "SkyWater's device details, res_high_po: the currents where the SPICE "
+          "models are valid"
   limits {
     kind: MODEL_VALIDITY
     # res_high_po: up to 500 uA per um of width.
-    resistors {
-      device_class: "poly_high"
-      at_most_ma_per_um: 0.5
-    }
+    resistors { device_class: "poly_high" at_most_ma_per_um: 0.5 }
   }
 }
 # The same sentence's "(preferred use <= 100 uA/um)", a guideline by its
@@ -70,10 +63,7 @@ preferred_resistor_currents {
   limits {
     kind: PREFERRED_USE
     # res_high_po: preferred use up to 100 uA per um of width.
-    resistors {
-      device_class: "poly_high"
-      at_most_ma_per_um: 0.1
-    }
+    resistors { device_class: "poly_high" at_most_ma_per_um: 0.1 }
   }
 }
 # The periphery rules' note on the high-voltage n-wells (table 66,
@@ -97,10 +87,9 @@ high_voltage_wells {
 }
 tap_contacts {
   unchecked {
-    reason:
-      "SkyWater publishes no guideline on a tap's contacts: its latch-up "
-      "rules beyond the tap distance are under NDA (known_issues, "
-      "\"Latchup and soft design rules\")"
+    reason: "SkyWater publishes no guideline on a tap's contacts: its latch-up "
+            "rules beyond the tap distance are under NDA (known_issues, "
+            "\"Latchup and soft design rules\")"
   }
 }
 # The periphery rules' licon.12, "Max SD width without licon", 5.7 um, and
@@ -116,10 +105,7 @@ contact_coverage {
     # licon.12: 5.7 um.
     diffusion_without_contact_nm: 5700
     # li.2: 10.
-    conductors {
-      layer: "li"
-      at_most_squares: 10
-    }
+    conductors { layer: "li" at_most_squares: 10 }
   }
 }
 # x.18, flagged RR, "Recommended rule at any IP level": "Use redundant mcon,
@@ -132,15 +118,12 @@ contact_coverage {
 redundant_cuts {
   source: "SkyWater's periphery rules, x.18"
   guideline: true
-  limits {
-    cuts: ["mcon", "via1", "via2", "via3", "via4", "capm_via"]
-  }
+  limits { cuts: [ "mcon", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 aging {
   unchecked {
-    reason:
-      "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "
-      "models don't age"
+    reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "
+            "models don't age"
   }
 }
 stress_migration {
@@ -149,9 +132,7 @@ stress_migration {
 density_gradients {
   unchecked { reason: "SkyWater has no rule for density gradients" }
 }
-self_heating {
-  unchecked { reason: "SkyWater gives no thermal resistances" }
-}
+self_heating { unchecked { reason: "SkyWater gives no thermal resistances" } }
 substrate_injection {
   unchecked {
     reason: "SkyWater publishes no data on injection into the substrate"
@@ -166,9 +147,8 @@ left_out {
   # aren't run.
   drc {
     what: "Density"
-    reason:
-      "isn't checked: its rules are a die's, in windows of 700 um, which fill "
-      "brings up to their coverage; a block alone can't be held to them"
+    reason: "isn't checked: its rules are a die's, in windows of 700 um, which fill "
+            "brings up to their coverage; a block alone can't be held to them"
   }
 }
 # SkyWater's periphery rules and device details state no size for matched
