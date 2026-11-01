@@ -20,20 +20,21 @@ from ic.ledare.layout.electromigration.network import (
 )
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.solving import (
+    Feeds,
     components,
     exits,
-    flows,
-    injection,
-    solve,
-    through,
+    factor,
 )
 from ic.ledare.layout.electromigration.testing import (
     MA,
     TECH,
     contacted,
     cut_currents,
+    flows,
+    injection,
     loop,
     pin_exit,
+    through,
     wired,
 )
 from ic.ledare.layout.geometry import Rect
@@ -134,9 +135,9 @@ class SolvingTest(unittest.TestCase):
         self.assertEqual(network.crossed(middle), [Rect(0, 0, 20000, 400)])
 
     def test_each_distinct_injection_is_solved_once(self) -> None:
-        """Vectors of currents into a net that repeat an earlier one are
-        solved once, and each maps to its column; two that differ by one
-        unit in the last place keep a column each."""
+        """Currents into a net that repeat an earlier column are solved once,
+        and each maps to its column; two that differ by one unit in the
+        last place keep a column each."""
         cell = Cell("wire")
         wired(
             cell,
@@ -146,21 +147,62 @@ class SolvingTest(unittest.TestCase):
         network = networks(cell, TECH)["a"]
         exit = pin_exit(network)
         (component,) = components(network)
-        into = injection(network, {0: MA})
-        nudged = injection(network, {0: np.nextafter(MA, 1.0)})
-        self.assertNotEqual(into.tobytes(), nudged.tobytes())
-        flows, kept, inverse = solve(
-            network,
-            component,
-            exit.nodes,
-            network.conductances(TECH, "typical"),
-            [into, nudged, into, 2 * into, nudged],
+        feeds = Feeds.of(network)
+        amperes = np.array(
+            [[MA, np.nextafter(MA, 1.0), MA, 2 * MA, np.nextafter(MA, 1.0)]]
+        )
+        factored = factor(
+            network, component, exit.nodes, network.conductances(TECH, "typical")
+        )
+        cuts, sections, kept, inverse = factored.currents(
+            feeds.nodes, feeds.shares @ amperes
         )
         self.assertEqual(kept, [0, 1, 3])
         self.assertEqual(list(inverse), [0, 1, 0, 2, 1])
-        self.assertEqual(flows.shape[1], 3)
-        self.assertNotEqual(flows[:, 0].tobytes(), flows[:, 1].tobytes())
-        np.testing.assert_allclose(flows[:, 2], 2 * flows[:, 0], rtol=1e-12)
+        self.assertEqual(sections.shape[1], 3)
+        potentials, _, _ = factored.potentials(feeds.nodes, feeds.shares @ amperes)
+        self.assertNotEqual(potentials[:, 0].tobytes(), potentials[:, 1].tobytes())
+        np.testing.assert_allclose(sections[:, 2], 2 * sections[:, 0], rtol=1e-12)
+        np.testing.assert_allclose(cuts[:, 2], 2 * cuts[:, 0], rtol=1e-12)
+
+    def test_the_readout_gives_each_edges_current(self) -> None:
+        """The currents through the cuts and the cross-sections that the
+        check reads from the nodes' potentials are those that every edge's
+        current gives them, within rounding (1e-12 of the 1 mA, where a
+        cross-section carries next to nothing), on a loop of m1 and m2
+        joined by via1s, at each set of resistances and at each exit."""
+        cell = Cell("loop")
+        region = loop(cell, 300, 800, "m2")
+        network = networks(cell, TECH)["a"]
+        feeds = Feeds.of(network)
+        (column,) = [k for k, r in enumerate(feeds.regions) if r == region]
+        (component,) = [c for c in components(network) if len(c) > 1]
+        for corner in ("typical", "high", "low"):
+            for exit in exits(network, component):
+                with self.subTest(corner=corner, exit=exit.name):
+                    edges = flows(network, TECH, corner, {region: MA}, exit)
+                    factored = factor(
+                        network,
+                        component,
+                        exit.nodes,
+                        network.conductances(TECH, corner),
+                    )
+                    cuts, sections, _, _ = factored.currents(
+                        feeds.nodes, feeds.shares[:, [column]] * MA
+                    )
+                    np.testing.assert_allclose(
+                        cuts[:, 0],
+                        edges[: len(network.cuts)],
+                        rtol=1e-12,
+                        atol=1e-12 * MA,
+                    )
+                    np.testing.assert_allclose(
+                        sections[:, 0],
+                        through(network, edges),
+                        rtol=1e-12,
+                        atol=1e-12 * MA,
+                    )
+                    self.assertTrue(np.any(np.abs(sections) > 0.1 * MA))
 
     def test_an_l_bend_and_a_t_junction_carry_their_arms_current(self) -> None:
         """An L of a 0.4 um arm and a 0.8 um one carries each arm's current
@@ -331,6 +373,21 @@ class NetworkCurrentsTest(unittest.TestCase):
         self.assertEqual(injection(network, {7: 4.0, 9: 1.0}).tolist(), [3.0, 0.0, 1.0])
         self.assertEqual(injection(network, {}).tolist(), [0.0, 0.0, 0.0])
 
+    def test_where_each_regions_current_enters(self) -> None:
+        """A region's current shared by its contacts' cuts, 3 and 1, and a
+        node that two regions' contacts share: what enters each node, by the
+        regions' shares, is what `injection` gives it."""
+        network = _network(
+            3, [(0, 1)], contacts={7: [(0, 3.0), (2, 1.0)], 9: [(2, 2.0)]}
+        )
+        feeds = Feeds.of(network)
+        self.assertEqual((feeds.nodes.tolist(), feeds.regions), ([0, 2], [7, 9]))
+        np.testing.assert_allclose(feeds.shares, [[0.75, 0.0], [0.25, 1.0]])
+        np.testing.assert_allclose(
+            feeds.shares @ np.array([4.0, 1.0]),
+            injection(network, {7: 4.0, 9: 1.0})[feeds.nodes],
+        )
+
     def test_the_pieces_of_a_network(self) -> None:
         network = _network(5, [(0, 1), (3, 2)])
         self.assertEqual(components(network), [{0, 1}, {2, 3}, {4}])
@@ -370,25 +427,27 @@ class NetworkCurrentsTest(unittest.TestCase):
             exits(broken, {0, 1})
 
     def test_each_edges_current_with_the_exit_at_0_v(self) -> None:
-        """A chain of 1 S and 2 S from node 0 to node 2, at 0 V: what enters
-        node 0 flows through both, what enters node 1 through the second
-        alone; an injection that another repeats, or that differs only at
+        """A chain of 1 S and 2 S from node 0 to node 2, at 0 V, its second
+        edge a cut: what enters node 0 flows through both, what enters node
+        1 through the second alone, which a cross-section across the first
+        reads; an injection that another repeats, or that differs only at
         the exit, is solved once; and the edges of another piece carry
         nothing."""
-        network = _network(5, [(0, 1), (1, 2), (3, 4)])
-        found, kept, inverse = solve(
-            network,
-            {0, 1, 2},
-            [2],
-            np.array([1.0, 2.0, 1.0]),
-            [
-                np.array([1.0, 0, 0, 0, 0]),
-                np.array([0, 1.0, 0, 0, 0]),
-                np.array([1.0, 0, 5.0, 0, 0]),
-            ],
+        network = _network(
+            5, [(1, 2), (0, 1), (3, 4)], cuts=1, crossing=[[1.0, 0.0], [0.0, 1.0]]
+        )
+        factored = factor(network, {0, 1, 2}, [2], np.array([2.0, 1.0, 1.0]))
+        cuts, sections, kept, inverse = factored.currents(
+            np.array([0, 1, 2], dtype=np.int64),
+            np.array([[1.0, 0.0, 1.0], [0.0, 1.0, 0.0], [0.0, 0.0, 5.0]]),
         )
         self.assertEqual((kept, inverse.tolist()), ([0, 1], [0, 1, 0]))
-        np.testing.assert_allclose(found, [[1, 0], [1, 1], [0, 0]])
+        np.testing.assert_allclose(cuts, [[1, 1]])
+        np.testing.assert_allclose(sections, [[1, 0], [0, 0]])
+        potentials, _, _ = factored.potentials(
+            np.array([0], dtype=np.int64), np.array([[1.0]])
+        )
+        np.testing.assert_allclose(potentials[:, 0], [1.5, 0.5])
 
     def test_the_current_through_each_cross_section(self) -> None:
         """Each cross-section's current, by its faces' signs, of the edges'

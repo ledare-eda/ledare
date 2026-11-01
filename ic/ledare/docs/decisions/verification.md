@@ -192,8 +192,9 @@ through `single_cpu_action`, reserving one CPU, with `LEDARE_WORKERS`,
 BLAS and OpenMP at one thread, which the tests got from `--test_env` and
 an action doesn't: numpy's BLAS took up to 31 threads outside a test
 (framework_feedback.md, !271). It reserves 512 MB, and the
-electromigration check's 1536, whose networks of a large layout's nets
-took up to 1103 MB (the current DAC's on sky130A). *Rejected:* a deadline
+electromigration check's 1024: the action's peak in Bazel's execution
+log, at most 553 MB over the 57 reports (the Miller OTA's on gf180mcuD,
+!333). *Rejected:* a deadline
 in the check's code (a loaded machine exceeds one that a quiet one meets,
 failing a build for the load, as "... have no deadline of their own" found
 of simulations); the programs capping their own threads (the environment
@@ -2214,21 +2215,25 @@ share, adds up to nothing at each state, within 0.1 % of the sum of the
 sizes of the devices' currents into it at that state, and so does what
 enters a piece of a net's metal that no pin leads out of, or the test
 fails: a numerical check that the simulated currents balance
-(`KCL_TOLERANCE`), not a design limit. A sparse LU factorization of each
-net's network gives each face's and cut's current at the descriptor's
-typical, high and low resistances, the worst kept, as loops split a
-current by the ratios that the process varies (the folded cascode's
-supplies; proposals/done/electromigration.md, "What it would find today");
-with the current leaving at each pin alone, at its middle and at either
-end of its shape, as far in as half its width, and at every pin joined
-at its middle, as a parent may join a strap anywhere and needn't join
-every pin. Each is a point, the cells that hold it joined, not every
-cell under the pin, which would short a strap that a pin covers, and a
-pin whose middle or ends aren't over its net's metal fails. A net
-without a pin draws what it is fed. A later state, set or exit names the
-worst only where its current is larger beyond rounding, so that in a
-tree the typical set is named. A cell that places others is measured
-flat (below).
+(`KCL_TOLERANCE`), not a design limit. What enters a net is taken by
+region, each region's share at the nodes of its contacts or plates
+(`Feeds`), not as a vector over every node for each state. A sparse LU
+factorization of each piece of a net's network, with an exit at 0 V, one
+for its DC states and its activities alike, gives its nodes' potentials,
+from which a sparse readout gives each cut's and cross-section's current,
+not every face's, at the descriptor's typical, high and low resistances,
+the worst kept, as loops split a current by the ratios that the process
+varies (the folded cascode's supplies;
+proposals/done/electromigration.md, "What it would find today"); with the
+current leaving at each pin alone, at its middle and at either end of its
+shape, as far in as half its width, and at every pin joined at its
+middle, as a parent may join a strap anywhere and needn't join every pin.
+Each is a point, the cells that hold it joined, not every cell under the
+pin, which would short a strap that a pin covers, and a pin whose middle
+or ends aren't over its net's metal fails. A net without a pin draws what
+it is fed. A later state, set or exit names the worst only where its
+current is larger beyond rounding, so that in a tree the typical set is
+named. A cell that places others is measured flat (below).
 *Rejected:* one grid for a net's metal on a layer, as before (every
 shape's edges crossed every piece, so that a child's figures moved with
 where its siblings stood: measure_test's oriented child's `vss` `m2`,
@@ -2265,7 +2270,13 @@ many, the Miller OTA's `vdd` `m1` as 21);
 Kirchhoff's law over a tree alone (the folded cascode's supplies have
 loops); Magic's `extresist` (its resistors have no widths, and it merges
 them); a poly shape as one node joining its contacts, as the probe made
-it (it could short two pieces of metal through a gate at 0 Ω).
+it (it could short two pieces of metal through a gate at 0 Ω); every
+face's current for every state, and what enters at each state as a
+vector over every node (the current DAC's check took 59 s and 1107 MB on
+sky130A, against 22 s and 431 MB);
+superposition over exits, one factorization for a piece at a set of
+resistances (exact where an exit is one node, not as plain where every
+pin is joined; factoring is 7 % of the folded cascode's time).
 
 **A switching block's wires are held over the period that each
 activity's transient ends with, through a 0 V source at each terminal of
@@ -2291,11 +2302,13 @@ the cell's wires; a capacitor's, its plates where they face each other
 enters, for each set of resistances and exit, gives every cross-section's
 and cut's current at every time as the regions' currents weighted, and
 each of the figures that the next entry holds is exact for currents
-linear between
-the transient's times (`over_period`); what a net carries is reported
-as the average over the period of the larger of what its regions let in
-and what they draw, which counts current that flows between its regions,
-as a bulk's back to its tap, beside what its pins carry. An activity's
+linear between the transient's times (`over_period`): the time averages
+over every condition's period by one product, and the rest a period at a
+time, a block of rows at a time, whose currents stay in the processor's
+caches (`over_periods`); what a net carries is reported as the average
+over the period of the larger of what its regions let in and what they
+draw, which counts current that flows between its regions, as a bulk's
+back to its tap, beside what its pins carry. An activity's
 currents balance, within
 `KCL_TOLERANCE`, at each time of the period, where no pin leads out, as
 a DC state's do.
@@ -2311,7 +2324,14 @@ the spec states how many come before it by the transient's stop time); a
 device's gate and bulk currents left out, as at DC (an internal net that
 joins drains to gates, a latch's, wouldn't balance, and the comparators'
 supplies would lose the junctions' charge); each bulk's current shared by
-every tap of its net (a far tap would carry what the near one does).
+every tap of its net (a far tap would carry what the near one does);
+every condition's currents over its period in one product, a block of
+rows at a time (its build was stopped after about 900 s on the folded
+cascode, at a load near 45, where main's took 158 s; likely, as each
+block read every condition's currents from memory again); the figures a
+period at a time over every row at once (2.1 s against 0.49 s on the
+folded cascode's largest call, likely as each of its temporaries was a
+fresh allocation the size of every row's currents).
 
 **A current that reverses is held as the PDK's source holds it, by the
 figures that the descriptor gives; on SKY130, which gives no

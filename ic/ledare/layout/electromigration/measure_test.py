@@ -419,6 +419,37 @@ class ActivityTest(unittest.TestCase):
     """An activity's currents, each wire held over its period to the
     figures that the PDK limits."""
 
+    def test_several_activities_each_its_own(self) -> None:
+        """Three activities through one wire, each with its own times and
+        currents, measured together, each in turn carrying the most: the
+        worst names it, at what it gives alone, so that each activity's
+        figures are its own."""
+        cell = Cell("wire")
+        wired(
+            cell,
+            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
+            [Rect(19000, 0, 20000, 400)],
+        )
+        steps = {"first": 5, "second": 7, "third": 4}
+        for largest in steps:
+            with self.subTest(largest=largest):
+                states = {}
+                for k, (name, count) in enumerate(steps.items()):
+                    times = np.linspace(0.0, 1.0, count)
+                    peak = 3.0 if name == largest else 1.0 + k / 2
+                    into = peak * MA * np.sin(np.pi * times)
+                    states[At(name, TT)] = Entering({0: into}, {0: np.abs(into)}, times)
+                report, problems = measure_entering(cell, TECH, 125, states)
+                self.assertEqual(problems, [])
+                worst = layer_of(report, "a", "m1").worst
+                alone, _ = measure_entering(
+                    cell, TECH, 125, {At(largest, TT): states[At(largest, TT)]}
+                )
+                self.assertEqual(worst.state, largest)
+                self.assertAlmostEqual(
+                    worst.value_ma, layer_of(alone, "a", "m1").worst.value_ma, places=12
+                )
+
     def test_a_wire_whose_current_reverses(self) -> None:
         """On gf180mcuD, 0.9 mA in for 0.4 of the period and 0.45 mA out
         for as long, through a 0.4 um wire to its pin: held to the
@@ -652,8 +683,8 @@ class PartsTest(unittest.TestCase):
         units_ = _Units.of(network)
         np.testing.assert_allclose(units_.per_section, [2500, 5000])
         np.testing.assert_allclose(units_.per_cut, [1000, 250])
-        sections, cuts = units_.signed(
-            network, np.array([[1e-3], [-1e-3], [1e-3], [-2e-3]])
+        sections, cuts = units_.scaled(
+            np.array([[1e-3], [-2e-3]]), np.array([[1e-3], [-1e-3]])
         )
         np.testing.assert_allclose(sections, [[2.5], [-10.0]])
         np.testing.assert_allclose(cuts, [[1.0], [-0.25]])

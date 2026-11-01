@@ -28,18 +28,17 @@ from ic.ledare.layout.electromigration.entering import (
 from ic.ledare.layout.electromigration.figures import (
     FIGURES,
     figure_limits,
-    over_period,
+    over_periods,
     period_carried,
 )
 from ic.ledare.layout.electromigration.mesh import MESH_ASPECT, MESH_SIZE
 from ic.ledare.layout.electromigration.network import Exit, Network, networks
 from ic.ledare.layout.electromigration.shapes import Flat
 from ic.ledare.layout.electromigration.solving import (
+    Feeds,
     components,
     exits,
-    injection,
-    solve,
-    through,
+    factor,
 )
 from ic.ledare.layout.electromigration.worst import Worst, layers, record
 from ic.ledare.layout.tech import RESISTANCES, Tech
@@ -54,9 +53,16 @@ from ic.ledare.layout.tech import RESISTANCES, Tech
 KCL_TOLERANCE = 1e-3
 
 
-def _at_rest(amperes: Mapping[int, Amperes]) -> dict[int, float]:
-    """What enters each region at a DC state, a number each."""
-    return {region: float(value) for region, value in amperes.items()}
+def _rested(
+    states: Sequence[Mapping[int, Amperes]], regions: Sequence[int]
+) -> npt.NDArray[np.float64]:
+    """What enters each of `regions` at each DC state of `states`, by
+    region, a row for each region and a column for each state."""
+    found = np.zeros((len(regions), len(states)))
+    for column, amperes in enumerate(states):
+        for row, region in enumerate(regions):
+            found[row, column] = float(amperes.get(region, 0.0))
+    return found
 
 
 def _unbalanced(left: Amperes, scale: Amperes) -> float | None:
@@ -169,16 +175,17 @@ def measure_entering(
         for i, layer in enumerate((*tech.wires, *(c.name for c in tech.rules.cuts)))
     }
     for net, network in built.items():
-        injected = {
-            at: injection(network, _at_rest(found.amperes)) for at, found in dc.items()
-        }
-        sizes = {
-            at: injection(network, _at_rest(found.gross)) for at, found in dc.items()
-        }
-        # The net's regions, where its devices' currents enter, and what
-        # enters each at each time of an activity's period, a row each.
-        regions = sorted(network.contacts)
-        index = {r: i for i, r in enumerate(regions)}
+        # Where the currents into the net's regions enter its nodes, a
+        # column for each region (`Feeds`), and what enters those nodes at
+        # each DC state, a column each: its devices' currents, and the sizes
+        # of the currents that make them up.
+        feeds = Feeds.of(network)
+        regions = feeds.regions
+        dc_ats = list(dc)
+        into = feeds.shares @ _rested([dc[at].amperes for at in dc_ats], regions)
+        sizes = feeds.shares @ _rested([dc[at].gross for at in dc_ats], regions)
+        # What enters each of the net's regions at each time of an
+        # activity's period, a row each.
         waves = {
             at: (
                 found.times,
@@ -193,10 +200,7 @@ def measure_entering(
         # an activity's period, with its most at any time; it counts what
         # flows between its regions, as a bulk's current back to its tap,
         # beside what its pins carry (`NetCurrent.amperes`).
-        steady = [
-            max(float(v[v > 0].sum()), float(-v[v < 0].sum()))
-            for v in injected.values()
-        ]
+        steady = [max(float(v[v > 0].sum()), float(-v[v < 0].sum())) for v in into.T]
         carried = [(c, c) for c in steady] + [
             period_carried(times, w) for times, w, _ in waves.values()
         ]
@@ -212,36 +216,37 @@ def measure_entering(
         worst = Worst.of(network)
         units = _Units.of(network)
         for component in components(network):
-            nodes = sorted(component)
-            vectors = {at: v for at, v in injected.items() if np.any(v[nodes])}
-            units_here = {
-                r: u
-                for r in regions
-                if np.any((u := injection(network, {r: 1.0}))[nodes])
-            }
-            share = {r: float(u[nodes].sum()) for r, u in units_here.items()}
+            # The nodes where current enters, of those on the piece; the DC
+            # states that let current into it, and its regions, by their
+            # columns.
+            member = np.zeros(network.nodes, dtype=bool)
+            member[list(component)] = True
+            on = member[feeds.nodes]
+            dc_here = [j for j in range(len(dc_ats)) if np.any(into[on, j])]
+            here = [k for k in range(len(regions)) if np.any(feeds.shares[on, k])]
+            share = {k: float(feeds.shares[on, k].sum()) for k in here}
             active = {
                 at: (times, w, gross)
                 for at, (times, w, gross) in waves.items()
-                if any(np.any(w[index[r]]) for r in units_here)
+                if any(np.any(w[k]) for k in here)
             }
-            if not vectors and not active:
+            if not dc_here and not active:
                 continue
             leaving = exits(network, component)
             if not leaving:
-                for at, v in vectors.items():
+                for j in dc_here:
                     left = _unbalanced(
-                        float(v[nodes].sum()), float(sizes[at][nodes].sum())
+                        float(into[on, j].sum()), float(sizes[on, j].sum())
                     )
                     if left is not None:
                         problems.append(
-                            f"{at.describe()}: {left * 1e6:.4g} uA enters a piece of "
-                            f"{net}'s metal that no pin leads out of"
+                            f"{dc_ats[j].describe()}: {left * 1e6:.4g} uA enters a "
+                            f"piece of {net}'s metal that no pin leads out of"
                         )
                 for at, (_, w, gross) in active.items():
                     left = _unbalanced(
-                        sum(share[r] * w[index[r]] for r in units_here),
-                        sum(share[r] * gross[index[r]] for r in units_here),
+                        sum(share[k] * w[k] for k in here),
+                        sum(share[k] * gross[k] for k in here),
                     )
                     if left is not None:
                         problems.append(
@@ -249,32 +254,28 @@ def measure_entering(
                             f"{net}'s metal that no pin leads out of, at its worst "
                             "time"
                         )
-                fed = [v for v in vectors.values()] + [
-                    units_here[r]
-                    for r in units_here
-                    if any(np.any(w[index[r]]) for _, w, _ in active.values())
+                switched = [
+                    k for k in here if any(np.any(w[k]) for _, w, _ in active.values())
                 ]
-                first = next(node for node in nodes if any(v[node] for v in fed))
+                fed = np.hstack([into[:, dc_here], feeds.shares[:, switched]])
+                first = int(feeds.nodes[on & np.any(fed != 0, axis=1)][0])
                 leaving = [
                     Exit(
                         (first,),
                         "no pin, so what enters it leaves through its other terminals",
                     )
                 ]
-            dc_ats = list(vectors)
-            here = list(units_here)
             for resistances in RESISTANCES:
                 conductances = network.conductances(tech, resistances)
                 for exit in leaving:
-                    if dc_ats:
-                        found, kept, _ = solve(
-                            network,
-                            component,
-                            exit.nodes,
-                            conductances,
-                            [vectors[at] for at in dc_ats],
+                    # One factorization solves the DC states and the
+                    # activities alike.
+                    factored = factor(network, component, exit.nodes, conductances)
+                    if dc_here:
+                        cuts, sections, kept, _ = factored.currents(
+                            feeds.nodes, into[:, dc_here]
                         )
-                        sections, cuts = units.signed(network, found)
+                        sections, cuts = units.scaled(sections, cuts)
                         # A state at a condition that repeats an earlier
                         # one's currents into the component puts nothing
                         # through it that the earlier one doesn't, which
@@ -286,28 +287,29 @@ def measure_entering(
                             section_limits[:, :1],
                             cut_limits[:, :1],
                             [
-                                (dc_ats[k], resistances, exit.name, FIGURES[0])
+                                (dc_ats[dc_here[k]], resistances, exit.name, FIGURES[0])
                                 for k in kept
                             ],
                         )
                     if active:
-                        found, _, inverse = solve(
-                            network,
-                            component,
-                            exit.nodes,
-                            conductances,
-                            [units_here[r] for r in here],
+                        cuts, sections, _, inverse = factored.currents(
+                            feeds.nodes, feeds.shares[:, here]
                         )
-                        # A column for each region, as `rows` takes them,
+                        # A column for each region, as `here` takes them,
                         # where two regions' units enter alike (none, where
                         # all of a region's contacts are on the exit).
-                        sections, cuts = units.signed(network, found[:, inverse])
-                        rows = [index[r] for r in here]
-                        for at, (times, w, _) in active.items():
+                        sections, cuts = units.scaled(
+                            sections[:, inverse], cuts[:, inverse]
+                        )
+                        found = over_periods(
+                            np.vstack([sections, cuts]),
+                            [(w[here], times) for times, w, _ in active.values()],
+                        )
+                        for at, figures in zip(active, found):
                             record(
                                 worst,
-                                over_period(sections, w[rows], times),
-                                over_period(cuts, w[rows], times),
+                                figures[: len(sections)],
+                                figures[len(sections) :],
                                 section_limits,
                                 cut_limits,
                                 [
@@ -326,8 +328,8 @@ def measure_entering(
 
 @dataclass(frozen=True)
 class _Units:
-    """What turns a net's edges' currents into what its cross-sections and
-    cuts are held to their limits by: mA per um of a cross-section's
+    """What turns the currents through a net's cross-sections and cuts into
+    what they are held to their limits by: mA per um of a cross-section's
     length, and mA per cut."""
 
     per_section: npt.NDArray[np.float64]
@@ -339,15 +341,13 @@ class _Units:
         cuts = np.array([cut.cuts for cut in network.cuts], dtype=float)
         return _Units(1e6 / lengths, 1e3 / np.maximum(cuts, 1))
 
-    def signed(
-        self, network: Network, flows: npt.NDArray[np.float64]
+    def scaled(
+        self, sections: npt.NDArray[np.float64], cuts: npt.NDArray[np.float64]
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """The currents through each cross-section, across its line, and
-        each cut, from below, in their units, of the edges' currents
-        `flows`, a column each."""
-        sections = through(network, flows) * self.per_section[:, None]
-        cuts = flows[: len(network.cuts)] * self.per_cut[:, None]
-        return sections, cuts
+        each cut, from below, in their units, of those in amperes, a row
+        each and a column for each state or region."""
+        return sections * self.per_section[:, None], cuts * self.per_cut[:, None]
 
 
 def _by_region(

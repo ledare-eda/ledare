@@ -629,6 +629,16 @@ history.
 
 ## Footguns
 
+- **Rounding renames a layer's tied worst** (!333). A layer's worst is the
+  cross-section or cut with the most of its limit, an exact maximum
+  (`worst.layers`), so a change in rounding names another of equal ones:
+  of 5,830 figures that !333 left within rounding, 261 worsts are named
+  elsewhere, 246 of them at 1 pA or more within 2.3e-12, the StrongARM's
+  `vss` `m2` on sky130A from y = 5.526 to 1.193 µm and the power switch's
+  `vvdd` `m1` on gf180mcuD from x = −6.0 to −9.2 µm. No table or listing
+  quotes a place, but a report's diff shows them. *Proposal:* take the
+  first cross-section within `_ROUNDING` of the most, as `record` does
+  among states.
 - **A testbench may place its block's module only once** (!285). The
   electromigration and voltage checks find the block under test in an
   activity's or a DC state's testbench by its module
@@ -1461,9 +1471,9 @@ history.
   edges, a via's enclosure, along their length: the networks of every
   block's 57 layouts have 3,444,598 nodes against 714,862 on main,
   current_mirror_ratio1's on gf180mcuD the most, 3,781 against 277, the
-  folded cascode's 483,640 against 57,754; the check's actions take 1910 s
-  over the 57 targets against 787 s, and up to 1103 MB. Without the split
-  by aspect the folded cascode's nets would have 115,927 nodes and the
+  folded cascode's 483,640 against 57,754; the check's actions take 797 s
+  over the 57 targets, and up to 553 MB (!333). Without the split by
+  aspect the folded cascode's nets would have 115,927 nodes and the
   current DAC's on sky130A 109,102 against 188,216, with the same
   cross-sections (the folded cascode's 23,748), which lie on grid lines
   alone. *Proposal:* no split by aspect, as `_lines` keeps every block
@@ -1860,12 +1870,14 @@ history.
   that ran and those that the cache served, for a description to quote.
 - **A comparator's sweep is its electromigration solve's** (!269). With
   its sessions shared, a StrongARM variant whose layout alone changes
-  still takes 57 s of its 68 on sky130A at four workers: its 60
-  transients take 16 s of wall time, and solving each net's networks over
-  every activity's period at the 75 conditions about 50 s, which a
-  variant's layout changes. *Proposal:* profile the solve over a period
-  (`figures.over_period`, `measure_layout`), which a sweep of a
-  comparator's wires repeats at every variant.
+  still took 57 s of its 68 on sky130A at four workers: its 60 transients
+  took 16 s of wall time, and solving each net's networks over every
+  activity's period at the 75 conditions about 50 s, which a variant's
+  layout changes. The StrongARM's report action on sky130A takes 56 s
+  (131 s before !333), and of the folded cascode's 44.6 s in process the
+  figures over the periods take 31 s (`figures.over_periods`). *Proposal:*
+  cut those figures further, as a sweep of a comparator's wires repeats
+  them at every variant.
 - **A sweep forks its workers from a process that may hold threads**
   (!269). `_check_in_pool` forks (`multiprocessing.get_context("fork")`),
   and a sweep test's process that has simulated with threads before warns
@@ -1996,18 +2008,18 @@ history.
   test's program is every test of its kind's.
 - **An activity's electromigration test grows with its period's times**
   (!271). The check takes each cross-section's current at every time of
-  the period (`figures.over_period`), so the folded cascode's slewing at
+  the period (`figures.over_periods`), so the folded cascode's slewing at
   the settling test's resolution, 2,000 times a period, ran past its
   test's 60 s, its check 7 min alone, where at a 200th of a phase, whose
-  figures were within 0.01, its test took 54 s, and 67 to 77 s among 447
-  tests at a load near 40; the comparators' six activities take 32 to
-  69 s, and four blocks stated their test medium
+  figures were within 0.01, its test took 54 s; the comparators' six
+  activities took 32 to 69 s, and four blocks stated their test medium
   (`electromigration_size`). Since !277 the check runs in a report action,
   which has no deadline, and its test only reads the report, so nothing
-  but Bazel's progress lines says that a check grew: the StrongARM's
-  took 31 and 45 s on a quiet machine.
-  *Proposal:* measure where the check's time goes over a period, and cut
-  it there, before more blocks declare activities.
+  but Bazel's progress lines says that a check grew. The folded cascode's
+  report action takes 68 s (159 s before !333), the StrongARM's on sky130A
+  56 s (131 s), the figures over the periods still the most of it for an
+  activity. *Proposal:* weigh the times a period takes against its
+  figures' accuracy before more blocks declare activities.
 
 - **No report gives each wire's figure by what drew it** (!272). An
   electromigration report keeps each layer's worst wire, and those over
@@ -2079,15 +2091,23 @@ history.
   the macros' other loading checks return their problems too, each
   tested so.
 - **The electromigration package's docstring, in its action's program,
-  says how its test judges** (!278). `__init__.py`, which every
-  `<block>_<pdk>_electromigration_plan_tool` loads, says what fails the
-  test and how a target opts out, naming `known_overcurrents` and
-  `no_electromigration_check`, so renaming them there would rerun every
-  block's electromigration plans and reports for a docstring; !278 left
-  them to step 2d-2, which reruns those programs anyway, as it did
-  spec.py's, requirements.py's and child.py's mentions. *Proposal:* that
-  paragraph in report.py's docstring, the test's, with `__init__.py`
-  naming it.
+  says how its test judges, and how the check computes** (!278, !333).
+  `__init__.py`, which every `<block>_<pdk>_electromigration_plan_tool`
+  loads, says what fails the test and how a target opts out, naming
+  `known_overcurrents` and `no_electromigration_check`, so renaming them
+  there would rerun every block's electromigration plans and reports for a
+  docstring; !278 left them to step 2d-2, which reruns those programs
+  anyway, as it did spec.py's, requirements.py's and child.py's mentions.
+  `__init__.py` is also in `:simulation`, which the voltage, resistor
+  current, preferred resistor current and high-voltage wells' programs
+  contain, so a change in how the check computes reruns those 228 reports
+  through its paragraph on the method: !333 left that paragraph as it was,
+  where network.py, solving.py and figures.py now say it again.
+  *Proposal:* that paragraph in report.py's docstring, the test's, with
+  `__init__.py` naming it; and, with the next change that reruns
+  `:simulation` anyway, the method's paragraph moved into network.py,
+  solving.py and figures.py, `__init__.py` keeping the check's idea and
+  its modules' order.
 - **No tool profiles drawing a block's layout** (!283). 5a's first tap
   distance, which the rows call each time they are placed, made seven
   framework tests time out (the current DAC's, the mirror bank's and the

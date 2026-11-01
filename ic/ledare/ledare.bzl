@@ -2543,9 +2543,9 @@ _POOL_CHECKS = {
         signoff = False,
         cells = True,
         children = True,
-        # Its networks of a large layout's nets, the current DAC's on
-        # sky130A, took 1103 MB, each cut's edges grid lines of its meshes.
-        memory = 1536,
+        # The action's peak in Bazel's execution log, at most 553 MB over
+        # the 57 reports (the Miller OTA's on gf180mcuD, !333).
+        memory = 1024,
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
         shortfalls = None,

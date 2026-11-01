@@ -3,12 +3,12 @@
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
 
-def _resources_1536m(_os, _inputs):
-    return {"cpu": 1, "memory": 1536}
+def _resources_1g(_os, _inputs):
+    return {"cpu": 1, "memory": 1024}
 
 # The memory that an action reserves, in MB, by what it states. Bazel takes
 # a resource set as a function of its own, defined at the top level.
-_MEMORY = {512: _resources, 1536: _resources_1536m}
+_MEMORY = {512: _resources, 1024: _resources_1g}
 
 _ENV = {
     "LEDARE_WORKERS": "1",
@@ -35,15 +35,16 @@ def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_mes
       use_default_shell_env: Whether to give it the default shell
         environment too, as genrules have, with the PATH in which the tools'
         wrappers find bash; `env` is merged over it.
-      memory: The memory that it reserves, in MB, 512 or 1536: the most
+      memory: The memory that it reserves, in MB, 512 or 1024: the most
         that such actions take, which the electromigration check's reports
-        (up to 1103 MB) need the larger of.
+        (at most 553 MB at their peaks in Bazel's execution log) need the
+        larger of.
     """
     for name in env:
         if name in _ENV:
             fail("single_cpu_action owns %s" % name)
     if memory not in _MEMORY:
-        fail("single_cpu_action reserves 512 or 1536 MB, not %r" % memory)
+        fail("single_cpu_action reserves 512 or 1024 MB, not %r" % memory)
     ctx.actions.run(
         executable = runner,
         arguments = args,

@@ -6,13 +6,17 @@ declares an activity, its input cycling into a load, and one that refuses
 both, a use's lifetime (testing.proto), and a layout whose net's current
 has no way out; and a chain of two of them, a block of blocks, with its
 layout. And what the package's tests share: cells of wires and contacted
-diffusion of their own, the inverter's currents, and its check."""
+diffusion of their own, the inverter's currents, and its check; and the
+references that the check's own computations are tested against, what
+enters each node (`injection`), each edge's current (`flows`) and each
+cross-section's of those (`through`)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
+import numpy.typing as npt
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
@@ -21,11 +25,12 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.network import Exit, Network
 from ic.ledare.layout.electromigration.report import Known, check
+from ic.ledare.layout.electromigration.solving import components, factor
 from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Layout, layout
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.tech import Resistances, Tech
 from ic.ledare.parameters_pb2 import Lifetime
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
@@ -240,6 +245,59 @@ def loop(cell: Cell, narrow: int, wide: int, wide_layer: str = "m1") -> int:
             cell.add("via1", Rect.centered(x, wide // 2, 260, 260), "a")
     cell.pin("a", "m1", Rect(22000, 0, 24000, height))
     return region
+
+
+def injection(
+    network: Network, entering: Mapping[int, float]
+) -> npt.NDArray[np.float64]:
+    """The current into each node of `network`, shared by the contacts of
+    each region from what enters it: a reference for `Feeds`."""
+    vector = np.zeros(network.nodes)
+    for region, amperes in entering.items():
+        contacts = network.contacts.get(region)
+        if not contacts:
+            continue
+        cuts = sum(c for _, c in contacts)
+        for node, c in contacts:
+            vector[node] += amperes * c / cuts
+    return vector
+
+
+def flows(
+    network: Network,
+    tech: Tech,
+    corner: Resistances,
+    into: Mapping[int, float],
+    exit: Exit,
+) -> npt.NDArray[np.float64]:
+    """Each edge's current, from a to b, in amperes, the cuts first, with
+    `into` entering the net's diffusion, tap and poly regions (`entering`)
+    and leaving at `exit`, at `corner`'s resistances: of each edge's
+    conductance and its ends' potentials, a reference for the cuts' and
+    cross-sections' currents that the check reads (`Factored.currents`)."""
+    component = next(c for c in components(network) if exit.nodes[0] in c)
+    conductances = network.conductances(tech, corner)
+    factored = factor(network, component, exit.nodes, conductances)
+    vector = injection(network, into)
+    every = np.arange(network.nodes, dtype=np.int64)
+    found, _, _ = factored.potentials(every, vector[:, None])
+    potentials = np.zeros(network.nodes)
+    potentials[factored.unknown] = found[:, 0]
+    inside = np.isin(network.a, list(component))
+    return np.where(
+        inside,
+        conductances * (potentials[network.a] - potentials[network.b]),
+        0.0,
+    )
+
+
+def through(network: Network, flow: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """The current through each cross-section of `network` (`sections`),
+    in amperes, across its line, of the edges' currents `flow`, a vector,
+    or a matrix of them, a column each: a reference for
+    `Factored.currents`."""
+    result: npt.NDArray[np.float64] = network.crossing @ flow[len(network.cuts) :]
+    return result
 
 
 def pin_exit(network: Network, which: str = "middle") -> Exit:
