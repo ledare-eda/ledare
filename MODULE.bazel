@@ -200,6 +200,8 @@ http_archive(
         "//tools/magic:extresist_resistor_heads.patch",
         "//tools/magic:mask_hints_of_the_top_cell.patch",
         "//tools/magic:antenna_from_each_gate.patch",
+        "//tools/magic:extresist_port_in_tile.patch",
+        "//tools/magic:ext2spice_small_values.patch",
     ],
     sha256 = "9c25516265babfee641cea785e79e1c0083aabd57b06d511c0d07e2de76f1112",
     strip_prefix = "magic-8.3.685",

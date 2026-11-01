@@ -154,7 +154,7 @@ via1s and !325's two cuts: cells of 3183 µm² on GF180MCU and 3054 µm²
 on SKY130. Layout compares them with the rows engine's, which it
 replaced. On today's GF180MCU layout, 4222 µm², the post-layout report
 gives the worst DNL as 0.000326 LSB and the driver energy per update as
-0.873 pJ.
+0.853 pJ.
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | --- | ---: | ---: | ---: |

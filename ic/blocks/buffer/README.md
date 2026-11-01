@@ -128,7 +128,7 @@ the inverter. Worst over corners, driving 100 fF:
 
 | `inverter_x3` | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Delay, the average of the rising and the falling one | 112 ps | 149 ps (limit 184.9) | 149 ps | 154 ps (limit 193) |
+| Delay, the average of the rising and the falling one | 112 ps | 148 ps (limit 184.9) | 149 ps | 154 ps (limit 193) |
 | Energy per cycle of the input | 354 fJ | 364 fJ (limit 648) | 1275 fJ | 1297 fJ (limit 2178) |
 | Area (the same after layout) | 29.8 µm² (limit 35.5) | | 46.3 µm² (limit 57.9) | |
 

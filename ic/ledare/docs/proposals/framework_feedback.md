@@ -713,24 +713,6 @@ history.
   *Proposal:* explain notes a run that the lowering draws at no length,
   or a landing beyond a bracket stands as near the rail's end as its
   orders let it.
-- **On sky130A, a full-height strap extracts more coupling with resistor
-  networks than without** (!230). `check_test`'s `STAGE`, two NMOS over
-  their tap with `g`'s pin a strap from the bottom edge to the top
-  (`@g↕`), extracted 0.80 fF from `g` to `s` with networks and 0.62 fF
-  without; Ledare's inverter fixture's `vdd` 0.90 against 0.80 fF to
-  `vss`. With `g`'s pin its column's top wire, both give 0.62 fF, and so
-  does the extraction without networks of `eda._flat`'s flattened copy,
-  so the labels aren't the cause; gf180mcuD agreed in every case until
-  two cuts by default made `y`'s strap two cuts (!325): with networks, `s`
-  to `y` extracted 7 % more on gf180mcuD and 6 % more on sky130A.
-  `check_test`'s capacitance test now draws those pins as their top wires
-  (`CHAIN`, whose comment has the numbers), and
-  `test_extraction_of_a_strap_pins_capacitance` pins the strap's ratio
-  between 1.1 and 1.5 on sky130A, so that it fails once the difference
-  is fixed, or if it grows. The inverter block's supplies are such
-  straps, so its post-layout netlist may count the difference too.
-  *Proposal:* find which of Magic's steps adds it, then fix it or record
-  it in decisions/verification.md.
 - **Where a pin stands on its net decides what lies in series, which only
   the spec after layout shows** (!213, !215). The voltage divider's draft
   with its tap's rail as `vss`'s pin passed DRC, LVS and the matching and

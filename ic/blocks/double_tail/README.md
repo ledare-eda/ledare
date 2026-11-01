@@ -411,13 +411,13 @@ Before and after layout, the worst over each test's conditions:
 | Residual at the next decision | 2.9 µV | 2.0 µV | 5.4 µV | 77 µV | 1 mV |
 | Outputs at the end of the reset | 0.16 mV | 0.18 mV | 0.72 mV | 1.11 mV | 5 % of the supply |
 | `fn`, `fp` at the end of the reset | 2.967 V | 2.967 V | 1.612 V | 1.589 V | 95 % of the supply |
-| Offset without mismatch | -0.03 mV | 0.58 mV | 0.08 mV | 0.09 mV | ±1 mV |
+| Offset without mismatch | -0.03 mV | 0.73 mV | 0.08 mV | 0.09 mV | ±1 mV |
 | 3-sigma offset (176 samples; its 95 % bound) | 18.7 mV (20.5) | 19.9 mV (21.8) | 22.2 mV (24.3) | 23.6 mV (25.9) | 30 mV |
 | Mean offset (magnitude; its 95 % bound) | 0.05 mV (0.83) | 0.36 mV (1.18) | 0.04 mV (0.96) | 0.04 mV (1.02) | 5 mV |
 | Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.98 µm | 4.02 µm | 300 µm |
 | Offset per current-factor gradient | 8.49 µV per %/mm | 9.80 µV per %/mm | 0.96 µV per %/mm | 0.92 µV per %/mm | 3 mV per %/mm |
 | Energy per decision | 2.48 pJ | 2.80 pJ | 1.042 pJ | 1.151 pJ | 3.69 pJ, 1.2625 pJ |
-| Weighted input coupling | 0 | 0.0251 fC | 0 | 0.0163 fC | 0.077 fC, 0.118 fC |
+| Weighted input coupling | 0 | 0.0251 fC | 0 | 0.0162 fC | 0.077 fC, 0.118 fC |
 | Width | 14.41 µm | | 9.16 µm | | 57.58 µm, 37.575 µm |
 | Area | 214.0 µm² | | 138.6 µm² | | 339 µm², 279 µm² |
 

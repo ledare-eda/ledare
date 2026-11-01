@@ -68,9 +68,11 @@ the capacitance Magic extracts for it" in
   `cscale` is 1).
 
 The network's RC delay, which decides whether a net gets one, still counts
-coupling as if it were to substrate. `//ic/ledare/layout:check_test_*` checks
+coupling as if it were to substrate. A net whose pin covers more than one
+tile, and the rounding of small values, still differed, which the last two
+patches below correct; with them, `//ic/ledare/layout:check_test_*` checks
 that every net has the same capacitances with its resistor network as
-without.
+without, a strap's pins among them.
 
 [`deterministic_extraction.patch`](deterministic_extraction.patch) makes
 extraction write the same files from the same layout in every run (upstream
@@ -199,6 +201,40 @@ has no such fix: `extflat/EFantenna.c` is the same in 8.3.689, its latest
 release. `//ic/ledare/layout/signoff:conformance_sky130A` checks that a
 least gate on a long `m1` wire, joined through stacked vias on `m3` to a
 larger gate that Magic visits first, is a violation.
+
+[`extresist_port_in_tile.patch`](extresist_port_in_tile.patch) keeps each
+node of a pin's network within its tile. A pin that covers more than one
+tile of its layer, as a strap does where a via's pad or a branch splits it,
+gets a node of its net's network in each, and `ResAddPortFunc` put every one
+at the pin's lower left corner, outside every tile that doesn't hold it. A
+tile shares its area, and so the net's capacitance to the substrate, among
+its nodes from their places, and a node outside its tile took a negative
+share; where a pin's nodes, one node of the netlist, added up to less than
+none, `ext2spice` left them out, and the net had more capacitance to the
+substrate with its network than without (see "A pin's nodes in its net's
+resistor network are within their tiles" in
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)).
+With the patch, each tile's node of a pin is at the point of the tile
+nearest the pin's corner, in `ResAddPortFunc` and, for labels,
+`ResAddLabelFunc`. `//ic/ledare/layout:check_test_*` checks that a strap's
+nodes are within it, none with negative capacitance, and that every net of
+the strap's layout keeps its capacitance with its network. Upstream Magic
+8.3.690 has the old code.
+
+[`ext2spice_small_values.patch`](ext2spice_small_values.patch) makes
+`ext2spice` write every value to six significant digits at least.
+`esSIvalue` writes a value in a unit with an SI prefix, with 5 decimals, so
+a capacitance of 1 to 10 aF kept 3 significant digits and one under 1 aF
+was written as 0; a network's nodes share out its net's capacitance to the
+substrate, many of them alike, so the rounding added up (see "Extracted
+capacitances are written to six significant digits at least" in
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)).
+With the patch, a value keeps 5 decimals but takes more where it needs them
+for 6 significant digits, one from 1e-21 up to 1e-18 is written in femto
+too, and one under 1e-21 is written as 0.
+`test_extraction_writes_capacitances_to_six_digits`
+(`//ic/ledare/layout:check_test_*`) checks it on a `.ext` file of its own.
+Upstream Magic 8.3.690 has the old code.
 
 ## Runtime files
 

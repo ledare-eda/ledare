@@ -27,7 +27,9 @@ second time; values are now written in the units they were read in. (This
 makes no difference for the open PDKs, whose cscale is 1.)
 
 Every net then has the same capacitances with resistance extraction as
-without.
+without, but a net whose pin covers more than one tile, and the rounding
+of small values, which extresist_port_in_tile.patch and
+ext2spice_small_values.patch correct.
 
 diff -ruN pa/extflat/EFbuild.c pb/extflat/EFbuild.c
 --- a/extflat/EFbuild.c

@@ -1,0 +1,53 @@
+Resistance extraction (extresist) keeps each node of a port within its tile.
+
+A port (a pin's label, with the rectangle of its pin shape) that covers
+more than one tile of its plane gets a node of its net's network in each
+of those tiles (resMakePortBreakpoints), at the port's location.
+ResAddPortFunc and ResAddLabelFunc set that location to the lower left
+corner of the port's rectangle for every tile alike, so it was outside
+every tile that doesn't hold the corner; they work out the tile's
+rectangle but didn't use it.  A tile's resistors and its nodes' areas are
+taken from its breakpoints: ResCalcNorthSouth gives the lowest one
+width * (y - BOTTOM(tile)), and ResCalcEastWest the leftmost one
+height * (x - LEFT(tile)), negative for a breakpoint outside the tile.  The
+network shares out the net's capacitance to the substrate by area, so a
+port's nodes could take negative capacitance, and their sum, which is one
+node of the netlist, less than none.  ext2spice writes no capacitor that
+isn't above its threshold, so it left that sum out: the net had that much
+more capacitance to the substrate with its network than without.  The
+resistors from such a node also spanned the length outside its tile.
+
+Now each tile's node of a port is at the point of the tile nearest the
+port's lower left corner, which is the corner where the tile holds it.
+Upstream Magic 8.3.690 has the old code.
+
+--- a/resis/ResMain.c
++++ b/resis/ResMain.c
+@@ -391,7 +391,16 @@
+     rp = (resPort *) mallocMagic((unsigned)(sizeof(resPort)));
+     rp->rp_nextPort = pX->portList;
+     rp->rp_bbox = connect->rc_rect;
++
++    /* A port over more than one tile gets a node in each, at this
++     * location: keep it within this tile, the point of the tile nearest
++     * the port's lower left corner, so that the tile's resistors and its
++     * nodes' areas, which share out the net's capacitance, are of the
++     * tile alone.  (The corner itself is outside every tile that doesn't
++     * hold it, and a node outside its tile took a negative area.)
++     */
+     rp->rp_loc = connect->rc_rect.r_ll;
++    GeoClipPoint(&rp->rp_loc, &rect);
+     rp->rp_connect = connect;
+     rp->rp_nodename = node->name;
+     pX->portList = rp;
+@@ -560,7 +569,10 @@
+     rp = (resPort *) mallocMagic((unsigned)(sizeof(resPort)));
+     rp->rp_nextPort = pX->portList;
+     rp->rp_bbox = label->lab_rect;
++
++    /* Within this tile, as for a port (see ResAddPortFunc). */
+     rp->rp_loc = label->lab_rect.r_ll;
++    GeoClipPoint(&rp->rp_loc, &rect);
+     rp->rp_connect = connect;
+     rp->rp_nodename = node->name;
+     pX->portList = rp;
