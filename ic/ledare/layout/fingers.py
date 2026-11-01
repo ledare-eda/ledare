@@ -235,6 +235,27 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     return found
 
 
+def channels(
+    shapes: Iterable[Shape], mosfets: Mapping[str, circuit_pb2.Mosfet]
+) -> list[tuple[str, Rect]]:
+    """The channels among a cell's own `shapes` that are each a finger of
+    one of `mosfets`, a module's, as `fingers` recognises them, with the
+    device of each, from the bottom left: before the cell is finished, as
+    a routing statement over matched devices' gates reads them (the rows'
+    dummies, which the cell reports once finished, and channels of no
+    device, or of several, are left out, which `fingers` names)."""
+    shapes = list(shapes)
+    polys = [s for s in shapes if s.layer == "poly" and s.net]
+    regions = [s for s in shapes if s.layer == "diff" and s.net]
+    found: list[tuple[str, Rect]] = []
+    for channel in (s.rect for s in shapes if s.layer == "diff" and not s.net):
+        recognised = _finger(channel, polys, regions, mosfets)
+        if not isinstance(recognised, str):
+            found.append((recognised[0], channel))
+    found.sort(key=lambda f: (f[1].y0, f[1].x0, f[0]))
+    return found
+
+
 def _cells(cell: Cell, path: str = "") -> Iterator[tuple[str, Cell]]:
     """`cell` and the cells placed in it, each with its path, as `Cell.flat`
     names it."""

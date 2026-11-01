@@ -38,12 +38,13 @@ def reversing(
     """``graph``, ``objects``, the layers of those that stand for some
     (``object_layers``) and the spaces of those that keep their own
     (``object_spaces``), with every name of a node, a segment, an object, a
-    correspondence, an access, a spacing and a width renamed so that the names sort in reverse;
-    pins keep their native sources."""
+    correspondence, an access, a spacing, a width and a statement of the
+    same metal renamed so that the names sort in reverse; pins keep their
+    native sources."""
     names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
     names |= set(objects) | {c.name for c in graph.correspondences}
     names |= {a.name for a in graph.accesses} | {s.name for s in graph.spacings}
-    names |= {w.name for w in graph.widths}
+    names |= {w.name for w in graph.widths} | {m.name for m in graph.same_metals}
     for order in graph.orders:
         names |= set(order.items)
     ordered = sorted(names)
@@ -90,6 +91,7 @@ def reversing(
         ),
         spacings=tuple(replace(s, name=new[s.name]) for s in graph.spacings),
         widths=tuple(replace(w, name=new[w.name]) for w in graph.widths),
+        same_metals=tuple(replace(m, name=new[m.name]) for m in graph.same_metals),
     )
     layers = {new[k]: v for k, v in (object_layers or {}).items()}
     spaces = {new[k]: v for k, v in (object_spaces or {}).items()}

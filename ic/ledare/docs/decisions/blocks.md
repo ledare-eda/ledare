@@ -2060,17 +2060,23 @@ by wire length against MB3's drain contact, cross its gate, and M0's, of
 24 fingers, is the supplies' and the ports' straps' near the axis. At
 0.5 µm they covered 24.0 % of MB3's gate area and 23.3 % of M0's, which
 passed by coincidence; at 0.56 µm MB3's gate grows away from that contact,
-under `bnc`'s column, 32.1 % against 21.3 %. The block lists it, with that
+under `bnc`'s column, 42.9 % against 21.3 %. The block lists it, with that
 reason. *Rejected:* a picture edit that keeps them within 1 % (a picture
 places a free column by orders and wire length, not by a distance;
 widening `bp`'s column moves `bnc`'s with it, 180 nm over MB3 either way,
-and the edit tool refuses to reorder the two); the tail's row reordered,
+and the edit tool refuses to reorder the two); the same metal kept off
+both (`same_metal("MB3", "M0", coverage="none")`, which the lowering
+refuses: the supplies' straps, 0.9 µm wide, fit between none of M0's
+gates); the tail's row reordered,
 `MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no `m3` over it, 0 % against
 21.3 %, the same cell, DRC and LVS clean); only the pair and the mirror
 lengthened (the rows' new widths move the columns, MB3 at 56 % against
-23.3 %); wider supply straps, for more of M0's area (untried: they move
-other groups' metal and the README's figures); listing MP.9 for the three
-groups instead (they lengthen with the spec met at no area).
+23.3 %); wider supply straps, for more of M0's area (tried on 2026-10-31:
+29.6 % at 1.43 µm, the widest that draws, for 3.8 % more area, where
+matching MB3 would take about 2.3 µm, extrapolated linearly from 0.9 and
+1.43 µm, the straps beyond the mirror's and the NMOS cascodes' drain
+accesses); listing MP.9 for the three groups
+instead (they lengthen with the spec met at no area).
 
 ## Preamplifier
 

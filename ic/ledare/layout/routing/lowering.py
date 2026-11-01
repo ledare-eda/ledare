@@ -1,6 +1,9 @@
 """Realize explicit routing on placed native terminals and obstacles.
 
-No topology, layer or obstacle-side search is performed here.
+No topology, layer or obstacle-side search is performed here, but for the
+side of a matched device's gate that a shape stands on where a statement of
+the same metal keeps the routing off the gates (graph.SameMetal), which the
+metric solve chooses as it chooses a coordinate.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from ic.ledare.layout import abutment, cut_room, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError
-from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.constraints import Constraints, Difference
 from ic.ledare.layout.routing.graph import (
     AccessBound,
     Boundary,
@@ -39,10 +42,12 @@ from ic.ledare.layout.routing.graph import (
     Width,
 )
 from ic.ledare.layout.routing.metric import (
+    CHOICE,
     Conflict,
     ConstraintError,
     FrameGap,
     Room,
+    Row,
     RowGap,
     UnspecifiedGeometry,
 )
@@ -51,13 +56,17 @@ from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.spacing import layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
+    COVERING,
+    SameMetal,
     Spaced,
     least_spacing,
     spaced,
     spacing_problem,
+    stated_problem,
     widened,
     width_problem,
 )
+from ic.ledare.layout.techniques import gates as techniques_gates
 from ic.ledare.pdk import pdk_pb2
 
 
@@ -1417,13 +1426,27 @@ def _lower(
                 access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
         return access_edges, access_bounds
 
+    # The same metal over matched devices' gates: every shape kept off
+    # their gates, on a side of each that the solve chooses.
+    gates, ruled_out = _kept_off(
+        layout,
+        graph,
+        constraints,
+        footprints,
+        base_shapes,
+        shape_rows,
+        shape_frames,
+        rows_at,
+    )
     made.append((constraints, len(constraints.added), bounds))
     if build_only:
         raise _Built()
+    if ruled_out is not None:
+        raise ConstraintError.of(ruled_out)
     access_edges, access_bounds = bounds(constraints)
     for edge in access_edges:
         constraints.add(*edge)
-    coordinates = constraints.solve()
+    coordinates = constraints.settle(constraints.solve())
     # Each footprint as drawn at the chosen coordinates, once: the fills and
     # the pairs below ask each of them hundreds of times on a large picture.
     # By identity, of the footprints in the list, which outlive the cache.
@@ -1655,6 +1678,7 @@ def _lower(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
     )
+    _check_kept_off(gates, drawn)
     for _, shape in drawn:
         layout.add(shape.layer, shape.rect, shape.net)
     # The wires that may meet a neighbour's at an edge where the cell abuts
@@ -1689,7 +1713,11 @@ def _lower(
                     layout._meeting.append((side, shape))
     # And the spacings and widths, which finish checks in the drawn cell.
     layout._keep_routed_spacings(
-        [*kept, *(widened(w.nets, w.nm, w.layers) for w in graph.widths)]
+        [
+            *kept,
+            *(widened(w.nets, w.nm, w.layers) for w in graph.widths),
+            *(SameMetal(m.members, m.coverage) for m in graph.same_metals),
+        ]
     )
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
@@ -1699,6 +1727,468 @@ def _lower(
         tuple(access_bounds),
         layout.native_rows,
     )
+
+
+@dataclass(frozen=True)
+class _Gate:
+    """A matched device's gate that a statement of the same metal keeps
+    the routing off: the statement, the member, its channel, and the
+    channel as a footprint that moves with its row and frame."""
+
+    statement: str
+    member: str
+    channel: Rect
+    at: Footprint
+
+
+def _kept_off(
+    layout: Layout,
+    graph: Graph,
+    constraints: Constraints,
+    footprints: Sequence[Footprint],
+    base_shapes: Sequence[Shape],
+    shape_rows: Mapping[Shape, str],
+    shape_frames: Mapping[Shape, str],
+    rows_at: Mapping[str, int],
+) -> tuple[list[_Gate], Conflict | None]:
+    """The gates that ``graph``'s statements of the same metal keep its
+    metal off, coverage "none": each of the members' channels among the
+    shapes drawn before the routing (``techniques.gates``), moving with its
+    row and frame; and ``constraints`` that keep each of ``footprints`` on
+    a conductor that the matching test reads (``techniques.COVERING``) off
+    them, where the differences don't already. The gates of one extent in
+    y, of one row, are a band, from left to right. A footprint that the
+    differences hold across a band in y, as a column over its row, stands
+    in one of the places beside its gates or between two of them where it
+    fits; one that they hold across it in x, as a track along it, below
+    or above it; any other on one side of each gate, left, right, below or
+    above. The metric solve chooses (``Constraints.one_of``), as it
+    chooses coordinates. With them, the conflict of a choice whose every
+    option the other constraints' differences rule out, if one is."""
+    statements = graph.same_metals
+    if not statements:
+        return [], None
+    names = [m.name for m in statements]
+    mosfets = layout._mosfets()
+    gates: list[_Gate] = []
+    for m in statements:
+        if not m.name or m.name.startswith("$") or names.count(m.name) > 1:
+            raise LayoutError(
+                f"same_metal {m.name!r}: statements of the same metal need "
+                "unique, nonempty names without a $ prefix"
+            )
+        statement = SameMetal(m.members, m.coverage)
+        wrong = stated_problem(statement) or layout._same_metal_problem(statement)
+        if wrong:
+            raise LayoutError(f"same_metal {m.name}: {wrong}")
+        held = techniques_gates(base_shapes, statement, mosfets)
+        short = [
+            f"{member} has {len(channels)} of its "
+            f"{mosfets[member].fingers * mosfets[member].multiplier} fingers"
+            for member, channels in held.items()
+            if len(channels) != mosfets[member].fingers * mosfets[member].multiplier
+        ]
+        if short:
+            raise LayoutError(
+                f"same_metal {m.name}: {'; '.join(short)} drawn before the "
+                "routing, whose gates it would keep its metal off"
+            )
+        for member, channels in held.items():
+            for rect in channels:
+                shape = Shape("diff", rect, "")
+                row, frame = shape_rows.get(shape), shape_frames.get(shape)
+                up = rows_at.get(row, 0) if row else 0
+                across = rows_at.get(frame, 0) if frame else 0
+                at = Footprint(
+                    f"{member}'s gate",
+                    "diff",
+                    "",
+                    Expr(frame or "$zero", rect.x0 - across),
+                    Expr(row or "$zero", rect.y0 - up),
+                    Expr(frame or "$zero", rect.x1 - across),
+                    Expr(row or "$zero", rect.y1 - up),
+                )
+                gates.append(_Gate(m.name, member, rect, at))
+    if not gates:
+        return [], None
+    try:
+        constraints.check_differences()
+    except ConstraintError:
+        # The solve reports the contradiction; nothing can be proven.
+        return gates, None
+    bands: dict[tuple[object, ...], list[_Gate]] = {}
+    for gate in gates:
+        a = gate.at
+        key = (gate.statement, a.y0, a.y1, a.x0.variable)
+        bands.setdefault(key, []).append(gate)
+    for band in bands.values():
+        band.sort(key=lambda g: (g.at.x0.offset, g.member))
+    # More than any distance between two coordinates of the solve: the
+    # drawing's extent, twice round, and 0.1 mm.
+    box = Rect.bounding(s.rect for s in base_shapes)
+    big = 2 * (box.width + box.height) + 100_000
+    pending: list[tuple[list[tuple[Difference, ...]], str, str]] = []
+    for f in footprints:
+        if f.layer not in COVERING:
+            continue
+        what = f"{f.owner} ({f.layer}, {f.net})"
+        for band in bands.values():
+            first, last = band[0].at, band[-1].at
+            statement = band[0].statement
+            if any(
+                constraints.holds(*_before(low, high))
+                for low, high in (
+                    (f.x1, first.x0),
+                    (last.x1, f.x0),
+                    (f.y1, first.y0),
+                    (first.y1, f.y0),
+                )
+            ):
+                continue
+            across_y = constraints.holds(*_before(f.y0, first.y0)) and (
+                constraints.holds(*_before(first.y1, f.y1))
+            )
+            across_x = constraints.holds(*_before(f.x0, first.x0)) and (
+                constraints.holds(*_before(last.x1, f.x1))
+            )
+            wide = f.x1.offset - f.x0.offset if f.x0.variable == f.x1.variable else None
+            choices: list[tuple[list[tuple[Difference, ...]], str]] = []
+            if across_y:
+                options: list[tuple[Difference, ...]] = [
+                    (
+                        _difference(
+                            f.x1, first.x0, f"{what} left of {_gate_named(band[0])}"
+                        ),
+                    )
+                ]
+                narrow = 0
+                for g, h in pairwise(band):
+                    room = h.at.x0.offset - g.at.x1.offset
+                    if wide is not None and room < wide:
+                        narrow += 1
+                        continue
+                    options.append(
+                        (
+                            _difference(
+                                g.at.x1, f.x0, f"{what} right of {_gate_named(g)}"
+                            ),
+                            _difference(
+                                f.x1, h.at.x0, f"{what} left of {_gate_named(h)}"
+                            ),
+                        )
+                    )
+                options.append(
+                    (
+                        _difference(
+                            last.x1, f.x0, f"{what} right of {_gate_named(band[-1])}"
+                        ),
+                    )
+                )
+                fits = (
+                    f", {narrow} of the gaps between them narrower than it"
+                    if narrow
+                    else ""
+                )
+                choices.append(
+                    (
+                        options,
+                        f"{statement}: {what}, across the gates of "
+                        f"{_listed_members(band)} from y = {_um(band[0].channel.y0)} "
+                        f"to {_um(band[0].channel.y1)} um, beside them or between "
+                        f"two where it fits{fits}",
+                    )
+                )
+            elif across_x:
+                choices.append(
+                    (
+                        [
+                            (
+                                _difference(
+                                    f.y1,
+                                    first.y0,
+                                    f"{what} below {_listed_members(band)}'s gates",
+                                ),
+                            ),
+                            (
+                                _difference(
+                                    first.y1,
+                                    f.y0,
+                                    f"{what} above {_listed_members(band)}'s gates",
+                                ),
+                            ),
+                        ],
+                        f"{statement}: {what}, along the gates of "
+                        f"{_listed_members(band)} from x = {_um(band[0].channel.x0)} "
+                        f"to {_um(band[-1].channel.x1)} um, below or above them",
+                    )
+                )
+            else:
+                for g in band:
+                    c = g.at
+                    sides = (
+                        (f.x1, c.x0, "left of"),
+                        (c.x1, f.x0, "right of"),
+                        (f.y1, c.y0, "below"),
+                        (c.y1, f.y0, "above"),
+                    )
+                    if any(
+                        constraints.holds(*_before(low, high)) for low, high, _ in sides
+                    ):
+                        continue
+                    choices.append(
+                        (
+                            [
+                                (
+                                    _difference(
+                                        low, high, f"{what} {word} {_gate_named(g)}"
+                                    ),
+                                )
+                                for low, high, word in sides
+                            ],
+                            f"{statement}: {what} off {_gate_named(g)}, on one "
+                            "of its sides",
+                        )
+                    )
+            pending += [(options, reason, f.owner) for options, reason in choices]
+    placed = layout.native_rows
+    framed = placed is not None and bool(placed.frames)
+    pruned, conflict = _propagated(constraints, pending, framed)
+    # Each choice with the options that the others leave it, as the rows
+    # are placed; replayed whole (Constraints.freed), for the room between
+    # the rows, where the rows move. Where one can't hold, each is stated
+    # whole, as the error asks for that room.
+    for k, (options, reason, owner) in enumerate(pending):
+        left = None if conflict is not None else pruned[k]
+        if left is not None and len(left) < len(options):
+            out = len(options) - len(left)
+            reason += (
+                f" ({out} of its {len(options)} places ruled out by the others "
+                "as the rows stand)"
+            )
+        constraints.one_of(str(k), options, reason, (owner,), big, left)
+    return gates, conflict
+
+
+# A choice of the same metal's, before it is stated: its options, its
+# reason and the routing object that it keeps off a gate.
+_Pending = tuple[list[tuple[Difference, ...]], str, str]
+
+
+def _propagated(
+    constraints: Constraints, pending: Sequence[_Pending], framed: bool
+) -> tuple[list[list[int]], Conflict | None]:
+    """The options of each of ``pending``'s choices that the differences
+    leave, by index, and the conflict of a choice that they leave none, if
+    one is: an option is ruled out where the differences rule one of its
+    differences out (the greatest that they let its ``b - a`` be is less
+    than its distance), and a choice left one option takes it, whose
+    differences then rule out others', in rounds, as a unit propagates in
+    a satisfiability solver, until none changes. The conflict shows each
+    choice that it takes from, with each option's rows and what rules each
+    out, through the options that the choices before it were left; one that
+    relates nothing across the rows first, as frames stand (``framed``)."""
+    if not pending:
+        return [], None
+    rounds = _Rounds(constraints, pending)
+    alive = [list(range(len(options))) for options, _, _ in pending]
+    while True:
+        scratch = rounds.closure(rounds.count)
+        new: list[int] = []
+        stuck: list[int] = []
+        for k, (options, _, _) in enumerate(pending):
+            if k in rounds.taken:
+                continue
+            for i in alive[k]:
+                if _ruled_out(scratch, options[i]):
+                    rounds.ruled[(k, i)] = rounds.count
+            alive[k] = [i for i in alive[k] if (k, i) not in rounds.ruled]
+            if not alive[k]:
+                stuck.append(k)
+            elif len(alive[k]) == 1:
+                new.append(k)
+        if stuck:
+            # Of the choices that can't hold, the first whose conflict
+            # relates nothing across the rows (across_rows), which no gap
+            # between them changes, else the first.
+            found = [rounds.explained(k) for k in stuck]
+            return alive, next(
+                (c for c in found if not across_rows(c, framed)), found[0]
+            )
+        if not new:
+            return alive, None
+        rounds.take({k: alive[k][0] for k in new})
+        try:
+            rounds.closure(rounds.count).check_differences()
+        except ConstraintError as error:
+            assert error.conflict is not None
+            return alive, rounds.explained(None, error.conflict)
+
+
+class _Rounds:
+    """The rounds in which ``_propagated`` rules choices' options out and
+    takes the one option that a choice is left: what rules an option out
+    in a round is the differences and the options taken before it, which
+    explain each other in the order taken, never in a circle."""
+
+    def __init__(self, constraints: Constraints, pending: Sequence[_Pending]) -> None:
+        self.constraints = constraints
+        self.pending = pending
+        # How many rounds have taken options.
+        self.count = 0
+        # The option that each choice took, and the round that it took
+        # it in.
+        self.taken: dict[int, tuple[int, int]] = {}
+        # The round in which each option was ruled out, by choice and
+        # option.
+        self.ruled: dict[tuple[int, int], int] = {}
+        # The choice whose option adds each difference, as the edges
+        # state it.
+        self.by_edge: dict[tuple[str, str, int, str], int] = {}
+        self._closures: dict[int, Constraints] = {}
+
+    def take(self, chosen: Mapping[int, int]) -> None:
+        """Each of ``chosen``'s choices takes its option, in this round,
+        and the next round begins."""
+        grid = self.constraints.grid
+        for k, option in chosen.items():
+            self.taken[k] = (option, self.count)
+            for a, b, distance, why, _ in self.pending[k][0][option]:
+                a, b, units = self.constraints.unpinned(a, b, distance)
+                self.by_edge[(a, b, units * grid, why)] = k
+        self.count += 1
+
+    def closure(self, upto: int) -> Constraints:
+        """The differences with the options taken in the rounds before
+        ``upto``."""
+        found = self._closures.get(upto)
+        if found is None:
+            found = self.constraints.freed([])
+            for k, (option, r) in self.taken.items():
+                if r < upto:
+                    for a, b, distance, why, of in self.pending[k][0][option]:
+                        found.add(a, b, distance, why, of)
+            self._closures[upto] = found
+        return found
+
+    def explained(self, last: int | None, cycle: Conflict | None = None) -> Conflict:
+        """The conflict that propagating the choices found: the choice
+        ``last``, which none of its options can hold, or a ``cycle`` of
+        differences through options that choices took; with each choice
+        that it takes from, its rows as ``Constraints.one_of`` states them,
+        its binaries shown as the relations that they state, and for each
+        option ruled out the longest path of differences that rules it out
+        in the round that ruled it out."""
+        grid = self.constraints.grid
+        rows: list[Row] = []
+        shown: set[int] = set()
+        todo: list[int] = [] if last is None else [last]
+        if cycle is not None:
+            for row in cycle.rows:
+                after = next((n for n, k in row.terms if k > 0), "$zero")
+                before = next((n for n, k in row.terms if k < 0), "$zero")
+                k = self.by_edge.get((before, after, row.lower * grid, row.reason))
+                if k is not None:
+                    todo.append(k)
+                else:
+                    rows.append(row)
+        while todo:
+            k = todo.pop(0)
+            if k in shown:
+                continue
+            shown.add(k)
+            options, reason, owner = self.pending[k]
+            binaries = [f"{CHOICE}{k}.{i}" for i in range(len(options))]
+            for i, option in enumerate(options):
+                for a, b, distance, why, of in option:
+                    a, b, units = self.constraints.unpinned(a, b, distance)
+                    terms = _at_zero(((b, 1), (a, -1), (binaries[i], -1)))
+                    rows.append(Row(terms, units - 1, None, why, of))
+                r = self.ruled.get((k, i))
+                if r is None:
+                    continue
+                closure = self.closure(r)
+                a, b, _ = next(
+                    self.constraints.unpinned(a, b, distance)
+                    for a, b, distance, _, _ in option
+                    if (high := closure.between(a, b)[1]) is not None
+                    and high < distance
+                )
+                for edge in closure.path(b, a):
+                    key = (edge.before, edge.after, edge.distance, edge.reason)
+                    j = self.by_edge.get(key)
+                    if j is not None:
+                        todo.append(j)
+                        continue
+                    terms = _at_zero(((edge.after, 1), (edge.before, -1)))
+                    rows.append(
+                        Row(terms, edge.distance // grid, None, edge.reason, edge.names)
+                    )
+            rows.append(Row(tuple((b, 1) for b in binaries), 1, None, reason, (owner,)))
+        unique = list(dict.fromkeys(rows))
+        return Conflict(
+            tuple(unique), grid, None, len(self.constraints.edges), chooses=True
+        )
+
+
+def _ruled_out(constraints: Constraints, option: Sequence[Difference]) -> bool:
+    """Whether the differences rule ``option`` out: the greatest that they
+    let one of its differences' ``b - a`` be is less than its distance."""
+    for a, b, distance, _, _ in option:
+        _, high = constraints.between(a, b)
+        if high is not None and high < distance:
+            return True
+    return False
+
+
+def _at_zero(terms: Sequence[tuple[str, int]]) -> tuple[tuple[str, int], ...]:
+    """``terms`` without the origin, which is 0."""
+    return tuple((n, k) for n, k in terms if n != "$zero")
+
+
+def _before(low: Expr, high: Expr) -> tuple[str, str, int]:
+    """``high >= low`` as a difference ``b >= a + distance``: a, b and the
+    distance."""
+    return low.variable, high.variable, low.offset - high.offset
+
+
+def _difference(low: Expr, high: Expr, reason: str) -> Difference:
+    """``high >= low``, with ``reason``, a difference of a choice's option,
+    which names the routing object that its reason begins with."""
+    a, b, distance = _before(low, high)
+    return a, b, distance, reason, (reason.split(" ", 1)[0],)
+
+
+def _gate_named(gate: _Gate) -> str:
+    """A gate as a constraint's reason names it."""
+    c = gate.channel
+    return f"{gate.member}'s gate at x = {_um(c.x0)} to {_um(c.x1)} um"
+
+
+def _listed_members(band: Sequence[_Gate]) -> str:
+    """The members whose gates ``band`` holds, in its order, as a reason
+    lists them: ``M1``, ``M1 and M2``, ``M1, M0 and M2``."""
+    members = list(dict.fromkeys(g.member for g in band))
+    if len(members) == 1:
+        return members[0]
+    return f"{', '.join(members[:-1])} and {members[-1]}"
+
+
+def _check_kept_off(gates: Sequence[_Gate], drawn: Sequence[tuple[str, Shape]]) -> None:
+    """Refuse what the lowering draws over a gate that a statement of the
+    same metal keeps its metal off: a fill that it draws after its solve,
+    at the chosen coordinates, which the solve doesn't place."""
+    for owner, shape in drawn:
+        if shape.layer not in COVERING:
+            continue
+        for gate in gates:
+            if shape.rect.overlaps(gate.channel):
+                raise LayoutError(
+                    f"{gate.statement}: {owner} ({shape.layer}, {shape.net}) at "
+                    f"{shape.rect} stands over {gate.member}'s gate at "
+                    f"{gate.channel}, though the solve kept the routing off it: "
+                    "the lowering draws it after the solve, at the chosen "
+                    "coordinates"
+                )
 
 
 def _anchored(
@@ -1889,18 +2379,26 @@ def _room(
     between frames ``NativeRows.frames_free``) stay as they are."""
     if placed is None or conflict is None or len(placed.rows) < 2:
         return None
-    # Where frames stand side by side, x relates them across the frames.
-    across = ("$left", "$right") if placed.frames else ()
-    if not any(
+    if not across_rows(conflict, bool(placed.frames)):
+        return None
+    return _lowest_room(constraints, given, bounds, placed, hold=hold)
+
+
+def across_rows(conflict: Conflict, framed: bool) -> bool:
+    """Whether ``conflict`` relates coordinates across native rows, which
+    the gaps between them change: a y, or the cell's top or bottom edge;
+    and where frames stand side by side (``framed``), an x, or the cell's
+    left or right edge, which relate them across the frames. A conflict
+    that relates none can't hold whatever the gaps."""
+    across = ("$left", "$right") if framed else ()
+    return any(
         name.endswith(".y")
         or name in ("$top", "$bottom")
-        or (across and name.endswith(".x"))
+        or (framed and name.endswith(".x"))
         or name in across
         for row in conflict.rows
         for name, _ in row.terms
-    ):
-        return None
-    return _lowest_room(constraints, given, bounds, placed, hold=hold)
+    )
 
 
 def _lowest_room(

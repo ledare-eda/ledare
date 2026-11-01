@@ -25,7 +25,13 @@ from ic.ledare.layout.routing.authoring import (
     Via,
     Wire,
 )
-from ic.ledare.layout.routing.graph import Correspondence, Pin, Segment, Spacing
+from ic.ledare.layout.routing.graph import (
+    Correspondence,
+    Pin,
+    SameMetal,
+    Segment,
+    Spacing,
+)
 from ic.ledare.layout.routing.graph import Via as GraphVia
 from ic.ledare.layout.routing.lowering import Unproven
 from ic.ledare.layout.routing.transforms import transformed_side
@@ -132,6 +138,32 @@ class NamedTest(unittest.TestCase):
                 self.assertRaisesRegex(LayoutError, f"link: spacing wrong: {message}"),
             ):
                 Design("link").spacing("wrong", a, b, times=times)
+
+    def test_a_statement_of_the_same_metal_names_a_group_and_survives_replay(
+        self,
+    ) -> None:
+        d = Design("link")
+        stated = d.same_metal("off", ("M1", "M2"), coverage="none")
+        self.assertEqual(stated.members, ("M1", "M2"))
+        source = d.finish()
+        self.assertEqual(
+            source.graph().same_metals, (SameMetal("off", ("M1", "M2"), "none"),)
+        )
+        namespace: dict[str, object] = {}
+        exec(source.python(), namespace)
+        replay = cast(Callable[[], Routing], namespace["build"])()
+        self.assertEqual(source.graph(), replay.graph())
+        for members, coverage, message in (
+            (("M1",), "none", "at least two devices"),
+            (("M1", "M2"), "equal", "equal coverage isn't built yet"),
+        ):
+            with (
+                self.subTest(members=members, coverage=coverage),
+                self.assertRaisesRegex(
+                    LayoutError, f"link: same_metal wrong: .*{message}"
+                ),
+            ):
+                Design("link").same_metal("wrong", members, coverage=coverage)
 
     def test_a_landing_stands_on_its_collectors_track_and_survives_replay(
         self,

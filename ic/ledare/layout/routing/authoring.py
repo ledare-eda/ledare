@@ -19,7 +19,12 @@ from ic.ledare.layout.routing.transforms import (
     transformed,
     transformed_side,
 )
-from ic.ledare.layout.techniques import given_layers, spacing_problem, width_problem
+from ic.ledare.layout.techniques import (
+    given_layers,
+    same_metal_problem,
+    spacing_problem,
+    width_problem,
+)
 
 Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
 # The side that a native contact's escape leaves it on.
@@ -227,6 +232,15 @@ class Width(Named):
 
 
 @dataclass(frozen=True, eq=False)
+class SameMetal(Named):
+    """The same metal over matched devices' gates, by ``coverage``
+    (graph.SameMetal)."""
+
+    members: tuple[str, ...]
+    coverage: str
+
+
+@dataclass(frozen=True, eq=False)
 class Export(Named):
     """A module port's pin: a wire's drawn shape, or a native terminal's
     window; with ``run``, the shape of the whole straight run that the wire
@@ -288,6 +302,7 @@ class Routing:
         accesses: list[core.NativeAccess] = []
         spacings: list[core.Spacing] = []
         widths: list[core.Width] = []
+        same_metals: list[core.SameMetal] = []
         for n in objects:
             if isinstance(n, Access):
                 accesses.append(
@@ -353,6 +368,8 @@ class Routing:
                 spacings.append(core.Spacing(n.name, n.a, n.b, n.times))
             elif isinstance(n, Width):
                 widths.append(core.Width(n.name, n.nets, n.nm, n.layers))
+            elif isinstance(n, SameMetal):
+                same_metals.append(core.SameMetal(n.name, n.members, n.coverage))
         return core.Graph(
             tuple(nodes),
             tuple(wires),
@@ -362,6 +379,7 @@ class Routing:
             tuple(accesses),
             tuple(spacings),
             tuple(widths),
+            tuple(same_metals),
         )
 
     def python(self) -> str:
@@ -457,6 +475,8 @@ class Routing:
                 call = f"spacing({args}, {n.a!r}, {n.b!r}, times={n.times!r})"
             elif isinstance(n, Width):
                 call = f"width({args}, {n.nets!r}, {n.nm!r})"
+            elif isinstance(n, SameMetal):
+                call = f"same_metal({args}, {n.members!r}, coverage={n.coverage!r})"
             else:
                 raise LayoutError(f"unsupported definition {n}")
             refs[n] = variable
@@ -969,6 +989,24 @@ class Design:
         if wrong:
             raise LayoutError(f"{self.name}: width {name}: {wrong}")
         return self._add(Width(name, stated, nm, on))
+
+    def same_metal(
+        self, name: str, members: Sequence[str], *, coverage: str
+    ) -> SameMetal:
+        """Keep the same metal over the gates of matched devices
+        ``members``, a group of the module's that asks for it, by
+        ``coverage``: "none", no metal of any net over any member's gate,
+        on any conductor that the matching test reads. The lowering keeps
+        every shape that it draws off the members' gates, as constraints of
+        its solve, each shape on a side of each gate that the solve
+        chooses, as it chooses coordinates; where no side can hold, it
+        raises ConstraintError with their conflict. finish checks the drawn
+        cell, the rows' own metal and what is drawn after the routing too."""
+        stated = tuple(members)
+        wrong = same_metal_problem(stated, coverage)
+        if wrong:
+            raise LayoutError(f"{self.name}: same_metal {name}: {wrong}")
+        return self._add(SameMetal(name, stated, coverage))
 
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))

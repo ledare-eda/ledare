@@ -6,8 +6,10 @@ ground's; ``clear(*rows)``, rows over which no other net's metal is drawn;
 which the lowering keeps (the routing IR's ``Spacing``); and ``width(nets,
 nm)``, nets' wires drawn wider than their layers' least, on every metal
 from m2 up or on those that ``layers=`` names, which the lowering draws
-(the routing IR's ``Width``). See ic/ledare/docs/pictures.md,
-"Techniques".
+(the routing IR's ``Width``); and ``same_metal(*members, coverage=...)``,
+the same metal over matched devices' gates, coverage "none" keeping all
+metal off them, which the lowering holds (the routing IR's
+``SameMetal``). See ic/ledare/docs/pictures.md, "Techniques".
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     Cleared,
+    SameMetal,
     Shielded,
     Spaced,
     Stated,
@@ -98,6 +101,17 @@ def width(
     with a PictureError."""
     try:
         return layout_lib.width(nets, nm, layers=layers)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def same_metal(*members: str, coverage: str) -> SameMetal:
+    """The same metal over the gates of matched devices ``members``, a
+    group of the schematic's that asks for it, by ``coverage``: "none", no
+    metal of any net over any member's gate, which the lowering keeps its
+    metal off: ``Layout``'s ``same_metal``, refused with a PictureError."""
+    try:
+        return layout_lib.same_metal(*members, coverage=coverage)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 
@@ -196,6 +210,8 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         return _spacing(traced, statement)
     if isinstance(statement, Widened):
         return _width(traced, statement)
+    if isinstance(statement, SameMetal):
+        return _same_metal(traced, statement)
     return _clear(traced, statement)
 
 
@@ -523,6 +539,66 @@ def _width(traced: Traced, statement: Widened) -> Verdict:
                 f"state it {alike} too, {state}"
             )
     return Verdict(statement, asks, tuple(problems), tuple(held))
+
+
+# The same metal over matched devices' gates ---------------------------------
+
+
+def _same_metal(traced: Traced, statement: SameMetal) -> Verdict:
+    """The same metal holds in a picture if each member is a device of its
+    rows of transistors: the picture shows no gate, nor where along a row a
+    column crosses it, so the lowering keeps its metal off the members'
+    gates, and finish checks the cell. What the picture draws within those
+    rows' brackets, which the lowering keeps off the gates, is listed."""
+    p, native = traced.picture, traced.native
+    bands = {band.name: band for band in p.bands}
+    held: dict[str, list[str]] = {}
+    for r in native.rows:
+        declaration = r.declaration
+        if not isinstance(declaration, Transistors):
+            continue
+        devices = {*declaration.left, *(declaration.right or ())}
+        for member in statement.members:
+            if member in devices:
+                held.setdefault(member, []).append(declaration.name)
+    rows = list(dict.fromkeys(name for names in held.values() for name in names))
+    members = _listed(list(statement.members))
+    asks = (
+        f"no metal of any net over the gates of {members}"
+        + (f", in {_listed(rows)}," if rows else "")
+        + " which the lowering keeps its metal off"
+    )
+    problems = [
+        f"{member} is in no row of transistors"
+        for member in statement.members
+        if member not in held
+    ]
+    within: list[str] = []
+    for name in rows:
+        band = bands.get(name)
+        if band is None:
+            continue
+
+        def inside(cell: Cell, band: Band = band) -> bool:
+            return band.lines[0] <= cell[0] <= band.lines[-1] and (
+                band.left < cell[1] < band.right
+            )
+
+        found: list[str] = []
+        for run in p.runs:
+            cells = [c for c in run.cells if inside(c)]
+            if cells:
+                net = traced.run_nets.get(run.index, "")
+                kind = "run" if run.horizontal else "column"
+                found.append(f"{_whose(net)} {run.layer} {kind} at {at(cells[0])}")
+        for cell, node in sorted(p.nodes.items()):
+            if inside(cell):
+                net = traced.node_nets.get(cell, "")
+                kind = "landing" if node.landing else "via" if node.via else "bend"
+                found.append(f"{_whose(net)} {kind} at {at(cell)}")
+        if found:
+            within.append(f"within {name}'s brackets: {'; '.join(found)}")
+    return Verdict(statement, asks, tuple(problems), facing=tuple(within))
 
 
 # Rows kept clear ------------------------------------------------------------

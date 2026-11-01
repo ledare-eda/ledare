@@ -170,6 +170,22 @@ class Width:
 
 
 @dataclass(frozen=True)
+class SameMetal:
+    """The same metal over the gates of matched devices ``members``, the
+    module's, held by ``coverage``: "none", no metal of any net over any
+    member's gate, on any conductor that the matching test reads, which
+    the lowering keeps every shape that it draws off, as constraints of its
+    solve: a shape that the other constraints don't keep off a member's
+    gate stands in one of the places beside it, or between two gates where
+    it fits, which the solve chooses, as it chooses coordinates; where no
+    place can hold, the constraints contradict."""
+
+    name: str
+    members: tuple[str, ...]
+    coverage: str
+
+
+@dataclass(frozen=True)
 class Graph:
     nodes: tuple[Node, ...]
     segments: tuple[Segment, ...]
@@ -179,11 +195,12 @@ class Graph:
     accesses: tuple[NativeAccess, ...] = ()
     spacings: tuple[Spacing, ...] = ()
     widths: tuple[Width, ...] = ()
+    same_metals: tuple[SameMetal, ...] = ()
 
     def python(self) -> str:
         body = pformat(self, width=88, sort_dicts=False)
         return (
-            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width\n"
+            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal\n"
             "from ic.ledare.layout.routing.orders import SpatialOrder\n\n"
             "def build() -> Graph:\n"
             + "\n".join("    " + line for line in ("return " + body).splitlines())

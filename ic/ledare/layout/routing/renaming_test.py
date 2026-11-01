@@ -10,6 +10,7 @@ from ic.ledare.layout.routing.graph import (
     Graph,
     NativeAccess,
     Pin,
+    SameMetal,
     Segment,
     Spacing,
     Via,
@@ -43,6 +44,7 @@ class ReversingTest(unittest.TestCase):
             orders=(SpatialOrder("left_to_right", ("a", "row")),),
             accesses=(NativeAccess("k", "a", "v", "up", ("v",)),),
             spacings=(Spacing("apart", ("x",), ("y",), 2),),
+            same_metals=(SameMetal("off", ("M1", "M2"), "none"),),
         )
         renamed, objects, layers, spaces = reversing(
             graph, {"row": Rect(0, 0, 1, 1)}, {"row": ("m1",)}, {"row": {"m1": 9}}
@@ -65,6 +67,11 @@ class ReversingTest(unittest.TestCase):
         (spaced,) = renamed.spacings
         self.assertNotEqual(spaced.name, "apart")
         self.assertEqual((spaced.a, spaced.b, spaced.times), (("x",), ("y",), 2))
+        # And a statement of the same metal, which keeps its members, the
+        # module's devices, not the graph's objects.
+        (kept,) = renamed.same_metals
+        self.assertNotEqual(kept.name, "off")
+        self.assertEqual((kept.members, kept.coverage), (("M1", "M2"), "none"))
         # A pin keeps its native source.
         pins = [n for n in renamed.nodes if isinstance(n, Pin)]
         self.assertEqual([n.source for n in pins], ["A", "B"])

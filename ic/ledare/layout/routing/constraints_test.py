@@ -6,7 +6,7 @@ import unittest
 from itertools import product
 
 from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.metric import ConstraintError, Room, RowGap
+from ic.ledare.layout.routing.metric import CHOICE, ConstraintError, Room, RowGap
 
 
 def _stated(c: Constraints) -> None:
@@ -194,6 +194,142 @@ class RoomTest(unittest.TestCase):
             "hold, at the least upper to lower 445 nm (placed 160): "
             "Layout.place_rows's gaps=[445] nm, top to bottom.",
         )
+
+
+def _boxed(c: Constraints, low: int, high: int) -> None:
+    """x, a column 100 nm wide (x - 50 to x + 50), between ``low`` and
+    ``high`` nm, which a wire's length pulls to the origin; and a choice
+    that keeps it off a gate from -200 to 200 nm: left of it, or right of
+    it."""
+    c.add("$zero", "x", low, "x from low")
+    c.add("x", "$zero", -high, "x up to high")
+    c.at_least_apart("length", "x", "$zero", "x's wire")
+    c.objective["length"] = 1
+    c.ties = ["x"]
+    c.one_of(
+        "gate",
+        [
+            [("x", "$zero", 200 + 50, "x left of the gate", ("x",))],
+            [("$zero", "x", 200 + 50, "x right of the gate", ("x",))],
+        ],
+        "x off the gate",
+        ("x",),
+        big=10_000,
+    )
+
+
+class ChoiceTest(unittest.TestCase):
+    def test_the_solve_chooses_the_option_that_its_objective_and_ties_give(
+        self,
+    ) -> None:
+        # Pulled to the origin, x stands as near it as an option lets it:
+        # right of the gate where low keeps it from the left, left where
+        # high keeps it from the right, and on a tie, the lower of the two,
+        # which the tie-break takes.
+        for low, high, want in (
+            (-100, 1000, 250),
+            (-1000, 100, -250),
+            (-1000, 1000, -250),
+        ):
+            with self.subTest(low=low, high=high):
+                c = Constraints(5)
+                _boxed(c, low, high)
+                self.assertEqual(len(c.choices), 1)
+                solved = c.settle(c.solve())
+                self.assertEqual(solved["x"], want)
+                # Settled, the choice is the option that x stands in, a
+                # difference, and its binaries are gone.
+                self.assertEqual(c.choices, [])
+                self.assertFalse(any(n.startswith(CHOICE) for n in solved))
+                self.assertFalse(any(n.startswith(CHOICE) for n in c.variables))
+                word = "right" if want > 0 else "left"
+                self.assertIn(f"x {word} of the gate", [e.reason for e in c.edges])
+
+    def test_options_that_the_pinned_variables_decide(self) -> None:
+        # An option that a pinned row's offset makes false is left out, and
+        # one left with a single option is its difference; an option that
+        # holds wherever the point is holds the whole choice.
+        c = Constraints(5, {"$row.pair": 1000})
+        c.one_of(
+            "one",
+            [
+                [("$row.pair", "$zero", 0, "the row below the origin", ())],
+                [("$zero", "x", 300, "x right of 300", ())],
+            ],
+            "one of two",
+            big=10_000,
+        )
+        self.assertEqual(c.choices, [])
+        self.assertEqual([e.reason for e in c.edges], ["x right of 300"])
+        held = Constraints(5, {"$row.pair": 1000})
+        held.one_of(
+            "two",
+            [
+                [("$zero", "$row.pair", 500, "the row above 500", ())],
+                [("$zero", "x", 300, "x right of 300", ())],
+            ],
+            "one of two",
+            big=10_000,
+        )
+        self.assertEqual((held.choices, held.edges, held.sums), ([], [], []))
+
+    def test_a_choice_that_cant_hold_says_so_whichever_option_it_takes(
+        self,
+    ) -> None:
+        # Held between -100 and 100 nm, x fits neither beside the gate:
+        # the conflict is the choice's rows and the bounds that rule out
+        # each option, shown as the relations that they state.
+        c = Constraints(5)
+        _boxed(c, -100, 100)
+        with self.assertRaises(ConstraintError) as raised:
+            c.solve()
+        text = str(raised.exception)
+        self.assertIn("whichever of its options each choice among them takes", text)
+        self.assertIn("x left of the gate: x <= -0.25 um (option 1)", text)
+        self.assertIn("x right of the gate: x >= 0.25 um (option 2)", text)
+        self.assertIn("x off the gate: one of its options 1 to 2 holds", text)
+        self.assertIn("x from low: x >= -0.1 um", text)
+        self.assertIn("x up to high: x <= 0.1 um", text)
+        self.assertNotIn("grid", text)
+
+    def test_freed_states_a_choice_whole_for_the_least_room(self) -> None:
+        # A track t off a row's gates, from the row's offset to 100 nm above
+        # it: below them (t + 10 <= row) or above them (t - 10 >= row +
+        # 100). The row is placed at 300 nm, where t, from 400 to 1000 nm,
+        # stands only above, which is all that the solve is given; but u
+        # needs the row at 950 nm at least, where t stands only below. Freed,
+        # the room replays the choice whole, and the row moves to 950 nm, the
+        # least; with the option left out, no room would let them hold.
+        def stated(c: Constraints, left: list[int] | None) -> Constraints:
+            c.add("$zero", "t", 400, "t from 400")
+            c.add("t", "$zero", -1000, "t up to 1000")
+            c.add("$row.lower", "u", 50, "u above the lower row")
+            c.add("u", "$row.upper", 900, "the row 900 nm above u")
+            c.one_of(
+                "track",
+                [
+                    [("t", "$row.upper", 10, "t below the gates", ())],
+                    [("$row.upper", "t", 110, "t above the gates", ())],
+                ],
+                "t off the gates",
+                big=10_000,
+                left=left,
+            )
+            return c
+
+        placed = stated(Constraints(5, {"$row.lower": 0, "$row.upper": 300}), [1])
+        self.assertIn("t above the gates", [e.reason for e in placed.edges])
+        self.assertEqual(placed.choices, [])
+        freed = placed.freed(["$row.upper"])
+        freed.add("$row.lower", "$row.upper", 300, "as far apart as placed")
+        self.assertEqual(len(freed.choices), 1)
+        self.assertEqual(freed.lowest(["$row.upper"]), {"$row.upper": 950})
+        # The choice as the placed rows leave it, stated so with the row
+        # free: no room.
+        pruned = stated(Constraints(5, {"$row.lower": 0}), [1])
+        pruned.add("$row.lower", "$row.upper", 300, "as far apart as placed")
+        with self.assertRaises(ConstraintError):
+            pruned.lowest(["$row.upper"])
 
 
 if __name__ == "__main__":

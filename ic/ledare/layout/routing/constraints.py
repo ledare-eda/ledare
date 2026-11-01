@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.metric import (
+    CHOICE,
     Conflict,
     ConstraintError,
     IntegerMetric,
@@ -27,6 +28,25 @@ class Edge:
 # What a Constraints was given, as given: a method's name and its
 # arguments, which `freed` gives a Constraints again.
 _Added = tuple[str, tuple[object, ...]]
+
+# A difference of a choice's option (Constraints.one_of): b >= a +
+# distance, in nm as given, in grid units once kept, with its reason and
+# the routing objects that it names.
+Difference = tuple[str, str, int, str, tuple[str, ...]]
+
+# The prefix of a choice's binaries, one an option: 1 where the point
+# stands in that option (metric.CHOICE).
+_CHOICE = CHOICE
+
+
+@dataclass(frozen=True)
+class _Choice:
+    """A choice that the metric solve makes: its options, each with its
+    binary, and its rows, which ``settle`` replaces by the option that the
+    solve's point stands in."""
+
+    options: tuple[tuple[tuple[Difference, ...], str], ...]
+    rows: tuple[Row, ...]
 
 
 def _sum(a: str, b: str) -> tuple[tuple[str, int], ...]:
@@ -67,6 +87,8 @@ class Constraints:
         # the graph's, not their names'.
         self.ties: list[str] = []
         self.metric: IntegerMetric | None = None
+        # The choices that the metric solve makes (one_of), until settled.
+        self.choices: list[_Choice] = []
 
     def add(
         self, a: str, b: str, distance: int, reason: str, names: Sequence[str] = ()
@@ -138,6 +160,194 @@ class Constraints:
         self.added.append(("reflected_about", (a, b, centre, reason, tuple(names))))
         self.variables.update((a, b, centre))
         self.sums.append(Row((*_sum(a, b), (centre, -2)), 0, 0, reason, tuple(names)))
+
+    def one_of(
+        self,
+        name: str,
+        options: Sequence[Sequence[Difference]],
+        reason: str,
+        names: Sequence[str] = (),
+        big: int = 0,
+        left: Sequence[int] | None = None,
+    ) -> None:
+        """At least one of ``options``, each differences ``b >= a +
+        distance`` that hold together, as ``add`` states them, each with a
+        reason of its own: a disjunction, which the metric solve holds by a
+        binary for each option, 1 where the point stands in it, the
+        option's rows relaxed by ``big`` nm where it is 0, and their sum at
+        least 1 (``reason``), each binary from 0 to 1 (``metric.CHOICE``).
+        ``big`` exceeds any distance between two
+        coordinates that the solve could give. A difference that the pinned
+        variables decide is left out of its option where it holds, and the
+        option where it fails; an option left with no difference holds the
+        whole choice; a choice of one option is that option's differences,
+        and one of none can't hold. ``settle`` replaces a choice by the
+        option that the solve's point stands in, once solved. The solve
+        breaks its ties in coordinates alone (``ties``): which options hold
+        follows from them. With ``left``, only those of the options, by
+        index, are stated here, where the others are known not to hold, as
+        the pinned variables stand; ``freed`` states them all again, as
+        they may hold with some of those variables free (the room between
+        native rows)."""
+        self.added.append(
+            (
+                "one_of",
+                (name, tuple(tuple(o) for o in options), reason, tuple(names), big),
+            )
+        )
+        if left is not None:
+            options = [options[i] for i in left]
+        kept: list[tuple[Difference, ...]] = []
+        for option in options:
+            held: list[Difference] = []
+            for a, b, distance, why, of in option:
+                if a in self.pinned:
+                    a, distance = "$zero", distance + self.pinned[a]
+                if b in self.pinned:
+                    b, distance = "$zero", distance - self.pinned[b]
+                units = -(-distance // self.grid)
+                if a == b:
+                    if units > 0:
+                        break  # this option fails wherever the point is
+                    continue
+                held.append((a, b, units, why, tuple(of)))
+            else:
+                if not held:
+                    return  # this option holds wherever the point is
+                kept.append(tuple(held))
+        if len(kept) == 1:
+            for a, b, units, why, of in kept[0]:
+                self.add(a, b, units * self.grid, why, of)
+            return
+        if not kept:
+            # No option can hold: a row that nothing meets, which says why.
+            self.sums.append(
+                Row(
+                    (), 1, None, f"{reason}: none of its options can hold", tuple(names)
+                )
+            )
+            return
+        units = -(-big // self.grid)
+        rows: list[Row] = []
+        binaries: list[str] = []
+        for k, option in enumerate(kept):
+            binary = f"{_CHOICE}{name}.{k}"
+            binaries.append(binary)
+            for a, b, need, why, of in option:
+                terms = ((b, 1), (a, -1), (binary, -units))
+                rows.append(Row(terms, need - units, None, why, of))
+        rows.append(
+            Row(
+                tuple((binary, 1) for binary in binaries), 1, None, reason, tuple(names)
+            )
+        )
+        self.variables.update(n for row in rows for n, _ in row.terms)
+        self.sums.extend(rows)
+        self.choices.append(
+            _Choice(tuple(zip(kept, binaries, strict=True)), tuple(rows))
+        )
+
+    def holds(self, a: str, b: str, distance: int) -> bool:
+        """Whether the differences prove ``b >= a + distance`` wherever they
+        hold, the pinned variables where they stand."""
+        low, _ = self.between(a, b)
+        return low is not None and low >= distance
+
+    def unpinned(self, a: str, b: str, distance: int) -> tuple[str, str, int]:
+        """``b >= a + distance`` as the edges state it: the pinned
+        variables as the origin, by their values, and the distance in
+        grid units, rounded up."""
+        if a in self.pinned:
+            a, distance = "$zero", distance + self.pinned[a]
+        if b in self.pinned:
+            b, distance = "$zero", distance - self.pinned[b]
+        return a, b, -(-distance // self.grid)
+
+    def path(self, start: str, end: str) -> list[Edge]:
+        """The edges of a longest path of differences from ``start`` to
+        ``end``, which ``check_differences`` has found free of positive
+        cycles, in order; empty where none leads there."""
+        self.check_differences()
+        out: dict[str, list[Edge]] = {}
+        for e in self.edges:
+            out.setdefault(e.before, []).append(e)
+        found = {start: 0}
+        parent: dict[str, Edge] = {}
+        queue = deque((start,))
+        queued = {start}
+        while queue:
+            before = queue.popleft()
+            queued.discard(before)
+            for e in out.get(before, ()):
+                length = found[before] + e.distance
+                if found.get(e.after, length - 1) < length:
+                    found[e.after] = length
+                    parent[e.after] = e
+                    if e.after not in queued:
+                        queued.add(e.after)
+                        queue.append(e.after)
+        if end not in found:
+            return []
+        edges: list[Edge] = []
+        at = end
+        while at != start:
+            edges.append(parent[at])
+            at = parent[at].before
+        return edges[::-1]
+
+    def between(self, a: str, b: str) -> tuple[int | None, int | None]:
+        """The least and the greatest that the differences let ``b - a``
+        be, the pinned variables where they stand; None where they don't
+        bound it."""
+        offset = 0
+        if a in self.pinned:
+            a, offset = "$zero", offset + self.pinned[a]
+        if b in self.pinned:
+            b, offset = "$zero", offset - self.pinned[b]
+        if a == b:
+            return -offset, -offset
+        low, high = self.distance(a, b), self.distance(b, a)
+        return (
+            None if low is None else low - offset,
+            None if high is None else -high - offset,
+        )
+
+    def settle(self, coordinates: Mapping[str, int]) -> dict[str, int]:
+        """The choices that the solve made, each replaced by the first of
+        its options that ``coordinates``, its point, stand in, as the
+        differences that it states, so that the clearance proofs that
+        follow ask about that point's sides; and the coordinates without
+        the choices' binaries. The metric keeps its budget."""
+        if not self.choices:
+            return dict(coordinates)
+        rows = {id(row) for choice in self.choices for row in choice.rows}
+        binaries = {binary for choice in self.choices for _, binary in choice.options}
+        held: list[Difference] = []
+        for choice in self.choices:
+            for option, _ in choice.options:
+                if all(
+                    coordinates[b] - coordinates[a] >= units * self.grid
+                    for a, b, units, _, _ in option
+                ):
+                    held.extend(option)
+                    break
+            else:
+                raise LayoutError(
+                    f"the metric solve's point stands in none of the options of "
+                    f"{choice.rows[-1].reason}, though it meets every row: a fault "
+                    "of the solver, not contradictory geometry"
+                )
+        self.choices = []
+        self.sums = [row for row in self.sums if id(row) not in rows]
+        self.variables -= binaries
+        for a, b, units, why, of in held:
+            self.add(a, b, units * self.grid, why, of)
+        old = self.metric
+        self.metric = self._metric() if self.sums or self.extent else None
+        if old is not None and self.metric is not None:
+            self.metric.cpu_deadline = old.cpu_deadline
+            self.metric.deadline = old.deadline
+        return {n: v for n, v in coordinates.items() if n not in binaries}
 
     def at_least_apart(
         self, gap: str, a: str, b: str, reason: str, names: Sequence[str] = ()
@@ -233,7 +443,10 @@ class Constraints:
         ]
         rows.extend(self.sums)
         rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
-        return IntegerMetric(sorted(self.variables), rows, grid=self.grid)
+        choices = {binary for choice in self.choices for _, binary in choice.options}
+        return IntegerMetric(
+            sorted(self.variables), rows, grid=self.grid, choices=choices
+        )
 
     def solve(self) -> dict[str, int]:
         """Coordinates that meet every relation: the metric solve's, which

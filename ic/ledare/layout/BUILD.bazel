@@ -72,6 +72,7 @@ py_library(
     srcs = ["techniques.py"],
     deps = [
         ":cells",
+        ":fingers",
         "//ic/ledare/layout/rows:placement",
     ],
 )

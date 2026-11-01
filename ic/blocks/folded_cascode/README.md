@@ -575,7 +575,7 @@ inputs'). Without mismatch, the worst-case offset after layout is within
 
 **Matching.** As the rows engine's, but for the metal over the gates
 (see [Matching](#matching)). On gf180mcuD the 3-sigma offset over the
-spec's 50 samples is 6.31 mV before layout and 6.25 mV after (6.39 and
+spec's 50 samples is 6.31 mV before layout and 6.26 mV after (6.39 and
 6.33 mV before step 8b-4's longer pair), of the same samples, each device's values dealt by its identity
 (ic/ledare/sim/mismatch.py). When ngspice drew them in the netlist's
 order, which extraction lists the fingers in, each layout dealt the
@@ -676,8 +676,8 @@ each group falls short of are those that `known_violations` in
 | M3, M4 | precise | minimal | dummies, no unrelated metal (11.7 %) |
 | M9, M10 | precise | minimal | dummies, no unrelated metal (22.3 and 21.9 %) |
 | MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.29 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's) |
-| MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same metal (14 % of MB2's gate area, none of MB1's) |
-| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same metal (32.1 % of MB3's gate area, 21.3 % of M0's) |
+| MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart) |
+| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same metal (42.9 % of MB3's gate area, 21.3 % of M0's) |
 | M5, M6; M7, M8 | minimal | minimal | |
 | MB1, MB6; MB3, MB4 | minimal | minimal | |
 
@@ -721,26 +721,37 @@ the tap row over MB1's: at the lower sink row's ends beside MB1 they made
 the cell 48.1 µm wide rather than 40.7 µm (see "The picture drawn"). So
 the two are drawn alike but placed apart: MB2's fingers share a run of
 diffusion with MB6's only, 3.4 µm long, which ends at MB2's drain beside
-MB8's narrower fingers (a stress term of 1.47 per µm against MB1's
-1.09); and the tracks that join MB6's drain to `bpc`'s column and MB2's
-to `bp`'s, which the lowering puts over MB2's and MB6's fingers, narrower
-than the row's widest, cover 14 % of MB2's gate area (`m2`), and nothing
-covers MB1's. The
-tail's diode MB3 is at M0's centroid, a finger at each end of the tail's
-row, in the same orientation, so the two meet interdigitation and the
-current direction. But MB3's fingers share runs of 2.52 µm with MB4's at
-the row's ends, which end at MB3's drain beside M0's source (1.94 per
-µm against M0's 0.347). And MB3 has no `m3` of its own: `bp`'s and
-`bnc`'s columns, which join MB3's and MB4's drains at the row's ends,
-cross its gate where the lowering puts them, against MB3's drain
-contact, and the straps near the axis cross M0's. At 0.5 µm long they
-met the same metal by that coincidence, 24.0 % of MB3's gate area
-against 23.3 % of M0's (22.5 % with the supplies 0.84 µm wide, which
-fell short); at 0.56 µm, MP.9's length (Results), MB3's gate grows away
-from its drain contact under `bnc`'s column, 32.1 % against 21.3 %,
-which the block lists: no picture edit places a column by a distance,
-and the tail's row reordered, MB3 at its ends, leaves it without `m3`,
-0 % (decisions/blocks.md, the folded cascode's lengths).
+MB8's narrower fingers (a stress term of 1.47 per µm against MB1's 1.09).
+The tracks that join MB6's drain to `bpc`'s column and MB2's to `bp`'s run
+inside the row's outline, over MB2's and MB6's fingers, narrower than the
+row's widest, where the lowering put them over 14 % of MB2's gate area
+(`m2`), with nothing over MB1's; the picture states the same metal over
+the two kept off their gates (`same_metal("MB1", "MB2", coverage="none")`,
+`techniques` in `folded_cascode_layout.py`), so the lowering stands the
+tracks clear of MB2's channels, at no cost of area, and the two meet the
+same metal. The tail's diode MB3 is at M0's centroid, a finger at each end
+of the tail's row, in the same orientation, so the two meet
+interdigitation and the current direction. But MB3's fingers share runs of
+2.52 µm with MB4's at the row's ends, which end at MB3's drain beside M0's
+source (1.94 per µm against M0's 0.347). And MB3 has no `m3` of its own:
+`bp`'s and `bnc`'s columns, which join MB3's and MB4's drains at the row's
+ends, cross its gate where the lowering puts them, against MB3's drain
+contact, and the straps near the axis cross M0's. At 0.5 µm long they met
+the same metal by that coincidence, 24.0 % of MB3's gate area against
+23.3 % of M0's (22.5 % with the supplies 0.84 µm wide, which fell short);
+at 0.56 µm, MP.9's length (Results), MB3's gate grows away from its drain
+contact under `bnc`'s column, which covers 0.24 µm of each finger's
+0.56 µm, 42.9 % against 21.3 % (M0's all `m3`: `vss`'s straps 8.04 %,
+`vdd`'s 5.65 %, `ibias`'s 2.38 %, `inn`'s and `inp`'s 2.08 % each,
+`tail`'s columns 0.74 %, `x`'s and `out`'s 0.15 % each), which the block
+lists. The same metal kept off both (`same_metal("MB3", "M0",
+coverage="none")`) can't hold: the supplies' straps, 0.9 µm wide, fit
+between none of M0's gates, and the picture holds them over its row; wider
+straps (`supply_width`) bring M0 to 29.6 % at most, at 1.43 µm, the widest
+that draws, for 3.8 % more area, where matching MB3 would take about
+2.3 µm, extrapolated linearly from 0.9 and 1.43 µm; and the tail's row
+reordered, MB3 at its ends, leaves it without `m3`, 0 %
+(decisions/blocks.md, the folded cascode's lengths).
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`)
 compares the groups' members by the parasitic rules of their levels, at
@@ -749,23 +760,23 @@ the typical DC state that the spec declares (`idle` in
 `test_operating_point` and `test_offset` simulate the stage). The same
 drops are within their limits, a tenth of two units' random offset scaled
 to the members' fingers, the mirrors that set the currents nearest them:
-MB1's and MB2's sources' mean potentials on `vss` are 128 µV apart (limit
-257 µV; 199 µV in the rows engine's layout), MB3's and M0's on `vdd` 105
-µV (limit 188 µV; 203 µV), and the sinks' and MB1's 69 µV (limit 189 µV;
-193 µV); the input pair's, the sinks' and the mirror's at most 0.074 µV.
-The wider supplies cut the drops themselves to a third (MB1's source 1.22
-mV above `vss`'s pin, 3.61 mV in the rows engine's layout). MB1's and
-MB2's drops depend on how far the lower sink row's ground track is from
-the substrate's tap: with the folding nodes crossing between them, four
-tracks further apart, they were 267 µV apart, past the limit. The mirror
-M9, M10 falls short of the same coupling, which `known_violations` lists:
-`x`, the mirror's diode, is M7's drain, on M9's side, and has no mirror
-image (M8's drain is `out`), so in the channel between the mirror and the
-cascodes `x`'s track and column stand among `p1`'s, M9's drain's, on the
-left, and `out`'s among `p2`'s on the right: M9's drain couples 0.579 fF
-per finger to `x`, M10's 0.182 fF (limit 0.016 fF; 0.520 and 0.252 fF in
-the rows engine's layout). The input pair's and the sinks' coupling is
-left to the symmetry test's pairs, which find them alike.
+MB1's and MB2's sources' mean potentials on `vss` are 126 µV apart (limit
+257 µV; 199 µV in the rows engine's layout), MB3's and M0's on `vdd`
+80.6 µV (limit 188 µV; 203 µV), and the sinks' and MB1's 59.1 µV (limit
+189 µV; 193 µV); the input pair's, the sinks' and the mirror's at most
+0.072 µV. The wider supplies cut the drops themselves to a third (MB1's
+source 1.25 mV above `vss`'s pin, 3.61 mV in the rows engine's layout).
+MB1's and MB2's drops depend on how far the lower sink row's ground track
+is from the substrate's tap: with the folding nodes crossing between them,
+four tracks further apart, they were 267 µV apart, past the limit. The
+mirror M9, M10 falls short of the same coupling, which `known_violations`
+lists: `x`, the mirror's diode, is M7's drain, on M9's side, and has no
+mirror image (M8's drain is `out`), so in the channel between the mirror
+and the cascodes `x`'s track and column stand among `p1`'s, M9's drain's,
+on the left, and `out`'s among `p2`'s on the right: M9's drain couples
+0.591 fF per finger to `x`, M10's 0.181 fF (limit 0.016 fF; 0.520 and
+0.252 fF in the rows engine's layout). The input pair's and the sinks'
+coupling is left to the symmetry test's pairs, which find them alike.
 
 ### Gradients
 
@@ -805,8 +816,8 @@ rows engine laid them out:
   blocks' plain pictures but the low-offset OTA's. They stay: the input
   pair, the sinks and the mirror are precise (see Matching), which asks
   for common centroids, and they cost 11 µm of the cell's height.
-* The picture, on the same rows, gives 0.198 / 0.196 µm and 0.212 /
-  0.193 µV per %/mm, before / after layout: the rows' fingers set what
+* The picture, on the same rows, gives 0.201 / 0.207 µm and 0.215 /
+  0.206 µV per %/mm, before / after layout: the rows' fingers set what
   the common centroids cancel, and the wiring a few percent of it.
 * The test takes 1 s before layout, sixteen operating points, and 2 s on
   the extracted netlist.
@@ -1180,20 +1191,20 @@ same cell:
 
 | | gf180mcuD | post-layout | Limit |
 |---|---|---|---|
-| DC gain, output at half the supply | 72.53 dB | 72.37 dB | 54.2 dB |
-| DC gain, output at 0.25 of the supply | 64.94 dB | 64.67 dB | 54.2 dB |
-| DC gain, output at 0.75 of the supply | 63.91 dB | 63.89 dB | 54.2 dB |
+| DC gain, output at half the supply | 72.53 dB | 72.36 dB | 54.2 dB |
+| DC gain, output at 0.25 of the supply | 64.94 dB | 64.66 dB | 54.2 dB |
+| DC gain, output at 0.75 of the supply | 63.91 dB | 63.88 dB | 54.2 dB |
 | Unity-gain frequency (2 pF) | 68.2 MHz | 67.7 MHz | 39.7 MHz |
 | Phase margin | 75.2° | 73.4° | 60° |
 | Settling, rising step | 38.3 ns | 37.6 ns | 50 ns |
-| Settling, falling step | 41.0 ns | 41.4 ns | 50 ns |
-| Supply current (560 µA) | 543.3 to 556.7 µA | 542.5 to 556.1 µA | ±20 %, at most 616 µA |
-| Area | 3265 µm² | | 4336 µm² |
+| Settling, falling step | 41.0 ns | 41.5 ns | 50 ns |
+| Supply current (560 µA) | 543.3 to 556.7 µA | 542.6 to 556.2 µA | ±20 %, at most 616 µA |
+| Area | 3376 µm² | | 4336 µm² |
 | Offset without mismatch, at worst | -0.28 mV | -0.28 mV | ±1.65 mV |
-| 3-sigma offset (50 samples; its 95 % bound) | 6.31 mV (7.59) | 6.25 mV (7.52) | 16.5 mV |
+| 3-sigma offset (50 samples; its 95 % bound) | 6.31 mV (7.59) | 6.26 mV (7.52) | 16.5 mV |
 | Mean offset (its 95 % bound) | 0.38 mV (0.88) | 0.38 mV (0.87) | 1.65 mV |
-| Offset per threshold gradient | 0.198 µm | 0.196 µm | 165 µm |
-| Offset per current-factor gradient | 0.212 µV per %/mm | 0.193 µV per %/mm | 1.65 mV per %/mm |
+| Offset per threshold gradient | 0.201 µm | 0.207 µm | 165 µm |
+| Offset per current-factor gradient | 0.215 µV per %/mm | 0.206 µV per %/mm | 1.65 mV per %/mm |
 
 At 0.5 µm long the unity-gain frequency was 72.8 MHz (72.2 MHz after
 layout), the phase margin 75.3° (73.6°) and the falling step settled in

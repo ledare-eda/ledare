@@ -46,6 +46,7 @@ from ic.ledare.layout.routing.lowering import (
     DrawnGraph,
     Lack,
     Unproven,
+    across_rows,
     lower,
     room,
     straight_runs,
@@ -85,7 +86,13 @@ from ic.ledare.layout.rows.native import (
     PassiveRow,
     Resistors,
 )
-from ic.ledare.layout.techniques import Spaced, Stated, Widened, stated_problem
+from ic.ledare.layout.techniques import (
+    SameMetal,
+    Spaced,
+    Stated,
+    Widened,
+    stated_problem,
+)
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
 # The side of a row that a rail is taken on beyond: its end's.
@@ -755,6 +762,11 @@ def _needs(
     it got."""
     conflict = error.conflict
     if conflict is None:
+        return None
+    if conflict.chooses and not across_rows(conflict, bool(native.frames)):
+        # A choice of the same metal that no place holds, whatever the gaps
+        # between the rows, whose room, a solve of every choice, would cost
+        # the solve's budget for nothing.
         return None
     taking = [
         order
@@ -1724,6 +1736,7 @@ class _Expander:
         self._orders()
         self._spacings(techniques)
         self._widths(techniques)
+        self._same_metals(techniques)
         routing = self.design.finish()
         graph = routing.graph()
         self._mark_narrower(graph.orders)
@@ -1831,6 +1844,16 @@ class _Expander:
                     statement.nets,
                     statement.nm,
                     layers=statement.layers or None,
+                )
+
+    def _same_metals(self, techniques: Sequence[Stated]) -> None:
+        """Each statement of the same metal over matched devices' gates that
+        the picture states, as the routing IR's, which the lowering holds,
+        named as the statement is written."""
+        for statement in dict.fromkeys(techniques):
+            if isinstance(statement, SameMetal) and not stated_problem(statement):
+                self.design.same_metal(
+                    str(statement), statement.members, coverage=statement.coverage
                 )
 
     def _techniques(

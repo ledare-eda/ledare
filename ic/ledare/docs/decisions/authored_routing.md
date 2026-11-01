@@ -56,9 +56,15 @@ adopting blocks without their own qualification.
 **Extract the routing-construction core on placed terminals first.**
 `layout/routing` owns typed authoring, retained groups and paths, graph values,
 spatial orders, transforms, metric constraints and geometry lowering. Explicit
-metal layers, topology and obstacle-side choices stay above lowering; bounded
+metal layers, topology and obstacle-side choices stay above lowering, but
+for the side of a matched device's gate that a shape stands on where a
+statement of the same metal keeps the routing off the gates, which the
+metric solve chooses as it chooses a coordinate ("A statement of the same
+metal over a matched group's gates, ..."); bounded
 metric solving assigns coordinates, and clearance proofs use the original
-constraints rather than an optimizer's selected solution. Names remain inspectable
+constraints, with each such choice's option that the solve's point stands
+in (`Constraints.settle`), rather than an optimizer's selected solution.
+Names remain inspectable
 while layout Python uses typed object references. Thin imports preserve the active
 research entry points, but the production dependency graph excludes experiments,
 blocks, baseline-generation workflows and private row reconstruction. *Rejected:*
@@ -1049,6 +1055,108 @@ check holds every one of them to); the metal around the filled cuts before
 the solve (where the via lands along its strap and how far its track runs
 are the solve's).
 
+**A statement of the same metal over a matched group's gates,
+`same_metal(*members, coverage="none")`, keeps all metal off them: the
+lowering holds it as choices of its metric solve, where each shape that
+could cover a gate stands, and refuses with the conflict where none
+holds.** A picture fixes topology, and the solve places a free column or
+track by wire length and the graph's tie-breaks, so without it the metal
+over a matched device's gates is wherever it falls: the folded cascode's
+tracks from MB6's and MB2's drains over 14 % of MB2's gate area and none
+of MB1's, the StrongARM's clock over 5.4 % of each of its pair's on
+sky130A. A picture states no distance, so the constraint that keeps the
+metal off is the solve's, which a named technique states (decided by the
+user, 2026-10-31; concepts.md, "Where layout is going"): the intent is
+the matching level's same metal (`EqualMetalCoverage`, the moderate
+preset's and the precise one's), the statement this, the check `finish`
+and the matching test; no simulation rewards it, as extraction gives the
+metal's capacitance, but neither PDK's models give what metal over a
+gate does to its channel's stress and hydrogen passivation.
+
+- **What it names.** The members of one of the schematic's matched groups,
+  in any order, as the matching test names a group, which asks for the
+  same metal; `Layout.state`, which `draw` calls, refuses another set of
+  devices, a member that isn't a MOSFET, and a group that doesn't ask
+  for it, as a technique serves an intent of the schematic's. `coverage`
+  is how it holds: `"none"`, nothing over any member's gate, the one
+  built; equal coverage, where metal must cross, is to come.
+- **What metal counts.** What the matching test's same metal reads, so
+  that a statement held is one that it passes: every conductor that it
+  reads over a gate (`li`, the metals and a MIM capacitor's top plate,
+  `techniques.COVERING`, which a test holds to `matching.METALS`), of any
+  net, the members' own included, over each member's channels, as the
+  fingers' recognition finds them (`fingers.channels`). Held, each member
+  has 0 % on every layer, which passes the same metal, no unrelated metal
+  and no MIM above alike.
+- **`expand`** checks that each member is in one of the picture's rows of
+  transistors. The picture shows no gate, nor where along a row a column
+  crosses it, so it can't show a covered gate; explain lists what it
+  draws within those rows' brackets, which the lowering keeps off.
+- **The lowering** finds the members' channels among the shapes drawn
+  before it, each moving with its row and frame, and for each shape that
+  it draws on a conductor that counts and that its differences don't
+  already keep off them, adds a choice, a disjunction of options, each
+  differences: a shape that the differences hold across a row's gates in
+  y, a column over the row, stands beside them or between two where it
+  fits; one held across them in x, a track along the row, below or above
+  them; any other on one side of each gate. The metric solve holds a
+  choice by a binary for each option, its rows relaxed by twice the
+  drawing's extent and 0.1 mm where it is 0, their sum at least 1
+  (`Constraints.one_of`). The binaries break no tie: the coordinates,
+  each minimised in the graph's order, decide them, so the point is the
+  one that the tie-breaks give, whatever the solver's path. Then each
+  choice is the first option that the point stands in, as differences
+  (`Constraints.settle`), so that the clearance proofs ask about the
+  point's sides, as before; the solve keeps its budget. A fill that the
+  lowering draws after the solve, at the chosen coordinates, over a gate
+  is refused, and `finish` checks the drawn cell, the placed blocks'
+  metal included (`techniques.covered_gates`). This is the one side of an
+  obstacle that the lowering chooses, as it chooses a coordinate: no run
+  crosses another row or changes its layer or its order.
+- **Its conflicts.** Before the solve, an option that the differences rule
+  out is left out, and a choice left one option takes it, whose
+  differences rule out others', in rounds, as a unit propagates in a
+  satisfiability solver. A choice left none is the conflict: its options'
+  rows, numbered (`(option 2)`), and for each the path of differences that
+  rules it out, through the options that the choices before it took, one
+  that relates nothing across the rows first (`across_rows`), which no
+  gap between them changes. So the StrongARM's clock column on sky130A,
+  which fits between none of its pair's gates and which the picture
+  holds between the internal node's column and the axis, gives a
+  conflict of 9 lines at once. A contradiction that the differences
+  alone don't show, as one through a mirror image's sum, even of a
+  single choice, is the solve's to narrow, as before, which costs it
+  much of its budget (!320's description gives the figures). Each choice
+  is stated with the options that the others leave it as the rows stand,
+  and replayed whole (`Constraints.freed`) for the room between the rows,
+  where they move.
+
+*Rejected:* a distance (a picture states none, and one picture serves both
+PDKs: an `m3` column fits between two gates over the 0.52 µm of a contact
+on gf180mcuD and over no 0.28 µm of sky130A's); the side stated by the
+picture's author, as orders against the gates, which the lowering held
+to before (the side that fits differs by PDK, between two gates on
+gf180mcuD and beyond the last on sky130A, so no stated side serves one
+picture on both, and the picture shows no gate to order against); a raw
+constraint of the
+solver's, as a hook (it says nothing that a check could verify, nor that
+an agent could explore as a technique); a preference among the optima
+(rejected for one feature in "The metric solve breaks its ties in the
+graph's order", and it wouldn't hold the coverage that the matching test
+reads); the side of each gate that a first solve's point is nearer (the
+solver's choice, and a point that covers the gate keeps it off neither
+way); each choice taken as it is found, the options that it leaves
+deciding the next's (the StrongARM's clock column was taken right of each
+of its pair's gates in turn, and the conflict named sides that the
+lowering had taken as given); every option of every choice, unpropagated
+(the solver narrowed the StrongARM's conflict to 446 lines before its
+budget ran out); only other nets' metal, or a mode of its own for it
+(the intent is the same metal, which counts the members' own, and no
+listing would go: the StrongARM's pair's collectors cover 23.3 % of each
+member's gates on gf180mcuD, which the statement moves off for 5.7 % of
+the cell's area, where the pair passes the same metal and no unrelated
+metal without it).
+
 ## Routing pictures
 
 **A picture's width names the metals that it sizes (`layers=`), and a
@@ -1598,47 +1706,51 @@ passed); taking any
 declaration over the group's rows (one that pairs nothing, or about
 another middle, or over rows unlike their images, holds nothing).
 
-**A picture states its techniques, which `expand` checks against the picture
-and `finish` against the drawn cell.** `shield(net, by=...)` and `clear(*rows)`,
-passed to `expand` beside the symmetry declarations, do for pictures what
-the rows engine's `Stack.shield` and `group(columns="clear")` did for its
-plans. A picture could draw a
-shielded column or rows kept clear, but nothing said so: nothing checked it, an
-edit could undo it unseen, and an agent couldn't see or change the intent
-(concepts.md, "Where layout is going"). `expand` checks the text and names the
-cells: a shield is the nearest metal of the column's layer on either side along
-each of its lines, with no other net's column over it or between on a
-neighbouring layer, landing on the shield net's rail (through a landing, or
-contacts that a row straps to it) or being its port; `clear` is no other net's
-run, via or bend within the rows' brackets. It refuses a picture that breaks
-one, but while explaining, when explain lists it. `draw` states them with
-`Layout.state`, and `finish` checks the drawn cell from its shapes and its
-placed blocks' (`techniques.unshielded_columns`, `uncleared_rows`), so that
-they hold whoever drew it: a layout that draws pins over the cell's height
-after its picture's routing can't state the rows clear that its picture
-keeps. They keep the rows engine's meanings where it had them (a supply
-or ground as the shield, a row's own nets its devices' terminals and bulks and
-its taps' nets, the span its diffusion), and depart where pictures differ.
-The rows engine's columns were all on `m3`, which it shielded; a
-picture's may be on any layer, so a column is a vertical run on `m3` or
-above (`m1`'s are stubs, `m2`'s steps between tracks), and the
-aggressors that a shield keeps off include other nets' columns on the
-neighbouring layers: one right over the
-shielded column is as much its neighbour as one beside it. The shield is the nearest
-metal, as the lowering keeps no pitch, and `finish` bounds its gap to less than
-room for another wire of the layer. It may reach a rail through a feed or a
-row's straps, or be the port, rather than a via stack on every rail in its
-extent. A `shield` names one net, not its image too, which the symmetry check
-compares. `clear` covers every conductor, as a picture may draw any over its
-rows. *Rejected:* comments (unchecked, as before); deriving the techniques from
-the picture (a supply's column that happens to stand beside a net isn't a
-shield, and the statement is the intent that edits must keep); checking only in
+**A picture states its techniques, which `expand` checks against the
+picture and `finish` against the drawn cell.** `shield(net, by=...)` and
+`clear(*rows)`, passed to `expand` beside the symmetry declarations, do
+for pictures what the rows engine's `Stack.shield` and
+`group(columns="clear")` did for its plans. A picture could draw a
+shielded column or rows kept clear, but nothing said so: nothing checked
+it, an edit could undo it unseen, and an agent couldn't see or change the
+intent (concepts.md, "Where layout is going"). `expand` checks the text
+and names the cells: a shield is the nearest metal of the column's layer
+on either side along each of its lines, with no other net's column over it
+or between on a neighbouring layer, landing on the shield net's rail
+(through a landing, or contacts that a row straps to it) or being its
+port; `clear` is no other net's run, via or bend within the rows'
+brackets. It refuses a picture that breaks one, but while explaining, when
+explain lists it. `draw` states them with `Layout.state`, and `finish`
+checks the drawn cell from its shapes and its placed blocks'
+(`techniques.unshielded_columns`, `uncleared_rows`), so that they hold
+whoever drew it: a layout that draws pins over the cell's height after its
+picture's routing can't state the rows clear that its picture keeps. They
+keep the rows engine's meanings where it had them (a supply or ground as
+the shield, a row's own nets its devices' terminals and bulks and its
+taps' nets, the span its diffusion), and depart where pictures differ. The
+rows engine's columns were all on `m3`, which it shielded; a picture's may
+be on any layer, so a column is a vertical run on `m3` or above (`m1`'s
+are stubs, `m2`'s steps between tracks), and the aggressors that a shield
+keeps off include other nets' columns on the neighbouring layers: one
+right over the shielded column is as much its neighbour as one beside it.
+The shield is the nearest metal, as the lowering keeps no pitch, and
+`finish` bounds its gap to less than room for another wire of the layer.
+It may reach a rail through a feed or a row's straps, or be the port,
+rather than a via stack on every rail in its extent. A `shield` names one
+net, not its image too, which the symmetry check compares. `clear` covers
+every conductor, as a picture may draw any over its rows. *Rejected:*
+comments (unchecked, as before); deriving the techniques from the picture
+(a supply's column that happens to stand beside a net isn't a shield, and
+the statement is the intent that edits must keep); checking only in
 `expand` (what a block draws after the picture would break them unseen) or
-only in `finish` (it names rectangles, not cells, and explain couldn't list it);
-the rows engine's `Shield` and `Group` themselves (they were a plan's
-statements, with its images and its pitch); a shield of the column's
-layer alone (an aggressor one layer up could stand right over the
-column).
+only in `finish` (it names rectangles, not cells, and explain couldn't
+list it; but where the picture can't show what a statement holds, `expand`
+checks what it can, as for a spacing, a width and the same metal, whose
+members it checks are in the picture's rows: "A statement of the same
+metal over a matched group's gates, ..."); the rows engine's `Shield` and
+`Group` themselves (they were a plan's statements, with its images and its
+pitch); a shield of the column's layer alone (an aggressor one layer up
+could stand right over the column).
 
 **A block's pictures are module-level constants that its `*_layout.py`
 files parse,** each in the file of the layout that draws it; a picture that

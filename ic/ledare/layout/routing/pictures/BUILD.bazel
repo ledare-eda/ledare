@@ -781,6 +781,28 @@ py_test(
     ],
 )
 
+# The same metal over a matched group's gates: the statement, expand's
+# check, the lowering's choices and conflicts, and finish's check.
+py_test(
+    name = "same_metal_test",
+    size = "small",
+    srcs = ["same_metal_test.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:matching",
+        "//ic/ledare/layout:techniques",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
 py_test(
     name = "naming_test",
     size = "small",

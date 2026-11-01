@@ -2,9 +2,9 @@
 cell: the dummy fingers at the native rows' ends, as their declarations
 state them (`undummied`), and the techniques that authored routing on
 native rows (`Layout.place_rows`), such as a routing picture's, states
-with `Layout.state` (`Shielded`, `Cleared`, `Spaced`, `Widened`), which
-`unshielded_columns`, `uncleared_rows`, `unspaced_nets` and
-`narrow_wires` check.
+with `Layout.state` (`Shielded`, `Cleared`, `Spaced`, `Widened`,
+`SameMetal`), which `unshielded_columns`, `uncleared_rows`,
+`unspaced_nets`, `narrow_wires` and `covered_gates` check.
 
 A technique is chosen by a block's author, an agent or a solver, and the
 library or the lowering draws it by its rules. These checks don't trust
@@ -28,9 +28,9 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import primitives
+from ic.ledare.layout import fingers, primitives
 from ic.ledare.layout.cell import Pin, Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.rows.native import Capacitors, Native, Resistors, own_nets
 from ic.ledare.layout.tech import Tech, TechError
@@ -99,6 +99,62 @@ class Widened:
     def __str__(self) -> str:
         layers = f", layers={_side_text(self.layers)}" if self.layers else ""
         return f"width({_side_text(self.nets)}, {self.nm!r}{layers})"
+
+
+# The conductors over a gate that the matching test's same metal reads,
+# each a layer of its own (matching.METALS, which a test holds this to):
+# SKY130's local interconnect, the metals and a MIM capacitor's top plate.
+COVERING = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
+
+# How a statement of the same metal over matched devices holds it: "none",
+# no metal over any member's gate. ("equal", each member's gates covered
+# alike, is to come.)
+COVERAGES = ("none",)
+
+
+@dataclass(frozen=True)
+class SameMetal:
+    """The same metal over each of matched devices' gates, as a routing
+    picture's `same_metal(*members, coverage=...)` states it
+    (`covered_gates`): with coverage "none", no metal of any net, on any
+    conductor of `COVERING`, over any member's gate, as the matching
+    test's same metal measures it, so that each member has none. The
+    members are a matched group of the schematic's that asks for the same
+    metal; the routing lowering keeps its metal off their gates."""
+
+    members: tuple[str, ...]
+    coverage: str
+
+    def __str__(self) -> str:
+        names = ", ".join(
+            f'"{m}"' if isinstance(m, str) else repr(m) for m in self.members
+        )
+        coverage = (
+            f'"{self.coverage}"'
+            if isinstance(self.coverage, str)
+            else repr(self.coverage)
+        )
+        return f"same_metal({names}, coverage={coverage})"
+
+
+def same_metal_problem(members: Sequence[object], coverage: object) -> str:
+    """What is wrong with keeping the metal over devices `members`' gates
+    by `coverage`, as a routing statement (`SameMetal`, the routing IR's
+    `SameMetal`) writes it; "" if nothing is. Whether the members are a
+    matched group of the schematic's is the layout's to check."""
+    if any(not isinstance(m, str) or not m or m.isspace() for m in members):
+        return "name each member, a device of the schematic's"
+    if len(set(members)) < 2:
+        return "name the members of a matched group, at least two devices"
+    repeated = sorted({str(m) for m in members if list(members).count(m) > 1})
+    if repeated:
+        return f"names {' and '.join(repeated)} twice"
+    if coverage not in COVERAGES:
+        return (
+            f'coverage={coverage!r}: say "none", no metal over any member\'s '
+            "gates (equal coverage isn't built yet)"
+        )
+    return ""
 
 
 def widened(nets: str | Sequence[str], nm: int, layers: Sequence[str] = ()) -> Widened:
@@ -215,7 +271,7 @@ def least_spacing(tech: Tech, layer: str, times: int) -> int:
 
 
 # What authored routing on native rows states with `Layout.state`.
-Stated = Shielded | Cleared | Spaced | Widened
+Stated = Shielded | Cleared | Spaced | Widened | SameMetal
 
 
 def spacing_problem(a: Sequence[str], b: Sequence[str], times: object) -> str:
@@ -246,6 +302,9 @@ def stated_problem(statement: Stated) -> str:
         return f"{statement}: {wrong}" if wrong else ""
     if isinstance(statement, Widened):
         wrong = width_problem(statement.nets, statement.nm, statement.layers)
+        return f"{statement}: {wrong}" if wrong else ""
+    if isinstance(statement, SameMetal):
+        wrong = same_metal_problem(statement.members, statement.coverage)
         return f"{statement}: {wrong}" if wrong else ""
     if isinstance(statement, Shielded):
         for what, net in (
@@ -705,6 +764,88 @@ def narrow_wires(
                     )
                 )
     return problems
+
+
+def gates(
+    shapes: Iterable[Shape],
+    statement: SameMetal,
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+) -> dict[str, list[Rect]]:
+    """The gates of `statement`'s members, each its fingers' channels among
+    a cell's own `shapes`, as the fingers' recognition reads them
+    (`fingers.channels`), by member, in the statement's order."""
+    found: dict[str, list[Rect]] = {m: [] for m in statement.members}
+    for device, channel in fingers.channels(shapes, mosfets):
+        if device in found:
+            found[device].append(channel)
+    return found
+
+
+def covered_gates(
+    shapes: Collection[Shape],
+    metal: Collection[Shape],
+    statements: Sequence[SameMetal],
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+) -> list[str]:
+    """How the metal over matched devices' gates breaks `statements`: for
+    coverage "none", the shapes of `metal` (the cell's, with its placed
+    blocks', by the nets that the cell names) on each conductor of
+    `COVERING` that cover any of each member's gates (`gates`, among the
+    cell's own `shapes`), layer by layer, with their nets and the share of
+    the member's gate area under them, as the matching test's same metal
+    measures it on each layer; and a member with other than its fingers
+    times its multiplier in the cell, which the gates would leave out."""
+    problems: list[str] = []
+    for statement in statements:
+        found = gates(shapes, statement, mosfets)
+        short = [
+            f"{m} has {len(found[m])} of its {_count(mosfets[m])} fingers"
+            for m in statement.members
+            if len(found[m]) != _count(mosfets[m])
+        ]
+        if short:
+            problems.append(f"{statement}: {'; '.join(short)} in the cell")
+            continue
+        covering = [s for s in metal if s.layer in COVERING]
+        parts: list[str] = []
+        for member, channels in found.items():
+            area = sum(c.area for c in channels)
+            for layer in COVERING:
+                nets: set[str] = set()
+                covered: list[Rect] = []
+                for s in covering:
+                    if s.layer != layer:
+                        continue
+                    clipped = [
+                        c for g in channels if (c := _clipped(s.rect, g)) is not None
+                    ]
+                    if clipped:
+                        nets.add(s.net or "no net")
+                        covered += clipped
+                if covered:
+                    share = union_area(covered) / area * 100
+                    parts.append(
+                        f"{layer} of {' and '.join(sorted(nets))} over "
+                        f"{share:.3g} % of {member}'s gate area"
+                    )
+        if parts:
+            problems.append(f"{statement}: " + "; ".join(parts))
+    return problems
+
+
+def _count(device: circuit_pb2.Mosfet) -> int:
+    """How many fingers `device` has: its fingers times its multiplier."""
+    return device.fingers * device.multiplier
+
+
+def _clipped(rect: Rect, to: Rect) -> Rect | None:
+    """The part of `rect` within `to`, if they overlap; touching edges
+    cover nothing."""
+    x0, y0 = max(rect.x0, to.x0), max(rect.y0, to.y0)
+    x1, y1 = min(rect.x1, to.x1), min(rect.y1, to.y1)
+    if x0 >= x1 or y0 >= y1:
+        return None
+    return Rect(x0, y0, x1, y1)
 
 
 def _array_pad(tech: Tech, layer: str, rect: Rect, cuts: Collection[Shape]) -> bool:

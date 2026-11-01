@@ -1,7 +1,12 @@
-"""Small integer metric solve after topology and obstacle sides are selected.
+"""Small integer metric solve after topology and obstacle sides are selected,
+but for the choices that its rows make (CHOICE), each of which holds one of
+its options, as a statement of the same metal over matched devices' gates
+keeps the routing off them.
 
 All coordinates are integer grid units. Optimization fixes dimensions only;
-separation proofs query the original constraints, never the chosen optimum.
+separation proofs query the original constraints, with each choice's option
+that the chosen point stands in (Constraints.settle), never the chosen
+optimum.
 A solve that can't meet its rows reports a conflict: some of them that can't
 all hold, each of them needed (see Conflict).
 """
@@ -9,7 +14,7 @@ all hold, each of them needed (see Conflict).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from math import gcd, lcm
@@ -39,6 +44,12 @@ class Row:
 # The most rows that a conflict which the budget left unnarrowed lists.
 _SHOWN = 30
 
+# The prefix of the binaries of a choice that the solve makes, one for each
+# of its options, 1 where the point stands in that option
+# (Constraints.one_of): no tie-break is solved for them, and a report
+# shows an option's row as the relation that it states there.
+CHOICE = "$choice."
+
 
 @dataclass(frozen=True)
 class Conflict:
@@ -61,6 +72,10 @@ class Conflict:
     of: int
     stopped: str = ""
     off_grid: bool = False
+    # Whether rows of choices are among them (Constraints.one_of), each
+    # option of which another row rules out: they hold with fractions of
+    # options taken, so neither a sum nor the grid shows why.
+    chooses: bool = False
 
     @property
     def excess(self) -> int:
@@ -88,6 +103,10 @@ class Conflict:
             head = (
                 f"{self.stopped} while narrowing them down: {these} of its "
                 f"{self.of} {hold}, but not all of them may be needed"
+            )
+        elif self.chooses:
+            head = (
+                f"{these} {hold}, whichever of its options each choice among them takes"
             )
         elif self.off_grid:
             head = (
@@ -413,6 +432,18 @@ def _relation(row: Row, factor: int, grid: int) -> str:
     """What ``row`` states, on the side that ``factor`` takes, or on both
     where it is 0, in um: ``p >= q + 0.28 um`` for a difference, ``p <= 1.23
     um`` for a bound, ``a + b = 4.156 um`` for a sum."""
+    chosen = [(n, k) for n, k in row.terms if n.startswith(CHOICE)]
+    if chosen and len(chosen) == len(row.terms):
+        # A choice's sum of its binaries: one of its options holds, each
+        # numbered as its rows are.
+        first, last = _option(chosen[0][0]), _option(chosen[-1][0])
+        return f"one of its options {first} to {last} holds"
+    if len(chosen) == 1:
+        # A row of an option of a choice: the relation that it states there.
+        ((name, k),) = chosen
+        rest = tuple(t for t in row.terms if not t[0].startswith(CHOICE))
+        side = Row(rest, row.lower - k, None, row.reason, row.names)
+        return f"{_relation(side, max(factor, 1), grid)} (option {_option(name)})"
     equal = row.upper is not None and row.lower == row.upper
     if factor == 0 and row.upper is not None and not equal:
         return (
@@ -434,6 +465,12 @@ def _relation(row: Row, factor: int, grid: int) -> str:
     return f"{_expression(row.terms)} {op} {_um(bound * grid)} um"
 
 
+def _option(binary: str) -> str:
+    """The number of the option of a choice's ``binary``, from 1, as a
+    report numbers it: its last part, from 0 (Constraints.one_of)."""
+    return str(int(binary.rsplit(".", 1)[1]) + 1)
+
+
 def _expression(terms: Sequence[tuple[str, int]]) -> str:
     """``a + b - 2 c``; 0 for no terms."""
     words = []
@@ -441,6 +478,12 @@ def _expression(terms: Sequence[tuple[str, int]]) -> str:
         sign = ("-" if k < 0 else "") if i == 0 else (" - " if k < 0 else " + ")
         words.append(f"{sign}{'' if abs(k) == 1 else f'{abs(k)} '}{name}")
     return "".join(words) or "0"
+
+
+def _bounds(names: Sequence[str]) -> Bounds:
+    """Each of ``names`` unbounded, but a choice's binary, from 0 to 1."""
+    chosen = np.array([n.startswith(CHOICE) for n in names], dtype=bool)
+    return Bounds(np.where(chosen, 0.0, -np.inf), np.where(chosen, 1.0, np.inf))
 
 
 class _OutOfBudget(LayoutError):
@@ -708,10 +751,18 @@ class _Settled:
 
 class IntegerMetric:
     def __init__(
-        self, names: Sequence[str], rows: Sequence[Row], *, grid: int = 1
+        self,
+        names: Sequence[str],
+        rows: Sequence[Row],
+        *,
+        grid: int = 1,
+        choices: Collection[str] = (),
     ) -> None:
         self.names = tuple(sorted(names))
         self.rows = tuple(rows)
+        # The binaries of the choices that the rows make, which follow from
+        # the coordinates and break no tie (Constraints.one_of).
+        self.choices = frozenset(choices)
         # The size of a unit, in nm, for reports.
         self.grid = grid
         # While narrowing a conflict, the rows that can't all hold so far.
@@ -800,10 +851,11 @@ class IntegerMetric:
             np.where(within, high.astype(float), np.inf),
         )
         cost = np.array([objective.get(self.names[i], 0) for i in free], dtype=float)
+        bounds = _bounds([self.names[i] for i in free])
         result = milp(
             cost,
             integrality=np.ones(len(free)),
-            bounds=Bounds(-np.inf, np.inf),
+            bounds=bounds,
             constraints=constraints,
             options={"time_limit": remaining, "mip_rel_gap": 0.0},
         )
@@ -823,7 +875,7 @@ class IntegerMetric:
             result = milp(
                 cost,
                 integrality=np.ones(len(free)),
-                bounds=Bounds(-np.inf, np.inf),
+                bounds=bounds,
                 constraints=constraints,
                 options={
                     "time_limit": remaining,
@@ -837,7 +889,7 @@ class IntegerMetric:
                 feasible = milp(
                     np.zeros(len(free)),
                     integrality=np.ones(len(free)),
-                    bounds=Bounds(-np.inf, np.inf),
+                    bounds=bounds,
                     constraints=constraints,
                     options={"time_limit": remaining, "presolve": False},
                 )
@@ -936,7 +988,7 @@ class IntegerMetric:
         # of their pairs, broken before them, already fix.
         names = set(self.names)
         given = [n for n in dict.fromkeys(ties) if n in names]
-        others = sorted(names - set(given)) if rest else []
+        others = sorted(names - set(given) - self.choices) if rest else []
         # A tie-break that the rows already settle isn't solved: where they
         # fix its variable, given those broken before it, or the point is at
         # a lower bound of it, which is then its least. Either way every
@@ -988,7 +1040,10 @@ class IntegerMetric:
         self._narrowed = rows
         try:
             core = self._narrow(rows)
-            factors = _certificate(core)
+            chooses = any(n.startswith(CHOICE) for r in core for n, _ in r.terms)
+            # A sum through a choice's rows would show its relaxation, not
+            # the geometry.
+            factors = None if chooses else _certificate(core)
             off_grid = False
             if factors is None:
                 # Without a sum, only the solver says that the rows can't
@@ -999,7 +1054,7 @@ class IntegerMetric:
                         "the conflict it narrowed them to feasible: a fault of "
                         "the solver, not contradictory geometry"
                     )
-                off_grid = self._holds(core, integral=False)
+                off_grid = not chooses and self._holds(core, integral=False)
         except _OutOfBudget:
             stopped = "the metric solve's budget ran out"
         except _Unsettled as error:
@@ -1007,7 +1062,12 @@ class IntegerMetric:
         else:
             shown, factors = _chain(core, factors)
             return Conflict(
-                shown, self.grid, factors, len(self.rows), off_grid=off_grid
+                shown,
+                self.grid,
+                factors,
+                len(self.rows),
+                off_grid=off_grid,
+                chooses=chooses,
             )
         return Conflict(tuple(self._narrowed), self.grid, None, len(self.rows), stopped)
 
@@ -1062,7 +1122,7 @@ class IntegerMetric:
         result = milp(
             np.zeros(len(names)),
             integrality=np.full(len(names), 1 if integral else 0),
-            bounds=Bounds(-np.inf, np.inf),
+            bounds=_bounds(names),
             constraints=LinearConstraint(matrix, lower, upper),
             options={"time_limit": self._remaining(), "presolve": False},
         )
@@ -1110,7 +1170,8 @@ class IntegerMetric:
             np.concatenate([np.zeros(n), np.ones(k + b)]),
             A_ub=inequalities,
             b_ub=np.concatenate([-lower, upper[bounded]]),
-            bounds=[(None, None)] * n + [(0, None)] * (k + b),
+            bounds=[(0, 1) if m.startswith(CHOICE) else (None, None) for m in names]
+            + [(0, None)] * (k + b),
             method="highs",
             options={"time_limit": self._remaining()},
         )
