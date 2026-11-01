@@ -15,14 +15,19 @@ Usage:
 
     qualification --table=<rlocation> --source=<path in the workspace>
                   --target=<label> [--unsimulated=<kind>|<why> ...]
+                  [--declined-estimate=<estimate>|<why> ...]
+                  [--estimate-override=<pdk>|<estimate>|<why> ...]
                   <report's rlocation> ...
     qualification --update --source=<path in the workspace>
-                  --target=<label> [--unsimulated=<kind>|<why> ...]
-                  <report's rlocation> ...
+                  --target=<label> [...] <report's rlocation> ...
 
 `--unsimulated` names each kind of test that the block's spec checks leave
 out, with why, from its BUILD.bazel (`unsimulated`), which the reports
-don't say, as their actions get the kinds alone.
+don't say, as their actions get the kinds alone; `--declined-estimate`
+and `--estimate-override` say why it declines each of Ledare's estimates
+that it declines, and gives its own figure in place of others', by PDK
+(`declined_estimates`, `estimate_overrides`), as their actions get the
+names and the figures alone.
 
 The check, the test, reads `--table`, the committed table in the runfiles.
 The update, the binary, from `bazel run`, writes `--source`, the table's path
@@ -44,6 +49,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ic.ledare import listing
 from ic.ledare.spec import datasheet, reading, spec_report_pb2
 
 
@@ -51,11 +57,15 @@ def table(
     found: Sequence[spec_report_pb2.SpecReport],
     target: str,
     unsimulated: Mapping[str, str] = {},
+    reasons: Mapping[str, Mapping[str, str]] = {},
 ) -> str:
     """The table that `found`, a block's reports, give, as `target` writes
-    it, of a block whose spec checks leave out what `unsimulated` names."""
+    it, of a block whose spec checks leave out what `unsimulated` names,
+    and that declines or overrides Ledare's estimates for `reasons`, by
+    PDK, then the estimate's name."""
     return datasheet.generated(
-        datasheet.render(found, unsimulated), f"`bazel run {target} -- --update`"
+        datasheet.render(found, unsimulated, reasons),
+        f"`bazel run {target} -- --update`",
     )
 
 
@@ -66,6 +76,8 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--target", required=True)
     parser.add_argument("--update", action="store_true")
     parser.add_argument("--unsimulated", action="append", default=[])
+    parser.add_argument("--declined-estimate", action="append", default=[])
+    parser.add_argument("--estimate-override", action="append", default=[])
     parser.add_argument("reports", nargs="+")
     args = parser.parse_args(argv)
     if args.update and args.table:
@@ -76,10 +88,17 @@ def main(argv: Sequence[str]) -> int:
             f"`bazel test {args.target}_check` checks it"
         )
     try:
+        found = reading.read(args.reports)
+        declined = listing.declined(args.declined_estimate)
+        overridden = listing.overridden(args.estimate_override)
         expected = table(
-            reading.read(args.reports),
+            found,
             args.target,
             reading.unsimulated(args.unsimulated),
+            {
+                report.pdk: {**declined, **overridden.get(report.pdk, {})}
+                for report in found
+            },
         )
         if args.update:
             root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")

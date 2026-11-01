@@ -9,7 +9,12 @@ that a test may read several:
   `--unchecked=<check>|<why>` (`unchecked`);
 - a parent's children's own entries,
   `--known-child=<target>|<check>|<item>|<at_most>|<why>`
-  (`known_children`).
+  (`known_children`);
+- Ledare's estimates that the block declines, which are no check's,
+  `--declined-estimate=<estimate>|<why>` (`declined`), and those that it
+  gives its own figure for, `--estimate-override=<pdk>|<estimate>|<why>`
+  (`overridden`), whose names and values the actions get, and the reports
+  give.
 
 A test names the checks that it reads, and refuses a line of another. Each
 check's test parses its items in its own form, as its failures name a
@@ -89,3 +94,35 @@ def unchecked(arguments: Sequence[str], checks: Collection[str]) -> dict[str, st
             raise ValueError(f"--unchecked names {check} twice")
         found[check] = why
     return found
+
+
+def declined(arguments: Sequence[str]) -> dict[str, str]:
+    """`--declined-estimate` arguments, "<estimate>|<why>", why the block
+    declines each of Ledare's estimates that it declines, by estimate."""
+    found: dict[str, str] = {}
+    for argument in arguments:
+        estimate, separator, why = argument.partition("|")
+        if not separator or not estimate:
+            raise ValueError(f"--declined-estimate={argument} isn't <estimate>|<why>")
+        if estimate in found:
+            raise ValueError(f"--declined-estimate names {estimate} twice")
+        found[estimate] = why
+    return found
+
+
+def overridden(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
+    """`--estimate-override` arguments, "<pdk>|<estimate>|<why>", why the
+    block gives its own figure in place of each of Ledare's estimates that
+    it overrides, by PDK, then estimate."""
+    found: dict[str, dict[str, str]] = defaultdict(dict)
+    for argument in arguments:
+        fields = argument.split("|", 2)
+        if len(fields) != 3 or not fields[0] or not fields[1]:
+            raise ValueError(
+                f"--estimate-override={argument} isn't <pdk>|<estimate>|<why>"
+            )
+        pdk, estimate, why = fields
+        if estimate in found[pdk]:
+            raise ValueError(f"--estimate-override names {estimate} on {pdk} twice")
+        found[pdk][estimate] = why
+    return dict(found)

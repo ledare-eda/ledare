@@ -1004,6 +1004,7 @@ py_test(
         "//ic/ledare/pdk:signoff",
         "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/spec:measurement_py_pb2",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],

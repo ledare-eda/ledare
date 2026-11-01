@@ -26,7 +26,7 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
-from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec import measurement_pb2, spec_report_pb2
 
 _BLOCK = "//ic/blocks/toy:toy"
 _TARGET = "//ic/blocks/toy:toy_signoff_table"
@@ -80,13 +80,13 @@ def _spec(
         module="toy_0123",
         netlist=netlist,
         measurements=[
-            spec_report_pb2.Measurement(
+            measurement_pb2.Measurement(
                 test="test_delay",
                 label="delay",
                 value=1.0 if passed else 3.0,
                 passed=passed,
                 relative_margin=0.5 if passed else -0.5,
-                limit=spec_report_pb2.Limit(at_most=2.0),
+                limit=measurement_pb2.Limit(at_most=2.0),
             )
         ],
     )
@@ -1135,6 +1135,84 @@ class LinesTest(unittest.TestCase):
             _reports().spec, _reports().postlayout, table.Listed(), layout=True
         )
         self.assertEqual((plain.resting, table._rated(plain)), ("", "Spec: OK"))
+
+    def test_the_spec_line_names_what_the_block_declines_or_overrides(
+        self,
+    ) -> None:
+        """Ledare's estimate that the block declines follows the rating as
+        what its results don't rest on, and its own figure as the block's,
+        each with the block's reason in its result; and a decline or an
+        override that nothing rests on fails the line, as it fails the spec
+        test, which says so after the rating all the same."""
+        reports = _reports()
+        for report in (*reports.spec, *reports.postlayout):
+            report.chosen.add(
+                estimate="estimated_resistor_mismatch",
+                phrase="resistor mismatch",
+                firmness="Ledare's estimate",
+                estimated="Ledare's estimated",
+                basis="another PDK's figure",
+                source="SKY130's res_high_po",
+                missing="GF publishes none",
+                device_class="poly_high",
+                cell="ppolyf_u_1k",
+                coefficient_percent_um=3.47,
+                tests=["test_delay"],
+                declined=True,
+            )
+            report.chosen.add(
+                device_class="mim",
+                cell="cap_mim_2f0fF",
+                coefficient_percent_um=5.27,
+                tests=["test_delay"],
+            )
+        listed = table.Listed(estimates={"estimated_resistor_mismatch": "why | not"})
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertEqual(line.status, table.OK)
+        self.assertEqual(
+            line.resting,
+            "with the `mim` mismatch that Ledare reads from the PDK's documented "
+            "matching; without Ledare's estimated resistor mismatch",
+        )
+        self.assertIn(
+            "Its Monte Carlo tests leave `poly_high` at nominal, declining "
+            "Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's "
+            "res_high_po, as GF publishes none: `delay`. Its BUILD.bazel declines "
+            "it: why | not. ",
+            line.result,
+        )
+        for report in (*reports.spec, *reports.postlayout):
+            report.chosen[0].declined = False
+            report.chosen[0].own_percent_um = 2.5
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertEqual(
+            line.resting,
+            "with the `mim` mismatch that Ledare reads from the PDK's documented "
+            "matching; with the block's own resistor mismatch, in place of "
+            "Ledare's estimate",
+        )
+        self.assertIn(
+            "Its Monte Carlo tests vary `poly_high` by the block's own figure, "
+            "2.5 % µm, in place of Ledare's estimate, 3.47 % µm, from another "
+            "PDK's figure, SKY130's res_high_po, as GF publishes none: `delay`. "
+            "Its BUILD.bazel gives that figure: why | not. ",
+            line.result,
+        )
+        for report in (*reports.spec, *reports.postlayout):
+            del report.chosen[0].tests[:]
+        line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn(
+            "before layout, estimate_overrides gives 2.5 % µm for "
+            "estimated_resistor_mismatch on sky130A, but nothing in the block "
+            "rests on it on sky130A",
+            line.result,
+        )
+        self.assertTrue(
+            line.resting.endswith(
+                "with the block's own resistor mismatch, in place of Ledare's estimate"
+            )
+        )
 
     def test_a_block_without_a_spec(self) -> None:
         found = _results(_reports(), spec=False)

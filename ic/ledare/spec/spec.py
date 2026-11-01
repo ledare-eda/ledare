@@ -68,7 +68,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.sim.simulator import Tran
-from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec import measurement_pb2
 from ic.ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
 from ic.ledare.spec.bench import Bench, BenchUse, MeasurementCall, use
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
@@ -904,7 +904,7 @@ def declared_use(declaration: object, instance: Spec, condition: Condition) -> B
 class _Recording:
     test: str
     condition: Condition
-    measurements: list[spec_report_pb2.Measurement]
+    measurements: list[measurement_pb2.Measurement]
 
 
 _current: contextvars.ContextVar[_Recording] = contextvars.ContextVar("ledare_spec")
@@ -918,7 +918,7 @@ def record(test: str, condition: Condition) -> _Recording:
     return recording
 
 
-def _margins(value: float, limit: spec_report_pb2.Limit) -> tuple[float, float]:
+def _margins(value: float, limit: measurement_pb2.Limit) -> tuple[float, float]:
     kind = limit.WhichOneof("kind")
     if kind == "at_least":
         margin = value - limit.at_least
@@ -1046,7 +1046,7 @@ def mean(values: npt.ArrayLike) -> Estimate:
     return Estimate(estimate=m, lower=m - half, upper=m + half, samples=n)
 
 
-def _bound(estimate: Estimate, limit: spec_report_pb2.Limit) -> float:
+def _bound(estimate: Estimate, limit: measurement_pb2.Limit) -> float:
     """The bound of `estimate` that `limit` is checked against: the upper
     for an upper limit, the lower for a lower one, and for a range the one
     nearer its end."""
@@ -1070,7 +1070,7 @@ def _bound(estimate: Estimate, limit: spec_report_pb2.Limit) -> float:
 _UNSPREAD = 1e-12
 
 
-def _check_spread(estimate: Estimate, limit: spec_report_pb2.Limit, label: str) -> None:
+def _check_spread(estimate: Estimate, limit: measurement_pb2.Limit, label: str) -> None:
     """Raises for an estimate whose samples don't spread: they measure no
     mismatch, and a check of them would pass measuring nothing
     (decisions/specs.md, "A statistic of samples that don't spread is
@@ -1108,15 +1108,15 @@ class Expectation:
         self._label = label
         self._unit = unit
 
-    def _record(self, limit: spec_report_pb2.Limit) -> bool:
+    def _record(self, limit: measurement_pb2.Limit) -> bool:
         recording = _current.get(None)
         if recording is None:
             raise RuntimeError("expect() was called outside of a spec test")
-        sampled: spec_report_pb2.Sampled | None = None
+        sampled: measurement_pb2.Sampled | None = None
         if isinstance(self._value, Estimate):
             _check_spread(self._value, limit, self._label)
             value = _bound(self._value, limit)
-            sampled = spec_report_pb2.Sampled(
+            sampled = measurement_pb2.Sampled(
                 estimate=self._value.estimate,
                 samples=self._value.samples,
                 confidence=self._value.confidence,
@@ -1126,7 +1126,7 @@ class Expectation:
         margin, relative = _margins(value, limit)
         passed = margin >= 0
         recording.measurements.append(
-            spec_report_pb2.Measurement(
+            measurement_pb2.Measurement(
                 test=recording.test,
                 label=self._label,
                 condition=recording.condition.proto(),
@@ -1142,16 +1142,16 @@ class Expectation:
         return passed
 
     def at_least(self, limit: float) -> bool:
-        return self._record(spec_report_pb2.Limit(at_least=limit))
+        return self._record(measurement_pb2.Limit(at_least=limit))
 
     def at_most(self, limit: float) -> bool:
-        return self._record(spec_report_pb2.Limit(at_most=limit))
+        return self._record(measurement_pb2.Limit(at_most=limit))
 
     def between(self, low: float, high: float) -> bool:
         if not low <= high:
             raise ValueError(f"empty range [{low}, {high}]")
         return self._record(
-            spec_report_pb2.Limit(between=spec_report_pb2.Range(low=low, high=high))
+            measurement_pb2.Limit(between=measurement_pb2.Range(low=low, high=high))
         )
 
     def within(self, target: float, tolerance: float) -> bool:

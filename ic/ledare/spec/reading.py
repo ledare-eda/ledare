@@ -9,16 +9,22 @@ module's main, which reads them: it prints the worst evaluation of each
 expectation, then every failed measurement with its condition, value and
 limit, and every error, and fails if there is any, but, after layout, an
 expectation that the target lists for `postlayout` in its
-`known_violations`, which must fall short (`problems`).
+`known_violations`, which must fall short (`problems`). It fails, too,
+where the target declines one of Ledare's estimates, or gives its own
+figure for one, that nothing in it rests on, or gives the estimate's own
+figure, as the reports record them (`estimate_problems`); the reasons,
+which no report carries, it prints with what they say.
 
 Usage (see ic/ledare/ledare.bzl):
 
     reading <report's rlocation> ... [--test=method ...]
         [--known=postlayout|<test>: <expectation>||<why> ...]
+        [--declined-estimate=<estimate>|<why> ...]
+        [--estimate-override=<pdk>|<estimate>|<why> ...]
 
 A report is named by its path in the runfiles, or by a path; an argument
-`@<rlocation>` is a file of arguments, one a line, as the test after layout
-gets its reports and what its target lists (ic/ledare/arguments.py). An
+`@<rlocation>` is a file of arguments, one a line, as the test gets its
+reports and what its target lists (ic/ledare/arguments.py). An
 item is a test of the spec, its method without `test_`, and an
 expectation, "delay: energy", as the qualification table names its rows,
 over all its conditions. `--test`, which can be repeated (`bazel test ...
@@ -43,7 +49,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import arguments, listing
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec import measurement_pb2, spec_report_pb2
 from ic.ledare.spec.reports import CHECKS, summarize
 
 # The key of the spec after layout in `known_violations` (`CHECKS` in
@@ -51,7 +57,7 @@ from ic.ledare.spec.reports import CHECKS, summarize
 POSTLAYOUT = "postlayout"
 
 
-def describe_value(measurement: spec_report_pb2.Measurement) -> str:
+def describe_value(measurement: measurement_pb2.Measurement) -> str:
     """A measurement's value with its unit, and of a statistic of samples,
     that it is a bound and what the estimate is: "0.0169 V (the 95 % bound
     of 50 samples' estimate 0.01407 V)"."""
@@ -66,7 +72,7 @@ def describe_value(measurement: spec_report_pb2.Measurement) -> str:
     )
 
 
-def describe_limit(limit: spec_report_pb2.Limit) -> str:
+def describe_limit(limit: measurement_pb2.Limit) -> str:
     kind = limit.WhichOneof("kind")
     if kind == "at_least":
         return f">= {limit.at_least:.6g}"
@@ -75,7 +81,7 @@ def describe_limit(limit: spec_report_pb2.Limit) -> str:
     return f"in [{limit.between.low:.6g}, {limit.between.high:.6g}]"
 
 
-def describe_condition(condition: spec_report_pb2.Condition) -> str:
+def describe_condition(condition: measurement_pb2.Condition) -> str:
     """A condition as a report records it: "ss, 125 °C, vdd 1.62 V, vcm=0.9",
     with its passive corner where it isn't the typical one ("ss, passives
     hl, ..."), and its Monte Carlo sample's number, if any."""
@@ -134,21 +140,31 @@ def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
 
 
 def resting(chosen: spec_report_pb2.ChosenMismatch) -> str:
-    """A mismatch of Ledare's choosing that a result rests on, after
-    "with", in the words of how far to trust it, as the sign-off table's
-    spec line says it after its rating: "Ledare's estimated resistor
-    mismatch", or of Ledare's reading of the PDK's documented matching,
-    "the `mim` mismatch that Ledare reads from the PDK's documented
-    matching"."""
-    if chosen.estimate:
-        return f"{chosen.estimated} {chosen.phrase}"
-    return (
-        f"the `{chosen.device_class}` mismatch that Ledare reads from the PDK's "
-        "documented matching"
-    )
+    """A mismatch of Ledare's choosing that a result rests on, in the words
+    of how far to trust it, as the sign-off table's spec line says it after
+    its rating: "with Ledare's estimated resistor mismatch"; where the block
+    gives its own figure in its place, "with the block's own resistor
+    mismatch, in place of Ledare's estimate", and where it declines it,
+    "without Ledare's estimated resistor mismatch"; or of Ledare's reading
+    of the PDK's documented matching, "with the `mim` mismatch that Ledare
+    reads from the PDK's documented matching"."""
+    if not chosen.estimate:
+        return (
+            f"with the `{chosen.device_class}` mismatch that Ledare reads from the "
+            "PDK's documented matching"
+        )
+    if chosen.declined:
+        return f"without {chosen.estimated} {chosen.phrase}"
+    if chosen.own_percent_um:
+        return f"with the block's own {chosen.phrase}, in place of {chosen.firmness}"
+    return f"with {chosen.estimated} {chosen.phrase}"
 
 
-def describe_chosen(report: spec_report_pb2.SpecReport) -> list[str]:
+def describe_chosen(
+    report: spec_report_pb2.SpecReport,
+    reasons: Mapping[str, str] = {},
+    swept: Collection[str] = (),
+) -> list[str]:
     """Each mismatch of Ledare's choosing that `report`'s Monte Carlo tests
     rest on, a sentence each, with the tests, as the spec test, the
     qualification table and a sweep's table say it: "On gf180mcuD, the
@@ -157,25 +173,102 @@ def describe_chosen(report: spec_report_pb2.SpecReport) -> list[str]:
     and res_xhigh_po), as <what the PDK publishes of it>: offset."; or of
     Ledare's reading of the PDK's documented matching, "... vary `mim` by
     the mismatch that Ledare reads from the PDK's documented matching,
-    5.27 % µm, as the PDK's models draw none: mismatch."."""
+    5.27 % µm, as the PDK's models draw none: mismatch.". An estimate that
+    the block declines or gives its own figure for says so, and whose call
+    it is: its BUILD.bazel's, with its reason where `reasons` gives it, by
+    the estimate's name, or of those that `swept` names, a sweep's file's,
+    which gives none: "... leave `poly_high` at nominal, declining Ledare's
+    estimated resistor mismatch, 3.47 % µm (...): offset. Its BUILD.bazel
+    declines it: <why>."."""
     found = []
     for chosen in report.chosen:
-        tests = _listed([test.removeprefix("test_") for test in chosen.tests])
+        names = [test.removeprefix("test_") for test in chosen.tests]
+        tests = _listed(names) if names else ""
         figure = f"{chosen.coefficient_percent_um:g} % µm"
-        if chosen.estimate:
-            by = (
-                f"{chosen.estimated} {chosen.phrase}, {figure} ({chosen.basis}: "
-                f"{chosen.source}), as {chosen.missing}"
+        if not chosen.estimate:
+            found.append(
+                f"On {report.pdk}, the Monte Carlo tests' samples vary "
+                f"`{chosen.device_class}` by the mismatch that Ledare reads from the "
+                f"PDK's documented matching, {figure}, as the PDK's models draw "
+                f"none: {tests}."
+            )
+            continue
+        basis = f"({chosen.basis}: {chosen.source})"
+        estimate = f"{chosen.estimated} {chosen.phrase}"
+        swept_one = chosen.estimate in swept
+        whose = "The sweep's file" if swept_one else "Its BUILD.bazel"
+        own = f"{'the sweep' if swept_one else 'the block'}'s own"
+        why = "" if swept_one else reasons.get(chosen.estimate, "")
+        if chosen.declined:
+            lead = (
+                f"leave `{chosen.device_class}` at nominal, declining {estimate}, "
+                f"{figure} {basis}"
+            )
+            call = f"{whose} declines it"
+            missed = f"{estimate}, which {whose[0].lower() + whose[1:]} declines"
+        elif chosen.own_percent_um:
+            lead = (
+                f"vary `{chosen.device_class}` by {own} {chosen.phrase}, "
+                f"{chosen.own_percent_um:g} % µm, in place of {chosen.firmness}, "
+                f"{figure} {basis}"
+            )
+            call = f"{whose} gives that figure"
+            missed = (
+                f"{estimate}, in place of which {whose[0].lower() + whose[1:]} gives "
+                f"{chosen.own_percent_um:g} % µm"
             )
         else:
-            by = (
-                "the mismatch that Ledare reads from the PDK's documented "
-                f"matching, {figure}, as the PDK's models draw none"
+            found.append(
+                f"On {report.pdk}, the Monte Carlo tests' samples vary "
+                f"`{chosen.device_class}` by {estimate}, {figure} {basis}, as "
+                f"{chosen.missing}: {tests}."
             )
-        found.append(
-            f"On {report.pdk}, the Monte Carlo tests' samples vary "
-            f"`{chosen.device_class}` by {by}: {tests}."
-        )
+            continue
+        if chosen.tests:
+            sentence = (
+                f"On {report.pdk}, the Monte Carlo tests' samples {lead}: {tests}."
+            )
+        else:
+            sentence = (
+                f"On {report.pdk}, nothing rests on {missed}: no Monte Carlo test's "
+                f"samples have a unit of `{chosen.device_class}`."
+            )
+        found.append(f"{sentence} {call}" + (f": {why}." if why else "."))
+    return found
+
+
+def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
+    """What fails `report` of what its target takes of Ledare's estimates,
+    as the report records it (`ChosenMismatch`): an estimate that it
+    declines, or gives its own figure for, that nothing in it rests on, no
+    Monte Carlo test's samples having a unit of its cell, so that neither
+    can go stale (decisions/verification.md, "A check's accepted shortfalls
+    are entries of `known_violations`, ..."); and its own figure where it
+    is the estimate's."""
+    found = []
+    for chosen in report.chosen:
+        if not chosen.estimate:
+            continue
+        if chosen.declined:
+            taken = f"declined_estimates lists {chosen.estimate}"
+        elif chosen.own_percent_um:
+            taken = (
+                f"estimate_overrides gives {chosen.own_percent_um:g} % µm for "
+                f"{chosen.estimate} on {report.pdk}"
+            )
+        else:
+            continue
+        if not chosen.tests:
+            found.append(
+                f"{taken}, but nothing in the block rests on it on {report.pdk}: no "
+                f"Monte Carlo test's samples have a unit of `{chosen.device_class}` "
+                f"({chosen.cell}); remove it"
+            )
+        if (
+            chosen.own_percent_um
+            and chosen.own_percent_um == chosen.coefficient_percent_um
+        ):
+            found.append(f"{taken}, which is {chosen.firmness}'s own figure; remove it")
     return found
 
 
@@ -255,14 +348,14 @@ def merge(
 
 
 def _condition(
-    result: spec_report_pb2.Measurement | spec_report_pb2.TestError,
-) -> spec_report_pb2.Condition | None:
+    result: measurement_pb2.Measurement | spec_report_pb2.TestError,
+) -> measurement_pb2.Condition | None:
     """The condition of a measurement or an error, or None for an error of
     no condition's, such as the generator's not being deterministic."""
     return result.condition if result.HasField("condition") else None
 
 
-def _where(test: str, condition: spec_report_pb2.Condition | None) -> str:
+def _where(test: str, condition: measurement_pb2.Condition | None) -> str:
     return f"{test} [{describe_condition(condition)}]" if condition else test
 
 
@@ -338,6 +431,7 @@ def problems(
         for s in report.expectations
         if after and not s.passed and (s.test, s.label) not in listed
     ]
+    found += estimate_problems(report)
     summaries = {(s.test, s.label): s for s in report.expectations}
     for key in sorted(listed):
         test, _ = key
@@ -360,7 +454,9 @@ def problems(
 
 
 def print_summary(
-    report: spec_report_pb2.SpecReport, listed: Mapping[tuple[str, str], str] = {}
+    report: spec_report_pb2.SpecReport,
+    listed: Mapping[tuple[str, str], str] = {},
+    reasons: Mapping[str, str] = {},
 ) -> None:
     when = (
         "after layout"
@@ -371,7 +467,7 @@ def print_summary(
     capped = describe_supply_cap(report)
     if capped is not None:
         print(f"  {capped}")
-    for chosen in describe_chosen(report):
+    for chosen in describe_chosen(report, reasons):
         print(f"  {chosen}")
     for summary in report.expectations:
         worst = summary.worst
@@ -428,8 +524,19 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help=f"{POSTLAYOUT}|<test>: <expectation>||<why>",
     )
+    parser.add_argument(
+        "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
+    )
+    parser.add_argument(
+        "--estimate-override",
+        action="append",
+        default=[],
+        help="<pdk>|<estimate>|<why>",
+    )
     args = arguments.parse(parser, argv)
     listed = known_expectations(args.known)
+    declined = listing.declined(args.declined_estimate)
+    overridden = listing.overridden(args.estimate_override)
     checks = merge(read(args.reports))
     if len(checks) != 1:
         print(
@@ -454,7 +561,7 @@ def main(argv: Sequence[str]) -> int:
         report = select(report, args.test)
     # Its shards' summaries, in order.
     summarize(report)
-    print_summary(report, listed)
+    print_summary(report, listed, {**declined, **overridden.get(report.pdk, {})})
     found = problems(report, listed, args.test)
     if not report.measurements and not report.errors:
         found.append("the reports record no evaluation")

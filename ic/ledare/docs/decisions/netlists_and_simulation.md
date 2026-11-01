@@ -280,8 +280,13 @@ sqrt(area n), and a sample's netlist writes `mm_<parameter>` as A, in the
 netlists' unit of length, times the unit's value
 ("{3.47e-08*ledare_mm_7}"), so that the coefficient reaches only the
 requests of circuits that have the cell, where `added`'s is in the copy,
-on which every Monte Carlo solver action of the PDK depends. The
-netlist's dealer keeps which of the two kinds it dealt units of, which
+on which every Monte Carlo solver action of the PDK depends. Where the
+block gives its own figure in the estimate's place, the netlist writes
+that figure, and where it declines the estimate, nothing, the cell's units
+at their nominal values, as a dummy's, so that the netlist is the one
+without the estimate (blocks.md, "A block declines one of Ledare's
+estimates ..."). The netlist's dealer keeps which of the two kinds the
+circuit has units of, dealt or, declined, not (`note_declined`), which
 the plan records of each session (`PreparedSession.estimates` and
 `added`). A unit's index after layout
 is its rank among its device's, as for the cells that the descriptor

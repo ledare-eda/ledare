@@ -1,6 +1,7 @@
 """Shared solver sessions with dynamic request counts and bounded stage depth."""
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ic/ledare:listing.bzl", "estimate_arguments")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 
@@ -53,9 +54,13 @@ def block_arguments(info, pdk):
 
     Returns:
       A list of arguments: the generator, the spec, the process and the
-      block's label, and each kind of simulation that the block's checks
-      leave out (its `unsimulated`), by its key alone, so that an edit of
-      its reason, which the tables give, reruns no action.
+      block's label; each kind of simulation that the block's checks
+      leave out (its `unsimulated`), by its key alone; and each of
+      Ledare's estimates of a mismatch on `pdk` that the block declines, by
+      its name, or gives its own figure for, with the figure, which the
+      samples deal by (`estimate_arguments` in ic/ledare/listing.bzl): so
+      that an edit of a reason, which the tests and tables give, reruns no
+      action.
     """
     check_process(info, pdk)
     return [
@@ -63,7 +68,12 @@ def block_arguments(info, pdk):
         "--spec=" + info.spec,
         "--pdk=" + pdk,
         "--block=" + info.block,
-    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)]
+    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + estimate_arguments(
+        info.declined_estimates,
+        info.estimate_overrides,
+        pdk,
+        "mismatch",
+    )
 
 def spec_cells(label, info, pdk, layout):
     """The cells that a spec check of a block on `pdk` reads, or None.

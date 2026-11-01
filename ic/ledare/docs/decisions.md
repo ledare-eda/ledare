@@ -113,7 +113,12 @@ variant and any other reader read that report, never one that an earlier
 build left in `bazel-testlogs` or `bazel-bin`. What a block lists reaches the
 test and the table, never the action, so a change to a report, a listing or a
 PDK's answers must update the tables that read them, whose checks fail until
-it does.
+it does. What a block takes of Ledare's estimates of a model's data, or
+of a figure that planning reads, is no check's listing and reaches the
+planning, as `unsimulated`'s kinds reach the spec checks' actions: the
+names that it declines and the figures that it gives in their place, as
+what it simulates changes, never their reasons, so that an edit of a
+reason reruns no action.
 [Details](decisions/specs.md#qualification-tables);
 [the layout's checks](decisions/verification.md#reports-and-their-tests);
 [the sign-off table](decisions/verification.md#the-sign-off-table).
@@ -263,8 +268,14 @@ holds a PDK's figure, and `unchecked = {"<check>": "why"}`, the same on
 every PDK, on `ledare_block` and `ledare_variant`. A check that they
 serve is strict both ways and keeps running; a check that a block can
 list adds its key to `CHECKS` (ic/ledare/listing.bzl), and the BUILD file
-fails to load on an entry that its check doesn't take.
-[Details](decisions/verification.md#reports-and-their-tests).
+fails to load on an entry that its check doesn't take. What a block takes
+of Ledare's estimates is no check's:
+`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by
+PDK, each refused where nothing in the block rests on the estimate, where
+`unchecked` is refused where its check has something to read, and checked
+when the BUILD file loads against `ESTIMATES`, `CHECKS`' sibling.
+[Details](decisions/verification.md#reports-and-their-tests);
+[declines and overrides](decisions/blocks.md#all-blocks).
 
 **Every layout is checked by signoff DRC and LVS.** Post-layout results
 require passing LVS for the layout from which they were extracted;

@@ -12,7 +12,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ic.ledare.spec import qualification, spec_report_pb2
+from ic.ledare.spec import measurement_pb2, qualification, spec_report_pb2
 
 _TARGET = "//ic/blocks/inverter:inverter_qualification_table"
 
@@ -29,10 +29,10 @@ def _report(pdk: str, value: float) -> spec_report_pb2.SpecReport:
                 label="delay",
                 passed=True,
                 evaluations=5,
-                worst=spec_report_pb2.Measurement(
+                worst=measurement_pb2.Measurement(
                     value=value,
                     unit="s",
-                    limit=spec_report_pb2.Limit(at_most=1e-10),
+                    limit=measurement_pb2.Limit(at_most=1e-10),
                     relative_margin=0.5,
                 ),
             )

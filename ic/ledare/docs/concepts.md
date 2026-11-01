@@ -130,7 +130,9 @@ What a PDK doesn't publish, Ledare estimates where anything gives a
 basis, in a file of its own apart from the PDK's, so that a gap is a
 named figure rather than a silent zero: a search meets it in what it
 ranks by. Every result that rests on an estimate names it and how far to
-trust it, so that no one mistakes it for the foundry's.
+trust it, so that no one mistakes it for the foundry's. A block that
+judges an estimate wrong for it declines it, or gives its own figure in
+its place, with a reason, which its results name too.
 
 ## Layout
 

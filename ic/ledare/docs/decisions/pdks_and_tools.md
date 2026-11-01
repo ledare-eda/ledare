@@ -765,7 +765,9 @@ draw no mismatch gets one from the PDK's documented matching, or, where
 it documents none, from Ledare's estimate"), so that the change that
 brings the PDK's figure into its files retires the estimate in the same
 change. An estimate loosens no figure that Ledare holds, and fills no
-figure by which drawing reads, so that no layout depends on one.
+figure by which drawing reads, so that no layout depends on one, nor on a
+block's decline of one or its own figure in its place, each with a
+reason (blocks.md, "A block declines one of Ledare's estimates ...").
 Ledare's readings of a figure that a PDK's files publish, as the MIM
 capacitor's matching on gf180mcuD, stay the PDK's answers, in the
 descriptor, as the user decided on 2026-10-31, and the results that rest
@@ -855,7 +857,14 @@ What an edit reruns, by kind (measured in !319):
   the models, so every Monte Carlo solver action of the PDK;
 - a new estimate of a check's figure (proposals/estimates.md, steps 3 to
   5): its compile, the listing of every estimate, which only the
-  estimates' test reads, and its own readers; no planning.
+  estimates' test reads, and its own readers; no planning;
+- a block's decline of a mismatch, or its figure in place of one
+  (blocks.md, "A block declines one of Ledare's estimates ..."): its spec
+  checks' planning and reports on the PDKs that have the estimate, the
+  Monte Carlo sessions whose requests it changes, and its tests and
+  tables; its reason, the tests and tables alone, as no action gets it
+  (measured in !322: the Miller OTA's decline reran its gf180mcuD checks'
+  planning, merges, 14 sessions and two reports, nothing on sky130A).
 *Rejected:* one binary per PDK (an edit of one estimate would rerun the
 readers of every one); a source file per estimate (one file per PDK is
 Ledare's list of its gaps, read in one place, and the compile splits it
@@ -869,8 +878,8 @@ names that a program reads on its command line (each reader, the
 conformance test's and the fixtures' too, would carry what `ESTIMATES`
 says, and a program couldn't tell a name that its PDK lacks from one
 that its target left out); estimates.proto's enums in the spec report
-(block code imports spec_report.proto, so that an edit of estimates.proto
-would rerun every layout).
+(every spec check's program imports spec_report.proto, so that an edit
+of estimates.proto would rerun every planning action).
 
 **A program reads the part of a PDK's file that it needs, which a build
 step extracts, and the file keeps the form in which people read and

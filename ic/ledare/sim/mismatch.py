@@ -31,9 +31,11 @@ own, from a hash of the seed and the device's units:
 A cell whose models draw no mismatch varies in the copy too where Ledare
 estimates its mismatch (`Estimated`, ic/ledare/pdk/mismatch_estimates.py):
 the copy multiplies its value by 1 + mm_<parameter> / sqrt(area n), and
-the netlist writes mm_<parameter> as the estimate's coefficient times the
-unit's value, so that the coefficient reaches only the requests of
-circuits that have the cell.
+the netlist writes mm_<parameter> as the estimate's coefficient, or the
+block's own in its place, times the unit's value, so that the coefficient
+reaches only the requests of circuits that have the cell; where the block
+declines the estimate, it writes nothing, as for a dummy, so that the
+units keep their nominal values.
 """
 
 from __future__ import annotations
@@ -89,7 +91,8 @@ class Estimated:
     multiplies the cell's `parameter` by 1 + mm_<parameter> / sqrt(area n)
     (ic/ledare/pdk/mismatch_models.py), and the netlist writes
     mm_<parameter> as `scale` times the unit's standard normal value, and
-    n, how many units the instance is, as `parallel`."""
+    n, how many units the instance is, as `parallel`; or, where the block
+    declines the estimate, `scale` None, nothing, as for a dummy."""
 
     # The estimate's name, "estimated_resistor_mismatch".
     name: str
@@ -97,18 +100,22 @@ class Estimated:
     cell: str
     parameter: str
     parallel: str
-    # The coefficient, A, in the netlists' unit of length: 3.47 % um is
-    # 3.47e-08 where the unit is the meter.
-    scale: float
+    # The coefficient, A, that the samples deal, Ledare's or the block's
+    # own in its place, in the netlists' unit of length: 3.47 % um is
+    # 3.47e-08 where the unit is the meter. None where the block declines
+    # the estimate.
+    scale: float | None
 
 
 @dataclass
 class Dealer:
     """Gives each instance parameter that a netlist deals a parameter of the
     deck of its own, and keeps their draws in the order given; and keeps
-    which of Ledare's estimates it dealt units of, by name, and which cells
-    whose mismatch the copy of the models adds (`MismatchCell.added`), so
-    that a report can say which tests rest on each."""
+    which of Ledare's estimates' cells the netlist has units of, by the
+    estimate's name, whether it dealt them or, where the block declines the
+    estimate, left them at their nominal values, and which cells whose
+    mismatch the copy of the models adds (`MismatchCell.added`), so that a
+    report can say which tests rest on each."""
 
     draws: list[Draw] = field(default_factory=list)
     estimates: set[str] = field(default_factory=set)

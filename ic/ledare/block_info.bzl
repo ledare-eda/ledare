@@ -54,6 +54,22 @@ parameters are built; its use, `spec`, `requirements_files`, `layout` and
 report action, the children alone, which say whose cells hold its wires);
 as the child's own LedareBlockInfo has them. Empty for a block that names
 no children; a variant's are its block's.""",
+        "declined_estimates": """Dict from an estimate of Ledare's of what
+a PDK doesn't publish that the block declines (`ESTIMATES` in
+ic/ledare/listing.bzl) to why, as `ledare_block`'s and `ledare_variant`'s
+`declined_estimates` states it, the same on every process that has the
+estimate. A decline of a model's data reaches the spec checks' planning
+and reports, its name alone (`estimate_arguments` in listing.bzl), whose
+samples then leave the estimate's units at their nominal values; the
+reasons reach the spec tests and the tables alone. Empty for none; a
+variant's is its own.""",
+        "estimate_overrides": """Dict from process to the block's own
+figures there in place of Ledare's estimates, as `ledare_block`'s and
+`ledare_variant`'s `estimate_overrides` has them: a dict from an
+estimate's name to a dict of `value`, in the estimate's unit, and `why`.
+The values reach the spec checks' planning and reports, which deal a
+mismatch by them, and the reasons the spec tests and the tables alone. A
+process without overrides has no key; a variant's are its own.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.
 "ic.blocks.inverter.inverter:inverter".""",

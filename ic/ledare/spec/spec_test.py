@@ -30,6 +30,7 @@ from ic.ledare.schematic.schematic import (
     supply,
 )
 from ic.ledare.spec import (
+    measurement_pb2,
     preparation,
     reading,
     reports,
@@ -916,7 +917,7 @@ class LayoutSizeTest(unittest.TestCase):
             )
         return code, printed.getvalue()
 
-    def _area(self, directory: Path) -> spec_report_pb2.Measurement:
+    def _area(self, directory: Path) -> measurement_pb2.Measurement:
         report = text_format.Parse(
             (directory / "spec_report.txtpb").read_text(),
             spec_report_pb2.SpecReport(),

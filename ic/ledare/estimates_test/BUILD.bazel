@@ -1,5 +1,21 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests")
+load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
+
+# What a test of a report of the resistor's, or of a block that places it,
+# reads it with (resistor_report_test.py).
+_REPORT_TEST_DEPS = [
+    ":resistor",
+    "//ic/ledare/pdk",
+    "//ic/ledare/pdk:gf180mcuD_descriptor",
+    "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+    "//ic/ledare/pdk:mismatch_estimates",
+    "//ic/ledare/spec",
+    "//ic/ledare/spec:reading",
+    "//ic/ledare/spec:sampling_error",
+]
 
 # A statistic of resistors alone on gf180mcuD, whose models draw no
 # mismatch of `poly_high`: its Monte Carlo samples vary the resistor by
@@ -16,6 +32,7 @@ ledare_block(
     generator = "resistor:resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     qualification_table = "qualification.md",
+    signoff_table = "signoff/resistor.md",
     spec = "resistor:ResistorSpec",
 )
 
@@ -28,14 +45,177 @@ py_test(
     srcs = ["resistor_report_test.py"],
     args = ["$(rlocationpaths :resistor_gf180mcuD_report)"],
     data = [":resistor_gf180mcuD_report"],
-    deps = [
-        ":resistor",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
-        "//ic/ledare/pdk:mismatch_estimates",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:reading",
-        "//ic/ledare/spec:sampling_error",
+    main = "resistor_report_test.py",
+    deps = _REPORT_TEST_DEPS,
+)
+
+# Why the resistor's twin gives its own figure: a test's, 2.5 % um, the
+# proposal's example (proposals/estimates.md, "4. How to override or opt
+# out").
+_OWN_FIGURE = "a test of an override, with $ and | and ' in its reason"
+
+# The resistor, its own figure in place of Ledare's estimate on gf180mcuD:
+# its samples deal the resistor's units by 2.5 % um, which reaches its spec
+# checks' planning and reports as a value alone, and its report, its spec
+# test, its qualification table and its sign-off table say so, with the
+# reason, which reaches its tests and tables alone.
+ledare_variant(
+    name = "resistor_overridden",
+    block = ":resistor",
+    estimate_overrides = {"gf180mcuD": {"estimated_resistor_mismatch": {
+        "value": 2.5,
+        "why": _OWN_FIGURE,
+    }}},
+    has_layout = False,
+    parameters = {"gf180mcuD": {}},
+    qualification_table = "resistor_overridden_qualification.md",
+    signoff_table = "signoff/resistor_overridden.md",
+)
+
+py_test(
+    name = "resistor_overridden_report_test",
+    size = "small",
+    srcs = ["resistor_report_test.py"],
+    args = [
+        "--own=2.5",
+        "$(rlocationpaths :resistor_overridden_gf180mcuD_report)",
     ],
+    data = [":resistor_overridden_gf180mcuD_report"],
+    main = "resistor_report_test.py",
+    deps = _REPORT_TEST_DEPS,
+)
+
+# The resistor, declining Ledare's estimate: its samples leave the
+# resistor's units at their nominal values, so that its statistic of
+# resistors alone is refused again, as before the estimate. Its spec test
+# would fail on that refusal, as it should, so its target and its check are
+# made by the rules that `ledare_variant` makes them by, without the test:
+# the variant's `name` (`_block`) and the check's planner, simulations and
+# reports (`_spec_check_report`), which get the decline from its
+# LedareBlockInfo as every block's do.
+rules_for_tests.block(
+    name = "resistor_declined",
+    testonly = True,
+    block = "//ic/ledare/estimates_test:resistor_declined",
+    declined_estimates = {"estimated_resistor_mismatch": "a test of a decline, with $ and | and ' in its reason"},
+    parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
+    deps = [":resistor"],
+)
+
+rules_for_tests.spec_check_report(
+    name = "resistor_declined_gf180mcuD",
+    block = ":resistor_declined",
+    pdk = "gf180mcuD",
+    shard_count = 1,
+)
+
+py_test(
+    name = "declined_report_test",
+    size = "small",
+    srcs = ["declined_report_test.py"],
+    args = ["$(rlocationpaths :resistor_declined_gf180mcuD_report)"],
+    data = [":resistor_declined_gf180mcuD_report"],
+    deps = ["//ic/ledare/spec:reading"],
+)
+
+# The declined estimate's name reaches the check's planning and reports,
+# without its reason, and the overridden figure, without its reason.
+_DECLINED = [
+    "--block=//ic/ledare/estimates_test:resistor_declined",
+    "--declined-estimate=estimated_resistor_mismatch",
+]
+
+spec_simulations_test(
+    name = "resistor_declined_spec_simulations_test",
+    arguments = _DECLINED,
+    files = {},
+    target_under_test = ":resistor_declined_gf180mcuD_simulations",
+)
+
+spec_report_test(
+    name = "resistor_declined_spec_report_test",
+    arguments = _DECLINED,
+    files = [],
+    target_under_test = ":resistor_declined_gf180mcuD_report",
+)
+
+_OVERRIDDEN = [
+    "--block=//ic/ledare/estimates_test:resistor_overridden",
+    "--estimate-override=estimated_resistor_mismatch|2.5",
+]
+
+spec_simulations_test(
+    name = "resistor_overridden_spec_simulations_test",
+    arguments = _OVERRIDDEN,
+    files = {},
+    target_under_test = ":resistor_overridden_gf180mcuD_simulations",
+)
+
+spec_report_test(
+    name = "resistor_overridden_spec_report_test",
+    arguments = _OVERRIDDEN,
+    files = [],
+    target_under_test = ":resistor_overridden_gf180mcuD_report",
+)
+
+proto_library(
+    name = "parent_proto",
+    srcs = ["parent.proto"],
+    deps = ["//ic/ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "parent_py_pb2",
+    deps = [":parent_proto"],
+)
+
+# A block that places the resistor that gives its own figure: its own
+# samples deal the resistor's units by Ledare's estimate, as it declines and
+# overrides nothing itself, and its report names Ledare's estimate
+# (proposals/estimates.md, decision 6).
+ledare_block(
+    name = "parent",
+    srcs = ["parent.py"],
+    children = {"resistor": ":resistor_overridden"},
+    generator = "parent:parent",
+    # None of its own: its child's are all its parameters.
+    parameters = {"gf180mcuD": {}},
+    signoff_table = "signoff/parent.md",
+    spec = "parent:ParentSpec",
+    deps = [":parent_py_pb2"],
+)
+
+# Its child's override reaches neither its planning nor its reports, which
+# take none of the parent's own (decision 6).
+_NO_ESTIMATE_FLAGS = [
+    "--declined-estimate",
+    "--estimate-override",
+]
+
+spec_simulations_test(
+    name = "parent_spec_simulations_test",
+    absent = _NO_ESTIMATE_FLAGS,
+    arguments = ["--block=//ic/ledare/estimates_test:parent"],
+    files = {},
+    target_under_test = ":parent_gf180mcuD_simulations",
+)
+
+spec_report_test(
+    name = "parent_spec_report_test",
+    absent = _NO_ESTIMATE_FLAGS,
+    arguments = ["--block=//ic/ledare/estimates_test:parent"],
+    files = [],
+    target_under_test = ":parent_gf180mcuD_report",
+)
+
+py_test(
+    name = "parent_report_test",
+    size = "small",
+    srcs = ["resistor_report_test.py"],
+    args = ["$(rlocationpaths :parent_gf180mcuD_report)"],
+    data = [":parent_gf180mcuD_report"],
+    main = "resistor_report_test.py",
+    deps = _REPORT_TEST_DEPS,
 )

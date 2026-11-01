@@ -1215,6 +1215,44 @@ lower-level APIs, the block's geometry can be the cause. A listed
 shortfall of another check is a trade-off that a finished block accepts,
 with why.
 
+Ledare's estimates stand in for figures and model data that a PDK doesn't
+publish, in `ic/ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
+mismatch, say. Every check and simulation that reads one uses it, and
+every result that rests on one says so, and how far to trust it: "Spec:
+OK, with Ledare's estimated resistor mismatch". A shortfall against one is
+a shortfall, which the block fixes or lists as any other. Where you judge
+an estimate too strict or too loose for the block, give your own figure in
+its place, with why, in `estimate_overrides`, by PDK; or decline it, with
+why, in `declined_estimates`, so that the block's results don't rest on
+it. Either says so in every result that it moves:
+
+```starlark
+ledare_block(
+    # Existing block definition...
+    declined_estimates = {"estimated_resistor_mismatch": "why"},
+)
+```
+
+or, in the estimate's unit, which `ESTIMATES` in `ic/ledare/listing.bzl`
+gives:
+
+```starlark
+ledare_block(
+    # Existing block definition...
+    estimate_overrides = {"gf180mcuD": {
+        "estimated_resistor_mismatch": {"value": 2.5, "why": "..."},
+    }},
+)
+```
+
+The BUILD file fails to load on an estimate that none of the block's
+PDKs has, or on a figure that it doesn't have, on either without why, and
+on an estimate both declined and overridden; and a test fails on a decline
+or an override of an estimate that nothing in the block rests on, and on
+an override that gives the estimate's own figure. A variant's are its own,
+and a parent's spec follows the parent's alone, also for its children's
+devices.
+
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
 `inverter_layout_golden.txtpb`, an entry per PDK: the block's own
@@ -1489,8 +1527,8 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_violations`, `unchecked` and `unsimulated`, with
-  Ledare's defaults: none are
+  `known_violations`, `unchecked`, `unsimulated`, `declined_estimates`
+  and `estimate_overrides`, with Ledare's defaults: none are
   its block's, as each reason is a claim about sizes, or a use, that may
   not hold at the variant's. A listed shortfall that marks it unfinished
   makes its `name` fail to build, as a block's. Its simulations'
@@ -1847,8 +1885,10 @@ netlist, summing evaluation and failure counts and keeping the worst
 margin. Monte Carlo rows show both the estimate and its confidence bound.
 A row whose test's samples rest on a mismatch of Ledare's choosing, an
 estimate of what the PDK doesn't publish or Ledare's reading of its
-documented matching, is marked, "offset†", the sentence after the table
-its note, which says how far to trust it
+documented matching, or would but for the block's decline or its own
+figure, is marked, "offset†", the sentence after the table its note,
+which says how far to trust it, or what the block declines or gives in
+its place, and why
 ([decisions/specs.md](decisions/specs.md#expectations)).
 Failures, errors and post-layout results without passing LVS remain
 visible; each error is listed with its test, its condition, if it has
@@ -1967,8 +2007,11 @@ place, state or condition, so a change that moves a ratio by less than its
 second figure leaves the table as it was, unless the ratio sits at a
 rounding boundary. The Spec line says, after its rating, what its results
 rest on that the PDK doesn't publish, in the words of how far to trust
-it, "Spec: OK, with Ledare's estimated resistor mismatch", and in its
-result what each varies and in which tests.
+it, "Spec: OK, with Ledare's estimated resistor mismatch", or against the
+block's own figure, "with the block's own resistor mismatch, in place of
+Ledare's estimate", or what a decline leaves out, "without Ledare's
+estimated resistor mismatch", and in its result what each varies and in
+which tests, and the block's reason.
 
 After a change to Ledare that changes what the tables say, update every
 block's and variant's, Ledare's fixtures' among them:

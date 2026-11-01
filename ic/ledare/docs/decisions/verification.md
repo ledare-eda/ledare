@@ -78,9 +78,22 @@ fact of the build: which cells blocks' own tests draw and whose code each
 module is (the matching action's `--tested` and `--other`), and a parent's
 children (the electromigration action's `--child`, by which it names the
 child whose cell holds a wire over its limit, `WireCurrent.child`, which
-the test marks `inner` where that child lists it). *Rejected:* the listing
+the test marks `inner` where that child lists it). What a block takes of
+Ledare's estimates of a model's data, or of a figure that planning reads,
+is no check's listing (blocks.md, "A block declines one of Ledare's
+estimates ..."), and reaches the spec checks' planning and reports, as
+`unsimulated`'s kinds do (below): the names that it declines and the
+figures that it gives in their place, as `--declined-estimate` and
+`--estimate-override` (`estimate_arguments` in ic/ledare/listing.bzl), as
+the samples must deal them so; their reasons reach the tests and tables
+alone (proposals/estimates.md, "A model's data"). *Rejected:* the listing
 in the action (each edit would rerun the check, an activity's minutes, and
-step 2d would rerun every check); an action that judges and writes its
+step 2d would rerun every check); simulating every block with and without
+each estimate, so that a decline reached the tests alone (twice the Monte
+Carlo work for what few blocks decline); the reasons of a decline or an
+override in the planning's arguments (an edit of a reason would rerun
+every Monte Carlo sample whose plan changed); an action that judges and
+writes its
 verdict in the report (the report would say what the block lists rather
 than what the layout is; the sign-off table reads the listing from the
 block's LedareBlockInfo beside it); the electromigration test importing
@@ -255,42 +268,48 @@ wells' high_voltage_wells_report.proto, which reading.py imports beside
 verification.proto. verification.proto imports them all publicly, so that
 code that reads every check's report, the tests' programs (reading.py and
 answers_reading.py) and the sweep, finds each as before,
-`verification_pb2.SymmetryReport`. Each check's program loads its own
-report alone and holds no other check's code: DRC's action runs
-drc_check.py, LVS's lvs.py, through lvs_check.py, the symmetry check's
-check.py, the matching check's matching.py, the electromigration check's
-its package's main.py, the voltage check's voltages_main.py, the resistor
-current check's resistor_currents_main.py, which its guideline's runs, and
-the high-voltage wells' high_voltage_wells_main.py, and each imports its
-own report's module; the last three share pool.py, which holds their
-command line, what they measure from and the pool's binding, and no
-check's code. The voltage check reads the electromigration check's pool,
-through the pool's library alone, the electromigration package's
-`:simulation` (simulation.py, with the modules that it imports,
-entering.py and shapes.py), apart from the rest of that check, whose
-report it doesn't load ("The voltage check reads the electromigration
-check's simulations, ..."). So an edit of a check's report or its code
-reruns its own check's actions, its pool's planning and the tests and
-sweep that read reports, no other check's action, no layout and no spec
-check: with a field added to the symmetry report, the current mirror's
-report actions reran its symmetry pools' planning and reports alone, its
-DRC, LVS, matching and electromigration actions cache hits (!280). When
-every report was in verification.proto, which every check's program
-loaded, !280's two fields of the symmetry report reran every layout's DRC,
-LVS, matching and electromigration actions too; and when spec_report.proto
-imported it for LvsReport, !277's fields reran every layout and every spec
-check's planning and reports, 1170 s of planning on three blocks, though
-none of their outputs changed. A PDK's answers to what sign-off checks are
-held to the same rule, a check's figure in a file that only its readers
-load (pdks_and_tools.md, "A sign-off answer is in a file that only its
-readers load, ..."). *Rejected:* every report in verification.proto, as it
-was (each step of proposals/done/signoff.md that changes one check's
-report would rerun every check of every layout); DRC and LVS in check.py
-beside the symmetry check, as they were (an edit of the symmetry check's
-code or report reran every layout's DRC and LVS, and the DRC and LVS tests
-of every picture's and block's layout that run them in their own process);
-a reader importing each report's module (five imports where one serves,
-and a reader of every report reruns with any of them anyway).
+`verification_pb2.SymmetryReport`. A spec check's report is
+spec_report.proto's, which only the spec checks' programs and the readers
+of reports import; what block code's spec library writes into it, each
+measurement at its condition against its limit, is measurement.proto's,
+which spec_report.proto imports, so that a field of the report, as
+`ChosenMismatch`'s, reruns no layout and no check of one (!322). Each
+check's program loads its own report alone and holds no other check's
+code: DRC's action runs drc_check.py, LVS's lvs.py, through lvs_check.py,
+the symmetry check's check.py, the matching check's matching.py, the
+electromigration check's its package's main.py, the voltage check's
+voltages_main.py, the resistor current check's resistor_currents_main.py,
+which its guideline's runs, and the high-voltage wells'
+high_voltage_wells_main.py, and each imports its own report's module; the
+last three share pool.py, which holds their command line, what they
+measure from and the pool's binding, and no check's code. The voltage
+check reads the electromigration check's pool, through the pool's library
+alone, the electromigration package's `:simulation` (simulation.py, with
+the modules that it imports, entering.py and shapes.py), apart from the
+rest of that check, whose report it doesn't load ("The voltage check reads
+the electromigration check's simulations, ..."). So an edit of a check's
+report or its code reruns its own check's actions, its pool's planning and
+the tests and sweep that read reports, no other check's action, no layout
+and no spec check: with a field added to the symmetry report, the current
+mirror's report actions reran its symmetry pools' planning and reports
+alone, its DRC, LVS, matching and electromigration actions cache hits
+(!280). When every report was in verification.proto, which every check's
+program loaded, !280's two fields of the symmetry report reran every
+layout's DRC, LVS, matching and electromigration actions too; and when
+spec_report.proto imported it for LvsReport, !277's fields reran every
+layout and every spec check's planning and reports, 1170 s of planning on
+three blocks, though none of their outputs changed. A PDK's answers to
+what sign-off checks are held to the same rule, a check's figure in a file
+that only its readers load (pdks_and_tools.md, "A sign-off answer is in a
+file that only its readers load, ..."). *Rejected:* every report in
+verification.proto, as it was (each step of proposals/done/signoff.md that
+changes one check's report would rerun every check of every layout); DRC
+and LVS in check.py beside the symmetry check, as they were (an edit of
+the symmetry check's code or report reran every layout's DRC and LVS, and
+the DRC and LVS tests of every picture's and block's layout that run them
+in their own process); a reader importing each report's module (five
+imports where one serves, and a reader of every report reruns with any of
+them anyway).
 
 **The checks that read the electromigration check's pool, that check among
 them, share one pair of rules and their tests one verdict on an opt-out,
@@ -371,7 +390,13 @@ not a variant's block's:
   that a target's spec checks leave out, is no check's listing: it is a
   choice, which changes what the checks' actions run, so its kinds reach
   them (specs.md, "A target may leave its spec's tests of Monte Carlo
-  samples ...").
+  samples ..."). Nor are `declined_estimates` and `estimate_overrides`,
+  what a block takes of Ledare's estimates (blocks.md, "A block declines
+  one of Ledare's estimates ..."): each is refused where nothing in the
+  block rests on the estimate, the opposite of `unchecked`'s rule, which a
+  reader would otherwise have to tell by a key's prefix; and `ESTIMATES`
+  in listing.bzl, `CHECKS`' sibling, is what a BUILD file's are checked
+  against when it loads.
 - A check that they serve is strict both ways, and keeps running: it fails
   on a shortfall that isn't listed, on a listed one beyond its `at_most`
   or that no longer falls short, and on an entry that names nothing that
@@ -3179,21 +3204,29 @@ nodes. *Rejected:*
   result matters more to the table's reader).
 
 **The spec's line names what its results rest on that the PDK doesn't
-publish, after its rating, in the words of how far to trust it, "Spec:
-OK, with Ledare's estimated resistor mismatch", and in its result what
-each varies, by how much, from what, why and in which tests
-(proposals/estimates.md, "The sign-off table").** It reads the spec's
-reports' `chosen` before and after layout (specs.md, "A spec check's
-report names the mismatches of Ledare's choosing ..."): each of Ledare's
-estimates, and each mismatch that Ledare reads from the PDK's documented
-matching, "with the `mim` mismatch that Ledare reads from the PDK's
-documented matching", as the CDAC's on gf180mcuD. Its rating is the
-spec's, as against the PDK's own figures (proposals/estimates.md,
-decision 4), so that a reader of one line sees that it isn't the
-foundry's sign-off, and the heading's counts stay the ratings'.
-*Rejected:* the words in the result alone (a reader who scans the
-ratings wouldn't see them); a rating of its own (a result that rests on
-an estimate is held as any other).
+publish, after its rating, in the words of how far to trust it, "Spec: OK,
+with Ledare's estimated resistor mismatch", and what the block declines or
+gives its own figure for, "without Ledare's estimated resistor mismatch",
+"with the block's own resistor mismatch, in place of Ledare's estimate";
+and in its result what each varies, by how much, from what, why and in
+which tests, and the block's reason (proposals/estimates.md, "The sign-off
+table").** It reads the spec's reports' `chosen` before and after layout
+(specs.md, "A spec check's report names the mismatches of Ledare's
+choosing ..."): each of Ledare's estimates, and each mismatch that Ledare
+reads from the PDK's documented matching, "with the `mim` mismatch that
+Ledare reads from the PDK's documented matching", as the CDAC's on
+gf180mcuD; and the reasons from the block's BUILD.bazel, which the reports
+don't carry (`--declined-estimate`, `--estimate-override`), as an
+opt-out's reason reaches its line. Each figure that the block gives is a
+clause of its own after the rating, after a semicolon, so that "in place
+of" names that one alone. Its rating is the spec's, as against the PDK's
+own figures (proposals/estimates.md, decision 4), so that a reader of one
+line sees that it isn't the foundry's sign-off, and the heading's counts
+stay the ratings'; a line that a decline or an override fails, as nothing
+rests on it, says after its rating what it would have rested on all the
+same. *Rejected:* the words in the result alone (a reader who scans the
+ratings wouldn't see them); a rating of its own (a result that rests on an
+estimate is held as any other).
 
 
 ## The tap distance

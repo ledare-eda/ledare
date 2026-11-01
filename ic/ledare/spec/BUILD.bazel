@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:listing.bzl", "UNSIMULATED")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load(":gradient_cases.bzl", "gradient_cases_python")
@@ -39,7 +40,7 @@ py_library(
         "//ic/ledare/sim:mismatch",
         "//ic/ledare/sim:session_py_pb2",
         "//ic/ledare/sim:simulator",
-        "//ic/ledare/spec:spec_report_py_pb2",
+        "//ic/ledare/spec:measurement_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
         "@pypi//scipy",
@@ -50,6 +51,7 @@ py_library(
     name = "runner",
     srcs = ["runner.py"],
     deps = [
+        ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
         ":reports",
@@ -85,7 +87,10 @@ py_library(
 py_library(
     name = "reports",
     srcs = ["reports.py"],
-    deps = [":spec_report_py_pb2"],
+    deps = [
+        ":measurement_py_pb2",
+        ":spec_report_py_pb2",
+    ],
 )
 
 # Reading a spec check's reports: the spec test, which judges a check by
@@ -96,6 +101,7 @@ py_library(
     name = "reading",
     srcs = ["reading.py"],
     deps = [
+        ":measurement_py_pb2",
         ":reports",
         ":spec_report_py_pb2",
         "//ic/ledare:arguments",
@@ -157,6 +163,7 @@ py_test(
     size = "small",
     srcs = ["spec_test.py"],
     deps = [
+        ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
         ":reading",
@@ -248,6 +255,7 @@ py_binary(
     name = "datasheet",
     srcs = ["datasheet.py"],
     deps = [
+        ":measurement_py_pb2",
         ":prefixes",
         ":reading",
         "//ic/ledare/spec:spec_report_py_pb2",
@@ -265,6 +273,7 @@ py_library(
         ":datasheet",
         ":reading",
         ":spec_report_py_pb2",
+        "//ic/ledare:listing",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -275,9 +284,29 @@ py_test(
     size = "small",
     srcs = ["qualification_test.py"],
     deps = [
+        ":measurement_py_pb2",
         ":qualification",
         ":spec_report_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# What a report records of Ledare's estimates that the block declines or
+# overrides, and what the spec test refuses of it.
+py_test(
+    name = "chosen_test",
+    size = "small",
+    srcs = ["chosen_test.py"],
+    deps = [
+        ":preparation_py_pb2",
+        ":reading",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ic/ledare/pdk:mismatch_estimates",
     ],
 )
 
@@ -287,6 +316,7 @@ py_test(
     srcs = ["datasheet_test.py"],
     deps = [
         ":datasheet",
+        ":measurement_py_pb2",
         ":reading",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//ic/ledare/sweep:sweep_py_pb2",
@@ -310,10 +340,48 @@ py_test(
     ],
 )
 
+# What a spec's expectations record, which the spec library, and so block
+# code, imports: apart from the report, which only the spec checks'
+# programs and the readers of their reports import, so that a change to
+# what a report records reruns no layout.
+proto_library(
+    name = "measurement_proto",
+    srcs = ["measurement.proto"],
+)
+
+py_proto_library(
+    name = "measurement_py_pb2",
+    deps = [":measurement_proto"],
+)
+
+# That block code's libraries (//ic/ledare/spec, //ic/ledare/layout) carry
+# none of the report's generated code, so that a field of the report
+# reruns no layout and no check of one; and, the test of the test, that a
+# spec check's planner, which writes reports, carries it.
+no_dependency_test(
+    name = "spec_report_imports_test",
+    size = "small",
+    forbidden = ["ic/ledare/spec/spec_report_pb2.py"],
+    programs = [
+        ":spec",
+        "//ic/ledare/layout",
+    ],
+    why = "Block code's libraries (//ic/ledare/spec, //ic/ledare/layout) may not depend on :spec_report_py_pb2, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
+)
+
+no_dependency_test(
+    name = "spec_report_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ic/ledare/spec/spec_report_pb2.py"],
+    programs = [":runner"],
+)
+
 proto_library(
     name = "spec_report_proto",
     srcs = ["spec_report.proto"],
     deps = [
+        ":measurement_proto",
         "//ic/ledare/layout:lvs_report_proto",
         "//ic/ledare/pdk:pdk_proto",
     ],
@@ -399,6 +467,7 @@ py_test(
     size = "small",
     srcs = ["preparation_test.py"],
     deps = [
+        ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
         ":reading",

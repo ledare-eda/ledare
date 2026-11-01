@@ -39,7 +39,7 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
@@ -86,7 +86,7 @@ from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
 from ic.ledare.layout.signoff import report as signoff_report
 from ic.ledare.layout.signoff.pool import Given, Simulations
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import mismatch_estimates
+from ic.ledare.pdk import estimates_pb2, mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.schematic.schematic import Generator
@@ -259,6 +259,54 @@ class Block:
     # The checks that read the electromigration check's pool beside it,
     # which a block with a layout has.
     pool_checks: Sequence[PoolCheck] = ()
+    # Ledare's estimates that the block's BUILD.bazel declines, and its own
+    # figures in place of others', by process, those of a mismatch that its
+    # spec checks there get, which the variants' samples deal as the
+    # block's checks' do (`taken`).
+    declined_estimates: Mapping[str, Collection[str]] = field(default_factory=dict)
+    estimate_overrides: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+
+
+def taken(
+    block: Block, sweep: sweep_pb2.Sweep, estimated: Sequence[estimates_pb2.PdkEstimate]
+) -> tuple[frozenset[str], dict[str, float]]:
+    """What the variants of `sweep` take of `estimated`, Ledare's estimates
+    of a mismatch on its PDK: those that they decline, and their own
+    figures in place of others', by name: the block's BUILD.bazel's, but of
+    an estimate that the sweep's file declines or overrides, the sweep's
+    (decision 2 of proposals/estimates.md). Raises SweepError for one in
+    the sweep's file that isn't of `estimated`, that it both declines and
+    overrides, or whose figure isn't above 0 or is the estimate's own."""
+    names = {estimate.name: estimate for estimate in estimated}
+    own = set(sweep.declined_estimates) | set(sweep.estimate_overrides)
+    unknown = sorted(own - set(names))
+    if unknown:
+        raise SweepError(
+            f"the sweep's file takes {', '.join(unknown)}, which is no estimate of "
+            f"{sweep.pdk}'s that the sweep deals; those are "
+            f"{', '.join(sorted(names)) or 'none'}"
+        )
+    both = sorted(set(sweep.declined_estimates) & set(sweep.estimate_overrides))
+    if both:
+        raise SweepError(
+            f"the sweep's file both declines and overrides {', '.join(both)}"
+        )
+    for name, value in sorted(sweep.estimate_overrides.items()):
+        if not value > 0 or value == names[name].mismatch.coefficient_percent_um:
+            raise SweepError(
+                f"the sweep's file gives {value:g} % µm for {name}, which is "
+                "not above 0, or is the estimate's own figure"
+            )
+    overrides = {
+        name: value
+        for name, value in block.estimate_overrides.get(sweep.pdk, {}).items()
+        if name not in own
+    }
+    overrides.update(sweep.estimate_overrides)
+    declined = {
+        name for name in block.declined_estimates.get(sweep.pdk, ()) if name not in own
+    }
+    return frozenset(declined | set(sweep.declined_estimates)), overrides
 
 
 def _import(reference: str) -> object:
@@ -410,8 +458,11 @@ def _check_variant(
     directory.mkdir(parents=True, exist_ok=True)
     pdk = pdk_lib.load(sweep.pdk)
     # Ledare's estimates of a mismatch that the PDK's models don't draw,
-    # which the variants' samples deal, as the block's checks' do.
+    # which the variants' samples deal, as the block's checks' do, but those
+    # that the block or the sweep's file declines, by their own figures
+    # where either gives one.
     estimated = mismatch_estimates.load(pdk)
+    declined, overrides = taken(block, sweep, estimated)
     generator = _generator(block)
     spec_class = _spec_class(block)
     path = block.parameters_files[sweep.pdk]
@@ -453,6 +504,8 @@ def _check_variant(
         layout,
         requirements,
         estimated=estimated,
+        declined=declined,
+        overrides=overrides,
     )
     report.schematic.block = block.label
     report.schematic.pdk = pdk.name
@@ -539,6 +592,8 @@ def _check_variant(
             layout,
             requirements,
             estimated=estimated,
+            declined=declined,
+            overrides=overrides,
         )
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name
@@ -853,6 +908,9 @@ def run(
                 "ic/ledare/layout/signoff/pool.py), which the sweep calls "
                 "as the program's command line does"
             )
+    # What the sweep's file takes of Ledare's estimates, which every variant
+    # takes: a wrong one is the sweep's error, not each variant's.
+    taken(block, sweep, mismatch_estimates.load(pdk_lib.load(sweep.pdk)))
     # Every variant reads the same requirements: a broken file is the
     # sweep's error, not each variant's.
     requirements_lib.read(
@@ -912,7 +970,12 @@ def _run(
     sessions: Path,
 ) -> sweep_pb2.SweepReport:
     """`run`'s checks of the variants `todo`, sharing `sessions`."""
-    report = sweep_pb2.SweepReport(block=block.label, pdk=sweep.pdk)
+    report = sweep_pb2.SweepReport(
+        block=block.label,
+        pdk=sweep.pdk,
+        declined_estimates=sweep.declined_estimates,
+        estimate_overrides=sweep.estimate_overrides,
+    )
     reports: dict[str, sweep_pb2.VariantReport] = {}
     start = time.monotonic()
     os.environ["LEDARE_WORKERS"] = str(workers)
@@ -1214,12 +1277,15 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
         if (found := describe_supply_cap(spec_report)) is not None
     )
     # The mismatches of Ledare's choosing that the variants' Monte Carlo
-    # tests rest on, as their records name them, a sentence each, once.
+    # tests rest on, as their records name them, a sentence each, once,
+    # with whose call each decline or override is, the block's or the
+    # sweep's file's.
+    swept = [*report.declined_estimates, *report.estimate_overrides]
     chosen = dict.fromkeys(
         sentence
         for variant in report.variants
         for spec_report in (variant.schematic, variant.extracted)
-        for sentence in describe_chosen(spec_report)
+        for sentence in describe_chosen(spec_report, swept=swept)
     )
     instances = (
         [
@@ -1354,11 +1420,25 @@ def main(argv: Sequence[str]) -> int:
         dest="pool_checks",
         help="check|program module|shortfalls module:function|cells",
     )
+    parser.add_argument(
+        "--declined-estimate", action="append", default=[], help="pdk|estimate"
+    )
+    parser.add_argument(
+        "--estimate-override", action="append", default=[], help="pdk|estimate|value"
+    )
     args = arguments.parse(parser, argv)
     children: dict[str, list[str]] = {}
     for entry in args.children:
         pdk, _, child = entry.partition("=")
         children.setdefault(pdk, []).append(child)
+    declined: dict[str, list[str]] = {}
+    for entry in args.declined_estimate:
+        pdk, _, estimate = entry.partition("|")
+        declined.setdefault(pdk, []).append(estimate)
+    overrides: dict[str, dict[str, float]] = {}
+    for entry in args.estimate_override:
+        pdk, estimate, value = entry.split("|")
+        overrides.setdefault(pdk, {})[estimate] = float(value)
 
     block = Block(
         label=args.block,
@@ -1383,6 +1463,8 @@ def main(argv: Sequence[str]) -> int:
         children={pdk: tuple(entries) for pdk, entries in children.items()},
         others=tuple(args.others),
         pool_checks=tuple(PoolCheck.parse(entry) for entry in args.pool_checks),
+        declined_estimates=declined,
+        estimate_overrides=overrides,
     )
     sweep_path = _user_path(args.sweep)
     sweep = with_tests(

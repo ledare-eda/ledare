@@ -40,7 +40,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.gradient import Gradient
 from ic.ledare.sim.mismatch import Estimated
 from ic.ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
-from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec import measurement_pb2
 
 # The MOSFETs' corners, NMOS first: "fs" is a fast NMOS with a slow PMOS.
 ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
@@ -176,10 +176,10 @@ class Condition:
             parts.append(self.gradient.describe())
         return ", ".join(parts)
 
-    def proto(self) -> spec_report_pb2.Condition:
+    def proto(self) -> measurement_pb2.Condition:
         """The condition as a report records it, its passive corner left
         empty where it is the typical one, as the field says."""
-        return spec_report_pb2.Condition(
+        return measurement_pb2.Condition(
             corner=self.corner,
             passive_corner=(
                 ""
@@ -189,7 +189,7 @@ class Condition:
             temperature_c=self.temperature_c,
             supply=self.vdd,
             values=[
-                spec_report_pb2.NamedValue(name=name, value=value)
+                measurement_pb2.NamedValue(name=name, value=value)
                 for name, value in self.values
             ],
             sample=self.sample,

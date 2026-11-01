@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_listing", "check_unsimulated", "estimates_of", "known_arguments", "known_child_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_reason_arguments", "estimates_of", "known_arguments", "known_child_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -387,6 +387,8 @@ def _block_impl(ctx):
         symmetry_simulations = symmetry_simulations,
         unchecked = dict(ctx.attr.unchecked),
         unsimulated = dict(ctx.attr.unsimulated),
+        declined_estimates = dict(ctx.attr.declined_estimates),
+        estimate_overrides = {pdk: json.decode(overrides) for pdk, overrides in ctx.attr.estimate_overrides.items()},
     ))
     return providers
 
@@ -404,10 +406,18 @@ _block = rule(
         # target, a block's `name`, for a parent. Not a variant's: its
         # block's are its own.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+        # Dict from an estimate of Ledare's that the block declines to why
+        # (`declined_estimates`; a block's or a variant's own, never its
+        # block's).
+        "declined_estimates": attr.string_dict(),
         # The block's code, `name_code`, or a variant's block's target: a
         # list of one, under the name that the aspects which follow a
         # library's dependencies (ty's, and _depended_on) follow.
         "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
+        # Dict from process to `estimate_overrides` there, as json.encode
+        # gives it, as `known_violations` (a block's or a variant's own,
+        # never its block's).
+        "estimate_overrides": attr.string_dict(),
         # The entry points and binaries of a block's code, which a variant
         # takes from its block.
         "generator": attr.string(),
@@ -757,10 +767,11 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
     SpecReport whether or not the block meets its spec
     (ic/ledare/spec/report.bzl); the test only reads them
     (ic/ledare/spec/reading.py), so it is small whatever the check costs.
-    After layout, the test reads them by what the block lists for
-    `postlayout` on `pdk`, from its arguments (`<name>_arguments`), which a
-    rule writes from the block's LedareBlockInfo; before layout, the
-    reports alone, as the spec before layout takes no entries.
+    The test reads them with what the block takes of Ledare's estimates
+    on `pdk`, with why, and after layout by what it lists for `postlayout`
+    there, from its arguments (`<name>_arguments`), which a rule writes
+    from the block's LedareBlockInfo; the spec before layout takes no
+    entries.
 
     Args:
       name: The test, `<name>_<pdk>` or `<name>_<pdk>_postlayout`.
@@ -777,6 +788,33 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
 
     Returns:
       The label of its reports, `<name>_report`.
+    """
+    report = _spec_check_report(name, block, pdk, shard_count, layout, extracted, lvs)
+    _spec_arguments(
+        name = name + "_arguments",
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        postlayout = bool(extracted),
+        reports = report,
+        tags = ["manual"],
+    )
+    data = ":" + name + "_arguments"
+    py_test(
+        name = name,
+        size = "small",
+        main_module = "ic.ledare.spec.reading",
+        args = ["@$(rlocationpath " + data + ")"],
+        data = [data],
+        deps = ["//ic/ledare/spec:reading"],
+    )
+    return report
+
+def _spec_check_report(name, block, pdk, shard_count, layout = None, extracted = None, lvs = None):
+    """A spec check's planner, simulations and reports, without its test.
+
+    As `_spec_check` takes its arguments; it returns the label of the
+    reports, `<name>_report`.
     """
 
     # The check's program, which plans the pool's simulations and writes
@@ -826,55 +864,37 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
         shards = shard_count,
         tags = ["manual"],
     )
-    if extracted:
-        _spec_arguments(
-            name = name + "_arguments",
-            testonly = True,
-            block = block,
-            pdk = pdk,
-            reports = ":" + report,
-            tags = ["manual"],
-        )
-        data = ":" + name + "_arguments"
-        args = ["@$(rlocationpath " + data + ")"]
-    else:
-        data = ":" + report
-        args = ["$(rlocationpaths " + data + ")"]
-    py_test(
-        name = name,
-        size = "small",
-        main_module = "ic.ledare.spec.reading",
-        args = args,
-        data = [data],
-        deps = ["//ic/ledare/spec:reading"],
-    )
     return ":" + report
 
 def _spec_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    check_process(info, ctx.attr.pdk)
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
     reports = ctx.files.reports
     out = _arguments_file(
         ctx,
         [_rlocationpath(ctx, report) for report in reports] +
-        known_arguments(info.known_violations, ctx.attr.pdk, ["postlayout"]),
+        (known_arguments(info.known_violations, pdk, ["postlayout"]) if ctx.attr.postlayout else []) +
+        estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk]),
     )
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out] + reports),
     )]
 
-# The arguments of the spec test after layout, a file of them, one a line,
-# which the test reads (`@` and its path in the runfiles; see
-# ic/ledare/spec/reading.py): the check's reports, one a shard, and the
-# target's entries of `known_violations` for `postlayout` on the process,
-# from its LedareBlockInfo, as listing.bzl writes them for every check.
-# With the reports in its runfiles.
+# The arguments of a spec test, a file of them, one a line, which the test
+# reads (`@` and its path in the runfiles; see ic/ledare/spec/reading.py):
+# the check's reports, one a shard; after layout, the target's entries of
+# `known_violations` for `postlayout` on the process; and what the target
+# takes of Ledare's estimates there, with why; from its LedareBlockInfo, as
+# listing.bzl writes them for every test. With the reports in its runfiles.
 _spec_arguments = rule(
     implementation = _spec_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "pdk": attr.string(mandatory = True),
+        # Whether the check is after layout, whose test reads `postlayout`.
+        "postlayout": attr.bool(),
         # The check's `<name>_report`.
         "reports": attr.label(mandatory = True),
     },
@@ -1027,6 +1047,8 @@ def ledare_block(
         known_violations = {},
         unchecked = {},
         unsimulated = {},
+        declined_estimates = {},
+        estimate_overrides = {},
         children = {},
         deps = [],
         size = "small",
@@ -1469,6 +1491,30 @@ def ledare_block(
         as nothing has judged its statistics: `name` and `name_<pdk>_gds`
         fail to build, saying so (decisions/specs.md, "A target may leave its
         spec's tests of Monte Carlo samples ...").
+      declined_estimates: Dict from an estimate of Ledare's of what a PDK
+        doesn't publish (`ESTIMATES` in ic/ledare/listing.bzl, as
+        "estimated_resistor_mismatch") to why the block declines it, the
+        same on every process that has it, which mustn't be blank or break
+        a line: its checks hold it to none of the estimate, as its spec
+        checks' Monte Carlo samples leave a mismatch's units at their
+        nominal values, which they get the name of alone, and its results
+        say so, with the reason. It fails to load on an estimate that none
+        of the block's processes has, a mismatch's in a block without a
+        spec, and one that `estimate_overrides` names too; and the spec
+        test fails where nothing in the block rests on it, as the reports
+        record it (proposals/estimates.md, "4. How to override or opt
+        out").
+      estimate_overrides: Dict from PDK name to a dict from an estimate of
+        Ledare's to the block's own figure in its place there, a dict of
+        `value`, a number above 0 in the estimate's unit (`ESTIMATES`), and
+        `why`, such as `{"gf180mcuD": {"estimated_resistor_mismatch":
+        {"value": 2.5, "why": "..."}}}`: its spec checks' samples deal a
+        mismatch by the block's figure, which they get the value of alone,
+        and its results say so, with the reason. It fails to load on an
+        estimate that the process doesn't have, and as
+        `declined_estimates` does; and the spec test fails where nothing in
+        the block rests on it there, or where it gives the estimate's own
+        figure.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -1567,6 +1613,7 @@ def ledare_block(
 
     _check_known(name, processes, bool(layout), known_violations, unchecked, spec = bool(spec))
     check_unsimulated(name, unsimulated, spec = bool(spec))
+    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec))
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1634,6 +1681,8 @@ def ledare_block(
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
         unchecked = unchecked,
         unsimulated = unsimulated,
+        declined_estimates = declined_estimates,
+        estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
@@ -1660,6 +1709,8 @@ def ledare_block(
         qualification_table = qualification_table,
         signoff_table = signoff_table or name + "_signoff.md",
         unsimulated = unsimulated,
+        declined_estimates = declined_estimates,
+        estimate_overrides = estimate_overrides,
     )
 
     # The block's own sources have no side effects.
@@ -1683,6 +1734,8 @@ def ledare_variant(
         known_violations = {},
         unchecked = {},
         unsimulated = {},
+        declined_estimates = {},
+        estimate_overrides = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -1778,6 +1831,10 @@ def ledare_variant(
         of its own: not the block's.
       unsimulated: As `ledare_block`'s, for the variant: not the block's,
         as each target chooses what its checks leave out.
+      declined_estimates: As `ledare_block`'s, for the variant: not the
+        block's, as the reason is about the variant's sizes and use.
+      estimate_overrides: As `ledare_block`'s, for the variant: not the
+        block's.
       size: Size of the variant's layout's golden test (default small), as
         `ledare_block`'s `size` says. It isn't inherited from the block: a
         variant of a block that needs another states it too.
@@ -1808,6 +1865,7 @@ def ledare_variant(
     }, variant = True)
     _check_known(name, processes, has_layout, known_violations, unchecked)
     check_unsimulated(name, unsimulated)
+    check_estimates(name, processes, declined_estimates, estimate_overrides)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
@@ -1856,6 +1914,8 @@ def ledare_variant(
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
         unchecked = unchecked,
         unsimulated = unsimulated,
+        declined_estimates = declined_estimates,
+        estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         visibility = library_visibility,
@@ -1875,6 +1935,8 @@ def ledare_variant(
         qualification_table = qualification_table,
         signoff_table = signoff_table or name + "_signoff.md",
         unsimulated = unsimulated,
+        declined_estimates = declined_estimates,
+        estimate_overrides = estimate_overrides,
     )
 
 def _requirements(name, package, spec, processes, requirements_files, requirements):
@@ -3176,6 +3238,12 @@ def _sweep_arguments_impl(ctx):
         for pdk, file in info.requirements_files.items()
     ]
 
+    # Ledare's estimates that the block declines, and its own figures in
+    # place of others', on each process, which its variants' samples deal
+    # as its spec checks' there do: what those get, their names and
+    # values, never their reasons.
+    args += sweep_estimate_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
+
     # The children on each process, and whose code each other block that
     # the block depends on is, from which the sweep finds the cells that a
     # variant places that no target declares, as the children test does.
@@ -3224,7 +3292,8 @@ def _sweep_arguments_impl(ctx):
 # The sweep's arguments, a file of them, one a line, which it reads (`@` and
 # its path in the runfiles; see ic/ledare/sweep/sweep.py): the block's label,
 # generator, spec and layout generator, its parameters and requirements on
-# each process, and its children on each, from its LedareBlockInfo; the
+# each process, what it takes of Ledare's estimates, without why, and its
+# children on each process, from its LedareBlockInfo; the
 # label, declared generator and source modules of each other block that it
 # depends on, which the `_depended_on` aspect gathers, as for the children
 # test; and with a layout, the tools that check it and the checks that read
@@ -3352,7 +3421,9 @@ def _block_checks(
         spec = True,
         qualification_table = None,
         signoff_table = None,
-        unsimulated = {}):
+        unsimulated = {},
+        declined_estimates = {},
+        estimate_overrides = {}):
     """Every check of a block, its sweep and its parameters library.
 
     Each is made from the block's target, `block`. Rules build each check's
@@ -3396,6 +3467,10 @@ def _block_checks(
       unsimulated: What the block's spec checks leave out, and why, which
         its qualification table says, and which its GDS fails to build
         with.
+      declined_estimates: Ledare's estimates that the block declines, with
+        why, which its qualification table says, as the reports don't.
+      estimate_overrides: The block's own figures in place of Ledare's
+        estimates, by process, with why, as `declined_estimates`.
     """
 
     # Its parameters and requirements on each process, for the tests and
@@ -3508,7 +3583,7 @@ def _block_checks(
         )
 
     if qualification_table:
-        _qualification_table(name, qualification_table, reports, unsimulated)
+        _qualification_table(name, qualification_table, reports, processes, unsimulated, declined_estimates, estimate_overrides)
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
@@ -3552,7 +3627,7 @@ def _block_checks(
         }) if layout else []),
     )
 
-def _qualification_table(name, table, reports, unsimulated = {}):
+def _qualification_table(name, table, reports, processes, unsimulated = {}, declined_estimates = {}, estimate_overrides = {}):
     """A block's qualification table's test, and the binary that writes it.
 
     The test checks that the table is the datasheet of the block's reports.
@@ -3568,16 +3643,26 @@ def _qualification_table(name, table, reports, unsimulated = {}):
       name: The block's name.
       table: The table's path in the package, e.g. "qualification.md".
       reports: The labels of the block's checks' reports.
+      processes: The block's processes.
       unsimulated: What the block's spec checks leave out, and why
         (`ledare_block`'s `unsimulated`), which the table says, as the
         reports don't: their actions get the kinds alone.
+      declined_estimates: Ledare's estimates that the block declines, and
+        why (`ledare_block`'s `declined_estimates`), as `unsimulated`: the
+        actions get the names alone.
+      estimate_overrides: The block's own figures in place of Ledare's
+        estimates, by process, and why (`estimate_overrides`): the actions
+        get the values alone.
     """
     package = native.package_name()
     binary = name + "_qualification_table"
     args = [
         "--source=%s/%s" % (package, table),
         "--target=//%s:%s" % (package, binary),
-    ] + [_quoted(line) for line in unsimulated_arguments(unsimulated)] + ["$(rlocationpaths %s)" % report for report in reports]
+    ] + [
+        _quoted(line)
+        for line in unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes)
+    ] + ["$(rlocationpaths %s)" % report for report in reports]
     deps = ["//ic/ledare/spec:qualification"]
     py_test(
         name = binary + "_check",
@@ -3622,6 +3707,7 @@ def _signoff_table_arguments_impl(ctx):
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
     args += unchecked_arguments(info.unchecked, sorted(CHECKS))
     args += unsimulated_arguments(info.unsimulated)
+    args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
     files = []
     for pdk in info.processes:
         args.append("--process=" + pdk)
@@ -3656,7 +3742,8 @@ def _signoff_table_arguments_impl(ctx):
 # check and its binary read (`@` and its path in the runfiles; see
 # ic/ledare/layout/signoff/table.py): what the block is (its label, whether
 # it has a layout and a spec), the checks whose listed shortfall marks a
-# block unfinished, from `CHECKS`, and what its `unchecked` names; then, on
+# block unfinished, from `CHECKS`, what its `unchecked` names, and what it
+# takes of Ledare's estimates, with why; then, on
 # each of its processes, every check's report there and its entries of
 # `known_violations`, from its LedareBlockInfo, as listing.bzl writes them
 # for every test. With the reports in its runfiles.
@@ -3748,6 +3835,8 @@ def _signoff_table(name, block, processes, reports, table):
 # failing one would break every test that reads it, and a block's are
 # private to its package. Blocks use the macros.
 rules_for_tests = struct(
+    block = _block,
+    spec_check_report = _spec_check_report,
     block_parameters = _block_parameters,
     variant_requirements = _variant_requirements,
     golden_arguments = _golden_arguments,
