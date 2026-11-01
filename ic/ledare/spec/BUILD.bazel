@@ -354,6 +354,28 @@ py_proto_library(
     deps = [":measurement_proto"],
 )
 
+# The runner plans simulations and writes spec reports. Reading extraction
+# marks must not pull the EDA tool runners into those actions' inputs.
+no_dependency_test(
+    name = "extracted_marks_imports_test",
+    size = "small",
+    forbidden = ["ic/ledare/layout/eda.py"],
+    programs = [
+        ":runner",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:places",
+    ],
+    why = "Readers of extracted netlist marks may not depend on eda.py, so that an edit of how DRC, LVS or extraction runs reruns no spec planning or report action (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+)
+
+no_dependency_test(
+    name = "extracted_marks_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ic/ledare/layout/eda.py"],
+    programs = ["//ic/ledare/layout:extract"],
+)
+
 # That block code's libraries (//ic/ledare/spec, //ic/ledare/layout) carry
 # none of the report's generated code, so that a field of the report
 # reruns no layout and no check of one; and, the test of the test, that a

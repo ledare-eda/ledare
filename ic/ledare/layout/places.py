@@ -8,8 +8,8 @@ generator draws: in a spec check, the cells that the block's layout action
 drew, which the check reads; in a sweep, the cell drawn in process,
 without PDK files. After layout, every finger
 is a device of the extracted netlist, which says where Magic found a point
-of its channel (`eda.device_points`); the device's place is that of the
-drawn finger whose channel holds the point, which must be a finger of the
+of its channel (`extracted_marks.device_points`); the device's place is that
+of the drawn finger whose channel holds the point, which must be a finger of the
 same schematic device, on the same nets. A device in no channel, two
 devices in one, a device of other nets than its channel's, a device
 without a point and a channel without a device are errors, which name
@@ -35,7 +35,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import dummies, eda, fingers, names
+from ic.ledare.layout import dummies, extracted_marks, fingers, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Finger
 from ic.ledare.pdk.pdk import Pdk
@@ -118,7 +118,7 @@ def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Plac
         for d in names.extracted_devices(spice, names.flat_nets(package))
         if d.cell in mosfets
     }
-    points = eda.device_points(spice)
+    points = extracted_marks.device_points(spice)
     polarity = _polarities(package)
     found = fingers.fingers(cell, package)
     problems: list[str] = []

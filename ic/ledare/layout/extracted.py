@@ -9,7 +9,7 @@ name, `<schematic module>_extracted`.
 Results of a layout that doesn't match its schematic don't describe the
 block, so a block is only made of an extracted netlist together with a
 passing LVS report of the same layout: same cell, same GDS, and only if its
-nets have the schematic's names (see `eda.naming_error`).
+nets have the schematic's names (see `extracted_marks.naming_error`).
 `lvs_check.extract_verified` runs both and makes the block.
 """
 
@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2, validate
-from ic.ledare.layout import eda, lvs_report_pb2
+from ic.ledare.layout import extracted_marks, lvs_report_pb2
 from ic.ledare.schematic.schematic import Block
 
 
@@ -55,7 +55,7 @@ def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None
         raise UnverifiedError(
             f"the LVS report is of {lvs.cell}, not {schematic.name}", lvs
         )
-    extracted_from = eda.extracted_from(spice)
+    extracted_from = extracted_marks.extracted_from(spice)
     if extracted_from is None:
         raise UnverifiedError(
             "the extracted netlist doesn't say which GDS it is of; extract it "
@@ -69,7 +69,7 @@ def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None
             f"({extracted_from})",
             lvs,
         )
-    problem = eda.naming_error(spice)
+    problem = extracted_marks.naming_error(spice)
     if problem is not None:
         raise ExtractedError(
             f"the extracted netlist doesn't name its nets as the schematic does: "

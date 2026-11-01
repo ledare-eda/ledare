@@ -208,6 +208,7 @@ py_library(
             "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:eda",
+            "//ic/ledare/layout:extracted_marks",
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing:renaming",
