@@ -1,12 +1,14 @@
 """The figures of a wire's or a cut's current that the check holds to the
 PDK's limits (`FIGURES`), and their limits on a layer (`figure_limits`):
 over an activity's period, each exact for a current linear between the
-transient's times (`over_period`); and what a net carries over a period
-(`period_carried`)."""
+transient's times (`over_period`), and over the periods of an activity
+at every condition together (`over_periods`); and what a net carries over
+a period (`period_carried`)."""
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 import numpy.typing as npt
@@ -87,44 +89,96 @@ def over_period(
     `w`, what enters each of those regions, a row each, at each of
     `times`, linear between them. Its time average's size; its average
     over the direction with the higher peak; its larger direction's
-    average; and its RMS: each exact for a current linear between times."""
+    average; and its RMS: each exact for a current linear between times
+    (`over_periods`, of one period)."""
+    return over_periods(response, [(w, times)])[0]
+
+
+# How many of the values of a block of rows' currents over a period
+# `over_periods` takes at a time: a megabyte of them, so that each block's
+# temporaries stay in the processor's caches rather than each being a fresh
+# allocation as large as every row's currents.
+_BLOCK = 1 << 17
+
+
+def over_periods(
+    response: npt.NDArray[np.float64],
+    periods: Sequence[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+) -> list[npt.NDArray[np.float64]]:
+    """The `FIGURES` of the current through each cross-section or cut over
+    each of `periods`, what enters the regions at each time and the times
+    (`w`, `times`), as `over_period` gives them, an array each: the time
+    averages over every period by one product of `response` with them all,
+    and the sizes, peaks and integrals of the squares a period at a time,
+    a block of rows at a time (`_BLOCK`)."""
     rows = len(response)
     if not rows:
-        return np.zeros((0, len(FIGURES)))
-    period = times[-1] - times[0]
-    steps = np.diff(times)
-    weights = _trapezoid(times)
-    mean = response @ (w @ weights) / period
-    # The integral of the square of a current linear between times, as a
-    # quadratic form of what enters the regions.
+        return [np.zeros((0, len(FIGURES))) for _ in periods]
+    durations = np.array([times[-1] - times[0] for _, times in periods])
+    averages = (
+        np.stack([w @ _trapezoid(times) for w, times in periods], axis=1) / durations
+    )
+    mean = response @ averages
+    found = []
+    for k, (w, times) in enumerate(periods):
+        weights = _trapezoid(times)
+        steps = np.diff(times)
+        gram = _gram(w, steps)
+        size = np.empty(rows)
+        squares = np.empty(rows)
+        higher = np.empty(rows, dtype=bool)
+        block = max(1, _BLOCK // len(times))
+        for first in range(0, rows, block):
+            part = response[first : first + block]
+            here = slice(first, first + len(part))
+            current = part @ w
+            size[here] = np.abs(current) @ weights + _crossings(current, steps)
+            higher[here] = current.max(axis=1) >= -current.min(axis=1)
+            squares[here] = ((part @ gram) * part).sum(axis=1)
+        size /= durations[k]
+        squares /= durations[k]
+        up = np.maximum((size + mean[:, k]) / 2, 0)
+        down = np.maximum((size - mean[:, k]) / 2, 0)
+        found.append(
+            np.stack(
+                [
+                    np.abs(mean[:, k]),
+                    np.where(higher, up, down),
+                    np.maximum(up, down),
+                    np.sqrt(np.maximum(squares, 0)),
+                ],
+                axis=1,
+            )
+        )
+    return found
+
+
+def _gram(
+    w: npt.NDArray[np.float64], steps: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """The integral over a period of the square of a current linear between
+    its times, `steps` apart, as a quadratic form of what enters the
+    regions, `w`."""
     early, late = w[:, :-1] * steps, w[:, 1:]
-    gram = (
+    gram: npt.NDArray[np.float64] = (
         early @ w[:, :-1].T
         + (w[:, 1:] * steps) @ late.T
         + (early @ late.T + (early @ late.T).T) / 2
     ) / 3
-    squares = np.einsum("ij,jk,ik->i", response, gram, response) / period
-    current = response @ w
-    size = np.abs(current) @ weights
-    # Where the current changes sign within a step, the trapezoid's size
-    # overstates its integral: |a| and |b| a step apart, of opposite signs,
-    # have (a^2 + b^2) / (2 (|a| + |b|)) of it.
+    return gram
+
+
+def _crossings(
+    current: npt.NDArray[np.float64], steps: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """What the trapezoid rule overstates of each row's size, where its
+    current changes sign within a step, as a negative number: |a| and |b|
+    a step apart, of opposite signs, have (a^2 + b^2) / (2 (|a| + |b|)) of
+    the step, (|a| + |b|) / 2 less |a| |b| / (|a| + |b|); computed over
+    every step at once, as many change sign."""
     a, b = current[:, :-1], current[:, 1:]
-    i, j = np.nonzero(a * b < 0)
-    if len(i):
-        ends = np.abs(a[i, j]) + np.abs(b[i, j])
-        exact = (a[i, j] ** 2 + b[i, j] ** 2) / (2 * ends) * steps[j]
-        np.add.at(size, i, exact - ends / 2 * steps[j])
-    size /= period
-    up = np.maximum((size + mean) / 2, 0)
-    down = np.maximum((size - mean) / 2, 0)
-    higher = current.max(axis=1) >= -current.min(axis=1)
-    return np.stack(
-        [
-            np.abs(mean),
-            np.where(higher, up, down),
-            np.maximum(up, down),
-            np.sqrt(np.maximum(squares, 0)),
-        ],
-        axis=1,
-    )
+    across = np.maximum(-(a * b), 0.0)
+    ends = np.abs(a) + np.abs(b)
+    over = np.divide(across, ends, out=np.zeros_like(across), where=across > 0)
+    found: npt.NDArray[np.float64] = -(over @ steps)
+    return found

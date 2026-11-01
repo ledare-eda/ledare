@@ -20,12 +20,12 @@ from ic.ledare.layout.electromigration.network import (
     networks,
 )
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
-from ic.ledare.layout.electromigration.solving import flows
 from ic.ledare.layout.electromigration.testing import (
     MA,
     TECH,
     contacted,
     cut_currents,
+    flows,
     pin_exit,
     wired,
 )
