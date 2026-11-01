@@ -555,7 +555,9 @@ keeps a 60 CPU-second work limit and a 300 wall-second outer limit, with each MI
 call bounded by the smaller remaining budget. Parallel Bazel simulation exposed
 false failures from the former 30-second wall-only limit in otherwise identical
 nominal geometry. A subsequent parallel repository run also exhausted a 30 CPU-second
-work limit on nominal GF180, so the retained work budget is 60 CPU seconds.
+work limit on nominal GF180, so the retained work budget is 60 CPU seconds,
+one CPU's, as the solver runs on one thread ("The metric solve runs HiGHS
+1.11.0, ...").
 Objectives, integer validation and original-constraint clearance
 proofs are unchanged. A golden test of many size variants selects a larger
 Bazel test size and shards (`layout_golden_test`'s `size` and `shard_count`,
@@ -564,39 +566,76 @@ are small. *Rejected:* removing finite limits, changing geometric acceptance
 or compaction to avoid a timeout, or treating scheduling failures as stable
 unsupported parameter cases in goldens.
 
-**Only the solver without presolve calls a metric solve infeasible or
-unbounded, and a solve after the first that it calls infeasible is tried
-again with other seeds of its own.** HiGHS's presolve can call feasible
-rows infeasible, depending on the objective: with layered orders, it did
-so for one of the SKY130 bank's tie-breaks, though the tie-break before it
-had found a point that met every row, and without presolve the solver
-found the optimum. So a solve that presolve calls infeasible or unbounded
-is solved again without it, as an ambiguous verdict already was, and only
-that verdict counts: infeasible raises `ConstraintError`, and unbounded
-leaves a clearance unproven, for which `draw` adds an order. It costs a
-second solve only then; no picture block's lowering gets an unbounded
-verdict from presolve. Every solve after the first, and every clearance
-query, has rows that a point already found meets: the extent's solve and
-each tie-break the point before it, a query the chosen coordinates. So an
-infeasible verdict there is the solver's fault. HiGHS 1.8 gave one without
-presolve too, by the cuts at its root, for four tie-breaks of the folded
-cascode's equal coverage, at its own seed every time, and found the point
-at other seeds; so a solve after the first is tried again with each of
-five other seeds (`metric._SEEDS`). That can't change the layout: each
-tie-break's optimum is unique, the least of its variable with those before
-it fixed, and `settle` reads only the coordinates, not which point of the
-optima the solver took. Where every seed fails, or a query fails, it
-raises a `LayoutError` naming the solve or the query, not
-`ConstraintError`. *Rejected:* for now, a later HiGHS (1.10.0, 1.11.0,
-1.12.0 and 1.15.1, through highspy, solve all four at their own seed and
-at seeds 1 to 5, with and without presolve; 1.9.0 still fails with
-presolve; scipy 1.18.1, the latest, vendors 1.12.0): a change of its own,
-measured on every block (framework_feedback.md, "HiGHS 1.8 calls some
-feasible solves infeasible"); presolve off for every solve (every lowering
-slower, for a rare failure); taking the previous tie-break's point when
-the next one fails (the solver's path would fix the coordinates, not the
-tie-break); changing the bank's picture or orders to avoid it (its
-constraints held).
+**The metric solve runs HiGHS 1.11.0 through highspy, on one thread, each
+solve after the first from the point before it; only the solver without
+presolve calls a solve infeasible or unbounded, and an optimum counts only
+where its bound proves it.** Every solve and clearance query of
+`IntegerMetric`, and the narrowing of a conflict, goes to one HiGHS
+(`metric._highs`, with the options of `metric._OPTIONS`, each of which it
+must accept; `highspy==1.11.0` in requirements.in); scipy stays for the
+rest of Ledare. HiGHS 1.8.0, which scipy 1.16.1 vendors, called rows that
+a point met infeasible: by its presolve, one of the SKY130 bank's
+tie-breaks with layered orders; with equal coverage (!324), by its
+presolve and, without it, the cuts at its root, tie-breaks of the folded
+cascode at its own seed, which seeds of their own got round; with two cuts
+on the folded cascode's `out`, `vss`, `x`, `f1` and `f2` (!325), a solve
+at every seed; and, by its presolve, the folded cascode's slow tie-breaks,
+each then solved again without it in seconds where the rest took
+milliseconds. Replayed on the solves of every block's draw (!327), 1.9.0's
+presolve still calls those cases infeasible; 1.10.0 and 1.11.0 solve them
+all and keep every point that 1.8.0 found, but 1.10.0's presolve calls
+other tie-breaks of the folded cascode infeasible, each then solved again,
+slowly, without it; and 1.12.0 to 1.15.1, with presolve, call points
+optimal that are worse than points known to meet the rows, in solves of
+the room between the rows, which no check refuses (a first solve has no
+start, and the bound proves the wrong optimum), so that the rooms differ
+and the rows would stand elsewhere (no layout was drawn on those
+versions): metric_test's room cases (`worse` in metric_cases.txtpb) fail
+on each of them, which holds the pin. The rules that keep the solver's
+faults out of the geometry stay: a solve that presolve calls infeasible or
+unbounded, or optimal with a dual bound that leaves a whole number below
+its objective, is solved again without presolve, and only that verdict
+counts; infeasible raises `ConstraintError` for the first solve, whose
+conflict the narrowing finds, and is the solver's fault (`LayoutError`,
+naming the solve) for every solve after it, whose rows the point before
+met, and for a clearance query; unbounded leaves a clearance unproven, for
+which `draw` adds an order; every point is checked in exact integers, and
+a solve from a point can't end above it. One thread, as `process_time`
+counts every thread, so that the 60 CPU-second budget is one CPU's work.
+No feasibility jump, a heuristic for a first point, which costs 1.11.0
+about as much as a small tie-break's whole solve, and which a solve after
+the first doesn't need. From the point before it, a solve has only to
+prove what is usually its optimum, which saves most where tie-breaks are
+hard. While the solver is right, that can't change a layout, as each
+tie-break's optimum is unique; but it changes what a fault does. A solver
+that wrongly rules out every better point returns the start, reported
+optimal with a bound at the start's objective, where without a start the
+same fault is a verdict of infeasible, solved again without presolve and
+else raised: HiGHS 1.8.0 does so from the point on the rows of
+metric_cases.txtpb, with presolve, and on the first of them without it
+too. So such a fault keeps the point where it stood, much as taking the
+previous tie-break's point where the next one fails would (rejected
+below); the bound's check refuses only 1.8.0's report with no bound at
+all, which it gave on !324's rows. What guards against it is the exact
+check of every point, metric_test's cases from the point, which 1.8.0
+fails, and the goldens when the solver's version changes. *Rejected:*
+scipy 1.18.1, the latest, which vendors HiGHS 1.12.0 (its wrong optima, on
+which metric_test's room cases fail, and a bump of scipy reaches the
+simulations and measurements); HiGHS 1.8.0 with a solve tried again at
+five other seeds, as from !324 (the five nets failed at every seed, and
+the slow tie-breaks are its presolve's false verdicts); HiGHS 1.10.0 (its
+presolve's false verdicts make it slower); a soft objective, the
+tie-breaks as one solve, by weights or as HiGHS's lexicographic objectives
+("The metric solve breaks its ties in the graph's order"); one HiGHS model
+kept for a solve object's tie-breaks, its objective and bounds changed
+rather than the model built again (slower: presolve of the whole model
+costs more than building the smaller one); each choice's option relaxed by
+the bound that the differences give rather than by the cell's span and
+0.1 mm (only the room's solves have choices, and they gained little); the
+solver's own threads (no faster, for more CPU); presolve off for every
+solve (every lowering slower, for a rare failure); taking the previous
+tie-break's point where the next one fails (the solver's path would fix
+the coordinates, not the tie-break).
 
 **The metric solve breaks its ties in the graph's order.** Among the
 objective's optima (wire length, then the cell's extent), `IntegerMetric.solve`
@@ -619,24 +658,27 @@ double tail's authored one, with every name's order reversed
 (`routing/renaming.py`). No picture block's default layout moved; six of the
 double tail's size variants did, and two of them left a notch that a fill now
 closes ("The lowering fills the notch between a pad and the native metal that
-its run leaves"). A tie-break is solved only where the rows leave it open, so
-that every coordinate is what solving it would give: one that equalities fix
-once those before it are broken (a via at its pin, a wire's alignment, a
-mirror image), or that the point already holds at a lower bound from a fixed
-variable, isn't solved, and the others are solved over the variables not yet
-fixed (`_Settled`); the folded cascode's 1,259 tie-breaks a full lowering
-became 190 smaller solves. An equality fixes only a variable whose
-coefficients in it don't add up to 0: the wire length has a node between two
-collinear segments at 0, and counting it there left the node where the
-solver's last point stood, the solver's choice among optima (below).
-*Rejected:* name order (above); a stated preference
-among the optima, such as an output's step nearest the axis, which says what a
-designer wants but is a choice per feature, and may come later; the solver's own
-choice among optima, which depends on its version and its enumeration order;
-one lexicographic solve (scipy's HiGHS takes one objective, and weights that
-order a thousand variables would lose its integrality checks), or skipping a
-tie-break where the point merely seems least, either of which could break a
-tie otherwise.
+its run leaves"). A tie-break is solved only where the rows leave it open,
+so that every coordinate is what solving it would give: one that
+equalities fix once those before it are broken (a via at its pin, a wire's
+alignment, a mirror image), or that the point already holds at a lower
+bound that a path of differences from fixed variables gives, through any
+not fixed, isn't solved, and the others are solved over the variables not
+yet fixed (`_Settled`); the folded cascode's 1,259 tie-breaks a full
+lowering became 190 smaller solves, and paths, where single differences
+were read before, leave about a fifth fewer (!327). An equality fixes only
+a variable whose coefficients in it don't add up to 0: the wire length has
+a node between two collinear segments at 0, and counting it there left the
+node where the solver's last point stood, the solver's choice among optima
+(below). *Rejected:* name order (above); a stated preference among the
+optima, such as an output's step nearest the axis, which says what a
+designer wants but is a choice per feature, and may come later; the
+solver's own choice among optima, which depends on its version and its
+enumeration order; one lexicographic solve (weights that order a thousand
+variables would lose the integrality checks, and HiGHS's lexicographic
+objectives solve each in turn too, without settling what the rows fix or
+checking each point exactly), or skipping a tie-break where the point
+merely seems least, either of which could break a tie otherwise.
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the
@@ -712,7 +754,7 @@ reports the rows narrowed so far where it runs out, and a linear conflict's sum
 is found and checked in exact integers, so that the report doesn't rest on the
 solver's tolerances; without a sum, the conflict's rows are solved again in
 integers, and a point that the solver finds is checked exactly. *Rejected:*
-HiGHS's own IIS (scipy's interface to HiGHS doesn't expose it); the linear
+HiGHS's own IIS (it finds a linear program's alone, as next); the linear
 relaxation's IIS alone (a grid contradiction has none, and it needn't be
 irreducible in integers); a deletion filter one row at a time over the whole
 solve (a solve per row, of thousands); the duals' floating multipliers as the
@@ -1257,10 +1299,9 @@ members' own included, as the union over each gate.
   each shape's area alone, so two shapes on one conductor that overlap
   over a gate count twice; a check after the solve measures the union, as
   the test does, and refuses where the shares part.
-- **The solver.** HiGHS 1.8 calls some of these rows' tie-breaks
-  infeasible though the point before met them; they are tried again with
-  other seeds ("Only the solver without presolve calls a metric solve
-  infeasible or unbounded, ...").
+- **The solver.** HiGHS 1.8 called some of these rows' tie-breaks
+  infeasible though the point before met them, which 1.11.0 solves ("The
+  metric solve runs HiGHS 1.11.0, ...").
 - **`expand`** checks the members as for `"none"`, and explain lists what
   crosses their rows; **`finish`** checks the drawn cell's shares
   (`techniques.unequal_metal`).
@@ -1284,11 +1325,13 @@ shares checked after the solve and the solve tried again with other places
 over a matched group's gates, ..."); the places' rows relaxed by a large
 number with a variable for each member's area, and the incremental form, a
 variable for each place filled before the next begins (HiGHS 1.8 failed on
-both as on this one, and the large number weakens the relaxation); the
-solver's feasibility tolerances tightened (it found the point in one draw
-and lost another); the places settled from the first solve's point before
-the tie-breaks (where the point stands among the optima is the solver's
-path, and the tie-breaks would no longer decide it).
+both, as on this one; neither was tried on 1.11.0, which solves this one,
+so what stands against the first is that the large number weakens its
+relaxation, and nothing measured against the second); the solver's
+feasibility tolerances tightened (it found the point in one draw and lost
+another); the places settled from the first solve's point before the
+tie-breaks (where the point stands among the optima is the solver's path,
+and the tie-breaks would no longer decide it).
 
 ## Routing pictures
 

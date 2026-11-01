@@ -28,6 +28,7 @@ py_library(
         "//ic/ledare/layout:techniques",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
+        "@pypi//highspy",
         "@pypi//numpy",
         "@pypi//scipy",
     ],
@@ -70,12 +71,36 @@ py_library(
         "conflict",
         "constraints",
         "matched_vias",
-        "metric",
         "native_access",
         "orders",
         "segments",
     ]
 ]
+
+# Rows of metric solves that HiGHS 1.8.0 got wrong, for metric_test.
+proto_library(
+    name = "metric_cases_proto",
+    srcs = ["metric_cases.proto"],
+)
+
+py_proto_library(
+    name = "metric_cases_py_pb2",
+    deps = [":metric_cases_proto"],
+)
+
+py_test(
+    name = "metric_test",
+    size = "small",
+    srcs = ["metric_test.py"],
+    data = ["metric_cases.txtpb"],
+    deps = [
+        ":metric_cases_py_pb2",
+        ":routing",
+        "//ic/ledare/layout",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 [
     py_test(

@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package ledare.routing;
+
+// Rows of metric solves that a version of HiGHS got wrong, which
+// metric_test solves (metric_cases.txtpb), each narrowed to rows that the
+// version still gets wrong.
+message MetricCases {
+  // Tie-breaks that HiGHS 1.8.0 called infeasible, though their point met
+  // every row: each a tie-break's rows, those that its variables leave
+  // constant left out, as the solve gives them to the solver.
+  repeated MetricCase cases = 1;
+  // First solves of the room between the rows (Constraints.lowest) at
+  // which HiGHS 1.12.0 to 1.15.1, with presolve, call a point optimal, with
+  // a bound that proves it, that is worse than the case's point, which
+  // meets every row: the least is the point's.
+  repeated MetricCase worse = 2;
+}
+
+message MetricCase {
+  // Where the rows came from, and what the version made of them.
+  string why = 1;
+  // How many variables the rows have, in the order in which the solve
+  // sorts them, and how many of the first of them are binaries, from 0
+  // to 1, as a choice's are; the rest are unbounded integers.
+  int32 variables = 2;
+  int32 binaries = 3;
+  repeated MetricRow rows = 4;
+  // The variable that the solve minimizes.
+  int32 objective = 5;
+  // A point that meets every row, each variable's value in their order:
+  // of a tie-break, the point before it, from which a solve after the
+  // first starts; of a room's solve, one at its least.
+  repeated sint64 point = 6;
+  // The least that the objective can be.
+  sint64 least = 7;
+}
+
+// lower <= the sum of each coefficient times its variable <= upper.
+message MetricRow {
+  // Indices into the case's variables.
+  repeated int32 variables = 1;
+  repeated sint64 coefficients = 2;
+  sint64 lower = 3;
+  optional sint64 upper = 4;
+}
