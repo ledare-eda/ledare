@@ -498,7 +498,7 @@ report and the sign-off table say (proposals/done/signoff.md, decision 3):
   whose devices need the V5_XTOR marker; 6 V, the lower, holds whichever
   "6.5V/6V for 5V/6V process thick gate" means); V_DS at most Vddmax, 1.1 of the
   supply, 3.63 V and 6.6 V; the 2 fF/µm² MIM's 6.6 V (its electrical
-  specifications, 6.2(c)); a junction's bias and the poly resistor
+  specifications, 6.2(c)); a junction's bias and the poly resistors
   unchecked, as the manual and the specifications give none;
 - sky130A's are SkyWater's device details' ranges where its models are
   valid: V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's
@@ -531,9 +531,10 @@ its source states or unchecked with why, with their kind.**
 `ResistorCurrents.limits` (`ResistorCurrentFigures`, signoff.proto) gives
 each `ResistorClass` of the descriptor `at_most_ma_per_um` or a reason,
 and the figures' kind, the voltage figures' (`VoltageFigures.Kind`):
-gf180mcuD its design manual's HRES.11 (10.3), "Maximum current density of
-Poly2 resistor", 1 mA per µm, which its deck doesn't code (drm_16), a
-limit for a resistor's life; sky130A `res_high_po`'s "Currents up to 500
+gf180mcuD its design manual's HRES.11 (10.3) and PRES.8 (10.1), each
+"Maximum current density of Poly2 resistor", 1 mA per µm, which its deck
+doesn't code (drm_16), limits for a resistor's life; sky130A
+`res_high_po`'s "Currents up to 500
 µA/µm of width", among the device details' "Operating ranges where SPICE
 models are valid", so where its models are valid. Neither says whether its
 figure is an average, an RMS or a peak, so it holds the DC states, and the
@@ -550,7 +551,7 @@ its own, `PREFERRED_USE`, a preference that the source states without a
 reason, within the range where its models are valid, as SkyWater says no
 more of it: its models hold to 500 µA, so the 100 µA is no edge of their
 validity, and nothing says that it bounds a resistor's life. gf180mcuD
-answers it unchecked, as its manual states HRES.11's limit alone. They are
+answers it unchecked, as its manual states those limits alone. They are
 in the PDKs' sign-off files. `DescriptorTest` requires a figure or a
 reason of every resistor class, and of no other, in each answer, and a
 preferred figure below the class's figure where both are given.
@@ -790,6 +791,29 @@ models and its checks read an estimate, and ic/ledare never depends on
 ic/blocks; the gradients are a budget of the design, where an estimate
 is of the PDK); one file for every PDK (an estimate fills one PDK's gap,
 which that PDK's update retires).
+
+**A figure that a PDK's own other models and its model document give is
+the PDK's, though the models that Ledare simulates leave it out without a
+stated reason, and not an estimate's basis (decided by the user,
+2026-10-31: proposals/estimates.md, decision 1).** GF's Xyce models give
+nplus_u, pplus_u, npolyf_u and ppolyf_u a pair's coefficient, `par_r`,
+from which they draw each body's mismatch, and its model document marks
+their local statistical model Y (table 1.4.4) and says in its revision 9
+that it "Added mismatch model for pplus_u/npolyf_u/ppolyf_u/nplus_u";
+its ngspice models set that mismatch to 0, as they have since their
+first release, without a reason. The figure is GF's, in the PDK's own
+files and model document, for the devices that it names, as Ledare takes
+the MIM's matching from GF's electrical specification and the voltage
+figures and electromigration limits from its design manual, not from its
+ngspice models. So gf180mcuD's descriptor holds it, for ppolyf_u, its
+`poly_p`, with its source and a comment that the ngspice port's 0 has no
+reason that is known, and the copy of the models puts it back
+(netlists_and_simulation.md, "A cell whose models set to 0 a mismatch
+that the PDK's other models draw ..."); ppolyf_u_1k, which GF's model
+document marks N, keeps Ledare's estimate. *Rejected* (decision 1's (b)):
+what counts is what the models that Ledare simulates draw, the Xyce
+figures an estimate's basis, the same PDK's figure (it would name as
+Ledare's a figure that GF publishes for the device).
 
 **Each estimate says what the PDK publishes of it, what it rests on, a
 basis of a kind that the results quote, and how firm it is, in one of two

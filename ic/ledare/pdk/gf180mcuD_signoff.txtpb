@@ -72,26 +72,29 @@ well_bias {
   guideline: true
   limits { n_well: "LU.9" substrate: "LU.10" }
 }
-# HRES.11, which the deck doesn't code (drm_16), for the high-resistance
-# poly that poly_high draws: "Maximum current density of Poly2 resistor
+# HRES.11 and PRES.8, which the deck doesn't code (drm_16), for the
+# high-resistance poly that poly_high draws and the unsalicided p+ poly
+# that poly_p draws: each "Maximum current density of Poly2 resistor
 # (mA/um)", 1. A DC current, as the manual doesn't say whether it is an
 # average, an RMS or a peak, so the check reports a transient's as
 # unchecked.
 resistor_currents {
-  source: "GF180MCU design manual, 10.3: HRES.11"
+  source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
   limits {
     kind: RELIABILITY
     # HRES.11: 1 mA per um of width.
     resistors { device_class: "poly_high" at_most_ma_per_um: 1 }
+    # PRES.8: 1 mA per um of width.
+    resistors { device_class: "poly_p" at_most_ma_per_um: 1 }
   }
 }
-# The manual's resistor sections (10.3) state no current that they prefer
-# below a limit, as SkyWater's res_high_po does.
+# The manual's resistor sections (10.1 and 10.3) state no current that
+# they prefer below a limit, as SkyWater's res_high_po does.
 preferred_resistor_currents {
   unchecked {
     reason: "GF180MCU's design manual states no preferred current for its "
-            "resistors, only HRES.11's limit of 1 mA per um, which the resistor "
-            "current line holds"
+            "resistors, only PRES.8's and HRES.11's limit of 1 mA per um, "
+            "which the resistor current line holds"
   }
 }
 high_voltage_wells {

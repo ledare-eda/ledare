@@ -47,6 +47,31 @@ resistor_classes {
   # As the PDK's xschem symbol writes it. The model's `par` does nothing.
   spice { width: "r_width" length: "r_length" }
 }
+resistor_classes {
+  name: "poly_p"
+  description: "Unsalicided p+ poly resistor, about 350 Ohm/sq"
+  cell: "ppolyf_u"
+  # Measured in the models, at the least width: 2.50 kOhm at 5 um long,
+  # 9.50 kOhm at 20 um.
+  sheet_resistance { ohms: 374 }
+  end_resistance { ohms: 160 }
+  # rt1 and rt2, the heads with their contacts.
+  heads_in_model: true
+  # PRES.1. The manual gives no least length (10.1), nor does the model
+  # document, so the class takes the least width for it too, as `poly_high`
+  # takes HRES.2's: shorter than the 1.0 um that GF's Magic generator
+  # (ppolyf_u_defaults, lmin) allows, where for `poly_high` the two agree.
+  # The model is linear in length (r_dl is 0.02 nm). A layout widens the
+  # salicide block of short resistors, for its minimum area (SB.13). At
+  # the least width a head holds one contact; two, which the redundant
+  # cuts' check asks for, take 0.83 um.
+  min_width_nm: 800
+  min_length_nm: 800
+  # As the PDK's xschem symbol writes it. The model's `par` does nothing;
+  # the copy of the models reads it, which only Monte Carlo samples write
+  # (mismatch_cells).
+  spice { width: "r_width" length: "r_length" }
+}
 
 capacitor_classes {
   name: "mim"
@@ -402,12 +427,11 @@ simulation {
   monte_carlo_session: 8
   # The random parameters of each cell that varies, in its definition,
   # which the copy of the models for Monte Carlo samples takes from each
-  # instance. GF's ngspice models draw no resistor's mismatch: they set
-  # `mis_r` to 0 in nplus_u, pplus_u, npolyf_u and ppolyf_u, whose Xyce
-  # models draw it (libs.tech/xyce/sm141064.xyce), and ppolyf_u_1k,
-  # `poly_high`, has none in either, as GF's model document marks its
-  # local statistical model N (table 1.4.4). Its mismatch is Ledare's
-  # estimate (gf180mcuD_estimates.txtpb).
+  # instance. GF's ngspice models draw no resistor's mismatch, but the
+  # copy draws `poly_p`'s, ppolyf_u's, as GF's Xyce models do (below).
+  # ppolyf_u_1k, `poly_high`, has none in either, as GF's model document
+  # marks its local statistical model N (table 1.4.4): its mismatch is
+  # Ledare's estimate (gf180mcuD_estimates.txtpb).
   mismatch_cells {
     cell: "nfet_03v3"
     parameters: [ "mis_k", "mis_vth" ]
@@ -440,6 +464,26 @@ simulation {
       area: "c_area"
       parallel: "par"
       coefficient_percent_um: 5.27
+    }
+  }
+  # GF's model document gives ppolyf_u a local statistical model (table
+  # 1.4.4, Y), and its Xyce models draw its body's mismatch from a pair's
+  # coefficient, par_r = 0.021 (libs.tech/xyce/sm141064.xyce, line 38370):
+  # mis_r = agauss(0, 0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1), and
+  # the body's resistance times 1 + mis_r, a unit's 1.48 % um. Its ngspice
+  # models set mis_r to 0, as they have since their first release (commit
+  # 92ec4b2e5e, 2022-07-20), for no reason that is known, so the copy puts
+  # GF's back (decisions/netlists_and_simulation.md, "A cell whose models
+  # set to 0 a mismatch that the PDK's other models draw ..."). The Xyce
+  # models draw nplus_u's, pplus_u's and npolyf_u's alike; no class names
+  # them.
+  mismatch_cells {
+    cell: "ppolyf_u"
+    restored {
+      parameter: "mis_r"
+      area: [ "r_l", "r_w" ]
+      parallel: "par"
+      pair_coefficient_um: 0.021
     }
   }
   # As the PDK's xschem examples recommend.
@@ -771,6 +815,33 @@ layout {
     # HRES.4 and HRES.6 (RESISTOR to COMP).
     tap_space_nm: 700
   }
+  # The PRES rules (10.1), and the contacts where the PDK's Magic
+  # generator (ppolyf_u_draw) puts them. Magic reads the body as POLY under
+  # SAB, PPLUS and RES_MK, without RESISTOR; the heads are plain p+ poly.
+  resistors {
+    cell: "ppolyf_u"
+    head: "poly"
+    body: "resistor"
+    # A row of contacts 0.22 um from the salicide block (PRES.7), which is
+    # as long as the body, their centres 0.33 um from it (the generator's
+    # sblk_to_cont); Magic's DRC wants them within 0.44 um of it.
+    contact_start_nm: 220
+    contact_end_nm: 440
+    # PRES.9: RES_MK is as long as the resistor, which the salicide block
+    # sets, and covers its width. It reaches past the sides as the salicide
+    # block does, as `poly_high`'s does, which PRES.9a allows; Magic's
+    # generator draws it on the body alone.
+    markers { layer: "res_mk" part: BODY sides_nm: 280 }
+    # PRES.6, and as long as the body (PRES.9).
+    markers { layer: "sab" part: BODY sides_nm: 280 }
+    # PRES.5: 0.3 um around the poly, the heads too.
+    markers { layer: "pplus" part: STRIP sides_nm: 300 ends_nm: 300 }
+    # PRES.2. Resistors between 0.4 and 1.0 um apart fail PP.2 or SB.2
+    # unless their markers merge.
+    space_nm: 400
+    # PRES.3 (Poly2 resistor to COMP).
+    tap_space_nm: 600
+  }
   # The MIMTM rules (option B on five metals: Metal4 and FuseTop, from
   # Metal5).
   capacitors {
@@ -978,6 +1049,17 @@ signoff {
           unchecked {
             reason: "GF180MCU's electrical specifications give its 1 kOhm/sq poly "
                     "resistor no voltage"
+          }
+        }
+      }
+      resistors {
+        device_class: "poly_p"
+        # 5.1 gives the unsalicided P+ poly its sheet resistance, and no
+        # section a voltage.
+        across {
+          unchecked {
+            reason: "GF180MCU's electrical specifications give its unsalicided p+ "
+                    "poly resistor no voltage"
           }
         }
       }

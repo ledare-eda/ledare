@@ -1283,7 +1283,14 @@ py_test(
     ],
 )
 
-# Resistors and capacitors of several sizes through each PDK's DRC and LVS.
+# Resistors of each class and capacitors of several sizes through each PDK's
+# DRC and LVS. Medium: gf180mcuD's took 74 s and sky130A's 62 s in a run of
+# every test of //ic/ledare/..., //ic/framework_tests/... and the blocks'
+# that started at a load average of 10, on !335's code before it was rebased
+# onto main; four times 74 s, 296 s, is within medium's 300 s, by about 1 %.
+# gf180mcuD's took 141 s in one that started at 17, about 45 over its run
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size is
+# the least whose timeout ...".
 [
     py_test(
         name = "passives_check_test_" + pdk,

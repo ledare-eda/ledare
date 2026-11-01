@@ -17,7 +17,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Tap distance: OK | Worst 0.16 of 20 µm, `M1` | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline |
 | Voltages: OK | Worst 1.0 of 3.63 V, `core: supply`. `forward V_SB`, `forward V_DB`, `reverse V_SB` and `reverse V_DB` unchecked: GF180MCU's design manual gives no figure for a junction's bias. No activity: "biased at DC: a current mirror, whose DC state carries its current", as the spec says | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC state typical_input, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
-| Resistor currents: OK | No resistors | GF180MCU design manual, 10.3: HRES.11 (a limit for a resistor's life) |
+| Resistor currents: OK | No resistors | GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11) (a limit for a resistor's life) |
 | Electromigration: OK | Worst 0.17 of its limit, `vss: m1`. No activity: "biased at DC: a current mirror, whose DC state carries its current", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state typical_input, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Tap contacts: OK | Worst 2.8 of at least 3 %, `substrate` | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |

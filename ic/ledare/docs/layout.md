@@ -537,7 +537,7 @@ Sign-off of inverter_319030bd2adb on gf180mcuD:
     (GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4))
   well_bias: none falls short
     (GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline)
-  preferred_resistor_currents: unchecked: GF180MCU's design manual states no preferred current for its resistors, only HRES.11's limit of 1 mA per um, which the resistor current line holds
+  preferred_resistor_currents: unchecked: GF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds
 ```
 
 A block that can't fix a device further than that yet lists it for the

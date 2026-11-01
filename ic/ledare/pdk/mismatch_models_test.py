@@ -14,6 +14,7 @@ from ic.ledare.pdk.mismatch_models import (
     Added,
     Dealing,
     MismatchModelsError,
+    Restored,
     transform,
 )
 from ic.ledare.pdk.models import copy, main
@@ -76,6 +77,21 @@ rb 11 21 res_body r='r_rsh0*r_l/r_w'
 rt2 21 2 res_t l='s*1u' w=r_w
 .ends res
 """
+
+# As GF180MCU's ngspice models define their unsalicided p+ poly resistor:
+# every parameter on the .subckt line, the body's mismatch, `mis_r`, set to
+# 0 there and used in the body's resistance, and a `par` that it declares
+# and doesn't use.
+_POLY = """\
+.subckt poly 1 2 3 r_length=l r_width=w dtemp=0 par=1 s=1 r_rsh0='rsh_poly' r_dw='2.55e-8' r_dl=2e-11 r_l='s*(r_length-2*r_dl)' r_w='r_width-2*r_dw' r_n='r_l/r_w' mis_r=0
+.model poly_t r rsh='60+mc_rt_poly'
+rt1 1 11 poly_t l='s*1u' w=r_w
+rb 11 21 poly_body r='(r_n*r_rsh0)*(1+mis_r*sw_stat_mismatch)' w=r_w l=r_l
+rt2 21 2 poly_t l='s*1u' w=r_w
+.ends poly
+"""
+
+_RESTORED = Restored("mis_r", ("r_l", "r_w"), "par", 0.021, 1e-6)
 
 _ESTIMATE = text_format.Parse(
     """
@@ -234,6 +250,70 @@ class TransformTest(unittest.TestCase):
             ):
                 transform(broken, {"res": []}, added={"res": added})
 
+    def test_a_restored_mismatch_replaces_its_zero(self) -> None:
+        """With GF180MCU's Xyce models' expression, its pair's coefficient
+        in the netlists' unit, times mm_<parameter>, as the copy deals an
+        agauss."""
+        text, defined = transform(_POLY, {"poly": []}, added={"poly": _RESTORED})
+        self.assertEqual(defined, {"poly": set()})
+        self.assertIn(
+            " r_n='r_l/r_w' "
+            "mis_r='0.7071*0.021*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r' mm_mis_r=0\n",
+            text,
+        )
+        # The body's resistance and the heads are as they were.
+        self.assertIn("r='(r_n*r_rsh0)*(1+mis_r*sw_stat_mismatch)'", text)
+        self.assertIn(".model poly_t r rsh='60+mc_rt_poly'", text)
+
+    def test_a_restored_mismatch_needs_its_parameters(self) -> None:
+        """Its parameter set to 0, once, and used; its area; and its count of
+        units, which a sample's netlist gives an instance of several."""
+        for text, error in (
+            (_POLY.replace(" mis_r=0", " mis_x=0"), "assigns mis_r 0 times"),
+            (
+                _POLY.replace("rt2 21 2", ".param mis_r=0\nrt2 21 2"),
+                "assigns mis_r 2 times",
+            ),
+            # Should the models set it to something else, the copy would
+            # replace a mismatch that they mean.
+            (_POLY.replace(" mis_r=0", " mis_r=0.01"), "not 0"),
+            (_POLY.replace("(1+mis_r*sw_stat_mismatch)", "1"), "doesn't use mis_r"),
+            (_POLY.replace(" par=1", ""), "doesn't declare par"),
+            (_POLY.replace(" r_w='r_width", " r_x='r_width"), "doesn't assign r_w"),
+            (_POLY.replace("w=r_w l=r_l", "w=r_w l=r_l m=par"), "uses par"),
+            # Should the models draw it, the two would add up.
+            (
+                _POLY.replace(" mis_r=0", " mis_r='agauss(0,1e-08,1)'"),
+                r"draws mismatch for \['mis_r'\]",
+            ),
+        ):
+            with (
+                self.subTest(error=error),
+                self.assertRaisesRegex(MismatchModelsError, error),
+            ):
+                transform(text, {"poly": []}, added={"poly": _RESTORED})
+
+    def test_a_restored_mismatch_names_its_parameters(self) -> None:
+        with self.assertRaisesRegex(MismatchModelsError, "poly's restored mismatch"):
+            Restored.of(
+                "poly", pdk_pb2.RestoredMismatch(parameter="mis_r", parallel="par"), 1
+            )
+        whole = pdk_pb2.RestoredMismatch(
+            parameter="mis_r",
+            area=["r_l", "r_w"],
+            parallel="par",
+            pair_coefficient_um=0.021,
+        )
+        # A micrometre in netlists in meters, and in micrometres.
+        for unit_m, um in ((1, 1e-6), (1e-6, 1)):
+            restored = Restored.of("poly", whole, unit_m)
+            self.assertEqual(restored.pair_um, 0.021)
+            self.assertAlmostEqual(restored.um, um)
+        descriptor = pdk_pb2.Pdk()
+        descriptor.simulation.length_unit_m = 1
+        descriptor.simulation.mismatch_cells.add(cell="poly").restored.CopyFrom(whole)
+        self.assertEqual(Dealing.of(descriptor).added, {"poly": _RESTORED})
+
     def test_an_estimate_of_a_listed_cell_is_an_error(self) -> None:
         """The PDK's own mismatch wins: an estimate fills only what it
         leaves out."""
@@ -241,9 +321,22 @@ class TransformTest(unittest.TestCase):
         descriptor.simulation.mismatch_cells.add(cell="res", parameters=["mis_r"])
         with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
             Dealing.of(descriptor, [_ESTIMATE])
+        # Also one whose mismatch the copy puts back.
+        descriptor = pdk_pb2.Pdk()
+        descriptor.simulation.length_unit_m = 1
+        restored = descriptor.simulation.mismatch_cells.add(cell="res").restored
+        restored.CopyFrom(
+            pdk_pb2.RestoredMismatch(
+                parameter="mis_r", area=["r_l"], parallel="par", pair_coefficient_um=1
+            )
+        )
+        with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
+            Dealing.of(descriptor, [_ESTIMATE])
         dealing = Dealing.of(pdk_pb2.Pdk(), [_ESTIMATE])
         self.assertEqual(dealing.cells, {"res": []})
-        self.assertIsNone(dealing.added["res"].scale)
+        self.assertEqual(
+            dealing.added["res"], Added("r_rsh0", ("r_l", "r_w"), "par", None)
+        )
 
     def test_every_listed_cell_and_parameter_is_drawn(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

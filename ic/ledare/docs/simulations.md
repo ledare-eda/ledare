@@ -158,12 +158,16 @@ mismatch samples remain different requests, and mismatch samples simulate in
 solver actions of their own, with the copy of the models that takes each
 device's values from its instance; their sessions' plans name these models
 (`PreparedSession.mismatch_models`). Where a PDK's models draw no mismatch
-of a cell, the samples deal one from the PDK's documented matching or,
-where it documents none, from Ledare's estimate, as gf180mcuD's poly
-resistor's, or the block's own figure in its place, or none where the
-block declines it ([BUILD](writing_a_block.md#build)), and the spec's
-report, its test and its tables name it, with the tests that rest on it
-([decisions/specs.md](decisions/specs.md#expectations)).
+of a cell, the samples deal the PDK's own where its other models draw it,
+as gf180mcuD's unsalicided p+ poly resistor's; else one from the PDK's
+documented matching or, where it documents none, from Ledare's estimate,
+as gf180mcuD's 1 kOhm a square poly resistor's, or the block's own figure
+in its place, or none where the block declines it
+([BUILD](writing_a_block.md#build)). The spec's report, its test and its
+tables name Ledare's reading of the documented matching and Ledare's
+estimate, with the tests that rest on them
+([decisions/specs.md](decisions/specs.md#expectations)), and not the
+PDK's own figure that the copy puts back.
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's
 stable order. Use `gradient_sensitivity([bench.offset() for bench in benches])`

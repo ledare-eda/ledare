@@ -29,9 +29,9 @@ a descriptor, the netlister or the PDK's models broke once:
   (ic/ledare/sim/mismatch.py), into a copy of the models that takes them
   from each instance. A cell that the descriptor doesn't list would draw
   from ngspice's sequence again; the copy must vary as the PDK's models
-  do, and a cell whose mismatch it adds, or Ledare estimates, by its
-  coefficient; and a device must vary as its fingers, written one at a
-  time, do.
+  do, and a cell whose mismatch it adds, puts back, or Ledare estimates,
+  by its coefficient; and a device must vary as its fingers, written one
+  at a time, do.
 * Library sections: a deck includes each section from a file of its own
   (ic/ledare/pdk/sections.py), as `.lib` made ngspice read the whole
   library; it must simulate as the PDK's library does.
@@ -45,7 +45,7 @@ import math
 import statistics
 import sys
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import cache, partial
 
@@ -57,7 +57,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
-from ic.ledare.sim import kernel, session_pb2
+from ic.ledare.sim import kernel, mismatch, session_pb2
 from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.simulator import Ac, Analysis, Op
@@ -132,21 +132,55 @@ def _currents(
 
 
 def _passives(
-    condition: Condition, resistor: Part, capacitor: Part
-) -> tuple[float, float]:
-    """The resistance of `resistor` (at DC) and capacitance of `capacitor`
-    (at 1 MHz), each on its own source."""
+    simulator: simulation._Simulator,
+    resistors: Mapping[str, Part],
+    capacitor: Part,
+) -> tuple[dict[str, float], float]:
+    """The resistance of each of `resistors` (at DC), by its name, and the
+    capacitance of `capacitor` (at 1 MHz), each on its own source, by
+    `simulator`, a condition's. The kth of `resistors` is the testbench's
+    device R<k>, whose units a sample deals as "R<k>#<unit>:<parameter>"
+    (`mismatch.unit`)."""
     frequency = 1e6
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
-    bench.add("R", resistor, a="r", b="gnd", body="gnd")
+    for k, resistor in enumerate(resistors.values()):
+        bench.add(f"VR{k}", parts.vsource(1.0), p=f"r{k}", n="gnd")
+        bench.add(f"R{k}", resistor, a=f"r{k}", b="gnd", body="gnd")
     bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
     bench.add("C", capacitor, a="c", b="gnd")
     block = bench.build("conformance", [ground("gnd")])
-    op, ac = condition._simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
-    resistance = 1 / abs(op.scalar_i("VR"))
+    op, ac = simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
+    resistances = {
+        name: 1 / abs(op.scalar_i(f"VR{k}")) for k, name in enumerate(resistors)
+    }
     capacitance = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
-    return resistance, capacitance
+    return resistances, capacitance
+
+
+def _resistors(
+    pdk: pdk_lib.Pdk,
+    length: pdk_lib.LengthLike = units.um(10),
+    multiplier: int = 1,
+) -> dict[str, Part]:
+    """A resistor of each of `pdk`'s resistor classes, by the class's
+    name, of its least width."""
+    return {
+        c.name: pdk.resistor_class(c.name).resistor(l=length, multiplier=multiplier)
+        for c in pdk.descriptor.resistor_classes
+    }
+
+
+def _dealt_resistors(pdk: pdk_lib.Pdk) -> dict[str, Part]:
+    """`_pair_and_passives`'s resistors: of each class, one of
+    `_RESISTOR_LENGTH`, "R:<class>", and four in parallel,
+    "R:<class>x4", whose instance tells the mismatch their number."""
+    resistors = {
+        f"R:{name}": part for name, part in _resistors(pdk, _RESISTOR_LENGTH).items()
+    }
+    return resistors | {
+        f"R:{name}x4": part
+        for name, part in _resistors(pdk, _RESISTOR_LENGTH, multiplier=4).items()
+    }
 
 
 # Devices at places, for gradients: each a name, a part and the x of its
@@ -323,10 +357,11 @@ def _pair_and_passives(
     condition: Condition, dealt: bool, pdk: pdk_lib.Pdk
 ) -> dict[str, float]:
     """In a Monte Carlo sample, the drain currents of two one-finger NMOS,
-    A and B, and of two PMOS, C and D, and the resistance and capacitance
-    of a resistor and a capacitor, R and C, with the mismatch dealt by
-    Ledare or, without `dealt`, drawn by the PDK's models (ngspice's
-    agauss, in the netlist's order)."""
+    A and B, and of two PMOS, C and D, the resistance of each of
+    `_dealt_resistors`, by its name, and the capacitance of a capacitor, C,
+    with the mismatch dealt by Ledare or, without `dealt`, drawn by the
+    PDK's models (ngspice's agauss, in the netlist's order); and the
+    sample's seed, "seed"."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=4 * core.min_width_nm, l=2 * core.min_length_nm)
     pmos = core.pmos(w=4 * core.min_width_nm, l=2 * core.min_length_nm)
@@ -334,7 +369,6 @@ def _pair_and_passives(
     pmos_pair = _mosfet_bench(
         [("C", pmos), ("D", pmos)], circuit_pb2.PMOS, condition.vdd
     )
-    resistor = pdk.resistor_class("poly_high").resistor(l=_RESISTOR_LENGTH)
     capacitor_class = pdk.capacitor_class("mim")
     side = capacitor_class.descriptor.min_width_nm
     capacitor = capacitor_class.capacitor(w=side, l=side)
@@ -343,17 +377,8 @@ def _pair_and_passives(
     found = {name: abs(result.scalar_i(f"V{name}")) for name in "AB"}
     result = simulator.op(pmos_pair)
     found |= {f"P{name}": abs(result.scalar_i(f"V{name}")) for name in "CD"}
-    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    frequency = 1e6
-    bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
-    bench.add("R", resistor, a="r", b="gnd", body="gnd")
-    bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
-    bench.add("C", capacitor, a="c", b="gnd")
-    block = bench.build("conformance", [ground("gnd")])
-    op, ac = simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
-    found["R"] = 1 / abs(op.scalar_i("VR"))
-    found["C"] = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
-    return found
+    resistances, found["C"] = _passives(simulator, _dealt_resistors(pdk), capacitor)
+    return found | resistances | {"seed": float(condition.sample)}
 
 
 @cache
@@ -511,58 +536,69 @@ class ConformanceTest(unittest.TestCase):
         self.assertGreater(current[("sf", "p")], current[("tt", "p")])
 
     def test_passives_are_typical_at_every_corner_and_match_estimates(self) -> None:
-        resistor_class = self.pdk.resistor_class("poly_high")
-        resistor = resistor_class.resistor(l=units.um(10))
+        """A resistor of each class and a capacitor are the same at every
+        MOSFET corner, and at typical match what their descriptors'
+        estimates give, a resistor's by its sheet and end resistances at
+        its class's least width."""
+        resistors = _resistors(self.pdk)
         capacitor_class = self.pdk.capacitor_class("mim")
         side = 4 * capacitor_class.descriptor.min_width_nm
         capacitor = capacitor_class.capacitor(w=side, l=side)
         conditions = list(corners().resolve(self.pdk))
         measured = map_conditions(
-            lambda c: _passives(c, resistor, capacitor), conditions
+            lambda c: _passives(c._simulator, resistors, capacitor), conditions
         )
         values = {c.corner: value for c, value in zip(conditions, measured)}
         typical_r, typical_c = values["tt"]
-        for corner, (resistance, capacitance) in values.items():
+        for corner, (resistances, capacitance) in values.items():
+            for name, resistance in resistances.items():
+                with self.subTest(corner=corner, resistor=name):
+                    self.assertAlmostEqual(resistance / typical_r[name], 1, delta=1e-3)
             with self.subTest(corner=corner):
-                self.assertAlmostEqual(resistance / typical_r, 1, delta=1e-3)
                 self.assertAlmostEqual(capacitance / typical_c, 1, delta=1e-3)
-        d = resistor_class.descriptor
-        width = d.fixed_width_nm or d.min_width_nm
-        estimate_r = d.sheet_resistance.ohms * 10_000 / width + d.end_resistance.ohms
+        for name in resistors:
+            d = self.pdk.resistor_class(name).descriptor
+            width = d.fixed_width_nm or d.min_width_nm
+            estimate_r = (
+                d.sheet_resistance.ohms * 10_000 / width + d.end_resistance.ohms
+            )
+            with self.subTest(resistor=name):
+                self.assertAlmostEqual(typical_r[name] / estimate_r, 1, delta=0.1)
         estimate_c = (
             capacitor_class.descriptor.density_ff_per_um2 * (side / 1000) ** 2 * 1e-15
         )
-        self.assertAlmostEqual(typical_r / estimate_r, 1, delta=0.1)
         self.assertAlmostEqual(typical_c / estimate_c, 1, delta=0.1)
 
     def test_passive_corners_move_resistance_and_capacitance_as_named(
         self,
     ) -> None:
-        """At every MOSFET corner, each passive corner's resistor and
-        capacitor are above or below their typical values as its two
-        letters say, the resistance's first: "hl" a higher resistance and a
-        lower capacitance; and each passive corner's are the same, to the
-        bit, at every MOSFET corner, so that no MOSFET corner's entry for a
-        passive corner names another's sections."""
-        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(10))
+        """At every MOSFET corner, each passive corner's resistors, one of
+        each class, and capacitor are above or below their typical values
+        as its two letters say, the resistance's first: "hl" a higher
+        resistance and a lower capacitance; and each passive corner's are
+        the same, to the bit, at every MOSFET corner, so that no MOSFET
+        corner's entry for a passive corner names another's sections."""
+        resistors = _resistors(self.pdk)
         capacitor_class = self.pdk.capacitor_class("mim")
         side = 4 * capacitor_class.descriptor.min_width_nm
         capacitor = capacitor_class.capacitor(w=side, l=side)
         conditions = list((corners() * passive_corners()).resolve(self.pdk))
         measured = map_conditions(
-            lambda c: _passives(c, resistor, capacitor), conditions
+            lambda c: _passives(c._simulator, resistors, capacitor), conditions
         )
         values = {
             (c.corner, c.passive_corner): value
             for c, value in zip(conditions, measured)
         }
-        for (corner, name), (resistance, capacitance) in values.items():
+        for (corner, name), (resistances, capacitance) in values.items():
             typical_r, typical_c = values[(corner, TYPICAL_PASSIVE_CORNER)]
-            for letter, value, typical in (
-                (name[0], resistance, typical_r),
-                (name[1], capacitance, typical_c),
-            ):
-                with self.subTest(corner=corner, passive_corner=name, letter=letter):
+            checked = [
+                (name[0], f"resistor {r}", resistances[r], typical_r[r])
+                for r in resistors
+            ]
+            checked.append((name[1], "capacitor", capacitance, typical_c))
+            for letter, device, value, typical in checked:
+                with self.subTest(corner=corner, passive_corner=name, device=device):
                     if letter == "h":
                         self.assertGreater(value / typical, 1.01)
                     elif letter == "l":
@@ -570,7 +606,7 @@ class ConformanceTest(unittest.TestCase):
                     else:
                         self.assertEqual(value, typical)
             with self.subTest(corner=corner, passive_corner=name):
-                self.assertEqual((resistance, capacitance), values[("tt", name)])
+                self.assertEqual((resistances, capacitance), values[("tt", name)])
 
     def test_passive_corners_leave_the_mosfets_as_they_are(self) -> None:
         """A circuit of each device class's NMOS and PMOS, with an ideal
@@ -805,25 +841,41 @@ class ConformanceTest(unittest.TestCase):
 
     def test_dealt_mismatch_varies_as_the_models_do(self) -> None:
         """The copy of the models, given standard normal values, spreads an
-        NMOS pair's and a PMOS pair's currents, a resistance and a
-        capacitance as the PDK's models do with their own draws; a capacitor
-        whose mismatch the copy adds, as the models draw none (GF180MCU's),
-        by its coefficient over the square root of its area; and a resistor
-        whose mismatch Ledare estimates, as the models draw none
-        (GF180MCU's), its body by the estimate's coefficient over the
-        square root of its area, its heads not at all, where the models'
-        own draws vary it not at all."""
+        NMOS pair's and a PMOS pair's currents, a resistance of each class,
+        alone and four in parallel, and a capacitance as the PDK's models do
+        with their own draws; a capacitor whose mismatch the copy adds, as
+        the models draw none (GF180MCU's), by its coefficient over the
+        square root of its area; and a resistor whose mismatch the copy puts
+        back, as the models set it to 0 (GF180MCU's ppolyf_u), or Ledare
+        estimates, as the models draw none (GF180MCU's ppolyf_u_1k), by
+        what each sample dealt it: its resistance moves from its nominal
+        one by its body's share of it times a unit's coefficient, the
+        pair's over the square root of 2 or the estimate's, over the square
+        root of its area, times the standard normal value of its units,
+        and four in parallel by half that, as each unit's area is
+        one-fourth of theirs; its heads not at all, where the models' own
+        draws vary it not at all."""
         runs = _dealt_runs(self.pdk.name)
         capacitor = self.pdk.capacitor_class("mim").descriptor
-        resistor = self.pdk.resistor_class("poly_high").descriptor
-        added = {
-            c.cell: c.added
-            for c in self.pdk.descriptor.simulation.mismatch_cells
-            if c.HasField("added")
+        cells = self.pdk.descriptor.simulation.mismatch_cells
+        added = {c.cell: c.added for c in cells if c.HasField("added")}
+        # A unit's coefficient, in % um, and the parameter by whose name its
+        # units are dealt, of each resistor cell whose mismatch the copy
+        # puts back, or that Ledare estimates.
+        units_of: dict[str, tuple[float, str]] = {
+            c.cell: (
+                c.restored.pair_coefficient_um * 100 / math.sqrt(2),
+                c.restored.parameter,
+            )
+            for c in cells
+            if c.HasField("restored")
         }
-        estimated = {
-            e.mismatch.cell: e.mismatch for e in mismatch_estimates.load(self.pdk)
+        units_of |= {
+            e.mismatch.cell: (e.mismatch.coefficient_percent_um, e.mismatch.parameter)
+            for e in mismatch_estimates.load(self.pdk)
         }
+        dealt_resistors = list(_dealt_resistors(self.pdk))
+        classes = {c.name: c for c in self.pdk.descriptor.resistor_classes}
 
         def values(dealt: bool, name: str) -> list[float]:
             if name == "AB":
@@ -832,7 +884,22 @@ class ConformanceTest(unittest.TestCase):
                 return [s["PC"] / s["PD"] for s in runs[dealt]]
             return [s[name] for s in runs[dealt]]
 
-        for name in ("AB", "CD", "R", "C"):
+        def slope(name: str, parameter: str) -> float:
+            """Of the resistor `name`, the least-squares slope through 0 of
+            its resistance's move from its nominal one, as a fraction,
+            against the standard normal value that each sample dealt its
+            units: the device's draw (`mismatch.Draw`), R<k> in the bench."""
+            device = f"R{dealt_resistors.index(name)}"
+            count = 4 if name.endswith("x4") else 1
+            units = tuple(mismatch.unit(device, i, parameter) for i in range(count))
+            (nominal,) = set(values(False, name))
+            moved = [s[name] / nominal - 1 for s in runs[True]]
+            dealt = [mismatch.Draw("", units).value(int(s["seed"])) for s in runs[True]]
+            return math.fsum(m * z for m, z in zip(moved, dealt)) / math.fsum(
+                z * z for z in dealt
+            )
+
+        for name in ("AB", "CD", *dealt_resistors, "C"):
             dealt, drawn = values(True, name), values(False, name)
             with self.subTest(quantity=name):
                 if name == "C" and capacitor.cell in added:
@@ -844,21 +911,40 @@ class ConformanceTest(unittest.TestCase):
                     self.assertEqual(statistics.stdev(drawn), 0)
                     assert_sigma(_relative_spread(dealt), expected)
                     continue
-                if name == "R" and resistor.cell in estimated:
+                resistor = classes.get(name.removeprefix("R:").removesuffix("x4"))
+                if (
+                    resistor is not None
+                    and resistor.cell in units_of
+                    and not name.endswith("x4")
+                ):
+                    self.assertEqual(statistics.stdev(drawn), 0)
+                    self.assertEqual(statistics.stdev(values(False, f"{name}x4")), 0)
+                    coefficient, parameter = units_of[resistor.cell]
                     # Its body's share of the resistance, by the
-                    # descriptor's sheet and end resistances, of the class's
-                    # least width, over its drawn area: the models' own,
-                    # after r_dw and r_dl, is 3 % less on gf180mcuD, which
-                    # moves the spread by 1.5 %, well within what 64
-                    # samples tell (`_DEALT_SAMPLES`).
+                    # descriptor's sheet and end resistances at the class's
+                    # least width, over its drawn area, which is 6 % more
+                    # than the models' own, after r_dw and r_dl, for
+                    # gf180mcuD's ppolyf_u, and 3 % more for its
+                    # ppolyf_u_1k: the slope is 3.3 and 1.5 % above what
+                    # this expects, which 5 % holds, and which refuses a
+                    # coefficient off by the square root of 2, 41 %, as in a
+                    # unit's taken for a pair's or the other way round.
                     width_um = resistor.min_width_nm / 1000
                     length_um = units.length_nm(_RESISTOR_LENGTH) / 1000
                     body = resistor.sheet_resistance.ohms * length_um / width_um
                     share = body / (body + resistor.end_resistance.ohms)
-                    coefficient = estimated[resistor.cell].coefficient_percent_um
                     expected = coefficient / 100 / math.sqrt(width_um * length_um)
-                    self.assertEqual(statistics.stdev(drawn), 0)
-                    assert_sigma(_relative_spread(dealt), expected * share)
+                    one = slope(name, parameter)
+                    self.assertAlmostEqual(one / (expected * share), 1, delta=0.05)
+                    # Four in parallel, each a unit of four times less area
+                    # than all four, and the same share, move by exactly
+                    # half: twice that where the instance doesn't tell the
+                    # copy their number (`parallel`), as each unit would
+                    # vary as all four.
+                    four = slope(f"{name}x4", parameter)
+                    self.assertAlmostEqual(four / one, 0.5, delta=0.005)
+                    continue
+                if resistor is not None and resistor.cell in units_of:
                     continue
                 if statistics.stdev(drawn) == 0:
                     self.assertEqual(statistics.stdev(dealt), 0)
@@ -897,8 +983,9 @@ class ConformanceTest(unittest.TestCase):
         """A deck that includes each library section from its own file in
         Ledare's copies of the models gives what one that loads it with
         `.lib` gives, to the bit, for each device class's NMOS and PMOS, a
-        resistor and a capacitor: at every MOSFET corner with every passive
-        corner and in a Monte Carlo sample whose models draw its process
+        resistor of each class and a capacitor: at every MOSFET corner with
+        every passive corner and in a Monte Carlo sample whose models draw its
+        process
         variation and mismatch in the netlist's order, with the copy of the
         PDK's models against the PDK's own library; and in a sample whose
         mismatch Ledare deals, with process variation, as pools simulate
@@ -918,14 +1005,9 @@ class ConformanceTest(unittest.TestCase):
                 name = f"{polarity}{device_class.name}"
                 bench.add(f"V{name}", parts.vsource(vdd / 2), p=f"d_{name}", n="gnd")
                 bench.add(name, part, d=f"d_{name}", g="g", s=rail, b=rail)
-        bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
-        bench.add(
-            "R",
-            pdk.resistor_class("poly_high").resistor(l=units.um(10)),
-            a="r",
-            b="gnd",
-            body="gnd",
-        )
+        for k, resistor in enumerate(_resistors(pdk).values()):
+            bench.add(f"VR{k}", parts.vsource(1.0), p=f"r{k}", n="gnd")
+            bench.add(f"R{k}", resistor, a=f"r{k}", b="gnd", body="gnd")
         side = pdk.capacitor_class("mim").descriptor.min_width_nm
         bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
         bench.add(
@@ -986,19 +1068,20 @@ class ConformanceTest(unittest.TestCase):
                 self.assertEqual(results[2 * k].waveforms, results[2 * k + 1].waveforms)
 
     def test_passive_multipliers_are_parallel_devices(self) -> None:
-        resistor_class = self.pdk.resistor_class("poly_high")
         capacitor_class = self.pdk.capacitor_class("mim")
         side = capacitor_class.descriptor.min_width_nm
 
-        def values(multiplier: int) -> tuple[float, float]:
+        def values(multiplier: int) -> tuple[dict[str, float], float]:
             return _passives(
-                _nominal(self.pdk),
-                resistor_class.resistor(l=units.um(10), multiplier=multiplier),
+                _nominal(self.pdk)._simulator,
+                _resistors(self.pdk, multiplier=multiplier),
                 capacitor_class.capacitor(w=side, l=side, multiplier=multiplier),
             )
 
         (r1, c1), (r2, c2) = map_conditions(values, [1, 2])
-        self.assertAlmostEqual(r1 / r2, 2, delta=1e-3)
+        for name in r1:
+            with self.subTest(resistor=name):
+                self.assertAlmostEqual(r1[name] / r2[name], 2, delta=1e-3)
         self.assertAlmostEqual(c2 / c1, 2, delta=1e-3)
 
 

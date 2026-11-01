@@ -194,11 +194,12 @@ message Simulation {
   string mosfet_parallel_param = 12;
 
   // The cells whose mismatch the models draw, and how, or the copy of them
-  // adds (`MismatchCell.added`): Ledare deals each device's random values
-  // itself, from the sample's seed and the device's identity, and simulates
-  // Monte Carlo samples with a copy of the models in which each of these
-  // cells takes them as instance parameters
-  // (ic/ledare/pdk/mismatch_models.py, ic/ledare/sim/mismatch.py). A cell
+  // adds (`MismatchCell.added`) or puts back (`MismatchCell.restored`):
+  // Ledare deals each device's random values itself, from the sample's
+  // seed and the device's identity, and simulates Monte Carlo samples with
+  // a copy of the models in which each of these cells takes them as
+  // instance parameters (ic/ledare/pdk/mismatch_models.py,
+  // ic/ledare/sim/mismatch.py). A cell
   // of the classes (`extracted_cell` too) whose models draw a random number
   // but that isn't listed fails the copy's build, as it would draw from
   // ngspice's sequence, in the netlist's order; so does a listed cell that
@@ -213,10 +214,16 @@ message MismatchCell {
   // `agauss`, e.g. "toxe", "vth0" and "voff": each is the instance parameter
   // mm_<name>, a standard normal value, in the copy of the models.
   repeated string parameters = 2;
-  // A mismatch that the models don't draw, which the copy adds to the
-  // cell's definitions and to those of the cell that Magic extracts it as:
-  // GF180MCU's MIM capacitor, which they vary with the die alone.
-  AddedMismatch added = 3;
+  oneof form {
+    // A mismatch that the models don't draw, which the copy adds to the
+    // cell's definitions and to those of the cell that Magic extracts it
+    // as: GF180MCU's MIM capacitor, which they vary with the die alone.
+    AddedMismatch added = 3;
+    // A mismatch that the PDK publishes but that the models set to 0,
+    // which the copy puts back: GF180MCU's unsalicided p+ poly
+    // resistor's, ppolyf_u's, as its Xyce models draw it.
+    RestoredMismatch restored = 4;
+  }
 }
 
 // A Pelgrom mismatch of a capacitor's value, from its documented matching,
@@ -237,6 +244,35 @@ message AddedMismatch {
   // A: the standard deviation of a unit's relative deviation times the
   // square root of its area, in % um.
   double coefficient_percent_um = 4;
+}
+
+// A mismatch of a resistor's body that the PDK publishes, in other models
+// of its own and its model document, but that the models that Ledare
+// simulates set to 0: GF180MCU's Xyce models draw nplus_u's, pplus_u's,
+// npolyf_u's and ppolyf_u's as
+//
+//   mis_r = agauss(0, 0.7071 * par_r * 1e-06 / sqrt(par * r_l * r_w), 1)
+//
+// and multiply the body's resistance by 1 + mis_r, where its ngspice models
+// declare `mis_r=0`. The copy replaces the definition's 0 with that
+// expression times the standard normal mm_<parameter>, as it deals an
+// `agauss` (`MismatchCell.parameters`), its coefficient in the netlists'
+// unit of length. The netlists of Monte Carlo samples write n (`parallel`)
+// beside mm_<parameter>, and only they.
+message RestoredMismatch {
+  // The definition's parameter that the models set to 0, e.g. "mis_r".
+  string parameter = 1;
+  // The definition's parameters whose product is a unit's area, in the
+  // netlists' unit of length squared, e.g. "r_l" and "r_w": its effective
+  // length and width.
+  repeated string area = 2;
+  // The definition's parameter that counts the units in parallel, e.g.
+  // "par", which the definition declares and doesn't otherwise use.
+  string parallel = 3;
+  // A pair's coefficient, as the PDK gives it, GF's `par_r`: the standard
+  // deviation of two units' relative difference times the square root of a
+  // unit's area, in um (0.021 is 2.1 % um). A unit's is 0.7071 times it.
+  double pair_coefficient_um = 4;
 }
 
 // A section of a model library, which a deck includes from its own file in
