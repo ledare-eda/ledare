@@ -937,7 +937,9 @@ so a change to a block's schematic changes its entries even if it draws
 the same shapes. The tests take seconds. One that fails names each entry
 that changed and how: which of those facts changed, or that the drawing,
 only the description or the orders that `draw` completed differ, or how
-the error changed; `--dump` lists those orders, one a line. It also writes the
+the error changed. Its summary names the entries that drew before and now
+fail, including when `--update` accepts the new errors; `--dump` lists
+those orders, one a line. It also writes the
 golden file that `--update` would write, with every error in full, to
 `bazel-testlogs/<package>/<test>/test.outputs/`.
 

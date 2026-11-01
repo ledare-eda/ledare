@@ -79,7 +79,14 @@ history.
   resistor-load preamplifier (!210), whose reference drain, joined
   (`ref.sd↕`) to the replica's source facing it, which a collector takes
   too, the proof lacks apart from the collector's via on that contact, which
-  a stub to the via replaced. Where `_completions` adds no order, `draw`
+  a stub to the via replaced. The Miller OTA (!229) met it where M8's
+  gates' access and its drain's escape shared `ibias` at x = 0. Joining
+  M8's drain to its gates in the row (`ibias.sd+g`) left the same lack
+  between the gates' access and the diode bus at some sizes and gaps:
+  after !268's bottom-rail alignment, gf180mcuD needed
+  `at_least(825)`, not 800. An unproven pair widens no gap, so whether
+  the proof holds can depend on a gap that other routing sets.
+  Where `_completions` adds no order, `draw`
   re-raises the lowering's `Unproven`, which names the two objects without
   their cells (gap 18 quotes the three: `tail.ibias.gate.access.via (m1,
   ibias) and tail.ibias.sd.diode_bus (m1, ibias) lack a proven separation`,
@@ -165,27 +172,6 @@ history.
   measuring the drawn wells, which holds while those rows' wells reach
   as far. *Proposal:* a gap between frames stated between two layers'
   edges, `at_least(5000, layer="nwell")`, where a block needs it.
-- **`draw` can't order an access's escape, which has no place in the
-  picture** (!229). The proof lacks two shapes of one net apart where
-  nothing joins them, and `draw` adds the order that the picture states
-  between their objects (`Expansion.relate`), but an access's escape has
-  no extent in the picture (`_extent`), so a lack that names one can't
-  be completed and `draw` raises. composition.md's Miller OTA drew M8's
-  drain accessed up to `ibias`'s column on the axis and its gates
-  accessed down to it: on gf180mcuD the gates' access's via stood below
-  the drain's escape, both `ibias`, both at x = 0, and nothing could
-  order them; the block joins M8's drain to its gates in its row
-  instead (`ibias.sd+g`), which on sky130A at M8's fingers doubled lacks
-  the gates' access's via apart from the diode's bus the same way, and on
-  gf180mcuD too since !268: aligned at their tops, the frames held the
-  core's gap below its tail 1.11 µm wide, as `ibias`'s run there stood
-  below the second stage's bias gates, and the proof held; aligned at
-  their bottom rails, the gap is the routing's least, and the proof holds
-  only with it stated (`at_least(825)`, not 800). So whether the proof
-  holds depends on a gap that other routing sets, and an unproven pair
-  widens no gap.
-  *Proposal:* an access's escape takes its access's extent, its label's
-  line, so that `draw` relates it as it relates the access's via.
 - **A row's straps to its rail aren't on the lines between them** (!268).
   With the Miller OTA's second stage's top rail 2.4 µm above the core's,
   `vdd`'s step from a landing beyond the core's top bracket stands on the
@@ -289,17 +275,17 @@ history.
   (!229). *Proposal:* spacing per layer or per channel, or let the
   lowering weigh declared sensitive nets when it places what is free.
 - **A width sizes only `m2` and up** (!250, !258, !264), so a current on
-  an `m1` run can't be widened: `m1` segments keep their least width, and
-  a via that one meets stays one cut at that layer (routing.md, "Wire
-  widths"). Two blocks' resistors fell short so, and their pictures drew
-  the runs again on `m2`, from landings on the heads: the voltage
+  an `m1` run can't be widened: `m1` segments keep their least width
+  (routing.md, "Wire widths"). Two blocks' resistors fell short so, and
+  their pictures drew the runs again on `m2`, from landings on the heads:
+  the voltage
   divider's chain on gf180mcuD (!258), its `m1` at 1.99 of its limit, and
   the resistor-load preamplifier's loads on sky130A (!264), whose `vdd`
   run, 0.14 µm, carried 1.08 and the one `via1` where it landed 1.45, and,
   with the inputs held apart, each output's run 1.04 and its `via1` 1.40.
-  A via that lands on a terminal is one cut, so each took two landings on
-  each head, one each side of its label, which then stands between them:
-  the divider's cuts carry 0.72 of their limit, where one would carry
+  At the time, a via landing on a terminal had one cut, so each took two
+  landings on each head, one each side of its label, which then stands
+  between them: the divider's cuts carry 0.72 of their limit, where one would carry
   1.42, and the preamplifier's 0.71 and 0.75, where one would carry 1.40.
   A cell holds one glyph, so a run through a terminal's line can't pass
   over its label: the divider's chain and the preamplifier's `vdd` join
@@ -314,12 +300,11 @@ history.
   `m2` or above in the base picture passes a passive terminal's label
   between two landings, joining them, as a run passes a crossing: `•R1.a•`
   on a run is one wire over the terminal, landed on at both ends, and no
-  overlay is needed; a landing on a passive terminal is the array of cuts
-  that its window holds, as a landing on a rail is as tall as the rail,
-  two cuts on GF180MCU's heads, 0.81 µm of `m1`, so that one landing would
-  do where the divider takes two; and a width that sizes a named net's
+  overlay is needed; and a width that sizes a named net's
   `m1` runs where they aren't a row's contacts' lanes, for a run that
-  can't move to `m2`.
+  can't move to `m2`. Terminal landings now fill the available first-cut
+  room (`lowering._contact_cuts`); the two blocks still draw their two
+  landings and overlays.
 - **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench,
   samples)` in `@spec`, !192). No sweep or command line can scale it,
   so an 800-sample comparison took scratch code. *Proposal:* a sweep
@@ -328,7 +313,10 @@ history.
   GF180's rule for large via arrays was missing until !188.
   `tech_test.py` checks that each descriptor has the rules that the
   layout code looks up, and pins a few values from the manuals, but
-  reads no deck; the conformance tests check simulation only.
+  reads no deck. PDK conformance tests check simulation, and sign-off
+  conformance checks hazard fixtures against the descriptor's deck
+  answers; neither compares the descriptor's geometric rule values with
+  the deck's.
   *Proposal:* a test per descriptor that compares the rules it states
   with the deck's.
 - **A parent's test doesn't read a child's own electromigration
@@ -602,17 +590,18 @@ history.
   only the symmetry test would catch, through their resistances. None does
   in today's layouts. *Proposal:* thin the vias of a correspondence
   together, to the count that both keep.
-- **A net's statement of single cuts keeps every via of the net at one
-  cut, for the few that the lowering can't double** (!331). The redundant
-  cuts' check accepts single cuts by net (`single_cuts`), and the lowering
-  draws each via of a stated net one cut. With two cuts on the folded
-  cascode's `f1` and `f2`, which the fill between `ibias`'s pads either
+- **A net's statement of single cuts skips making room for a second cut
+  at every via of the net** (!331). The redundant cuts' check accepts
+  single cuts by net (`single_cuts`), and the lowering skips its
+  second-cut room-making pass for every via of a stated net. Automatic
+  arrays and terminal filling can still draw multiple cuts. With two cuts
+  on the folded cascode's `f1` and `f2`, which the fill between `ibias`'s pads either
   side of the axis now leaves DRC-clean, all but two via1s and two via2s
   of each net take two cuts: those on the folding nodes' tracks in the
   upper sink row, the via1s at y = 41.70 um and the via2s at 41.70 and
   42.37 um, which the lowering finds between native pins that the rows
   fix or whose constraints contradict. So the statement that accepts
-  those four keeps 27 via1 and 13 via2 connections of each net at one
+  those four kept 27 via1 and 13 via2 connections of each net at one
   cut. *Proposal:* a stated net's vias two cuts wherever the lowering
   finds the room, the statement accepting only those that keep one; or a
   statement by connection.
@@ -675,7 +664,7 @@ history.
   as a regular one, alike only while `__init__.py` imports nothing.
   *Proposal:* each package's `__init__.py` in a library of its own, which
   its other libraries depend on, and a lint that refuses an import in it.
-- **Rails joined along their line must be as tall, which nothing says**
+- **A rail-join conflict doesn't compare the two rails' heights**
   (!262). The Miller OTA's frames aligned at their top rows' tops on
   gf180mcuD, until !268, and one `m2` run joined the core's top rail to
   the second stage's. With the core's drawn 0.9 µm tall and the second
@@ -683,7 +672,9 @@ history.
   its line: the conflict named only `well2.rail.left.end`'s pin window,
   0.26 µm short, not the two rails' heights or their middles, 0.26 µm
   apart.
-  `rail_widths` per row and `align="top"` make the two disagree silently.
+  `rail_widths` per row and `align="top"` can make the two disagree.
+  pictures.md documents rail alignment and landing constraints, but the
+  conflict doesn't name both rails' heights and middles.
   *Proposal:* the conflict names the rails' heights where a run along a
   line lands on two of them, as it names a rail's height for a width, or
   `place_frames` refuses rails of different heights that the picture
@@ -719,26 +710,13 @@ history.
   Ledare into one pool, so that a clash fails at the change that makes
   it; or a package per area (`ledare.pdk`), which every textproto's
   header would name.
-- **An unset message answers as an empty one does** (!275). A hazard of
-  `Pdk.signoff` that a descriptor leaves out reads as a default message,
-  whose `WhichOneof("answer")` is None, as a deck's or an unchecked
-  answer has no figures either; so `Tech.tap_distance`'s first form,
-  which returned None for any answer but figures, let a descriptor
-  without the field, a third PDK's or a fixture's, draw rows with taps
-  anywhere, the silent default that the catalogue exists to end. Review
-  found it; it raises now. *Proposal:* the readers of a hazard's figures
-  take them through one function of `signoff/catalogue.py` that raises,
-  naming the hazard, on any answer but figures, as `Tech._required` does
-  for a layout rule.
-- **A reserved field name hides a stale field from C++'s text format**
-  (!275). protobuf's C++ `TextFormat` parser skips a field whose name or
-  number is reserved without a word (text_format.cc, "Skips unknown or
-  reserved fields"), where Python's `text_format`, which parses the
-  descriptors, refuses any unknown name. So pdk.proto reserves only the
-  numbers of `max_tap_distance_nm` and `electromigration`: with their
-  names reserved, a descriptor that still set them would parse in a C++
-  tool as though it gave no tap distance and no limits. *Proposal:* a
-  textproto's removed field keeps its number reserved, not its name.
+- **Readers of required sign-off figures validate their answers
+  separately** (!275). `Tech.tap_distance` now rejects a missing hazard
+  or an answer without figures; its first form had silently accepted a
+  missing answer as an unchecked one. *Remaining proposal:* the readers
+  take required figures through one function of `signoff/catalogue.py`
+  that raises, naming the hazard, on any answer but figures, as
+  `Tech._required` does for a layout rule.
 - **A run between two vias may be drawn at no length, a rail taken on in
   its place** (!268). The Miller OTA's first picture with its frames
   aligned at their bottom rails drew `vdd`'s step on `m3`, then an `m2`
@@ -844,24 +822,6 @@ history.
   *Proposal:* the union of a net's shapes on a layer, as rectangles on
   the shapes' own edges, in geometry.py, for a check that measures
   metal.
-- **`corners()` is a constant, not the PDK's list** (!249, !255).
-  `conditions.corners()` returns `ALL_CORNERS` and doesn't read the
-  descriptor's `simulation.corners`, nor `passive_corners()` each MOSFET
-  corner's `passive_corners`; pdk_test.py pins every descriptor's lists to
-  the same five each, so a PDK with another list fails there. But
-  `Conditions.resolve(pdk)` has the PDK, and done/electromigration.md said
-  "the descriptor's `corners`, which `corners()` reads", until !249's
-  review. *Proposal:* `corners()` and `passive_corners()` resolved
-  against the descriptor, or their docstrings naming the test that pins
-  them together.
-- **A binary run from bazel-bin reads Ledare's sources as they are
-  now** (!253). Its runfiles link to the working tree's Python, so an
-  edit made while it runs reaches each process that it starts after the
-  edit: !253's timing script, a scratch binary run once for each pool,
-  took up in its fourth run the `models_root` that pdk.py had gained
-  while the third ran, and failed for want of the copy that it reads.
-  AGENTS.md says so of a sweep alone. *Proposal:* say it in AGENTS.md's
-  "Scratch code" of any binary that a measurement runs.
 - **A path of one net doesn't let what it joins stand together** (!258).
   The lowering keeps two items of a net apart, a space between them on
   each layer, unless a run between them joins them on its layer; one that
@@ -873,9 +833,9 @@ history.
   `m3` feed from an end head's landing down past the head, kept 0.84 µm
   below it, where the rail stands nearer. Only a run straight between
   them, which a label between them leaves to an overlay, joins them.
-  pictures.md doesn't say so. *Proposal:* say it in pictures.md, "Wires",
-  and name the two items and the run that doesn't join them in the
-  conflict.
+  pictures.md, "Wires", now describes this limitation. *Remaining
+  proposal:* name the two items and the run that doesn't join them in
+  the conflict.
 - **An activity with too few periods passes without a word** (!254).
   The electromigration check measures the last period of an activity's
   transient, which is periodic only if the activity runs enough periods
@@ -888,18 +848,6 @@ history.
   *Proposal:* the check compares each terminal's average over the last
   two periods and fails beyond a tolerance, as `KCL_TOLERANCE` holds the
   balance, at one more period a transient.
-- **A report names its worst wire by its exact figure, so rounding moves
-  which wire it names** (!256). `layers` (worst.py) names each layer's worst
-  cross-section or cut by its figure, ties broken by index, where
-  `record` names the earliest state, condition, set of resistances and
-  exit within `_ROUNDING`. When the Miller OTA's nulling resistor's DC
-  current, femtoamperes in series with its compensation capacitor, came
-  to enter nothing, its figures moved by 2e-13 of themselves, and its
-  reports named other places among those that carry the same: on
-  sky130A `y`'s `m2` at x 3.26 rather than 2.42 µm, and on gf180mcuD
-  `y`'s `m1` and `m3`. Comparing reports across a change, to show that
-  nothing moved, then finds differences where nothing did. *Proposal:*
-  the earliest within `_ROUNDING`, as `record` names the rest.
 - **A current below the 1 pA floor can still move a figure past
   `_ROUNDING`** (!256). `FLOOR`, 1 pA, says when a device draws
   current, and `_ROUNDING`, 1e-9 of a figure, when one condition puts
@@ -1128,8 +1076,8 @@ history.
   *Proposal:* the reports say whose reason it is, the block's or the
   PDK's, in a field of its own, so that the table rates by it rather than
   by the path that brought it.
-- **A free column moves over a matched row's gates when the orders that
-  `draw` adds change** (!317). The StrongARM's clock columns, which
+- **Explain doesn't identify free columns over a matched row's gates**
+  (!317). The StrongARM's clock columns, which
   nothing but the orders places, stood 1.12 µm from the axis between the
   input pair's gates under step 8c's rows, held there by an order that
   `draw` added against the input's column; once the outputs' first via1s
@@ -1137,28 +1085,13 @@ history.
   0.56 µm from it, over the gates, 9.33 % of each member's gate area under
   the clock's m3. Only the matching test said so, after layout; a spacing
   from the tail's metal that happens to land the columns over the drains
-  put them back (`_CLOCK_COLUMNS`). *Proposal:* a statement that keeps a
-  net's metal off a row's gates, which a picture can't state as `clear`
-  where the net's columns cross the row, and explain listing the free
-  columns that stand over a matched row's gates.
+  put them back (`_CLOCK_COLUMNS`). `same_metal(*members,
+  coverage="none")` now keeps metal off a matched group's gates.
+  *Remaining proposal:* explain lists the free columns that actually
+  stand over a matched row's gates, beside their bounds.
 
 ## Usability and ergonomics
 
-- **A bench that builds its testbench only inside its preparation has
-  none to declare** (!233, !254). A DC state returns a testbench without
-  simulating it, so a bench needs a method that builds it, which its
-  preparation calls too. Of the ten benches that the eleven declaring
-  specs read (the two OTAs share one), nine had one (`testbench`,
-  `follower_testbench`, the power switch's `on`; the resistor-load
-  preamplifier's inherits the preamplifier's); the voltage divider's
-  built its testbench in `_prepare_measure`, and gained `testbench()`,
-  which builds the same netlist, so its simulations stayed cached.
-  writing_a_block.md asks for such a method; nothing checks that a bench
-  has one. An activity (!254) returns a testbench and its transient: the
-  comparators' benches built both in `_prepare_cycles`, and gained
-  `testbench` and `transient`, which it calls; the inverter's and the
-  buffer's cycle their input in a measurement whose 10 ns period is fixed,
-  and gained `cycling` and `cycling_transient`, at their use's rate.
 - **`Layout.connect` finds no height on a short pin beside its own via**
   (!210). It tries the lowest height where its wire's via keeps the
   space from every other shape, or just above another, but none where the
@@ -1197,14 +1130,13 @@ history.
   *Proposal:* `lower` and `room` take one value of named objects with
   their layers and spaces, which `NativeRows` gives, each object's row
   and frame among them.
-- **Each kind of passive row is a branch in two dozen places** (!216). A
-  capacitor's row took `isinstance` tests in `native.py` (11),
-  `layout.py` (7), `expansion.py` (5) and `techniques.py`, and three
-  messages that said "row of resistors" where they meant either kind.
-  *Proposal:* native placement gives each passive row its data once (its
-  drawing, terminals, rail or none, own spaces, and the lines its labels
-  stand on), which the layout and the expansion read rather than its
-  kind.
+- **Passive rows still need kind-specific branches after placement**
+  (!216). `PassiveRow` and `_passive_row` now share their terminals,
+  optional rail and bounds, but `native.py`, `layout.py` and the picture
+  expansion still branch on their kind. *Remaining proposal:* native
+  placement gives each passive row its data once, including the lines
+  its labels stand on, which the layout and expansion read rather than
+  its kind.
 - **Two readers of a picture's rows and rails, and two room solvers**
   (!217, !220). So that every one-frame picture reads, errs and expands as it
   did, and every one-frame layout's room is what it was, `picture.py`
@@ -1224,15 +1156,15 @@ history.
   in a change that may move one-frame rooms' tie-breaks and messages,
   with the goldens and the picture tests as its check; and one widening
   loop that `lower` and `draw` share.
-- **The edits test's helpers take one overlay, and one `expand` for
-  every composition** (`pictures/testing.py`, !190, !213). The voltage
-  divider's two pictures route rows of three and four units, so its
-  test picks the rows from the units that the edited picture labels
-  (`chain_of` in `voltage_divider_picture_test.py`); and as
+- **The edits test's helpers take one `expand` for every composition**
+  (`pictures/testing.py`, !190, !213). Several overlays are supported.
+  The voltage divider's two pictures route rows of three and four units,
+  so its test picks the rows from the units that the edited picture labels
+  (`picture_of` in `voltage_divider_picture_test.py`); and as
   `picture_explain` explains the parameters of one library, each picture
   drawn at a variant's sizes takes a binary and an explain test of its
-  own. *Proposal:* allow several overlays, and an `expand` per
-  composition, as `symmetry` may be.
+  own. *Remaining proposal:* an `expand` per composition, as `symmetry`
+  may be.
 - **Explain doesn't mark a collector over a row's narrower fingers**
   (!192). It marks an access on a finger narrower than its row's widest
   whose landing nothing orders beyond the row ("on a finger narrower than
@@ -1326,9 +1258,11 @@ history.
   nothing, which the test fills in from the block's. A reader of
   "unchecked: <why>" can't tell from the words whose decision it was,
   the block's or the PDK's, though the remedy differs: a spec's hook, or
-  a figure from the foundry. *Proposal:* the sign-off table (done/signoff.md,
-  step 2e) and the tests name whose it is, "unchecked by the block" or
-  "unchecked: the PDK publishes ...".
+  a figure from the foundry. The sign-off table now attributes block
+  opt-outs as "Unchecked, as its BUILD.bazel lists". *Remaining proposal:*
+  the tests name whose it is too, "unchecked by the block" or
+  "unchecked: the PDK publishes ..."; structured report ownership is
+  covered by "A report's `unchecked` doesn't say whose reason it is".
 - **One `deck` flag per check can't say that PDKs answer a hazard
   differently** (!281). Which hazards a deck answers is each descriptor's
   (`Pdk.signoff`), but a check's key in `CHECKS` is one for every PDK,
@@ -1619,7 +1553,7 @@ history.
   frames' description names, for each gap between frames, the shapes and
   the rule that set it, as the room names its constraints, so that a test
   pins what set a gap rather than a margin.
-- **Ledare's own fixtures have no goldens** (!220). Blocks and the
+- **The pictures' fixtures have no goldens** (!220). Blocks and the
   framework tests' size variants have goldens, but nothing pins the
   drawings of `frame_cases.py`, `capacitor_cases.py` and the other picture
   fixtures, only the gaps and orders that a test asks for, so a change
@@ -1656,17 +1590,6 @@ history.
   gf180mcuD before and after. *Proposal:* `render` shows the pin layers
   of the PDK's descriptor (`pin { layer datatype }`) whatever the layer
   properties say.
-- **A render target's GDS isn't always in `bazel-bin`** (!234).
-  writing_a_block.md, "Looking at a layout", zooms in by running
-  `//ic/ledare/layout:render` on
-  `bazel-bin/ic/blocks/<block>/<block>_<pdk>.gds` after building the
-  block's render target, but where that build is a cache hit Bazel
-  fetches only its PNG, the top-level output, and the GDS isn't there:
-  after checking out main's Miller OTA picture and building its render
-  targets, `bazel-bin/ic/blocks/miller_ota/miller_ota_gf180mcuD.gds`
-  didn't exist until `:miller_ota_gf180mcuD_layout` was built.
-  *Proposal:* the guide builds the `<block>_<pdk>_layout` target before
-  rendering its GDS, or the render target takes `--window` itself.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
@@ -1696,20 +1619,23 @@ history.
   binary over `Drawn`, each placement's room and gaps among it, and the
   dump, a report diff, and the coupling between mirror images in the
   symmetry report.
-- **A sweep runs every test at every condition** (!188, !210):
-  `Sweep.tests` and `--tests` select tests, but no sweep narrows the
-  conditions; six variants took 15 to 80 minutes with every test. Nor
-  does it reuse the simulations that `bazel test` cached: the
-  resistor-load preamplifier's load sweep took 16 minutes for three
-  lengths, three at once, one of them the parameter file's, whose every
-  figure its spec's cached reports already had (!210). *Proposal:*
-  conditions per sweep.
-- **Gaps can't be swept** (!193): they are layout code now that the
-  OTA's `routing_gaps_nm` is gone, and a sweep varies parameters. Each
+- **A sweep doesn't reuse simulations that Bazel cached** (!188, !210).
+  `Sweep.tests` and `--tests` select tests at their spec's conditions;
+  sweep-specific conditions were rejected in decisions/specs.md,
+  "Sweeps". The sweep doesn't reuse simulations that `bazel test`
+  cached: the resistor-load preamplifier's load sweep took 16 minutes for
+  three lengths, three at once, one of them the parameter file's, whose every
+  figure its spec's cached reports already had (!210). *Remaining
+  proposal:* reuse Bazel's prepared results where the sweep requests
+  the same simulations.
+- **Gaps outside a block's parameters need layout overrides to be
+  swept** (!193): they are layout code now that the OTA's `routing_gaps_nm`
+  is gone, and a sweep varies parameters. Each
   variant took a patched layout, 2 to 3 minutes. A gap between frames
   that a block's parameters state can be: the Miller OTA's
   `compensation_gap`, five values through extraction in 22 minutes
-  (!229). *Proposal:* a layout override per variant, or a target that
+  (!229). `--layout` already selects another generator for a whole run.
+  *Remaining proposal:* a layout override per variant, or a target that
   extracts coupling only.
 - **A comment in a block's Python reruns its spec's simulations** (!230).
   Bazel keys an action on its inputs' contents, and the actions that
@@ -1776,9 +1702,9 @@ history.
   block's code, carries ic/ledare/spec/conditions.py, sim/simulator.py,
   sim/netlister.py, sim/mismatch.py and the spec's measurement_pb2.py
   (which conditions.py imports for `Condition.proto`); and LVS's and the
-  extraction's programs import the netlister, through layout/dummies.py
-  and layout/extracted.py, for the schematic's netlist, where a sample's
-  dealing lives too. So !319, whose estimate a sample's netlist deals,
+  extraction's programs import the netlister through layout/dummies.py,
+  for the schematic's netlist, where a sample's dealing lives too.
+  So !319, whose estimate a sample's netlist deals,
   redraws all 57 layouts and reruns their LVS, their extractions and the
   seven check reports that import the block's code, on both PDKs, though
   nothing drawn or measured changes: in its runs, a layout took 6.4 s, an
@@ -1920,19 +1846,6 @@ history.
   fork, and sweep_test counts their simulations by a patch that they
   inherit. *Proposal:* the "spawn" context, once every worker's state
   comes with its task, and its start's cost measured.
-- **A sweep's gain measured one variant at a time hid what variants at
-  once do** (!269). Step 10 first measured its sweeps at `--jobs=1`, 38 %
-  less for the current DAC's; at the default `--jobs`, 3, review found
-  5 %, as every variant took its requests in one order and waited in
-  lockstep on the first to simulate each. *Proposal:* a sweep's figures
-  at the default `--jobs` and at one, which sweeps.md now gives.
-- **A sweep has no timing of its phases** (!267, !269). Step 10's measurement
-  timed a sweep's variants by phase (schematic spec, electromigration,
-  calibration, DRC, LVS, post-layout spec) and its sessions by kind with
-  a `sitecustomize.py` on PYTHONPATH, which rules_python's launcher keeps,
-  patching the modules as they import (scratch/em_pool/probe, outside
-  git). *Proposal:* the sweep's report records each variant's phase times
-  and its sessions' count and time.
 - **What a pool's actions cost is in no report** (!250, !253, !254, !267).
   Measuring the sky130A pools' CPU took the build event protocol's
   per-mnemonic metrics (`--experimental_record_metrics_for_all_mnemonics`,
@@ -1957,8 +1870,9 @@ history.
   A pool's directory in bazel-bin can keep an earlier build's files beside
   its action's (`results_0` held 20 where its stage simulated 5), so a
   script reads the files that the plan names.
-  *Proposal:* a line in simulations.md on how to measure a pool, and a
-  tool that times a pool's requests.
+  [Measuring a pool](../simulations.md#measuring-a-pool) describes the
+  available logs and how to fetch cached requests. *Remaining proposal:*
+  a tool that times a pool's requests.
 - **A pool plans every stage, also with nothing to simulate** (!238).
   `_pool` (spec/simulation.bzl) makes a planning action for each stage
   and one more, each importing the block's code and its PDK, and a
@@ -1971,9 +1885,10 @@ history.
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.
-- **`lowering.py` is about 2,770 lines**, `_lower` about 1,140 of them
-  (!188); a rebase conflicted in five places. *Proposal:* split the
-  lowering into stages.
+- **The lowering keeps much of its work in one large function** (!188).
+  At !188, `lowering.py` had about 2,770 lines, `_lower` about 1,140 of
+  them; a rebase conflicted in five places. *Proposal:* split the lowering
+  into stages.
 - **`measure_entering` holds two checks in one loop** (!255). The
   electromigration check's DC states and its activities are recorded in
   one 250-line function, component by component, through `solve` and
@@ -2122,24 +2037,6 @@ history.
   form that no check has yet (a check without a figure). *Proposal:*
   the macros' other loading checks return their problems too, each
   tested so.
-- **The electromigration package's docstring, in its action's program,
-  says how its test judges, and how the check computes** (!278, !333).
-  `__init__.py`, which every `<block>_<pdk>_electromigration_plan_tool`
-  loads, says what fails the test and how a target opts out, naming
-  `known_overcurrents` and `no_electromigration_check`, so renaming them
-  there would rerun every block's electromigration plans and reports for a
-  docstring; !278 left them to step 2d-2, which reruns those programs
-  anyway, as it did spec.py's, requirements.py's and child.py's mentions.
-  `__init__.py` is also in `:simulation`, which the voltage, resistor
-  current, preferred resistor current and high-voltage wells' programs
-  contain, so a change in how the check computes reruns those 228 reports
-  through its paragraph on the method: !333 left that paragraph as it was,
-  where network.py, solving.py and figures.py now say it again.
-  *Proposal:* that paragraph in report.py's docstring, the test's, with
-  `__init__.py` naming it; and, with the next change that reruns
-  `:simulation` anyway, the method's paragraph moved into network.py,
-  solving.py and figures.py, `__init__.py` keeping the check's idea and
-  its modules' order.
 - **No tool profiles drawing a block's layout** (!283). 5a's first tap
   distance, which the rows call each time they are placed, made seven
   framework tests time out (the current DAC's, the mirror bank's and the
@@ -2162,18 +2059,6 @@ history.
   *Proposal:* a `test_suite` per check in ic/blocks/BUILD.bazel,
   `:<check>_tests`, of every block's and variant's test of it, which a
   merge request names.
-- **Magic with a patch and without it can't run side by side** (!289).
-  Showing that the antenna patch changes no block's DRC, LVS or
-  extraction, that the antenna fixture fails without it, and that it
-  costs no time, took taking the patch out of `MODULE.bazel` and putting
-  it back three times, each a rebuild of Magic and a rerun of every action
-  and probe that runs it; the review kept an unpatched build's runfiles
-  outside the tree, and the probes that compared three versions of the
-  patch ran each Magic by hand through a wrapper of its runfiles.
-  *Proposal:* `//tools/magic:upstream`, the pinned release without
-  Ledare's patches, which no check uses, for probes and for showing that
-  a patch's test fails without it.
-
 - **A tap row adds a resistor network to its net that carries next to no
   current** (!287). Extraction gives every net between devices a resistor
   network ("Extraction keeps every resistor", verification.md), a tap
@@ -2369,11 +2254,11 @@ history.
   test reports its resolution beside each figure, from the step search's
   resolution and the solver's tolerances, so that a figure under it reads
   "within the noise", which a test or a table can hold to.
-- **A sweep doesn't say what each check cost a variant, or how many
-  sessions it simulated** (!307). Step 9's brief asked whether the new
-  columns cost a variant 10 % more and as many sessions. The sweep's wall
-  times couldn't say: at a load of 4 to 24, two variants of the inverter
-  on sky130A took 26 to 49 s with the same code, and the progress line
+- **A sweep doesn't say what each phase cost a variant, or how many
+  sessions it simulated** (!267, !269, !307). Step 9's brief asked whether
+  the new columns cost a variant 10 % more and as many sessions. The
+  sweep's wall times couldn't say: at a load of 4 to 24, two variants of
+  the inverter on sky130A took 26 to 49 s with the same code, and the progress line
   times a variant to the second. What answered it was print statements
   timing each part of a variant, written for the measurement and removed
   (`volts` 0.1 to 0.2 s of a variant's 6 to 12.5 s), and strace counting
@@ -2383,18 +2268,11 @@ history.
   system CPU time surprised too: two variants of the inverter on
   gf180mcuD, 11 s of wall time, took 30 s of user time and 72 s of system
   time, at a load of 5, which nothing here explains. *Proposal:* each
-  variant's report records how long each check took, and how many sessions
-  it simulated and how many it read from the run's shared results
+  variant's report records how long each phase and check took, its
+  sessions' count and execution time, and how many sessions it simulated
+  and how many it read from the run's shared results
   (session_cache.py's `execute` can count both), which the progress line
   prints.
-- **A size variant that a change stops drawing is an entry of its golden,
-  which passes** (!317). The StrongARM's and its four tracks' `reset
-  fingers+1` and `reset fingers*2` on gf180mcuD, which drew before !317,
-  record a 5 nm conflict in their goldens: the rows' room for the first
-  vias' pads widened their PMOS row a grid step past the column that the
-  pair's `M10` drain holds. Only the goldens' diffs showed them.
-  *Proposal:* the size variants' golden test prints the entries that drew
-  before and don't now, as a summary line beside its diff.
 
 ## Deferred
 
@@ -2496,6 +2374,3 @@ Tooling to author and edit pictures, which the user has deferred.
   metal over the matched rows and size variants. This is the editing-tool
   direction's (!215's "A picture can't be edited structurally, ..."),
   which frames make wider, not another.
-- **The edit tool runs only through Bazel** (!192), so it waits on
-  Bazel's lock while tests run. *Proposal:* let `check` and `ruler`
-  run without Bazel.

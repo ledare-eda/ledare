@@ -395,9 +395,13 @@ def changed(old: Sequence[golden_pb2.Golden], new: Sequence[golden_pb2.Golden]) 
 
 def tally(old: Sequence[golden_pb2.Golden], new: Sequence[golden_pb2.Golden]) -> str:
     """How many of the entries `new` are new or differ from `old`'s, of how
-    many, and how many of `old`'s are no longer drawn, if any."""
+    many, which stopped drawing, and how many were removed, if any."""
     gone = len({e.name for e in old} - {e.name for e in new})
     counted = f"{changed(old, new)} of {_entries(len(new))} new or changed"
+    drawn = {e.name for e in old if e.HasField("drawn")}
+    stopped = [e.name for e in new if e.name in drawn and e.HasField("error")]
+    if stopped:
+        counted += f", {len(stopped)} stopped drawing ({', '.join(stopped)})"
     return counted + (f", {gone} no longer drawn" if gone else "")
 
 

@@ -382,7 +382,10 @@ nominal = Conditions(((),))
 
 def corners(*names: str) -> Conditions:
     """The MOSFETs' process corners; all five ("tt", "ff", "ss", "fs", "sf")
-    if none given."""
+    if none given. These are Ledare's standard names, not a list read from
+    the condition's PDK. pdk_test.py's
+    test_every_pdk_has_the_standard_corners_and_core_devices checks that
+    every descriptor provides them."""
     for name in names:
         if name not in ALL_CORNERS:
             raise ValueError(f"unknown corner {name!r}; corners are {ALL_CORNERS}")
@@ -395,7 +398,10 @@ def passive_corners(*names: str) -> Conditions:
     moves the resistors and the capacitors together, as SKY130's library
     pairs them: "hl" raises the resistances and lowers the capacitances. A
     test that names none simulates at "tt", typical resistors and
-    capacitors."""
+    capacitors. These are Ledare's standard names, not a list read from
+    the condition's PDK. pdk_test.py's
+    test_every_pdk_has_the_standard_corners_and_core_devices checks that
+    every descriptor provides them with every MOSFET corner."""
     for name in names:
         if name not in ALL_PASSIVE_CORNERS:
             raise ValueError(

@@ -12,7 +12,22 @@ whose child's own target lists them too, marked for a reader
 action measures it and its test judges it, in one process (`check`,
 `Placed`). Apart from the action's program, so that an edit of how the test
 judges reruns no action (decisions/verification.md, "No action's program
-contains a test's judging code")."""
+contains a test's judging code").
+
+The measured report keeps, for each net carrying at least 1 pA, its worst
+cross-section per metal layer, its worst cut per cut layer, and every
+wire or cut over its limit. Each names its state or activity, condition,
+set of resistances, exit and figure. An over-limit wire or cut fails the
+test unless the target's `known_violations` lists its net and layer for
+this check, such as "vdd: m3", with a bound on the worst ratio it accepts.
+That holds in a child's cell too; `mark_inner` marks what the child's own
+target lists, without excusing it from the parent's verdict.
+
+A target whose block has no spec, or whose spec declares no DC state and
+no activity, must name `unchecked = {"electromigration": "why"}` in its
+BUILD.bazel. No other target may opt out (`opt_out_verdict`); the test
+marks an accepted opt-out as unchecked. A PDK without limits is an error
+of the measurement (`check.measure_layout`), not an opt-out."""
 
 from __future__ import annotations
 
