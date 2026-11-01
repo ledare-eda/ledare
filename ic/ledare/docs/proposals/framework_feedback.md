@@ -6,6 +6,22 @@ history.
 
 ## Functionality gaps
 
+- **The electromigration mesh's figures move by up to 2.7 % when halved**
+  (!330). Halved, the bounds move 14 of today's 473 worst figures at 0.1
+  of their limit or more by more than 1 %, 12 of them up, so that the
+  bound mostly under-reports: the resistor preamplifier's `vss` `m1` on
+  sky130A by 2.7 %, which its straps' `m3` refined alone moves nearly as
+  much and which halving again moves by less than 0.1 %, and the folded
+  cascode's `vss` `m1` by 2.5 %, which on one grid for a layer moved by
+  2.4 and then 1.7 % at each halving down to a quarter, at least 4 % from
+  the bound and still moving, two thirds of its first move its straps'
+  `m3`'s. Each is a loop whose split rests on how the bound resolves a
+  landing on a strap. Against the limit, every figure moves by at most
+  0.015 of it. Half the least width as the bound left one figure over 1 %
+  on one grid, at 1.5 times the time; a pin's exits as squares of its
+  width rather than points moved the folded cascode's by nothing.
+  *Proposal:* refine a piece's mesh where a cut lands on a strap, rather
+  than the whole layer, and remeasure the halving.
 - **The gaps that a lowering derives are the least for the axes that it
   chose, not for every axis** (!325). Where the second cuts' pads need
   room that the rows don't have, the lowering turns the vias that the
@@ -806,17 +822,6 @@ history.
   *Proposal:* the union of a net's shapes on a layer, as rectangles on
   the shapes' own edges, in geometry.py, for a check that measures
   metal.
-- **A child's electromigration figures depend on where its siblings
-  stand** (!325). A net's mesh on a layer is one grid through the edges of
-  every shape in the cell, so the edges of another block placed level with
-  a child refine the child's metal differently in each place. With two
-  cuts by default the parallel cuts share the current by that mesh:
-  measure_test's oriented child's `vss` `m2` carried 0.0089 mA alone and
-  0.0084 to 0.0158 mA beside its sibling, by orientation, where with one
-  cut the test found the same in every orientation. It now stands the
-  second child clear of the first on both axes. *Proposal:* mesh each
-  connected piece of a net on its own edges, so that a placement beside it
-  changes nothing.
 - **`corners()` is a constant, not the PDK's list** (!249, !255).
   `conditions.corners()` returns `ALL_CORNERS` and doesn't read the
   descriptor's `simulation.corners`, nor `passive_corners()` each MOSFET
@@ -1438,6 +1443,23 @@ history.
 
 ## Tooling and iteration time
 
+- **A cut's edges multiply the electromigration mesh's cells, by up to
+  13.6 times** (!330). A cut's edges are grid lines across its whole
+  piece, and `MESH_ASPECT` splits the slivers between them and the metal's
+  edges, a via's enclosure, along their length: the networks of every
+  block's 57 layouts have 3,444,598 nodes against 714,862 on main,
+  current_mirror_ratio1's on gf180mcuD the most, 3,781 against 277, the
+  folded cascode's 483,640 against 57,754; the check's actions take 1910 s
+  over the 57 targets against 787 s, and up to 1103 MB. Without the split
+  by aspect the folded cascode's nets would have 115,927 nodes and the
+  current DAC's on sky130A 109,102 against 188,216, with the same
+  cross-sections (the folded cascode's 23,748), which lie on grid lines
+  alone. *Proposal:* no split by aspect, as `_lines` keeps every block
+  within the size bound both ways, so that splitting a block no finer than
+  that bound never splits it: it reverses the rule that the user decided
+  on !238 (proposals/done/electromigration.md, decision 12), and needs its
+  accuracy measured, also on the slivers of offset shapes that the split
+  served on main (30 % of the folded cascode's nodes there).
 - **A voltage figure's edit still reruns every program** (!282, !290).
   6c moved the sign-off answers that only checks and tests read into each
   PDK's sign-off file, which only they load, but the voltage figures stay

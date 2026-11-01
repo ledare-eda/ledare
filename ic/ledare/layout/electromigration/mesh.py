@@ -1,8 +1,11 @@
-"""The mesh of a net's metal on a layer (`meshed`, `Mesh`): the union of
-its shapes as cells on the grid of the lines through every shape's edge,
-so that no cell straddles an edge and each piece of metal counts once,
-refined within bounds of size and aspect (`MESH_SIZE`, `MESH_ASPECT`); the
-faces between neighbouring cells; and the cross-sections, the runs of
+"""The mesh of a piece of a net's metal on a layer, its shapes that
+overlap or share a stretch of edge (`meshed`, `Mesh`): the union of its
+shapes as cells on the grid of the lines through every shape's edge and
+every edge of the cuts that join it to another layer, its own and no other
+piece's, so that no cell straddles an edge, each piece of metal counts
+once, each cut covers whole cells and metal elsewhere adds no line,
+refined within bounds of size and aspect (`MESH_SIZE`, `MESH_ASPECT`);
+the faces between neighbouring cells; and the cross-sections, the runs of
 faces along each grid line from edge to edge of the union. And the two
 shapes that overlap only at a corner, narrowly, where the metal narrows
 along a diagonal that no cross-section crosses (`narrow_corners`)."""
@@ -29,23 +32,26 @@ Axis = Literal["x", "y"]
 # The bounds of a mesh's cells: none longer, either way, than its layer's
 # least width times MESH_SIZE (or its narrowest shape's, on a layer whose
 # descriptor gives none), nor more than MESH_ASPECT times as long as it is
-# wide. Halved, they change today's blocks' worst figures by less than
-# 1 % (decisions/verification.md, "Each net's current is split over a mesh
-# of its drawn metal ...").
+# wide. Halved, they move each of today's blocks' worst figures by at most
+# 0.015 of its limit, and those at 0.1 of it or more by up to 2.7 %
+# (decisions/verification.md, "Each net's current is split over a mesh of
+# its drawn metal ...").
 MESH_SIZE = 1.0
 MESH_ASPECT = 3.0
 
 
 @dataclass
 class Mesh:
-    """The union of a net's shapes on a layer as cells: the grid of the
-    lines through every shape's edges, so that no cell straddles an edge,
-    each interval between them split so that none is longer than `size`;
-    each grid rectangle inside the union a block, split along its longer
-    side into cells no more than `aspect` times as long as they are wide.
-    Neighbouring cells share a face, of their shared edge's length over
-    the distance between their centres; the faces on each grid line, in
-    runs from edge to edge of the union, are its cross-sections."""
+    """A piece of a net's metal on a layer, the union of its shapes, as
+    cells: the grid of the lines through every shape's edges and the edges
+    of the cuts that join it to another layer, so that no cell straddles an
+    edge and a cut covers whole cells, each interval between them split so
+    that none is longer than `size`; each grid rectangle inside the union a
+    block, split along its longer side into cells no more than `aspect`
+    times as long as they are wide. Neighbouring cells share a face, of
+    their shared edge's length over the distance between their centres;
+    the faces on each grid line, in runs from edge to edge of the union,
+    are its cross-sections."""
 
     xs: npt.NDArray[np.float64]
     ys: npt.NDArray[np.float64]
@@ -101,6 +107,15 @@ class Mesh:
         return self._cells_in(rect.x0, rect.y0, rect.x1, rect.y1, False)
 
 
+def _edges(
+    spans: Sequence[tuple[int, int]], cuts: Sequence[tuple[int, int]]
+) -> list[int]:
+    """The ends of `spans`, and those of `cuts` between them, sorted."""
+    ends = {e for span in spans for e in span}
+    low, high = min(ends), max(ends)
+    return sorted(ends | {e for cut in cuts for e in cut if low < e < high})
+
+
 def _lines(edges: Sequence[int], size: float) -> npt.NDArray[np.float64]:
     """`edges`, sorted, with each interval between them split evenly so
     that none is longer than `size`."""
@@ -111,10 +126,17 @@ def _lines(edges: Sequence[int], size: float) -> npt.NDArray[np.float64]:
     return np.array(found + [float(edges[-1])])
 
 
-def meshed(rects: Sequence[Rect], size: float, aspect: float) -> Mesh:
-    """The mesh of the union of `rects` (`Mesh`)."""
-    xs = _lines(sorted({x for r in rects for x in (r.x0, r.x1)}), size)
-    ys = _lines(sorted({y for r in rects for y in (r.y0, r.y1)}), size)
+def meshed(
+    rects: Sequence[Rect], size: float, aspect: float, cuts: Sequence[Rect] = ()
+) -> Mesh:
+    """The mesh of the union of `rects` (`Mesh`), the edges of `cuts`, the
+    cuts that join it to another layer, among its grid lines."""
+    xs = _lines(
+        _edges([(r.x0, r.x1) for r in rects], [(c.x0, c.x1) for c in cuts]), size
+    )
+    ys = _lines(
+        _edges([(r.y0, r.y1) for r in rects], [(c.y0, c.y1) for c in cuts]), size
+    )
     inside = np.zeros((len(xs) - 1, len(ys) - 1), dtype=bool)
     for r in rects:
         i0, i1 = np.searchsorted(xs, [r.x0, r.x1])

@@ -63,6 +63,15 @@ class MeshTest(unittest.TestCase):
         self.assertEqual(mesh.over(Rect(200, 50, 300, 150)), [0, 1])
         self.assertEqual(mesh.over(Rect(250, 0, 500, 200)), [1])
 
+    def test_a_cuts_edges_are_grid_lines_within_the_metal(self) -> None:
+        """The edges of a cut that joins the layer are grid lines where they
+        fall within the metal's span, so that the cut covers whole cells;
+        those outside it add none."""
+        cuts = [Rect(-100, 50, 100, 150), Rect(1500, 0, 1700, 200)]
+        mesh = meshed([Rect(0, 0, 1000, 200)], 2000, 3.0, cuts)
+        self.assertEqual(mesh.xs.tolist(), [0, 100, 1000])
+        self.assertEqual(mesh.ys.tolist(), [0, 50, 150, 200])
+
     def test_a_long_block_is_split_along_its_length(self) -> None:
         """A grid rectangle more than `aspect` times as long as it is wide
         is split along its length, into cells joined by faces of their
