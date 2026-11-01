@@ -21,7 +21,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Tap contacts: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.7), a guideline |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `R0: via1` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
-| Spec: OK | All 4 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
+| Spec: OK, with Ledare's estimated resistor mismatch | All 5 expectations met, before and after layout. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `ratio_spread` | Its requirements, before and after layout, at their conditions |
 
 ## sky130A: 12 OK; 3 Unsupported
 
@@ -41,4 +41,4 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Electromigration: OK | Worst 0.12 of its limit, `vin: via1` and `vss: via1`. `contact` and `li` unchecked: no source limits them. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | Contact coverage: OK | Worst 0.10 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |
-| Spec: OK | All 4 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
+| Spec: OK | All 5 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |

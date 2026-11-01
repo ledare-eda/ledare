@@ -44,37 +44,43 @@ written as code: the chains follow from the parameters.
   since the metal around the matched contacts of step 8c
   (`decisions/blocks.md`, "Voltage divider").
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
-  temperatures; the total resistance is within 10 % of the estimate from the
-  PDK's sheet and end resistance. The divider draws its input's voltage
-  over its resistance from what drives `vin`, the supply in the bench. No
-  use gives it a budget, so over corners and temperatures it may draw at
-  most a quarter more than it drew when the limit was set: 99.6 µA on
-  SKY130 (at -40 °C, where its 18.1 kΩ is lowest, with 5 µm units) and
-  224 µA on GF180MCU (at 125 °C, 14.7 kΩ, with 5 µm units), before layout
-  and within 0.4 µA after; with 6 µm units, GF180MCU's draw 187 µA, and
-  with 19 µm units SKY130's 28.5 µA. Its area may be at most a quarter
-  more than the cell's when the limit was set on GF180MCU, with M3 port
-  columns beside the row, 6.84 × 7.84 µm, and 80 µm² on SKY130, for units
-  long enough to hold SKY130's preferred current
-  ([Resistor current](#resistor-current)); the cell is now 5.53 × 8.84 µm
-  and 3.30 × 24.135 µm, with M3 pins beside the row. As the divider of a
-  reference, such as the one that `ota_low_offset` buffers, it would draw
-  several times the buffer's 30 µA on GF180MCU, and about as much on
-  SKY130: such a divider needs longer units.
+  temperatures, and its 3-sigma spread from the units' mismatch, of 64
+  Monte Carlo samples at the nominal condition, within its requirements'
+  limit ([Matching](#matching)); the total resistance is within 10 % of
+  the estimate from the PDK's sheet and end resistance. The divider draws
+  its input's voltage over its resistance from what drives `vin`, the
+  supply in the bench. No use gives it a budget, so over corners and
+  temperatures it may draw at most a quarter more than it drew when the
+  limit was set: 99.6 µA on SKY130 (at -40 °C, where its 18.1 kΩ is
+  lowest, with 5 µm units) and 224 µA on GF180MCU (at 125 °C, 14.7 kΩ,
+  with 5 µm units), before layout and within 0.4 µA after; with 6 µm
+  units, GF180MCU's draw 187 µA, and with 19 µm units SKY130's 28.5 µA.
+  Its area may be at most a quarter more than the cell's when the limit
+  was set on GF180MCU, with M3 port columns beside the row,
+  6.84 × 7.84 µm, and 80 µm² on SKY130, for units long enough to hold
+  SKY130's preferred current ([Resistor current](#resistor-current)); the
+  cell is now 5.53 × 8.84 µm and 3.30 × 24.135 µm, with M3 pins beside the
+  row. As the divider of a reference, such as the one that
+  `ota_low_offset` buffers, it would draw several times the buffer's 30 µA
+  on GF180MCU, and about as much on SKY130: such a divider needs longer
+  units.
 * `requirements/`: what a use requires on each PDK, which the spec reads:
-  the limits on the ratio's error, the current and the area
-  (`VoltageDividerRequirements`), with where each comes from. The total
-  resistance's 10 % stays in the spec, as a check of the circuit against
-  the PDK's sheet resistance.
+  the limits on the ratio's error and its spread, the current and the
+  area (`VoltageDividerRequirements`), with where each comes from. The
+  total resistance's 10 % stays in the spec, as a check of the circuit
+  against the PDK's sheet resistance.
 
-`bazel test //...` runs the whole suite at the parameter files' sizes and at
-`voltage_divider_units2_2`, a variant (`ledare_variant` in `BUILD.bazel`) with
-an even chain of 2 + 2 units, which turns the first unit over, 14 µm long
-on sky130A where the parameter files' are 19 µm: the two qualified sizes. The
-[qualification record](qualification/README.md) gives the layout's results
-over the full spec at those sizes and at sweep points of the unit length on
-both PDKs, which its sweep reruns on demand, the authored construction's at
-other chains when it was the layout, and what the pins mean for a parent.
+`bazel test //...` runs the whole suite at the parameter files' sizes and
+at `voltage_divider_units2_2`, a variant (`ledare_variant` in
+`BUILD.bazel`) with an even chain of 2 + 2 units, which turns the first
+unit over, 14 µm long on sky130A where the parameter files' are 19 µm: the
+two qualified sizes. The [qualification table](qualification.md),
+generated from the spec checks' reports, gives the block's results on both
+PDKs, before and after layout. The [qualification
+record](qualification/README.md) gives the layout's results over the full
+spec at those sizes and at sweep points of the unit length on both PDKs,
+which its sweep reruns on demand, the authored construction's at other
+chains when it was the layout, and what the pins mean for a parent.
 
 ## Layout
 
@@ -289,6 +295,56 @@ row's left and the bottom leg's one at its right, so a gradient along
 the row moves the ratio, which the bottom leg's unit between the top
 leg's two would cancel; and nothing beside the row's end units. The
 simulations have no gradients, so the spec can't show it.
+
+The spec measures the units' random mismatch: `test_ratio_spread` holds
+the ratio's 3-sigma spread, relative to its target, of 64 Monte Carlo
+samples at the nominal condition, by its 95 % upper bound, to the
+requirements' limit, 5.21 % on gf180mcuD and 4.78 % on sky130A. No use
+gives the divider one, so each is 1.25 times the larger of the bound that
+the samples gave when the limit was set and the bound that 64 samples give
+of Pelgrom's figure, below, 1.174 times it (`requirements/`), as the
+samples' bound is one draw, which a change that deals them again moves.
+The even chain shares the limits, as it shares the area's and the
+current's: a limit is the use's. On sky130A the samples vary the units by
+SKY130's models of res_high_po. GF's models draw no mismatch of
+ppolyf_u_1k, so on gf180mcuD they vary the units' bodies by Ledare's
+estimate of it, 3.47 % µm a device, SKY130's res_high_po's and
+res_xhigh_po's figure
+([proposals/estimates.md](../../ledare/docs/proposals/estimates.md),
+step 2), which its results name: the [qualification
+table](qualification.md) marks the row, and the [sign-off
+table](signoff/voltage_divider.md)'s spec line reads "Spec: OK, with
+Ledare's estimated resistor mismatch".
+
+By Pelgrom's law alone, a unit's body spreads by the coefficient over the
+square root of its area: on gf180mcuD, 6 µm by 0.97 µm after the models'
+`r_dw`, 1.44 %, and 1.40 % of the unit, whose heads don't vary; on
+sky130A, 19 µm by 0.35 µm, 1.35 %, and with its end's 8.5 % of 590 Ω,
+1.33 % of the unit (1.54 % at 14 µm). The ratio's relative error is the
+top leg's share of the chain times the difference of the legs' relative
+errors, so it spreads by nt / n × sqrt(1 / nb + 1 / nt) of a unit, with nt
+units above the output, nb below and n in all: 0.82 at 2 + 1 and 0.5 at
+2 + 2. Against that arithmetic, at 3 sigma, measured on 2026-11-01:
+
+| Ratio's 3-sigma spread | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
+|---|---:|---:|---:|---:|
+| By Pelgrom's law | 3.43 % | 3.26 % | 2.10 % | 2.31 % |
+| Before layout: estimate, 95 % bound | 3.55 %, 4.17 % | 2.89 %, 3.39 % | 2.49 %, 2.93 % | 2.03 %, 2.38 % |
+| After layout: estimate, 95 % bound | 3.55 %, 4.17 % | 2.89 %, 3.39 % | 2.49 %, 2.92 % | 2.02 %, 2.37 % |
+| Limit | 5.21 % | 4.78 % | 5.21 % | 4.78 % |
+
+The estimates are 0.88 to 1.19 times the arithmetic, within the interval
+in which 64 samples give a standard deviation at 99.9 %, 0.72 to 1.30
+times the population's; the authored construction's are the same to
+0.002 %. Taking the arithmetic as the population's spread, a redraw of the
+samples fails the limit at 2 + 1 about 0.06 % of the time on gf180mcuD and
+0.3 % on sky130A, where 1.25 times this draw's bound, 4.24 %, would fail
+about one time in ten, as the draw fell at 0.89 of the arithmetic. Layout
+lowers each by about a thousandth of itself, as the wires that extraction
+adds don't vary. The spread is 29 (SKY130) and 36 (GF180) times the 0.1 %
+to which `test_ratio` holds the ratio without mismatch: by Pelgrom's law,
+a divider whose ratio held 0.1 % at 3 sigma would take units of more than
+1000 times the area.
 
 ## Sign-off
 

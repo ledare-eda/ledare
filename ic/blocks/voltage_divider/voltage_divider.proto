@@ -55,6 +55,10 @@ message VoltageDividerRequirements {
   // The most that the ratio may differ from bottom / (top + bottom), as a
   // fraction of it, over corners and temperatures.
   double max_ratio_error = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The most that the ratio's 3-sigma spread from its units' mismatch may
+  // be, as a fraction of bottom / (top + bottom): of Monte Carlo samples
+  // at the nominal condition, held by its 95 % upper bound.
+  double max_ratio_3sigma = 5 [features.field_presence = LEGACY_REQUIRED];
   // The most current that it draws from what drives `vin`, the supply in
   // the bench: what the divider costs.
   ledare.Current max_current = 2 [features.field_presence = LEGACY_REQUIRED];

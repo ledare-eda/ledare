@@ -12,7 +12,7 @@ passes on both PDKs, drawn from its pictures, with its qualified SKY130 latch.
 | [inverter](inverter) | The basic structure of a block; DC and transient benches; a use's requirements as data |
 | [current_mirror](current_mirror) | Monte Carlo statistics in a spec; an interdigitated layout |
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
-| [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row |
+| [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row; its ratio's spread over Monte Carlo, on gf180mcuD through Ledare's estimate of the resistor mismatch that GF's models don't draw, which its results name |
 | [ota](ota) | A five-transistor OTA: AC gain, and the unity-gain frequency and phase margin of its loop as a follower; offset over Monte Carlo; a mirror-symmetric layout of a circuit that isn't symmetric, with mirrored pairs |
 | [ota_fast](ota#ota_fast) | The OTA sized for bandwidth into 100 fF from the same current: a variant of it (`ledare_variant`) in its package, with its own parameters and requirements, and its schematic, bench, spec and layout |
 | [ota_low_offset](ota#ota_low_offset) | The OTA sized for a low offset from mismatch, as a reference buffer: 100 Monte Carlo samples, a limit on the systematic offset's drift over the supply, corners and temperatures, and on the offset per unit of a gradient across the die; the input pair and the load as cross-coupled quads |

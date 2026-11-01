@@ -4,13 +4,30 @@
 # What a use of the divider requires on gf180mcuD. No use is described,
 # so these are the divider's own, which bound what a search may add.
 
-# The ratio within 0.1 % of bottom / (top + bottom). Its origin isn't
-# recorded: it has been this since the block was added, as a constant of
-# its spec. The units are alike, so the ratio is the target's before
-# layout, and 0.012 % from it after, the vias of its M3 pins in series
-# with the chain (0.057 % with 5 um units and one stack of vias at each
-# end, before step 7 of proposals/done/electromigration.md).
+# The ratio within 0.1 % of bottom / (top + bottom), without mismatch,
+# whose spread the next limit holds. Its origin isn't recorded: it has
+# been this since the block was added, as a constant of its spec. The
+# units are alike, so the ratio is the target's before layout, and
+# 0.012 % from it after, the vias of its M3 pins in series with the chain
+# (0.057 % with 5 um units and one stack of vias at each end, before step
+# 7 of proposals/done/electromigration.md).
 max_ratio_error: 0.001
+
+# The ratio's spread from its units' mismatch: its 3-sigma, as a fraction
+# of bottom / (top + bottom), of the spec's 64 Monte Carlo samples at the
+# nominal condition, by its 95 % upper bound. No use gives the divider
+# one: 1.25 times the larger of two bounds, so that a variant of smaller
+# units, which take less area, pays for their spread. One is the bound
+# that the samples gave when the limit was set, 4.17 % before layout and
+# after (its estimate 3.55 %), the larger; the other the bound that 64
+# samples give of Pelgrom's figure, 1.174 times its 3.43 % (README.md,
+# "Matching"), 4.03 %. The samples' bound is one draw, which a change that
+# deals them again moves, as an area or a current doesn't; taking
+# Pelgrom's figure as the population's, a redraw fails this limit about
+# 0.06 % of the time. GF's models draw no mismatch of ppolyf_u_1k, so the
+# samples vary the units by Ledare's estimate of it, 3.47 % um a device
+# (ic/ledare/pdk/gf180mcuD_estimates.txtpb), on which the limit rests.
+max_ratio_3sigma: 0.052125
 
 # No use gives the divider a budget: it draws its input's voltage over its
 # resistance from what drives `vin`, the supply in the bench. 1.25 times

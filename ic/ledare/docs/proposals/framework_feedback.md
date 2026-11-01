@@ -1657,6 +1657,22 @@ history.
   from the block's code by an action of its own, as DRC, LVS and the
   extraction take the GDS, so that an edit that changes neither reruns
   only that action.
+- **An edit of a limit that only the spec's tests read replans every
+  check that reads the use's requirements** (!323). The electromigration,
+  voltage, resistor current, preferred current and high-voltage wells
+  checks and the symmetry test read a block's built requirements, for the
+  use's lifetime and for the spec's hooks, which may read any field (the
+  inverter's activity reads its `rate` and `load`), so an edit of a value
+  that none of them reads replans their pools and reruns their reports.
+  Changing the voltage divider's `max_ratio_3sigma` on gf180mcuD, which
+  `test_ratio_spread` alone reads, reran 108 actions of its four gf180mcuD
+  targets, 135 s at a load of about 15: 44 planning actions of the spec's,
+  the symmetry test's and the electromigration pools, 28 merges, 8 spec
+  reports and 24 reports of the six checks, and no simulation.
+  *Proposal:* those checks take the testbenches of the spec's hooks and
+  the use's lifetime, which an action of their own builds from the
+  block's code and its requirements, as the entry above proposes for the
+  circuit.
 - **A change to how a spec check records its results reruns every block's
   planning** (!237). A check's report actions and its pool's planning run
   one program, `<check>_simulations_plan` (ic/ledare/spec/runner.py as a
