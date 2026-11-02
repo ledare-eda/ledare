@@ -162,7 +162,13 @@ class PlacementTest(unittest.TestCase):
                     self.assertIn(_above(tech), layers)
                     self.assertFalse(set(layers) & {"cap_mk", "ndmy"})
                     self.assertEqual(
-                        result.object_spaces, {"row.cc": {rules.bottom: rules.space_nm}}
+                        result.object_spaces,
+                        {
+                            "row.cc": {
+                                rules.bottom: rules.space_nm,
+                                **{layer: 0 for layer in rules.no_straddle},
+                            }
+                        },
                     )
                     self.assertEqual(set(result.owners), set(result.shapes))
 

@@ -347,8 +347,10 @@ a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
   metal of the bottom plate's layer that space: `native.object_spaces`
   gives it, and an order against the bound keeps it on that layer
   (`lower(..., object_spaces=)`, which pictures pass). The lowering's
-  proof keeps it from the plate itself, whatever the other metal's net, as
-  metal that touched the plate would be part of it.
+  proof keeps unrelated metal from the plate itself; its own net may
+  join it. On the descriptor's no-straddle layers the bound instead
+  carries zero space: shapes may abut the bound, and the proof requires
+  disjointness from each top plate or enclosure of the whole plate.
 
 A passive row needs no transistors. A frame of passive rows stands beside
 frames of transistors (see [Frames side by side](#frames-side-by-side)).
@@ -1142,6 +1144,13 @@ face each other, which nothing fills, a fill's own among them.
 and native-access bounds for inspection.
 
 This is conservative modeled clearance, not a complete DRC engine.
+The proof also keeps edges on the descriptor's `no_straddle` layers out
+from under a capacitor's top plate, including on its own nets: a route
+is disjoint from a plate, or encloses the whole plate. Coincident edges
+and abutment are allowed, without a capm.10 margin. A capacitor
+row's bound stands for those layers, so orders against it can give a
+route room outside. As with the bottom plate's space, a missing proof
+fails; the lowering chooses no detour.
 Arbitrary polygon unions, one net's corners nearer than the space and its
 wide metal's space, general hierarchy, automatic layer selection, topology
 search and placement of grouped or composed row stacks remain outside this

@@ -552,8 +552,11 @@ message CapacitorLayout {
   // Between the top plates of parallel devices (a multiplier), which share
   // a bottom plate.
   int64 plate_space_nm = 8;
-  // From the bottom plate to other shapes on its metal.
+  // From the bottom plate to other nets' shapes on its metal.
   int64 space_nm = 9;
+  // The top plate must not straddle these layers: their shapes are
+  // disjoint from it (abutment allowed), or enclose it, whatever their net.
+  repeated string no_straddle = 10;
 }
 
 // The hazards of the catalogue (`Signoff` in ic/ledare/pdk/signoff.proto)

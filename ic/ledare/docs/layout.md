@@ -406,6 +406,16 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   SKY130, `m4`/`m5` on GF180MCU): `connect` across such a block keeps the
   space its bottom plate needs (1.2 um) and that of wide metal, so it
   needs pins that reach above or below the capacitor.
+* A descriptor may also name layers that the top plate must not straddle
+  (`CapacitorLayout.no_straddle`): on sky130A, nwell, diff, tap, poly, li,
+  m1 and m2, capm.10 by the decks' reading one metal up, not SkyWater's
+  N/A figure. Shapes are disjoint from the plate or enclose it, even on
+  the capacitor's own nets. Abutment is allowed; an edge under the plate
+  is refused, including a shape wholly inside it. `route` takes a dogleg
+  below or above a plate where needed, or fails if none fits; its vias keep
+  the rule too.
+  `connect` avoids those keep-outs, and `finish` checks explicit drawing
+  and placed cells. A PDK without the list draws as before.
 * On GF180MCU, NDMY over a capacitor's bottom plate keeps the foundry's fill
   out, which DRC would otherwise ask for under a large one (DCF.1a). NDMY
   shapes are 20 µm apart or merged (DE.4): capacitors closer together in a
@@ -428,7 +438,8 @@ lowering places again with them; a picture's labels are their terminals
 capacitor, a row of its own, `capacitors("CC", name="cc",
 contacts="left")`, drawn as `capacitor` draws it, its top plates centred on
 the axis; the lowering keeps other metal of its bottom plate's layer the
-plate's space (1.2 µm) from it, and a picture reaches its terminals,
+plate's space (1.2 µm) from unrelated metal, and keeps its top plates
+from straddling the restricted layers. A picture reaches its terminals,
 `CC.a` and `CC.b`, by runs on the metal above the plate. Passive rows
 that stand beside the rows rather than among them, as a Miller
 compensation does beside its stages, are a frame of their own, which

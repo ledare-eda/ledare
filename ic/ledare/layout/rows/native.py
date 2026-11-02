@@ -43,6 +43,7 @@ from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import Hold, check_distances, drawing, holds
 from ic.ledare.layout.signoff.taps import Furthest
 from ic.ledare.layout.spacing import clearance as shapes_clearance
+from ic.ledare.layout.spacing import plate_obstacles
 from ic.ledare.layout.tech import Tech, TechError
 
 
@@ -461,7 +462,9 @@ class NativeRows:
     bound the space that other shapes on its bottom plate's layer keep from
     it, its drawing's clearance (the capacitor rules' ``space_nm``), which
     is no rule between layers: an order keeps it as it keeps the rules'
-    (see `lowering.lower`).
+    (see `lowering.lower`). It also gives the no-straddle layers zero
+    space: their projections allow abutment, and the proof checks that
+    their shapes are disjoint from, or enclose, every top plate.
 
     Where several frames stand side by side (`place_frames`), ``frames``
     are they, left to right, and ``rows`` theirs, frame by frame, each
@@ -1264,6 +1267,12 @@ def _place(
         else:
             drawings[r.name], bottom = _capacitor_row(tech, r, capacitors)
             spaces[r.name] = {bottom: drawings[r.name].clearance}
+            spaces[r.name].update(
+                {
+                    o.shape.layer: 0
+                    for o in plate_obstacles(tech, drawings[r.name].shapes)
+                }
+            )
     # Bottom up, as the rows are stacked: each row's drawing.
     mos_rows = iter(built_cells)
     built: list[mos.Row | passives.Drawing] = [
@@ -1627,6 +1636,9 @@ def _passive_row(
         anchors[c.name] = anchors[c.obstacle] = name
     layers = _own_layers(tech, drawn.shapes)
     bound = Rect.bounding(s.rect for s in drawn.shapes if s.layer in layers)
+    layers = tuple(
+        sorted({*layers, *(o.shape.layer for o in plate_obstacles(tech, drawn.shapes))})
+    )
     objects["row." + name] = bound
     anchors["row." + name] = name
     object_layers["row." + name] = layers

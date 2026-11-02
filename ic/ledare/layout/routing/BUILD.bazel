@@ -68,6 +68,7 @@ py_library(
     )
     for name in [
         "authoring",
+        "capacitor_edges",
         "conflict",
         "constraints",
         "matched_vias",
