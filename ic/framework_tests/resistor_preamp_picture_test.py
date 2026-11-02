@@ -13,7 +13,7 @@ ic/blocks/resistor_preamp/resistor_preamp_layout_test.py.
 
 import re
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.resistor_preamp import (
@@ -250,7 +250,11 @@ class ResistorPreampPictureTest(unittest.TestCase):
         # sort the other way round, in ROUTING, COLUMNS and HEADS alike, the
         # declarations' with them, draw the same layout
         # (ic/ledare/layout/routing/renaming.py).
-        def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+        def draws(
+            texts: Sequence[str],
+            symmetry: Sequence[Symmetry],
+            names: Mapping[str, str],
+        ) -> str:
             layout, native = placed()
             below, columns, heads = texts
             expansion = expand(

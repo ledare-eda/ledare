@@ -10,7 +10,7 @@ ic/blocks/double_tail/double_tail_layout_test.py.
 """
 
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from ic.blocks.double_tail import double_tail_layout, double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
@@ -311,7 +311,11 @@ class DoubleTailPictureTest(unittest.TestCase):
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
-            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+            def draws(
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
+            ) -> str:
                 layout = Layout(double_tail(p, pdk), pdk)
                 native = place_double_tail(layout)
                 latch, stage, crossing = texts

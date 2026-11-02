@@ -598,9 +598,10 @@ SKY130's x.18, "Use redundant mcon, via, via2, via3 and via4", and
 GF180MCU's notes on single contacts and vias, recommendations, by a net
 and the cut's layer. A single cut on a net that the block states keeps
 single cuts (its parameters' `single_cuts`, [routing.md, Single
-cuts](routing.md#single-cuts)) is a shortfall that the block accepts
-instead, which the report lists apart and the sign-off table rates Not
-OK, naming what the block accepts and why; any other fails the check:
+cuts](routing.md#single-cuts)), or that a via of the routing that it
+names drew (`at`), is a shortfall that the block accepts instead, which
+the report lists apart and the sign-off table rates Not OK, naming what
+the block accepts, its vias, and why; any other fails the check:
 
 ```text
   redundant_cuts: vss: mcon: breaks the rule, at (0.00, 0.09) um; a connection by one mcon, between li and m1

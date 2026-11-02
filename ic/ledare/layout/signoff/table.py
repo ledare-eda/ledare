@@ -1293,15 +1293,17 @@ def signoff_line(
 
 def _stated(report: report_pb2.SignoffReport) -> list[str]:
     """The redundant cuts' stated answers, the single cuts on nets that the
-    block states keep them, which it accepts, each with how many: a
-    sentence a reason, as the other checks' lines say what they accept,
-    "Accepts `inn: via1` (2) and `inp: via1` (2): ..." (decisions/
-    verification.md, "The redundant cuts hold every connection to two
-    cuts ...")."""
+    block states keep them, which it accepts, each with how many, and each
+    via that drew them where the statement names the vias: a sentence a
+    reason, as the other checks' lines say what they accept, "Accepts
+    `inn: via1` (2) and `inp: via1` (2): ...", "Accepts `f1: via2` (1, at
+    `via.E.sink1+3`): ..." (decisions/verification.md, "The redundant cuts
+    hold every connection to two cuts ...")."""
     by_why: dict[str, list[str]] = {}
     for stated in sorted(report.stated, key=lambda s: _natural(s.item)):
+        at = f", at {_and([_code(v) for v in stated.at])}" if stated.at else ""
         by_why.setdefault(stated.why, []).append(
-            f"{_code(stated.item)} ({stated.cuts})"
+            f"{_code(stated.item)} ({stated.cuts}{at})"
         )
     return [f"Accepts {_and(items)}: {why}" for why, items in by_why.items()]
 

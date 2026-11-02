@@ -37,6 +37,28 @@ class Shape:
 
 
 @dataclass(frozen=True)
+class SingleCutsStatement:
+    """A statement that nets' connections keep single cuts, as a cell
+    records it (`Layout.single_cuts`, cell.proto's `SingleCuts`): the nets,
+    the reason, and the routing's vias that keep one cut, by name, where it
+    names them (`at`), else every connection of the nets."""
+
+    nets: tuple[str, ...]
+    why: str
+    at: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class NamedCut:
+    """A cut that a via that a statement of single cuts names drew
+    (`SingleCutsStatement.at`), with the via's name, as the lowering knew
+    it (cell.proto's `NamedCut`)."""
+
+    via: str
+    cut: Shape
+
+
+@dataclass(frozen=True)
 class Pin:
     """A port of the cell's module on a conductor."""
 
@@ -133,8 +155,10 @@ class Cell:
         # netlist doesn't have: MOSFETs of its nets (see cell.proto).
         self.dummies: list[circuit_pb2.Device] = []
         # The nets whose connections the block states keep single cuts,
-        # each statement with its reason (see cell.proto).
-        self.single_cuts: list[tuple[tuple[str, ...], str]] = []
+        # each statement with its reason, and the cuts of the vias that
+        # they name (see cell.proto).
+        self.single_cuts: list[SingleCutsStatement] = []
+        self.named_cuts: list[NamedCut] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         self._frozen = False
@@ -249,8 +273,17 @@ class Cell:
             )
         geometry.pins.extend(pins)
         geometry.dummies.extend(self.dummies)
-        for nets, why in self.single_cuts:
-            geometry.single_cuts.add(nets=nets, why=why)
+        for stated in self.single_cuts:
+            geometry.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
+        for named in self.named_cuts:
+            geometry.named_cuts.add(
+                via=named.via,
+                cut=cell_pb2.Shape(
+                    layer=named.cut.layer,
+                    net=named.cut.net,
+                    rect=named.cut.rect.proto(),
+                ),
+            )
         return cell
 
     def cells(self) -> dict[str, Cell]:
@@ -382,8 +415,15 @@ def from_library(library: cell_pb2.Library) -> Cell:
             for device in proto.geometry.dummies:
                 cell.dummy(device)
             cell.single_cuts = [
-                (tuple(stated.nets), stated.why)
+                SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
                 for stated in proto.geometry.single_cuts
+            ]
+            cell.named_cuts = [
+                NamedCut(
+                    named.via,
+                    Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+                )
+                for named in proto.geometry.named_cuts
             ]
             cell.pins = pins
             cell.freeze()

@@ -711,34 +711,64 @@ are, and Python's text_format, which reads the parameter files, rejects
 a reserved name as it does any unknown one).
 
 **A block's parameters state the nets whose connections keep single
-cuts, in one field of `ledare.SingleCuts` that each variant sets for its
-own layout on each PDK, and the layout generator states them before it
-draws (the form the author's call, pending the user's review).** Each
-block's parameters message has one repeated field, `single_cuts`, of
-`ledare.SingleCuts` (parameters.proto), each its nets and the reason,
-marked `(ledare.variant) = true`; `LayoutGenerator.draw` finds the field
-by its type and states each before the layout draws
+cuts, or the vias of the routing on them that keep one, by name, in one
+field of `ledare.SingleCuts` that each variant sets for its own layout on
+each PDK, and the layout generator states them before it draws (the form
+the author's call, pending the user's review; the vias by name, `at`,
+agreed with the user, 2026-11-01).** Each block's parameters message has
+one repeated field, `single_cuts`, of `ledare.SingleCuts`
+(parameters.proto), each its nets, the reason and the vias that it
+names, if any, marked `(ledare.variant) = true`; `LayoutGenerator.draw`
+finds the field by its type and states each before the layout draws
 (`layout.parameters_single_cuts`), as `layout.state(single_cuts(...))`
-would (routing.md, "Single cuts"). Which connections keep one cut is a
-fact of the layout that the sizes draw: inverter_x3 on sky130A keeps its
-gates' contacts single for its area, where the inverter at its own sizes
-keeps none, and a statement by PDK alone in the layout's code had the
-inverter draw those single too, for inverter_x3's needs (the review of
-!325). In the parameters, each variant states its own as it states its
-sizes: a block's parameter file per PDK, a `ledare_variant`'s values
-(`"single_cuts": [...]`, which replace the block's, `[]` none), a sweep's
-variant (sweeps.md, "Things to know"), and the redundant cuts' check holds
-each to its own. A sweep's size that leaves a new single cut so fails the
-check, naming the via, until the variant states it: the user's strict
-default working (verification.md, "The redundant cuts hold every
-connection to two cuts ..."). *Rejected:* a table by PDK in the layout's
-code, as !325 first had (above); a table by the variant's name (the
-layout doesn't know it, and a sweep's variants have none that a block
-could list); derived in the layout's code from the sizes (a rule per
-block of which sizes need which nets, which only drawing them finds, and
-which a sweep's sizes outrun); a field of each block's own type (one type
-of Ledare's lets the layout generator find and state it for every block
-alike).
+would (routing.md, "Single cuts"). A statement of vias, `at`, names them
+as the routing objects are named, which errors, explain and the
+lowering's report of the vias that it kept (`Layout._cuts_kept`) use: a
+picture's by pictures.md's "How elements are named" (`via.E.sink1+3`,
+`sink1.f1.sd.access.5.via`), authored routing's by its own. Every other
+connection of its nets then holds two cuts, where a statement of a net
+whole accepts every single cut of the net for the few vias that can't
+take two (!332 gives the folded cascode's figures). Several statements
+of vias may name one net, each with its reason; a net stated whole and
+by its vias, a via named twice, and one whose mirror image isn't named
+too, as the lowering takes images alike, are refused, as is `at` on a
+layout that lowers no routing. A name decides which vias the lowering
+doesn't try, and an edit of a picture can move it: onto nothing, which
+`finish` refuses; onto a wire, a via of another net or one whose image
+isn't named, which the lowering refuses; or onto another via of the
+statement's nets, which then keeps one cut in the named one's place,
+under a reason that isn't its own, even where it could take two, and
+nothing reports it. The picture edit tool doesn't see a block's `at`.
+That is the cost of naming. The rows' contacts are no routing objects,
+so a net whose contacts keep one cut is stated whole. Which connections
+keep one cut is a fact of the layout that the sizes draw: inverter_x3 on
+sky130A keeps its gates' contacts single for its area, where the
+inverter at its own sizes keeps none, and a statement by PDK alone in
+the layout's code had the inverter draw those single too, for
+inverter_x3's needs (the review of !325). In the parameters, each
+variant states its own as it states its sizes: a block's parameter file
+per PDK, a `ledare_variant`'s values (`"single_cuts": [...]`, which
+replace the block's, `[]` none), a sweep's variant (sweeps.md, "Things to
+know"), and the redundant cuts' check holds each to its own. A sweep's
+size that leaves a new single cut so fails the check, naming the via,
+until the variant states it: the user's strict default working
+(verification.md, "The redundant cuts hold every connection to two cuts
+..."). *Rejected:* a table by PDK in the layout's code, as !325 first had
+(above); a table by the variant's name (the layout doesn't know it, and a
+sweep's variants have none that a block could list); derived in the
+layout's code from the sizes (a rule per block of which sizes need which
+nets, which only drawing them finds, and which a sweep's sizes outrun); a
+field of each block's own type (one type of Ledare's lets the layout
+generator find and state it for every block alike). For the vias that keep
+one cut: a count per net, `at_most` (it accepts any single cuts up to the
+count wherever they stand, so a change that moves one from a via that
+can't take two to one that can passes, and it tells the lowering nothing
+of where not to make room); a via's position (every change of the sizes or
+of the solve moves it, where a name moves only with an edit of the
+picture); a glyph in the picture (the picture is one text for every PDK
+and variant, where which vias can't take two is a fact of each variant's
+sizes, as the statement is the parameters'); a cut layer, the check's item
+(`f1: via1` would still accept every single via1 of the net).
 
 **Where one picture draws a block on both PDKs, its tap rows go on both;
 where each PDK has a picture of its own, a tap row goes only on the PDK

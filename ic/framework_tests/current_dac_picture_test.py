@@ -11,7 +11,7 @@ The block's own layout tests are in ic/blocks/current_dac/current_dac_test.py.
 
 import re
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.current_dac import current_dac_layout as dac_layout
@@ -387,6 +387,7 @@ class CRelabelTest(unittest.TestCase):
             def draws(
                 texts: Sequence[str],
                 symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
                 p: CurrentDacParameters = p,
             ) -> str:
                 layout = Layout(current_dac(p, pdk), pdk)

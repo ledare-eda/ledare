@@ -3766,13 +3766,16 @@ contact, and isn't the deck that Ledare runs).
 
 **The redundant cuts hold every connection to two cuts: a connection by
 one cut breaks the rule whether or not a second would fit, and on a net
-that the block states keeps single cuts (`single_cuts`) it is a shortfall
+that the block states keeps single cuts (`single_cuts`), or drawn by a
+via of the routing that its statement names (`at`), it is a shortfall
 that the block accepts, which the report lists apart and the sign-off
-table rates Not OK, naming it with its reason (two cuts by default, with
-a stated opt-out, decided by the user, 2026-10-31, proposals/done/
-signoff.md's decision 19; Not OK as decision 9 rates every accepted
-shortfall; the statement's name and form, and no maximum count, the
-author's calls, pending the user's review).** x.18, flagged RR,
+table rates Not OK, naming it with its reason and its vias (two cuts by
+default, with a stated opt-out, decided by the user, 2026-10-31,
+proposals/done/signoff.md's decision 19; Not OK as decision 9 rates every
+accepted shortfall; the statement's name and form, and no maximum count,
+the author's calls, pending the user's review; the vias by name agreed
+with the user, 2026-11-01, and their cuts recorded in the cell, the
+author's call, pending the user's review).** x.18, flagged RR,
 "Recommended rule at any IP level", reads: "Use redundant mcon, via,
 via2, via3 and via4"; "Locations where
 additional vias/contacts can be added to existing single vias/contacts
@@ -3810,6 +3813,14 @@ in the sign-off checks' action, reads the cell flat:
   ..."), so that the trade-off is read where the block's sign-off is. The
   statement isn't a `known_violations` entry, as it tells the lowering
   and the rows not to make room too;
+- of a statement that names the vias that keep one cut (`at`), only a
+  single cut that one of them drew is: the lowering, which knows the
+  owner of each shape that it draws, records each named via's cuts in the
+  cell with the via's name (`Cell.named_cuts`), and the check, which reads
+  the cell and not the routing, accepts those alone, the report listing
+  the vias (`StatedSingleCuts.at`) and the table naming each, "Accepts
+  `f1: via2` (1, at `via.E.sink1+3`), ...: ...", where any other
+  single cut on the statement's nets breaks the rule;
 - an item is a net and the cut's layer, "vdd: mcon", as the contact
   coverage names its items, at its first such connection from the bottom
   left, with how many it has; a finding has no value, as the rule states
@@ -3833,7 +3844,14 @@ doubled by default (its author draws it to control every shape, so the API
 makes two cuts one argument and the check holds the result, as the user
 decided); a maximum count in the statement (above); listing the single
 cuts under `known_violations` alone (the lowering and the rows would still
-make room on the listed nets, which the statement tells them not to).
+make room on the listed nets, which the statement tells them not to). For
+the record of the named vias' cuts: an owner on every shape of the cell
+(a field of every shape for one check); a via's point and layers, the
+check finding its cuts there (another via's cut may stand within its
+pads); a marker layer or a label in the GDS (what DRC, LVS and the
+golden hashes read, for what the check can read from the cell's data);
+the check reading the routing (no check's action reads it, and the cell
+is what the sign-off judges).
 
 **The matched cuts hold each matched device's contacts, the cuts of the
 straps over them up to "m1", and its first vias, every cut on the "m1" of

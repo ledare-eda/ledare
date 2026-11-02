@@ -240,7 +240,15 @@ def _single_cuts(traced: Traced, statement: SingleCuts) -> Verdict:
     """Single cuts hold in a picture if each net's image under a symmetry
     declaration keeps them too, so that the images stay alike: the
     lowering and the rows draw them, and the picture has no cuts to
-    check."""
+    check. A PictureError for a statement of vias (`at`), which a block's
+    parameters make, not its picture: the lowering checks those vias and
+    their images."""
+    if statement.at:
+        raise PictureError(
+            f"{statement}: a picture states nets' single cuts whole; the vias "
+            "that keep one cut are stated in the block's parameters "
+            '(routing.md, "Single cuts")'
+        )
     nets = list(statement.nets)
     asks = (
         f"{_listed(nets)}'s connections at one cut where the lowering and the "

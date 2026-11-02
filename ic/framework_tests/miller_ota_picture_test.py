@@ -14,7 +14,7 @@ ic/blocks/miller_ota/miller_ota_layout_test.py.
 
 import re
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.miller_ota import miller_ota_layout as miller_layout
@@ -378,7 +378,10 @@ class MillerOtaPictureTest(unittest.TestCase):
         for name in PDKS:
 
             def draws(
-                texts: Sequence[str], symmetry: Sequence[Symmetry], name: str = name
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
+                name: str = name,
             ) -> str:
                 layout, native = placed(name)
                 (text,) = texts

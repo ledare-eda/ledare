@@ -176,20 +176,32 @@ class SingleCuts:
     cut on them, and the redundant cuts' check takes their single cuts as
     shortfalls that the block accepts, which the sign-off table names with
     `why` (decisions/verification.md, "The redundant cuts hold every
-    connection to two cuts ..."). `single_cut_nets` writes the nets sorted, so that a
-    statement reads one way whatever order it names them in."""
+    connection to two cuts ..."). With `at`, the routing's vias of the nets
+    that keep one cut, by name: the lowering makes room for a second cut at
+    every other via of the nets, the rows' heads on them hold two, and the
+    check accepts the single cuts of those vias alone. `single_cut_nets`
+    writes the nets and the vias sorted, so that a statement reads one way
+    whatever order it names them in."""
 
     nets: tuple[str, ...]
     why: str
+    at: tuple[str, ...] = ()
 
     def __str__(self) -> str:
-        return f"single_cuts({_side_text(self.nets)}, why={self.why!r})"
+        at = f", at={_side_text(self.at)}" if self.at else ""
+        return f"single_cuts({_side_text(self.nets)}{at}, why={self.why!r})"
 
 
-def single_cut_nets(nets: str | Sequence[str], why: str) -> SingleCuts:
+def single_cut_nets(
+    nets: str | Sequence[str], why: str, at: str | Sequence[str] = ()
+) -> SingleCuts:
     """`SingleCuts` with the nets written as a net or a sequence of nets,
-    sorted; `stated_problem` says what is wrong with it."""
-    return SingleCuts(_side(nets), why)
+    and the vias `at` as a via or a sequence of vias, each sorted, a via
+    named twice kept twice; `stated_problem` says what is wrong with it."""
+    vias = (at,) if isinstance(at, str) else tuple(at)
+    if all(isinstance(v, str) for v in vias):
+        vias = tuple(sorted(vias))
+    return SingleCuts(_side(nets), why, vias)
 
 
 def widened(nets: str | Sequence[str], nm: int, layers: Sequence[str] = ()) -> Widened:
@@ -352,6 +364,14 @@ def stated_problem(statement: Stated) -> str:
                 f"{statement}: say why the nets keep single cuts (why=...), which "
                 "the sign-off table names"
             )
+        if any(not isinstance(v, str) or not v or v.isspace() for v in statement.at):
+            return (
+                f"{statement}: name each via that keeps one cut (at=...) by its "
+                "routing object's name"
+            )
+        twice = sorted({v for v in statement.at if statement.at.count(v) > 1})
+        if twice:
+            return f"{statement}: names {' and '.join(twice)} twice"
         return ""
     if isinstance(statement, Shielded):
         for what, net in (

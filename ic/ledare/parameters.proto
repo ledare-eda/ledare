@@ -88,12 +88,19 @@ message MosfetSize {
 // generator finds by its type and states before it draws
 // (`Layout.state`): the rows' heads and the routing lowering make no room
 // for a second cut on those nets, and the redundant cuts' check takes their
-// single cuts as the block's answer.
+// single cuts as the block's answer. With `at`, only the routing's vias
+// that it names keep one cut: every other connection of the nets holds
+// two, and the check accepts the single cuts of those vias alone.
 message SingleCuts {
   // The block's nets.
   repeated string nets = 1;
   // Why they keep single cuts.
   string why = 2;
+  // The vias of the nets that keep one cut, by the names of the routing
+  // objects, as errors and explain name them: a picture's as pictures.md's
+  // "How elements are named" gives them ("via.E.sink1+3"), authored
+  // routing's by its own. Empty, every connection of the nets.
+  repeated string at = 3;
 }
 
 // Where a port's pin stands along the edge where a parent joins the port

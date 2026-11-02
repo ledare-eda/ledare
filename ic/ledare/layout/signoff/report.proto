@@ -64,6 +64,10 @@ message StatedSingleCuts {
   int32 cuts = 2;
   // The statement's reason.
   string why = 3;
+  // The vias that drew those cuts, where the statement names the vias that
+  // keep one cut (`SingleCuts.at`), by their routing objects' names,
+  // sorted; empty where it states its nets whole.
+  repeated string at = 4;
 }
 
 // Why a check couldn't measure the cell.

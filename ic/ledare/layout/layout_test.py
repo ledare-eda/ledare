@@ -14,6 +14,7 @@ from typing import Any, cast
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import connectivity, inverter_case
+from ic.ledare.layout.cell import SingleCutsStatement
 from ic.ledare.layout.layout import (
     Cell,
     Gap,
@@ -983,11 +984,59 @@ class SingleCutsTest(unittest.TestCase):
         # A net and its image together hold.
         layout.state(single_cuts(("x", "y"), why="the test's subject"))
 
+    def test_statements_at_vias_that_it_refuses_state_none(self) -> None:
+        """Statements that name vias (`at`) may share a net, each with its
+        reason, but not a via, nor a net with a statement of the net whole;
+        and a net stated at vias doesn't need its image stated, as the
+        lowering holds the vias' images (`lowering._stated_vias`)."""
+        layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
+        stated = single_cuts("bias", at="v1", why="the test's subject")
+        layout.state(stated)
+        for statement, message in (
+            (
+                single_cuts("bias", why="w"),
+                r"bias would keep single cuts at every connection, by "
+                r"single_cuts\(.bias., why='w'\), and at the vias that "
+                r"single_cuts\(.bias., at=.v1., .*\) names",
+            ),
+            (
+                single_cuts(("t", "bias"), at=("v0", "v1"), why="w"),
+                r"names v1 too",
+            ),
+        ):
+            with self.subTest(str(statement)):
+                with self.assertRaisesRegex(LayoutError, message):
+                    layout.state(single_cuts("vss", why="w"), statement)
+                self.assertEqual(layout.single_cuts(), (stated,))
+        for at, message in (
+            (("v", "v"), r"names v twice"),
+            (("v", " "), r"name each via that keeps one cut \(at=...\)"),
+        ):
+            with self.subTest(at=at):
+                with self.assertRaisesRegex(LayoutError, message):
+                    single_cuts("t", at=at, why="w")
+        other = single_cuts("bias", at="v2", why="another reason")
+        image = single_cuts("x", at="vx", why="w")
+        layout.state(other, image)
+        self.assertEqual(layout.single_cuts(), (stated, other, image))
+        # A net stated whole whose image is stated by its vias.
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"y's image under the schematic's symmetry, x, is stated by its "
+            r"vias: state both whole or both by their vias",
+        ):
+            layout.state(single_cuts("y", why="w"))
+
     def test_parameters_state_their_single_cuts(self) -> None:
         p = Stated(w=units.um(1))
         p.single_cuts.add(nets=["a"], why="the test's subject")
         stated = (single_cuts("a", why="the test's subject"),)
         self.assertEqual(parameters_single_cuts(p), stated)
+        at = Stated()
+        at.single_cuts.add(nets=["a"], why="w", at=["v2", "v1"])
+        self.assertEqual(
+            parameters_single_cuts(at), (single_cuts("a", at=("v1", "v2"), why="w"),)
+        )
         self.assertEqual(parameters_single_cuts(Stated()), ())
         self.assertEqual(parameters_single_cuts(NoParameters()), ())
         with self.assertRaisesRegex(
@@ -998,7 +1047,10 @@ class SingleCutsTest(unittest.TestCase):
         # The layout generator states them before it draws.
         drawn = stated_inverter_layout.draw(p, self.pdk)
         self.assertEqual(drawn.single_cuts(), stated)
-        self.assertEqual(drawn.cell.single_cuts, [(("a",), "the test's subject")])
+        self.assertEqual(
+            drawn.cell.single_cuts,
+            [SingleCutsStatement(("a",), "the test's subject")],
+        )
         unstated = Layout(inverter(units.um(1), self.pdk), self.pdk)
         inverter_case.draw_inverter(unstated)
         self.assertLess(len(self.heads(drawn)), len(self.heads(unstated)))

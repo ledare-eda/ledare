@@ -94,7 +94,15 @@ from ic.ledare.layout import (
     primitives,
     techniques,
 )
-from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
+from ic.ledare.layout.cell import (
+    Cell,
+    CellError,
+    Instance,
+    NamedCut,
+    Pin,
+    Shape,
+    SingleCutsStatement,
+)
 from ic.ledare.layout.connectivity import PlacedPin
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import mirroring as rows_mirroring
@@ -261,16 +269,23 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
     return _written(SameMetal(tuple(members), coverage))
 
 
-def single_cuts(nets: str | Sequence[str], *, why: str) -> SingleCuts:
+def single_cuts(
+    nets: str | Sequence[str], *, at: str | Sequence[str] = (), why: str
+) -> SingleCuts:
     """A statement for `Layout.state`: nets `nets` (a net, or nets) whose
     connections keep one cut where the layout would draw two, for `why`, a
     reason, which the sign-off table names: the routing lowering and the
     rows' gate heads don't make room for a second cut on them, and the
     redundant cuts' check takes their single cuts as the block's stated
     answer (decisions/verification.md, "The redundant cuts hold every
-    connection to two cuts ..."). A LayoutError if it names no net or gives
-    no reason."""
-    return _written(techniques.single_cut_nets(nets, why))
+    connection to two cuts ..."). With `at` (a via, or vias), only the
+    routing's vias that it names keep one cut, by the names of the routing
+    objects, a picture's as ic/ledare/docs/pictures.md, "How elements are
+    named", gives them: the lowering makes room for a second cut at every
+    other via of the nets, the rows' heads on them hold two, and the check
+    accepts the single cuts of the named vias alone. A LayoutError if it
+    names no net, gives no reason, or names a via twice."""
+    return _written(techniques.single_cut_nets(nets, why, at))
 
 
 _S = TypeVar("_S", Shielded, Cleared, Spaced, Widened, SameMetal, SingleCuts)
@@ -283,8 +298,10 @@ def _single_cuts_problem(
     name: str,
 ) -> str:
     """Why `statement` isn't stated with `stated`, which includes it, in
-    `name`, whose nets are `nets`: a net that isn't one of them, or one
-    that another statement names; "" if it can be stated."""
+    `name`, whose nets are `nets`: a net that isn't one of them; one that
+    another statement names, where either states it whole, without `at`,
+    as statements that name vias may share nets, each with its reason; or
+    a via that another statement names too; "" if it can be stated."""
     unknown = sorted(set(statement.nets) - set(nets))
     if unknown:
         return (
@@ -299,8 +316,18 @@ def _single_cuts_problem(
         ):
             continue
         both = sorted(set(other.nets) & set(statement.nets))
-        if both:
+        if both and not (other.at or statement.at):
             return f"{statement}: {' and '.join(both)} already keep single cuts, by {other}"
+        if both and not (other.at and statement.at):
+            whole, named = (other, statement) if statement.at else (statement, other)
+            return (
+                f"{statement}: {' and '.join(both)} would keep single cuts at "
+                f"every connection, by {whole}, and at the vias that {named} "
+                "names: state a net whole or by its vias, not both"
+            )
+        twice = sorted(set(other.at) & set(statement.at))
+        if twice:
+            return f"{statement}: {other} names {' and '.join(twice)} too"
     return ""
 
 
@@ -434,6 +461,13 @@ class Layout:
         # Ledare reads it: it is for tests and probes that look for which
         # nets to state, as the check names only the cuts.
         self._cuts_kept: dict[str, str] = {}
+        # How many routing lowerings drew; the vias that statements of
+        # single cuts name (`_single_vias`) that their graphs held; and the
+        # cuts that those vias drew, which `finish` records in the cell for
+        # the redundant cuts' check.
+        self._lowerings = 0
+        self._vias_found: set[str] = set()
+        self._named_cuts: list[NamedCut] = []
         # The sides on which the cell abuts its neighbours (`abut`), where
         # `finish` checks the boundary rule.
         self._abutting: frozenset[Edge] = frozenset()
@@ -864,7 +898,11 @@ class Layout:
         (`EqualMetalCoverage`); single cuts of a net that isn't the
         schematic's, that another statement names, whose image under the
         schematic's symmetry keeps two cuts, or stated after something
-        other than the rows is drawn."""
+        other than the rows is drawn; and single cuts at vias (`at`) of a
+        net that another statement states whole, at a via that another
+        names, or stated after a routing lowering has drawn, whose vias the
+        lowering checks that they name (`routing.lowering`), and `finish`
+        that each is a via of the layout's routing."""
         if not statements:
             return
         name = self.schematic.name
@@ -938,6 +976,14 @@ class Layout:
         wrong = self._single_images_problem(stated)
         if wrong:
             raise LayoutError(f"{name}: {wrong}")
+        # A lowering that drew has made room at the vias that it found; a
+        # cell that lowers several graphs states its vias before the first.
+        late = next((s for s in statements if isinstance(s, SingleCuts) and s.at), None)
+        if late is not None and self._lowerings:
+            raise LayoutError(
+                f"{name}: {late}: state single cuts at vias before lowering the "
+                "routing that draws them"
+            )
         single = self._single_nets()
         before = list(self._stated)
         for statement in statements:
@@ -952,13 +998,15 @@ class Layout:
                 raise
 
     def _single_images_problem(self, stated: Sequence[Stated]) -> str:
-        """Why the single cuts of `stated` can't hold: a stated net whose
-        image under the schematic's symmetry (`symmetry.partial`) keeps two
-        cuts, as mirror images take their cuts alike; "" if none is."""
+        """Why the single cuts of `stated` can't hold: a net stated whole
+        whose image under the schematic's symmetry (`symmetry.partial`)
+        isn't, or is stated by its vias, as mirror images take their cuts
+        alike; "" if none is. The lowering holds the vias that statements
+        name so (`routing.lowering`)."""
         single = {
             net: statement
             for statement in stated
-            if isinstance(statement, SingleCuts)
+            if isinstance(statement, SingleCuts) and not statement.at
             for net in statement.nets
         }
         if not single:
@@ -968,8 +1016,20 @@ class Layout:
             images = symmetry.partial(modules, self.schematic.module.name)
         except symmetry.SymmetryError:
             return ""
+        by_vias = {
+            net
+            for statement in stated
+            if isinstance(statement, SingleCuts) and statement.at
+            for net in statement.nets
+        }
         for net, statement in sorted(single.items()):
             image = images.get(net, net)
+            if image != net and image in by_vias:
+                return (
+                    f"{statement}: {net}'s image under the schematic's symmetry, "
+                    f"{image}, is stated by its vias: state both whole or both "
+                    "by their vias, as mirror images take their cuts alike"
+                )
             if image != net and image not in single:
                 return (
                     f"{statement}: {net}'s image under the schematic's symmetry, "
@@ -979,15 +1039,27 @@ class Layout:
         return ""
 
     def _single_nets(self) -> frozenset[str]:
-        """The nets that keep single cuts, as the block states them
-        (`single_cuts`): the rows' heads and the lowering make no room for
-        a second cut on them."""
+        """The nets whose connections keep single cuts, as the block states
+        them whole (`single_cuts` without `at`): the rows' heads and the
+        lowering make no room for a second cut on them."""
         return frozenset(
             net
             for statement in self._stated
-            if isinstance(statement, SingleCuts)
+            if isinstance(statement, SingleCuts) and not statement.at
             for net in statement.nets
         )
+
+    def _single_vias(self) -> dict[str, SingleCuts]:
+        """The routing's vias that keep one cut, by name, each with the
+        statement that names it (`single_cuts`'s `at`): the lowering makes
+        no room for a second cut at them, as it makes room at every other
+        via of their nets."""
+        return {
+            via: statement
+            for statement in self._stated
+            if isinstance(statement, SingleCuts)
+            for via in statement.at
+        }
 
     def single_cuts(self) -> tuple[SingleCuts, ...]:
         """The block's statements of nets that keep single cuts, as stated."""
@@ -2051,6 +2123,7 @@ class Layout:
                     "its net"
                 )
         problems += self._off_grid()
+        problems += self._unfound_vias()
         problems += pinning.unreached(
             self.cell.pins, self.cell.bbox, self.schematic.edges
         )
@@ -2183,11 +2256,40 @@ class Layout:
             )
         for device in self._named_dummies():
             self.cell.dummy(device)
-        # What the block states keeps single cuts, which the redundant cuts'
-        # check reads in the cell.
-        self.cell.single_cuts = [(s.nets, s.why) for s in self.single_cuts()]
+        # What the block states keeps single cuts, and the cuts of the vias
+        # that it names, which the redundant cuts' check reads in the cell.
+        self.cell.single_cuts = [
+            SingleCutsStatement(s.nets, s.why, s.at) for s in self.single_cuts()
+        ]
+        self.cell.named_cuts = list(self._named_cuts)
         self.cell.freeze()
         return self.cell
+
+    def _unfound_vias(self) -> list[str]:
+        """The statements of single cuts at vias (`at`) that name a via that
+        no routing lowering's graph held, as a picture edit that renames it
+        leaves it, each a problem; or each such statement, where no lowering
+        drew: a layout drawn directly has no routing objects to name."""
+        problems = []
+        for statement in self.single_cuts():
+            if not statement.at:
+                continue
+            if not self._lowerings:
+                problems.append(
+                    f"{statement} names vias, but the layout lowers no routing, "
+                    "whose vias at names: a layout drawn directly states its "
+                    "nets' single cuts whole"
+                )
+                continue
+            missing = [v for v in statement.at if v not in self._vias_found]
+            if missing:
+                problems.append(
+                    f"{statement}: {' and '.join(missing)} "
+                    f"{'is' if len(missing) == 1 else 'are'} no routing object "
+                    "of the layout: name the vias as its routing names them, "
+                    "and again after an edit renames them"
+                )
+        return problems
 
     def _named_dummies(self) -> list[circuit_pb2.Device]:
         """The dummies that the rows drew, each named `dummy1`, `dummy2`,
@@ -2531,7 +2633,8 @@ def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
     `ledare.SingleCuts` field, for `Layout.state`, as a layout generator
     states them before it draws: none where the message has no such field
     or leaves it empty. A LayoutError for a message with two such fields,
-    or a statement that names no net or gives no reason."""
+    or a statement that names no net, gives no reason or names a via
+    twice."""
     descriptor = params.DESCRIPTOR
     wanted = ParametersSingleCuts.DESCRIPTOR
     assert descriptor is not None and wanted is not None
@@ -2549,7 +2652,7 @@ def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
             "repeated ledare.SingleCuts field"
         )
     return tuple(
-        single_cuts(tuple(stated.nets), why=stated.why)
+        single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
         for name in fields
         for stated in getattr(params, name)
     )

@@ -12,7 +12,7 @@ ic/blocks/voltage_divider/voltage_divider_layout_test.py.
 """
 
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.voltage_divider import (
@@ -245,6 +245,7 @@ class VoltageDividerPictureTest(unittest.TestCase):
                 def draws(
                     pictures: Sequence[str],
                     symmetry: Sequence[Symmetry],
+                    names: Mapping[str, str],
                     name: str = name,
                 ) -> str:
                     pdk, p = params(name)

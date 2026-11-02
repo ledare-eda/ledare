@@ -1010,6 +1010,67 @@ refused, and so are a net that isn't the schematic's, an empty reason,
 and a net whose image under the schematic's symmetry isn't stated too, so
 that the images stay alike; a refused statement states none of its nets.
 
+Where a net keeps one cut at a few vias alone, a statement names them,
+`at`, so that every other connection of the net holds two:
+
+```textproto
+single_cuts {
+  nets: ["f1", "f2"]
+  at: [
+    "sink1.f1.sd.access.5.via",
+    "sink1.f2.sd.access.2.via",
+    "via.E.sink1+3",
+    "via.Z.sink1+3"
+  ]
+  why: "they stand between native pins that the rows fix"
+}
+```
+
+This names a via1 and a via2 of each net, f2's the mirror images of
+f1's, which the lowering requires named together.
+
+In code it is `single_cuts(("f1", "f2"), at=(...), why="...")`. It names
+the vias by the names that the routing objects have, which errors,
+explain and the lowering's report of the vias that it kept at one cut
+(`Layout._cuts_kept`) give: a picture's as [How elements are
+named](pictures.md#how-elements-are-named) gives them, `via.E.sink1+3`,
+an access's `sink1.f1.sd.access.5.via`, and authored routing's by its
+own. The lowering doesn't try a second cut at the named vias, and makes
+room at every other via of the nets as it does by default; the rows'
+heads on the nets hold two; and the check accepts exactly the single cuts
+that the named vias drew, which the lowering records in the cell
+(`Cell.named_cuts`), and holds any other on the nets. The sign-off table
+names each via with the reason, "Accepts `f1: via1` (1, at
+`sink1.f1.sd.access.5.via`), `f1: via2` (1, at `via.E.sink1+3`), ...:
+they stand between native pins that the rows fix". Several
+statements of vias may name one net, each with its own reason. Refused,
+each with its cause: a net stated whole and by its vias; a via named
+twice; by the lowering, a name of its routing that isn't a via, a via
+that isn't on the statement's nets, and a via whose mirror image, as the
+lowering takes them alike, isn't named too; by `finish`, a name that no
+lowering's routing has, and any name on a layout that lowers no routing,
+drawn directly; and a statement of vias made after a lowering.
+
+A name holds while the routing keeps it, and an edit of a picture can
+move it onto another element: one that inserts a column between a via
+and the column that it is named after renames the via from `N+3` to
+`N+4`, and `N+3` then names what stood at `N+2`. Where that is no
+routing object, `finish`, and so the block's layout, refuses the
+statement; where it is a wire, a via of another net, or a via whose
+mirror image isn't named, the lowering refuses it. Where it is another
+via of the statement's nets, nothing refuses it: that via isn't tried,
+and keeps one cut, even where it could take two, accepted under a
+reason that isn't its own; the via that was meant is tried, and the
+check holds its single cut, if it keeps one, naming the cut, not the
+name. The picture edit tool (`routing/pictures:edit`), which refuses an
+edit that changes what the picture says, doesn't see a block's `at`:
+after an edit, read the names that the parameters state against the
+picture. That is the cost of naming; a column or a line named in the
+picture keeps its vias' names through more edits (pictures.md, "How
+elements are named"). The rows' contacts are no routing objects: a net
+whose contacts in the rows keep one cut, between diffusion and m1, is
+stated whole.
+
 Direct drawing draws one cut, as its author asks: `Layout.via`,
 `Layout.route` and `Layout.connect` take `cuts=2` for two side by side
 (and `along=`, the axis that they stand along), and the check holds what

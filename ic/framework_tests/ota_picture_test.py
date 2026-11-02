@@ -9,7 +9,7 @@ The block's own layout tests are in ic/blocks/ota/ota_layout_test.py.
 """
 
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import cast
 from unittest.mock import patch
@@ -429,6 +429,7 @@ class OtaPictureTest(unittest.TestCase):
             def draws(
                 texts: Sequence[str],
                 symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
                 p: OtaParameters = p,
                 pdk: pdks.Pdk = pdk,
             ) -> str:

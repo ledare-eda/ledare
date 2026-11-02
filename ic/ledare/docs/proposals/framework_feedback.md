@@ -575,21 +575,6 @@ history.
   only the symmetry test would catch, through their resistances. None does
   in today's layouts. *Proposal:* thin the vias of a correspondence
   together, to the count that both keep.
-- **A net's statement of single cuts skips making room for a second cut
-  at every via of the net** (!331). The redundant cuts' check accepts
-  single cuts by net (`single_cuts`), and the lowering skips its
-  second-cut room-making pass for every via of a stated net. Automatic
-  arrays and terminal filling can still draw multiple cuts. With two cuts
-  on the folded cascode's `f1` and `f2`, which the fill between `ibias`'s pads either
-  side of the axis now leaves DRC-clean, all but two via1s and two via2s
-  of each net take two cuts: those on the folding nodes' tracks in the
-  upper sink row, the via1s at y = 41.70 um and the via2s at 41.70 and
-  42.37 um, which the lowering finds between native pins that the rows
-  fix or whose constraints contradict. So the statement that accepts
-  those four kept 27 via1 and 13 via2 connections of each net at one
-  cut. *Proposal:* a stated net's vias two cuts wherever the lowering
-  finds the room, the statement accepting only those that keep one; or a
-  statement by connection.
 - **The fill between pads side by side on one run draws metal that the
   wire already covers** (!331). The lowering's first fill between two
   via pads on one run (`$pad_join:<run>:<i>`, the loop in `_lower` before
@@ -624,6 +609,20 @@ history.
   quotes a place, but a report's diff shows them. *Proposal:* take the
   first cross-section within `_ROUNDING` of the most, as `record` does
   among states.
+- **`relabelled_fingerprints` can't tell that a test's draw left a
+  statement's vias behind** (!332). A block's parameters that name the
+  vias that keep one cut (`single_cuts`'s `at`) name them after the
+  picture's columns and lines, which the test relabels; the test's draw
+  states them, relabelled by `relabelled_statements` with the relabelling
+  that `relabelled_fingerprints` gives it, but a draw that states them as
+  they were draws the same layout wherever the named vias can't take a
+  second cut, as on the folded cascode: the lowering tries, fails and
+  keeps one. `fingerprints`, which holds the layout, fails where the
+  renamed lowering finds other vias; the folded cascode's draw checks
+  that the lowering found each named via itself, and another block's
+  test that states `at` must do the same. *Proposal:* the test's draw
+  returns its layout, from which `relabelled_fingerprints` takes the
+  fingerprint and checks the vias that the lowering found.
 - **A testbench may place its block's module only once** (!285). The
   electromigration and voltage checks find the block under test in an
   activity's or a DC state's testbench by its module
@@ -1427,6 +1426,21 @@ history.
   block's draw function returned, as `draw_miller_ota`'s `Drawn`; a
   method that changes the drawing, or draws other parameters, draws its
   own.
+- **Second cuts at a net's vias cost the folded cascode's draw 1.64 times
+  the solves** (!332). The folded cascode states the vias that keep one
+  cut by name (`single_cuts`'s `at`), where it stated `f1`, `f2`, `p1`,
+  `p2`, `pb` and `tail` whole, and the lowering makes room for a second
+  cut at every other via of those nets: 221 solves against 135, the rows
+  placed again 9 times against 6, 256 to 279 s in one process over three
+  draws against 158 to 173 s, as draws spread about 5 % run to run. With
+  `f1` and `f2` alone stated by their vias, 261 solves; with `p1`/`p2` on
+  top, 295, and with `tail`, 311: a via that ends at one cut costs the
+  lowering a try, a turn and a failed solve before it keeps one, and which
+  vias fail depends on what else takes two, so naming them all took the
+  fewest. *Proposal:* the lowering keeps one cut at once where the first
+  solve shows that a second can't fit, between native pins that the rows
+  fix as well as in a pin's window, which `_axes` finds already, and draws
+  the block in fewer solves.
 - **A cut's edges multiply the electromigration mesh's cells, by up to
   13.6 times** (!330). A cut's edges are grid lines across its whole
   piece, and `MESH_ASPECT` splits the slivers between them and the metal's

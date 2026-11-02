@@ -12,7 +12,7 @@ ic/blocks/mirror_bank/mirror_bank_layout_test.py.
 
 import re
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from ic.blocks.mirror_bank import mirror_bank_layout as bank_layout
 from ic.blocks.mirror_bank import mirror_bank_parameters
@@ -437,6 +437,7 @@ class BankPictureTest(unittest.TestCase):
             def draws(
                 texts: Sequence[str],
                 symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
                 p: MirrorBankParameters = p,
             ) -> str:
                 layout = Layout(mirror_bank(p, pdk), pdk)

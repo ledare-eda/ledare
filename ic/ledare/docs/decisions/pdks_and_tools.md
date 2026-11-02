@@ -626,8 +626,8 @@ note 2, "For better yield and reliability try to avoid single contacts on
 any layer", and 7.14, note 3, "... try to avoid single vias on any layer
 (put multiple)", notes that no rule numbers and the deck doesn't code.
 Both set `guideline`; neither states a figure, and the check holds each
-connection by one of the cuts named to a second, but on the nets that a
-block states keep single cuts (verification.md, "The redundant cuts hold
+connection by one of the cuts named to a second, but the single cuts that
+a block states (verification.md, "The redundant cuts hold
 every connection to two cuts ..."). `DescriptorTest` requires an answer by
 them to name cuts of the layout, each once, whose conductors' enclosures
 of them the layout gives. It is in the PDK's sign-off file. *Rejected:* a

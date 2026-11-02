@@ -154,8 +154,8 @@ second row of cuts (the strips are one cut tall).
 **A gate's head holds two cuts at least, a second row of contacts below
 the first where its gates' span holds one, its straps' pads reaching down
 for two cuts between them, but on the nets that the block states keep
-single cuts (two cuts by default decided by the user, 2026-10-31; the
-second row below the first, the author's call, pending the user's
+single cuts whole (two cuts by default decided by the user, 2026-10-31;
+the second row below the first, the author's call, pending the user's
 review).** The redundant cuts hold
 every connection to two cuts (verification.md, "The redundant cuts hold
 every connection to two cuts ..."), and the user asked that the rows'
@@ -172,15 +172,16 @@ side by side (0.83 um of poly on gf180mcuD) would push every group apart;
 two tall cost the row one contact's pitch once, below its heads. A
 source's or a drain's contacts are as many as its width holds, as before:
 a finger too narrow for two is a size that the block chose. On a net that
-the block states keeps single cuts (`Layout.single_cuts`) a head keeps one
-cut: `place_rows` reads the statements made before it, and a statement
-made after it places the rows again where they stood, as a lowering that
-widens them does (`Layout._replaced`), so that a picture's statement,
-which `draw` makes, reaches its rows. *Rejected:* two contacts along the
-row (above); a head as it was, its single cut stated by every block (the
-default would be the exception that the user's reason rules out); the rows
-deciding by room alone (a row has no room to measure before the routing
-that it serves).
+the block states keeps single cuts whole (`Layout.single_cuts` without
+`at`, as a head is no routing object that a statement of vias names) a
+head keeps one cut: `place_rows` reads the statements made before it,
+and a statement made after it places the rows again where they stood, as
+a lowering that widens them does (`Layout._replaced`), so that a
+picture's statement, which `draw` makes, reaches its rows. *Rejected:*
+two contacts along the row (above); a head as it was, its single cut
+stated by every block (the default would be the exception that the
+user's reason rules out); the rows deciding by room alone (a row has no
+room to measure before the routing that it serves).
 
 **A matched device's contacts are enclosed by the PDK's figure on every
 side: the rows draw a matched transistor's sources' and drains' straps and
