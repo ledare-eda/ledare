@@ -7,7 +7,10 @@ load(":defs.bzl", "drc_check")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["defs.bzl"])
+exports_files([
+    "defs.bzl",
+    "rules_test.py",
+])
 
 filegroup(
     name = "package_files",
@@ -46,6 +49,20 @@ proto_library(
 py_proto_library(
     name = "upstream_bugs_py_pb2",
     deps = [":upstream_bugs_proto"],
+)
+
+proto_library(
+    name = "rules_proto",
+    srcs = ["rules.proto"],
+    deps = [
+        ":decks_proto",
+        ":upstream_bugs_proto",
+    ],
+)
+
+py_proto_library(
+    name = "rules_py_pb2",
+    deps = [":rules_proto"],
 )
 
 # Ask Bazel for apparent-repository runfile paths instead of guessing the
@@ -249,3 +266,35 @@ py_test(
         "gf180mcuD",
     ]
 ]
+
+py_library(
+    name = "coverage_lib",
+    srcs = ["coverage.py"],
+    data = [
+        "//ic/drc/gf180mcuD:not_yet_read.txtpb",
+        "//ic/drc/gf180mcuD:rules.txtpb",
+        "//ic/drc/sky130A:not_yet_read.txtpb",
+        "//ic/drc/sky130A:rules.txtpb",
+    ],
+    deps = [
+        ":resources",
+        ":rules_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "coverage",
+    srcs = ["coverage.py"],
+    deps = [":coverage_lib"],
+)
+
+py_library(
+    name = "ledger",
+    srcs = ["ledger.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":rules_py_pb2",
+        ":runner",
+    ],
+)
