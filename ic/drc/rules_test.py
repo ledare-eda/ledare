@@ -12,6 +12,7 @@ import datetime
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import gdstk
@@ -181,11 +182,11 @@ class RulesTest(unittest.TestCase):
     def test_entries_and_unread_list(self) -> None:
         data = coverage.ledger(PDK)
         ledger.validate_entries(data, configuration(PDK), coverage.unread(PDK))
-        self.assertEqual(len(data.rules), 601 if PDK == "sky130A" else 216)
+        self.assertEqual(len(data.rules), 601 if PDK == "sky130A" else 1175)
         self.assertEqual(len(coverage.unread(PDK).keys), 272 if PDK == "sky130A" else 0)
         self.assertEqual(
             sum(rule.reading.followed_up for rule in data.rules),
-            159 if PDK == "sky130A" else 151,
+            159 if PDK == "sky130A" else len(data.rules),
         )
         bugs = text_format.Parse(
             locate("_main/ic/drc/upstream_bugs.txtpb").read_text(),
@@ -197,6 +198,164 @@ class RulesTest(unittest.TestCase):
                 self.assertLessEqual(set(rule.upstream_bugs), known)
                 for fixture in rule.fixtures:
                     self.assertTrue(locate("_main/ic/drc/" + fixture).is_file())
+
+    @unittest.skipUnless(PDK == "gf180mcuD", "Pinned GF manual reading")
+    def test_gf_manual_table_inventory(self) -> None:
+        # Inventory read from google/gf180mcu-pdk de3240d7, manual a897aa30.
+        # Count published IDs separately from split/continuation source rows.
+        # This guards the completed reading; fetching the manual as a pinned
+        # Bazel input remains a separate task, so this is not a live CSV parser.
+        expected = {
+            "03_met_levels8_2.csv": (0, 1),
+            "08_Topological_Truth_Table15.csv": (0, 85),
+            "10_Design_Geometry_Rules27.csv": (3, 3),
+            "11_DNWELL28.csv": (5, 5),
+            "12_LVPWELL29_1.csv": (7, 7),
+            "12_LVPWELL29_2.csv": (2, 2),
+            "13_Nwell31.csv": (9, 9),
+            "14_COMP33_1.csv": (25, 25),
+            "14_COMP33_2.csv": (4, 4),
+            "15_Dualgate40_1.csv": (4, 4),
+            "15_Dualgate40_2.csv": (5, 5),
+            "16_Poly2_42.csv": (15, 15),
+            "17_Nplus_44.csv": (21, 25),
+            "18_Pplus_48.csv": (21, 25),
+            "19_SAB_52.csv": (19, 19),
+            "20_ESD_Implant_54.csv": (14, 14),
+            "21_Contact_56.csv": (13, 16),
+            "22_Metaln_58.csv": (5, 5),
+            "23_Vian_59.csv": (6, 12),
+            "24_MetalTop_61.csv": (5, 5),
+            "25_Thick_MetalTop_62.csv": (9, 9),
+            "26_Mcell_64.csv": (4, 4),
+            "27_ANTENNA1_66.csv": (15, 15),
+            "28_ANTENNA2_67.csv": (1, 1),
+            "28_ANTENNA3_69.csv": (0, 1),
+            "29_BondPad1_70.csv": (1, 1),
+            "29_BondPad2_70.csv": (20, 20),
+            "30_CUP_73.csv": (11, 16),
+            "31_Top_Metal_76.csv": (14, 14),
+            "32_Probe_pad_79.csv": (5, 5),
+            "33_ANALOG_DEVICE1_80.csv": (9, 10),
+            "33_ANALOG_DEVICE2_82.csv": (9, 10),
+            "33_ANALOG_DEVICE3_84.csv": (12, 13),
+            "34_MIM1_86.csv": (14, 14),
+            "35_MIM2_88.csv": (14, 15),
+            "36_Native_Vt_NMOS_90.csv": (12, 12),
+            "37_Matched_pair_layout_guidelines_97.csv": (14, 14),
+            "38_DRC_BJT_103.csv": (3, 3),
+            "39_Dummy_layers_104.csv": (4, 5),
+            "40_LVS_BJT_105.csv": (1, 1),
+            "41_OTP_MK_Mark_106.csv": (20, 20),
+            "42_MCU_eFuse_110.csv": (27, 27),
+            "43_LDNMOS_112_2.csv": (38, 38),
+            "44_LDPMOS_117_2.csv": (40, 40),
+            "45_YMTP_MK_Mark_121.csv": (11, 11),
+            "46_schottky_diode_122.csv": (16, 16),
+            "47_NEO_EE_MK_124.csv": (25, 25),
+            "48_SRAM1_126.csv": (8, 8),
+            "48_SRAM3_128.csv": (6, 6),
+            "49_scribeline_guardring1_131.csv": (0, 42),
+            "49_scribeline_guardring2_133.csv": (0, 47),
+            "50_GUARD_RING_MK_134.csv": (11, 11),
+            "51_Dummy_COMP_136.csv": (25, 25),
+            "52_Dummy_Poly2_141.csv": (23, 23),
+            "53_Dummy_Metal_145.csv": (12, 12),
+            "54_Electro-migration1_150.csv": (0, 10),
+            "54_Electro-migration2_151.csv": (0, 6),
+            "55_Latch-up_152.csv": (9, 22),
+            "56_IO_Latch-up1_156.csv": (3, 6),
+            "56_IO_Latch-up2_158.csv": (2, 4),
+            "57_LV_SAB_MOSFET_163.csv": (25, 25),
+            "58_HV_SAB_MOSFET_168.csv": (24, 24),
+            "59_HV2_SAB_MOSFET_170.csv": (24, 24),
+            "68_ESD8_Metal_Slotting_183.csv": (9, 19),
+            "70_not_coded_rules_187.csv": (54, 54),
+        }
+        data = coverage.ledger(PDK)
+        counts = Counter(
+            Path(rule.source.file).name
+            for rule in data.rules
+            if rule.source.file.endswith(".csv")
+        )
+        actual = {
+            file: (
+                len(
+                    {
+                        rule.id
+                        for rule in data.rules
+                        if Path(rule.source.file).name == file and rule.id
+                    }
+                ),
+                count,
+            )
+            for file, count in counts.items()
+        }
+        self.assertEqual(actual, expected)
+        prose = [rule for rule in data.rules if rule.source.file.endswith(".rst")]
+        self.assertEqual(len(prose), 161)
+        self.assertTrue(all(not rule.id for rule in prose))
+        self.assertFalse(coverage.unread(PDK).keys)
+        self.assertTrue(all(rule.reading.followed_up for rule in data.rules))
+        self.assertFalse(
+            any(
+                case.name == "mv_scope_unconfirmed"
+                for rule in data.rules
+                for case in rule.cases
+            )
+        )
+        for rule_id in ("DCF.8b", "DCF.11b"):
+            rule = next(rule for rule in data.rules if rule.id == rule_id)
+            self.assertEqual(rule.coverage, pb.none)
+            self.assertIn("For DRC", rule.flags)
+            self.assertEqual(rule.cases[0].reason, pb.UncheckedCase.not_coded)
+        self.assertIn("ESD.PL", {rule.id for rule in data.rules})
+        self.assertIn("O.PL.ORT", {rule.id for rule in data.rules})
+        appendix = [
+            rule
+            for rule in data.rules
+            if rule.source.file.endswith("70_not_coded_rules_187.csv")
+        ]
+        self.assertEqual(len(appendix), 54)
+        slot_rows = {
+            int(rule.source.place.removeprefix("CSV record ")): rule
+            for rule in data.rules
+            if rule.source.file.endswith("68_ESD8_Metal_Slotting_183.csv")
+            and rule.source.place in {f"CSV record {n}" for n in range(13, 20)}
+        }
+        self.assertEqual(set(slot_rows), set(range(13, 20)))
+        self.assertEqual(slot_rows[13].id, "MSLOT.8")
+        self.assertNotIn("gf180-slotting-keepouts", slot_rows[13].upstream_bugs)
+        for record in range(14, 20):
+            rule = slot_rows[record]
+            self.assertEqual(
+                rule.key, f"68_ESD8_Metal_Slotting_183.csv:{record}:MSLOT.9"
+            )
+            self.assertFalse(rule.id)
+            self.assertIn("gf180-slotting-keepouts", rule.upstream_bugs)
+            self.assertEqual(
+                {output.name for output in rule.decks[0].outputs},
+                {f"MSLOT{level}.9" for level in range(1, 6)},
+            )
+        by_key = {rule.key: rule for rule in data.rules}
+        for key, reason in {
+            "37_Matched_pair_layout_guidelines_97.csv:14:MP.12": pb.UncheckedCase.needs_annotations,
+            "drm_08.rst:15:prose": pb.UncheckedCase.flagged,
+            "14_COMP33_1.csv:4:DF.1b": pb.UncheckedCase.flagged,
+            "70_not_coded_rules_187.csv:4:DF.1b": pb.UncheckedCase.flagged,
+            "drm_14_3_2.rst:6:prose": pb.UncheckedCase.not_coded,
+        }.items():
+            self.assertEqual(by_key[key].cases[0].reason, reason)
+        self.assertEqual(
+            sum(
+                any(
+                    case.reason == pb.UncheckedCase.needs_annotations
+                    for case in rule.cases
+                )
+                for rule in data.rules
+            ),
+            39,
+        )
 
     def test_deck_hashes_configuration_and_outputs(self) -> None:
         data, config = coverage.ledger(PDK), configuration(PDK)
