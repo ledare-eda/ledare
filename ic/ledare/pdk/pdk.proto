@@ -474,6 +474,10 @@ message MosRules {
   // implant must reach: the other implant may not touch the poly nearer
   // the gate. 0 if only the implants' enclosure of diffusion matters.
   int64 implant_gate_poly_nm = 3;
+  // From a contact on poly to p+ implant, with no overlap. 0 if there is
+  // no such rule. SKY130 exempts contacts inside RPM. Rows draw no RPM,
+  // so the rule applies to all their poly contacts.
+  int64 poly_contact_to_pplus_nm = 4;
 }
 
 // How a resistor cell (a ResistorClass's) is drawn. A resistor is a strip of

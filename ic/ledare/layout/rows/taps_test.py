@@ -16,7 +16,7 @@ import numpy as np
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows import building, native, taps, testing
+from ic.ledare.layout.rows import building, native, stacking, taps, testing
 from ic.ledare.layout.rows.declarations import RowsError, row, tap
 from ic.ledare.layout.rows.planning import Row
 from ic.ledare.layout.signoff import taps as distance
@@ -392,6 +392,8 @@ class DistanceTest(unittest.TestCase):
         tech = testing.varied("sky130A", change=unlimited)
         rows, _ = testing.planned("MN\ntap vss", testing.inverter(tech.pdk))
         drawn: list[mos.Row] = building.upright(tech, rows)
+        offsets = stacking.native_offsets(tech, drawn, [0])
+        drawn = [building.shifted(r, 0, y) for r, y in zip(drawn, offsets, strict=True)]
         with self.assertRaisesRegex(
             TechError, "tap distance .* is answered as unchecked"
         ):

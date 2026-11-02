@@ -383,6 +383,22 @@ placed, so that a lowering found no room).
 Dualgate, SKY130's hvi) and their own rules; they can be added to
 `LayoutRules` when a block needs them.
 
+**Where the PDK keeps p+ implant off poly contacts, rows split that implant
+into full-width bands around every row's gate contacts and keep only bands
+with diffusion.** `MosRules.poly_contact_to_pplus_nm` gives the clearance
+(SKY130 licon.9, 0.11 um). `stacking._implants` cuts the run's rectangle
+across its full width at each contact's clearance, its own rows' and its
+neighbours'; scraps without diffusion are dropped. Each gap is at least a
+contact and two clearances tall, on SKY130 0.39 um against psdm.2's
+0.38 um, and there are no notches. The heads' placement
+(`mos._head_contact_top`) and the rows' spacing (`stacking._active_gap`)
+keep contacts clear of enclosed p-diffusion and p-taps, so each remaining
+band still encloses its rows' diffusion. A PDK without the rule keeps the
+run's rectangle. *Rejected:*
+holes or local cutbacks around contacts (introduce notches and narrow
+implant necks); larger gaps between rows with the run's implant left whole
+(cannot clear a run's own heads between two of its rows).
+
 **The rows' placement is a package of its own, with a module per stage.**
 `//ic/ledare/layout/rows:placement` places the rows in stages that pass
 plain data on: `declarations` (the rows' declarations, `row` and `tap`,

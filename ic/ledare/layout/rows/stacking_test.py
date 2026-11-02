@@ -11,7 +11,7 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import stacking, testing
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.tech import Tech, TechError
 
 
 def _row(
@@ -39,6 +39,14 @@ def _stack(tech: Tech, built: Sequence[mos.Row]) -> list[int]:
     """The offsets that `native_offsets` gives `built`, with no gap asked
     for between them."""
     return stacking.native_offsets(tech, built, [0] * (len(built) - 1))
+
+
+def _head_contacts(*contacts: Rect) -> list[Shape]:
+    """Contacts inside one head's poly, in the given order."""
+    return [
+        Shape("poly", Rect.bounding(contacts).grown(50)),
+        *(Shape("contact", c) for c in contacts),
+    ]
 
 
 def _diffusion_gap(built: Sequence[mos.Row], offsets: Sequence[int], i: int) -> int:
@@ -77,6 +85,93 @@ def _reaches(tech: Tech) -> dict[int, int]:
 
 
 class StackTest(unittest.TestCase):
+    def test_gate_contacts_keep_clear_of_a_neighbouring_rows_pplus(self) -> None:
+        """A head facing another row keeps its contacts clear of the
+        other row's enclosed diffusion, whether both implants are p+ or
+        not, and whether the head faces up or down. P-diffusion has no
+        contact-tap spacing rule; at 160 nm, the clearance and enclosure
+        together exceed that rule at taps too."""
+        for clearance in (110, 160):
+            tech = testing.varied(
+                "sky130A",
+                change=lambda d: setattr(
+                    d.layout.mos, "poly_contact_to_pplus_nm", clearance
+                ),
+            )
+            for kind in ("nmos", "pmos"):
+                for other in ("ptap", "pmos"):
+                    for up in (False, True):
+                        with self.subTest(
+                            clearance=clearance, kind=kind, other=other, up=up
+                        ):
+                            contact = (
+                                Rect(-85, 2000, 85, 2170)
+                                if up
+                                else Rect(-85, -1170, 85, -1000)
+                            )
+                            heads = _row(
+                                kind, Rect(-500, 0, 500, 1000), _head_contacts(contact)
+                            )
+                            active = Rect(-500, 0, 500, 1000)
+                            neighbour = _row(
+                                other,
+                                active,
+                                [Shape("tap" if other == "ptap" else "diff", active)],
+                            )
+                            built = [heads, neighbour] if up else [neighbour, heads]
+                            offsets = _stack(tech, built)
+                            self.assertEqual(
+                                _diffusion_gap(built, offsets, 1),
+                                1170
+                                + clearance
+                                + _enclosure(
+                                    tech, "pplus", "tap" if other == "ptap" else "diff"
+                                ),
+                            )
+
+    def test_gate_contacts_need_no_extra_space_from_nplus(self) -> None:
+        """Only p+ implant keeps off poly contacts: an n+ neighbour's
+        diffusion needs the same gap with and without the rule."""
+        tech = testing.tech("sky130A")
+        without_rule = testing.varied(
+            "sky130A",
+            change=lambda d: d.layout.mos.ClearField("poly_contact_to_pplus_nm"),
+        )
+        for kind in ("nmos", "pmos"):
+            for other in ("nmos", "ntap"):
+                for up in (False, True):
+                    with self.subTest(kind=kind, other=other, up=up):
+                        contact = (
+                            Rect(-85, 2000, 85, 2170)
+                            if up
+                            else Rect(-85, -1170, 85, -1000)
+                        )
+                        heads = _row(
+                            kind, Rect(-500, 0, 500, 1000), _head_contacts(contact)
+                        )
+                        neighbour = _row(other, Rect(-500, 0, 500, 1000))
+                        a, b = (heads, neighbour) if up else (neighbour, heads)
+                        self.assertEqual(
+                            stacking._active_gap(tech, a, b),
+                            stacking._active_gap(without_rule, a, b),
+                        )
+
+    def test_poly_contacts_overlap_poly_whatever_the_active_bounds(self) -> None:
+        """A contact without poly is ignored even outside the active
+        bounds; one on poly is selected even within those bounds."""
+        on_poly = Rect(-85, 600, 85, 770)
+        row = _row(
+            "nmos",
+            Rect(-500, 0, 500, 1000),
+            [
+                *_head_contacts(on_poly),
+                Shape("contact", Rect(-85, 2000, 85, 2170)),
+                Shape("contact", Rect(135, 600, 305, 770)),
+                Shape("mcon", on_poly),
+            ],
+        )
+        self.assertEqual(stacking._poly_contacts(row), [on_poly])
+
     def test_rows_are_on_the_grid_no_nearer_than_they_may_be(self) -> None:
         """A row whose extent ends off the grid, with a gap asked for above
         it: the row above is on the grid, rounded away from it."""
@@ -272,6 +367,206 @@ class StackTest(unittest.TestCase):
 
 
 class ImplantsAndWellsTest(unittest.TestCase):
+    def test_clearance_that_leaves_a_cut_below_implant_space_is_refused(self) -> None:
+        """170 nm contacts and 100 nm clearances leave 370 nm, below
+        p+ implant's 380 nm space; 105 nm clearances just meet it."""
+        row = _row(
+            "pmos",
+            Rect(-1000, 0, 1000, 1000),
+            _head_contacts(Rect(-85, -405, 85, -235)),
+        )
+        for clearance in (100, 105):
+            tech = testing.varied(
+                "sky130A",
+                change=lambda d: setattr(
+                    d.layout.mos, "poly_contact_to_pplus_nm", clearance
+                ),
+            )
+            with self.subTest(clearance=clearance):
+                if clearance == 100:
+                    with self.assertRaisesRegex(
+                        TechError, "cut 370 nm tall.*380 nm space"
+                    ):
+                        stacking.implants_and_wells(tech, [row])
+                else:
+                    self.assertTrue(stacking.implants_and_wells(tech, [row]))
+
+    def test_cutting_must_leave_each_rows_required_enclosure(self) -> None:
+        """A cut that leaves no margin, too little, or no band containing
+        the diffusion is a placement error, on either side of a row."""
+        tech = testing.tech("sky130A")
+        for margin in (-10, 0, 120, 125):
+            for up in (False, True):
+                with self.subTest(margin=margin, up=up):
+                    contact = (
+                        Rect(-85, 1110 + margin, 85, 1280 + margin)
+                        if up
+                        else Rect(-85, -280 - margin, 85, -110 - margin)
+                    )
+                    row = _row(
+                        "pmos", Rect(-1000, 0, 1000, 1000), _head_contacts(contact)
+                    )
+                    if margin < 125:
+                        with self.assertRaisesRegex(
+                            AssertionError, r"p\+ implant does not enclose"
+                        ):
+                            stacking.implants_and_wells(tech, [row])
+                    else:
+                        self.assertTrue(stacking.implants_and_wells(tech, [row]))
+
+    def test_facing_heads_leave_no_implant_in_a_diffusionless_sliver(self) -> None:
+        """Two PMOS rows' heads face into one p+ run. A 260 nm sliver
+        between their clearances has no diffusion and must be dropped."""
+        placed = [
+            _row(
+                "pmos",
+                Rect(-1000, 0, 1000, 1000),
+                _head_contacts(Rect(-85, 1400, 85, 1570)),
+            ),
+            _row(
+                "pmos",
+                Rect(-1000, 3000, 1000, 4000),
+                _head_contacts(Rect(-85, 2050, 85, 2220)),
+            ),
+        ]
+        bands = [
+            s.rect
+            for s in stacking.implants_and_wells(testing.tech("sky130A"), placed)
+            if s.layer == "pplus"
+        ]
+        self.assertEqual(
+            bands, [Rect(-1125, -125, 1125, 1290), Rect(-1125, 2330, 1125, 4125)]
+        )
+
+    def test_two_contact_rows_are_cut_in_geometric_order(self) -> None:
+        """A head has two rows of contacts, listed highest first. Their
+        overlapping clearances make one 730 nm gap between p+ bands."""
+        placed = [
+            _row(
+                "pmos",
+                Rect(-1000, 0, 1000, 1000),
+                _head_contacts(Rect(-85, 1740, 85, 1910), Rect(-85, 1400, 85, 1570)),
+            ),
+            _row("pmos", Rect(-1000, 3000, 1000, 4000)),
+        ]
+        bands = [
+            s.rect
+            for s in stacking.implants_and_wells(testing.tech("sky130A"), placed)
+            if s.layer == "pplus"
+        ]
+        self.assertEqual(
+            bands, [Rect(-1125, -125, 1125, 1290), Rect(-1125, 2020, 1125, 4125)]
+        )
+
+    def test_placed_rows_hold_contact_clearance_and_implant_enclosure(self) -> None:
+        """Finished placement holds the descriptor's clearance, including
+        one larger than SKY130's, for both turnings and dummy heads.
+        Implants still enclose every diffusion and tap, without overlap.
+        """
+        for clearance in (110, 160):
+            tech = testing.varied(
+                "sky130A",
+                change=lambda d: setattr(
+                    d.layout.mos, "poly_contact_to_pplus_nm", clearance
+                ),
+            )
+            for picture in (testing.INVERTER, testing.TAPS_BETWEEN):
+                for sd in ("up", "down"):
+                    for dummies in (0, 1):
+                        with self.subTest(
+                            clearance=clearance, picture=picture, sd=sd, dummies=dummies
+                        ):
+                            placed = testing.placed(
+                                tech,
+                                picture,
+                                testing.inverter(tech.pdk),
+                                sd=sd,
+                                dummies=dummies,
+                            )
+                            shapes = placed.shapes
+                            pplus = [s.rect for s in shapes if s.layer == "pplus"]
+                            nplus = [s.rect for s in shapes if s.layer == "nplus"]
+                            poly = [s.rect for s in shapes if s.layer == "poly"]
+                            for s in shapes:
+                                if s.layer == "contact" and any(
+                                    p.overlaps(s.rect) for p in poly
+                                ):
+                                    self.assertTrue(
+                                        all(
+                                            s.rect.distance(p) >= clearance
+                                            for p in pplus
+                                        )
+                                    )
+                                if s.layer in ("diff", "tap"):
+                                    self.assertTrue(
+                                        any(
+                                            p.contains(s.rect.grown(125))
+                                            for p in pplus + nplus
+                                        )
+                                    )
+                            for p in pplus:
+                                self.assertGreaterEqual(
+                                    min(p.width, p.height),
+                                    tech.layer("pplus").min_width_nm,
+                                )
+                                self.assertTrue(all(not p.overlaps(n) for n in nplus))
+
+    def test_pplus_bands_keep_clear_of_own_and_neighbouring_gate_contacts(self) -> None:
+        """A p+ run of taps and two PMOS rows has heads within it and
+        NMOS heads reaching into it at both ends. No band without
+        diffusion survives, even where a head leaves a narrow scrap."""
+        placed = [
+            _row(
+                "nmos",
+                Rect(-1000, 0, 1000, 1000),
+                _head_contacts(Rect(-85, 1400, 85, 1570)),
+            ),
+            _row("ptap", Rect(-1000, 2000, 1000, 2300)),
+            _row(
+                "pmos",
+                Rect(-1000, 4000, 1000, 5000),
+                _head_contacts(Rect(-85, 3595, 85, 3765)),
+            ),
+            _row(
+                "pmos",
+                Rect(-1000, 7000, 1000, 8000),
+                _head_contacts(Rect(-85, 6595, 85, 6765)),
+            ),
+            _row(
+                "nmos",
+                Rect(-1000, 10000, 1000, 11000),
+                _head_contacts(Rect(-85, 8500, 85, 8670)),
+            ),
+        ]
+        tech = testing.tech("sky130A")
+        shapes = stacking.implants_and_wells(tech, placed)
+        bands = [s.rect for s in shapes if s.layer == "pplus"]
+        self.assertEqual(
+            bands,
+            [
+                Rect(-1125, 1680, 1125, 3485),
+                Rect(-1125, 3875, 1125, 6485),
+                Rect(-1125, 6875, 1125, 8390),
+            ],
+        )
+        for row in placed[1:4]:
+            self.assertTrue(any(b.contains(row.active.grown(125)) for b in bands))
+        for lower, upper in zip(bands, bands[1:]):
+            self.assertGreaterEqual(upper.y0 - lower.y1, tech.space("pplus"))
+        # A descriptor without the rule keeps the original rectangle.
+        without_rule = testing.varied(
+            "sky130A",
+            change=lambda d: d.layout.mos.ClearField("poly_contact_to_pplus_nm"),
+        )
+        self.assertEqual(
+            [
+                s.rect
+                for s in stacking.implants_and_wells(without_rule, placed)
+                if s.layer == "pplus"
+            ],
+            [Rect(-1125, 1500, 1125, 9000)],
+        )
+
     def test_a_run_of_rows_of_one_implant_is_under_one_implant(self) -> None:
         """Two NMOS rows of different widths, outside wells: one "nplus"
         shape over both, past the diffusion of either by its enclosure,
