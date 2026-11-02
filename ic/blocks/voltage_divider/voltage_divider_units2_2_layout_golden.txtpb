@@ -12,4 +12,4 @@
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
 entries { name: "gf180mcuD" drawn { sha256: "018108433c937d355e33ea7c142c19af775378d05cc670a9e7d3a80888e214b9" shapes: 154 pins: 3 cells: 1 bbox { x0: -3.465 y0: -1.83 x1: 3.465 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" completed: 8 completed_sha256: "d40e677c7c0e1fe3c3dbe9e87cd84b029329c79b0de673c67ad2d17dd8cc0ea2" } }
-entries { name: "sky130A" drawn { sha256: "5848f73cafee898d353e4a53ad6ea8ec16d68faa4d02dbde8f6f80b15e5524f6" shapes: 158 pins: 3 cells: 1 bbox { x0: -1.93 y0: -3.01 x1: 1.93 y1: 16.28 } description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4" } }
+entries { name: "sky130A" drawn { sha256: "c6b3105c45db64b81c007c9721f481c3c848646d808b6600acf08a837d22e81f" shapes: 160 pins: 3 cells: 1 bbox { x0: -1.93 y0: -3.01 x1: 1.93 y1: 16.28 } description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4" } }

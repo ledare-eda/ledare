@@ -178,15 +178,21 @@ layout (`qualification/sky130A_authored.txtpb`; the record's
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 |---|---:|---:|---:|---:|
-| Cell, picture (µm) | 5.53 × 8.84 | 3.30 × 24.135 | 6.93 × 8.84 | 3.86 × 19.135 |
+| Cell, picture (µm) | 5.53 × 8.84 | 3.30 × 24.135 | 6.93 × 8.84 | 3.86 × 19.29 |
 | Cell, authored construction (µm) | 4.92 × 8.84 | 2.64 × 24.135 | 6.32 × 8.84 | 3.20 × 19.135 |
-| Area, picture / authored (µm²) | 48.89 / 43.49 | 79.65 / 63.72 | 61.26 / 55.87 | 73.86 / 61.23 |
-| Ratio error after layout, picture | +0.0123 % | +0.0122 % | +0.0006 % | +0.0003 % |
+| Area, picture / authored (µm²) | 48.89 / 43.49 | 79.65 / 63.72 | 61.26 / 55.87 | 74.46 / 61.23 |
+| Ratio error after layout, picture | +0.0123 % | +0.0122 % | +0.0006 % | +0.0004 % |
 | Ratio error after layout, authored construction | +0.0034 % | +0.0003 % | +0.0021 % | +0.0003 % |
-| Total resistance over the schematic's, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % | +0.092 / +0.008 % | +0.112 / +0.087 % |
+| Total resistance over the schematic's, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % | +0.092 / +0.008 % | +0.099 / +0.087 % |
 | Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.4 | 28.5 / 28.5 | 140.4 / 140.6 | 28.6 / 28.6 |
-| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.84; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.84; 0.46 × 1.63 | 0.30 × 19.135; 0.30 × 1.03 |
-| Shapes, picture / authored | 123 / 49 | 122 / 89 | 152 / 62 | 151 / 116 |
+| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.84; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.84; 0.46 × 1.63 | 0.30 × 19.29; 0.30 × 1.185 |
+| Shapes, picture / authored | 123 / 49 | 122 / 89 | 152 / 62 | 160 / 116 |
+
+SKY130's figures at 2 + 2 for the picture are of 2026-11-02, for its
+layout with two cuts on `out`'s vias, which moved the ratio error by
+0.0001 % and added 2 shapes; the other columns' figures and the authored
+construction's are older, of the dates above, and some of their layouts
+have changed since.
 
 The limit on the ratio's error is 0.1 %. At 2 + 1 the vias between the
 chain and the `vin` and `vss` pins move the ratio: `vss`'s in the lower

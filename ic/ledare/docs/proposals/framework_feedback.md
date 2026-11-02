@@ -629,12 +629,10 @@ history.
   on that of its strap's via2, rather than at −1.79 µm, so the layout
   test's order, `vin`, `out` and `vss`, failed too, with "no room for a
   wire of out across the blocks". The test joins `out` first now. The
-  order also decides the reason that the variant gives for stating
-  `out`'s single cuts on sky130A (ic/blocks/voltage_divider/BUILD.bazel):
-  that second cuts leave a parent's connect no room for `out`'s wire.
-  With second cuts and !342's candidates, `out` joined first stands at
-  −2.53 µm, `vin` at −1.90 µm and `vss` at −1.27 µm, and !346's review
-  found no DRC violations there, so a follow-up revisits that reason.
+  variant stated `out`'s single cuts on sky130A for the same want of
+  room, which held before !342 in three orders (`vin`, `out`, `vss` and
+  the two that join `out` first), and since then in none: one cut and
+  two join the same orders, those that join `out` before `vin` (!348).
   *Proposal:* `connect` takes several nets and joins first those with
   the fewest legal heights; or its refusal names the heights that the
   pins allow and the wires that stand there.

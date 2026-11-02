@@ -70,15 +70,13 @@ ledare_variant(
         },
         "sky130A": {
             "bottom_units": 2,
-            # Its own, in place of the block's, whose second cut on the
+            # None, in place of the block's, whose second cut on the
             # body's landing takes the block past 80 um^2 but not this
-            # chain, 74.46 um^2 with it.
-            "single_cuts": [
-                {
-                    "nets": ["out"],
-                    "why": "second cuts on out's vias leave a parent's connect no room for out's wire across the four-unit divider, between the m3 pins that the cell's pictures draw",
-                },
-            ],
+            # chain, 74.46 um^2 with it. out's vias hold two cuts too:
+            # since !342 a parent's connect joins out with them, as with
+            # one cut, where it joins out before vin, as
+            # voltage_divider_layout_test does.
+            "single_cuts": [],
             "top_units": 2,
             "unit_length": {"um": 14},
         },
