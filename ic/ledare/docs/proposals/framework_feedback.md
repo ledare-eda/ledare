@@ -587,6 +587,28 @@ history.
 
 ## Footguns
 
+- **A parent's connects take their heights in the order it joins the
+  nets, and the refusal names neither the room nor what took it**
+  (!346). `Layout.connect` puts each net's wire at the lowest height
+  that keeps clear of what is drawn so far, and a port's wire crosses
+  the whole cell. On sky130A, at voltage_divider_units2_2, `out`'s
+  column, 1.185 µm from the bottom edge to the joint, holds a wire only
+  within y = −2.82 to −2.015 µm. Before !342, of the six orders of
+  `vin`, `out` and `vss`, the two that join `out` last failed. Since
+  !342, whose candidate heights include where a via's pad meets metal
+  of its own net, `vin` joined first stands at −2.53 µm, its via's pad
+  on that of its strap's via2, rather than at −1.79 µm, so the layout
+  test's order, `vin`, `out` and `vss`, failed too, with "no room for a
+  wire of out across the blocks". The test joins `out` first now. The
+  order also decides the reason that the variant gives for stating
+  `out`'s single cuts on sky130A (ic/blocks/voltage_divider/BUILD.bazel):
+  that second cuts leave a parent's connect no room for `out`'s wire.
+  With second cuts and !342's candidates, `out` joined first stands at
+  −2.53 µm, `vin` at −1.90 µm and `vss` at −1.27 µm, and !346's review
+  found no DRC violations there, so a follow-up revisits that reason.
+  *Proposal:* `connect` takes several nets and joins first those with
+  the fewest legal heights; or its refusal names the heights that the
+  pins allow and the wires that stand there.
 - **A node's forward-bias entry accepts either polarity's junction, under
   a reason that names a PMOS's** (!341). The voltage test matches an
   entry by its node and its cause alone (voltages_reading.py's
