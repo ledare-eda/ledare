@@ -1791,7 +1791,10 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   such as one at a resistor's head, doesn't: connect names such a pin, with
   its height and the pad's. The wire of a port of the block
   spans the whole cell and is its pin, so connect ports after placing every
-  block.
+  block. Each wire takes the lowest height it can, so the order of the
+  calls matters: connect first the nets with the fewest legal heights,
+  as the resistor preamplifier's and the voltage divider's parent tests
+  do with `ibias` and `out`, their blocks' shortest pins.
 * Blocks can also meet edge to edge, their pins joined by abutment: a
   block whose layout states where it abuts its neighbours
   (`layout.abut(side, ...)`) keeps its shapes from its edges but for its pins and rails there, and
