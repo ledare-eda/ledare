@@ -654,23 +654,30 @@ activities' periods: 32 s on gf180mcuD and 45 s on sky130A at a load of 7
 to 14, 37 and 50 s at a suite's load near 40, so its size is medium
 (BUILD.bazel).
 
-Over the same activities, the voltage test finds 26 items beyond their
-figures on gf180mcuD, at 1.1 of the supply alone, the worst M9's gate to
-source and M10's drain to source, 3.90 V, 1.074 of 3.63 V; and 37 on
-sky130A, the worst M9's, M10's and M11's junctions forward-biased 0.33 V,
-3.28 of SKY130's 0.1 V, and M7's and M8's gate to source 2.25 V, 1.153 of
-1.95 V. `known_violations` lists the five nodes that put them there on
-each PDK, each with a bound for each cause of its items, a forward bias or
-an overshoot (`_EXCURSIONS` in BUILD.bazel), two pairs of mirror images
-and the latch's tail: the latch's outputs `outp` and `outn`, kicked to
-3.89 V and to −0.08 V, 2.25 V and −0.06 V, which put 6 items each over
-their figures on gf180mcuD and 8 each on sky130A, and on each 4 more, the
-latch's gates to their drains, between the two, as far in the mirror-image
-activities that kick one or the other, which either covers
-(decisions/verification.md, "A finding keeps every node that may put it
-where it is worst, ..."); its tail `tail2`, 4 and 7, to 3.92 V and 2.28 V;
-and the input stage's outputs `fn` and `fp`, 3 each and 5 each, to 3.86 V
-and −0.03 V, 2.09 V and −0.04 V. They depend on the activities' ideal
+Over the same activities, the voltage test finds 33 items beyond their
+figures on gf180mcuD. 26 are beyond them at 1.1 of the supply alone, the
+worst M9's gate to source and M10's drain to source, 3.90 V, 1.074 of
+3.63 V. The other 7 are PMOS junctions forward-biased past 0.1 V, Ledare's
+rough estimate of a core PMOS's forward bias, which GF180MCU gives no
+figure of (SKY130's range), at 3.3 V too: the worst, M9's and M10's
+sources and M11's drain, by 0.29 V, 2.92 of it, and at 3.3 V by 0.274 V,
+2.74, M9's and M10's drains by 0.242 V and M3's and M4's by 0.204 V there
+(a probe of the check's code at the pool's conditions below 3.5 V, in
+!341's review). On sky130A it finds 37, the worst M9's, M10's and M11's
+junctions forward-biased 0.33 V, 3.28 of SKY130's 0.1 V, and M7's and
+M8's gate to source 2.25 V, 1.153 of 1.95 V. `known_violations` lists
+the five nodes that put them there on each PDK, each with a bound for each
+cause of its items, a forward bias or an overshoot (`_EXCURSIONS` in
+BUILD.bazel), two pairs of mirror images and the latch's tail: the latch's
+outputs `outp` and `outn`, kicked to 3.89 V and to −0.08 V, 2.25 V and
+−0.06 V, which put 7 items each over their figures on gf180mcuD and 8 each
+on sky130A, and on each 4 more, the latch's gates to their drains,
+between the two, as far in the mirror-image activities that kick one or
+the other, which either covers (decisions/verification.md, "A finding
+keeps every node that may put it where it is worst, ..."); its tail
+`tail2`, 7 on each, to 3.92 V and 2.28 V; and the input stage's outputs
+`fn` and `fp`, 4 each and 5 each, to 3.86 V and −0.03 V, 2.09 V and
+−0.04 V. They depend on the activities' ideal
 clock edges, 2 % of a period, as no use states what drives `clk` and
 `clkb`, and a gate's edge adds items: driven by the buffer, the clocks
 give 38 and 45 (a probe; proposals/done/signoff.md, step 7), so the listing is

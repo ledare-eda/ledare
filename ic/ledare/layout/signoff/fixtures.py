@@ -6,7 +6,8 @@ cell with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a
 step of ic/ledare/docs/proposals/done/signoff.md that builds a check adds
 its hazard's. The voltage check, which reads no layout, has a fixture of its
 own (`voltage_fixture`): devices and their DC states' voltages, and their
-activities' periods, beyond each figure that the descriptor gives; and so
+activities' periods, beyond each figure that the check holds, the
+descriptor's and Ledare's estimates of what it leaves out; and so
 has the resistor current check (`resistor_fixture`), a resistor of each
 class and its DC states' currents beyond each figure; and the high-voltage
 wells' check (`high_voltage_well`), a well that a tap ties to a net, drawn
@@ -575,18 +576,21 @@ def _beyond(
     return terminals
 
 
-def voltage_fixture(pdk: Pdk) -> VoltageFixture:
+def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     """A device of the least size of each class of the PDK, an NMOS and a
     PMOS of each device class, a resistor and a capacitor of each of
-    theirs; for each figure that the descriptor gives a quantity of one of
-    them (`voltages.figures`), a DC state that puts that quantity beyond it,
-    `_BEYOND`, the other terminals at 0, and an activity's period that puts
-    it beyond it at one time, within it before and after; and a supply
-    beyond the least figure that it bounds of any class. Drawn from the
-    descriptor's figures,
-    as the other fixtures from its rules, so that it serves every PDK whose
-    descriptor answers the hazard by them, and Ledare's check finds each of
-    them exceeded."""
+    theirs; for each figure that the check holds a quantity of one of them
+    to (`voltages.figures`), `held`, the descriptor's figures with what it
+    leaves out filled from Ledare's estimates as the check's program fills
+    them (ic/ledare/pdk/check_estimates.py), a DC state that
+    puts that quantity beyond it, `_BEYOND`, the other terminals at 0, and
+    an activity's period that puts it beyond it at one time, within it
+    before and after; and a supply beyond the least figure of the
+    descriptor's that it bounds of any class, as the check holds the use's
+    highest supply to the PDK's figures alone. Drawn from the figures, as
+    the other fixtures from the PDK's rules, so that it serves every PDK
+    whose descriptor answers the hazard by them, and Ledare's check finds
+    each of them exceeded."""
     netlist = Netlist()
     nets: list[str] = []
 
@@ -618,7 +622,7 @@ def voltage_fixture(pdk: Pdk) -> VoltageFixture:
     states: dict[At, Voltages] = {}
     periods: dict[At, VoltageWaveforms] = {}
     for name, _, device in devices:
-        for quantity, figure in voltages.figures(limits, device).items():
+        for quantity, figure in voltages.figures(held, device).items():
             if figure.HasField("at_most"):
                 volts = _BEYOND * figure.at_most.volts + _BEYOND_V
                 at = At(f"{name}: {quantity}", pdk.name)

@@ -129,11 +129,26 @@ _SHORTFALLS = {
 # states the driver and the bench drives the clocks from it.
 _EXCURSIONS = {
     "gf180mcuD": {
-        "fn": {"overshoot": 1.07},
-        "fp": {"overshoot": 1.07},
-        "outn": {"overshoot": 1.08},
-        "outp": {"overshoot": 1.08},
-        "tail2": {"overshoot": 1.09},
+        "fn": {
+            "forward bias": 2.44,
+            "overshoot": 1.07,
+        },
+        "fp": {
+            "forward bias": 2.44,
+            "overshoot": 1.07,
+        },
+        "outn": {
+            "forward bias": 2.74,
+            "overshoot": 1.08,
+        },
+        "outp": {
+            "forward bias": 2.74,
+            "overshoot": 1.08,
+        },
+        "tail2": {
+            "forward bias": 3.08,
+            "overshoot": 1.09,
+        },
     },
     "sky130A": {
         "fn": {

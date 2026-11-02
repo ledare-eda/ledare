@@ -2624,12 +2624,14 @@ hand (a framework constant that no analysis gives, which a change of the
 analyses' tolerance would leave behind); the tolerance at the worst time
 alone (a lower value at a node nearer 0, whose tolerance is less, could
 exceed its figure unseen). A figure of 0 V, sky130A's 5 V devices' forward
-bias, makes a value over it infinitely over, which no `at_most` accepts. A
-figure that the descriptor answers unchecked has its worst reported with
-the reason, and no item that a block can list, unless Ledare estimates it,
-as sky130A's |V_GB|, by each class's V_GS figure, which then holds each
-device, named as Ledare's rough estimate; the use's highest supply is held
-to the PDK's figures alone, as the cap of a test's supplies is
+bias, and Ledare's estimate of gf180mcuD's thick-oxide devices', makes a
+value over it infinitely over, which no `at_most` accepts. A figure that
+the descriptor answers unchecked has its worst reported with the reason,
+and no item that a block can list, unless Ledare estimates it, as
+sky130A's |V_GB|, by each class's V_GS figure, and gf180mcuD's forward
+bias and poly resistors' voltage, by SKY130's ranges, which then holds
+each device, named as Ledare's rough estimate; the use's highest supply is
+held to the PDK's figures alone, as the cap of a test's supplies is
 (pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
 from Ledare's estimate ..."). A shortfall fails the test unless the
 target's `known_violations` lists for `voltages` the node that
@@ -2724,7 +2726,8 @@ exact value, on either side, so that convergence fails no test, and a
 change of the block or of its bench that moves an item further fails it.
 Each item's own tolerance, as quantities differ: a forward bias is the
 difference of two nodes near the supply, whose tolerance is 0.04 of
-SKY130's 0.1 V figure, where a node kicked past a rail from one at the
+SKY130's 0.1 V figure, and 0.074 of the same 0.1 V, Ledare's estimate,
+at gf180mcuD's 3.63 V, where a node kicked past a rail from one at the
 other is held within about 0.001 of its figure. The tolerance is bounded
 from the value, reltol × (value + 2 × supply) + 2 vntol at the use's
 highest supply: exact where the node nearer ground stands at the supply,
@@ -3265,41 +3268,49 @@ rule met", "None falls short"); a check that holds a figure gives its
 worst ratio and the items at it, those that its test holds over their
 figures first (within the analysis's tolerance, so that an item at its
 figure exactly comes after them), each in natural order, M9 before M10,
-the first three and how many more where there are more than four; what
-the block lists, by why, each item with the `at_most` that it accepts, a
-node and its cause where the block lists that (step 7c), and, of every
-check, that listing it marks the block unfinished where it does; what the
-check left out, and why (a layer that no source limits, a quantity that
-the PDK gives no figure for, a hook that the spec refuses, the supplies
-that the spec's tests state above the cap, and, since 8b, what the PDK's
-answers say that DRC's decks as they run and the matching test's rules
-leave out of its sources, `Signoff.left_out`, a sentence each, "Density
-isn't checked: its rules are a die's, ..." on the DRC line, "MP.6 is held
-in part: ..." on gf180mcuD's matching line, where a group was checked:
-pdks_and_tools.md, "What a check leaves out of a PDK's sources is the
-PDK's answer, ...", and, since 8b-4, the non-minimum size from each
-PDK's `matching` answer, on gf180mcuD's matching line its source, a
-guideline, and on sky130A's "Non-minimum size isn't checked: SkyWater
-publishes no matched-pair size guideline": "A PDK's matched sizes are a
-multiple of each device class's least L and W, ..."); a figure that is a
-least, the tap contacts', as the worst value's ratio to it, below 1 where
-it falls short and at 1 too
-("Worst 1.1 of at least 3 %"), and a bound that the block accepts of it in
-the same terms ("at least 0.89 of the figure"); and, for a block without
-a layout, one line that its layout's checks don't apply. A passing
-line gives no place,
+the first three and how many more where there are more than four; where
+an item is over, the worst is the most of those that are, and an item
+above its figure that meets it within that tolerance isn't named beside
+them, so that a Not OK line names what falls short; where none is, such
+an item at the worst says that it meets its figure within the tolerance
+of the analysis that gave it (!341); what the block lists, by why, each
+item with the `at_most` that it accepts, a node and its cause where the
+block lists that (step 7c), and, of every check, that listing it marks the
+block unfinished where it does; what the check left out, and why (a layer
+that no source limits, a quantity that the PDK gives no figure for, a hook
+that the spec refuses, the supplies that the spec's tests state above the
+cap, and, since 8b, what the PDK's answers say that DRC's decks as they
+run and the matching test's rules leave out of its sources,
+`Signoff.left_out`, a sentence each, "Density isn't checked: its rules are
+a die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's
+matching line, where a group was checked: pdks_and_tools.md, "What a check
+leaves out of a PDK's sources is the PDK's answer, ...", and, since 8b-4,
+the non-minimum size from each PDK's `matching` answer, on gf180mcuD's
+matching line its source, a guideline, and on sky130A's "Non-minimum size
+isn't checked: SkyWater publishes no matched-pair size guideline": "A
+PDK's matched sizes are a multiple of each device class's least L and W,
+..."); a figure that is a least, the tap contacts', as the worst value's
+ratio to it, below 1 where it falls short and at 1 too ("Worst 1.1 of at
+least 3 %"), and a bound that the block accepts of it in the same terms
+("at least 0.89 of the figure"); and, for a block without a layout, one
+line that its layout's checks don't apply. A passing line gives no place,
 no worst item's value, state or condition, no count of what was compared,
 and not the cell's name, whose content hash every change of the circuit
 moves; a failing line gives its test's words, which do. So a change that
 moves a ratio by less than its second figure leaves the file as it was,
-unless the ratio sits at a rounding boundary, which a small change crosses,
-moving the ratio and the items at it; two mirror images that round alike
-are both named, whichever the solver puts ahead, and two that straddle a
-boundary are not, as proposals/done/signoff.md's step 7c found of its mirror
-nodes. *Rejected:*
+unless the ratio sits at a rounding boundary, which a small change
+crosses, moving the ratio and the items at it; two mirror images that
+round alike are both named, whichever the solver puts ahead, and two that
+straddle a boundary are not, as proposals/done/signoff.md's step 7c found
+of its mirror nodes. *Rejected:*
 - the worst item alone, as the tests print it (which of two mirror images
   that round alike is worst is the solver's noise, so the file would
   change with a change of the bench or the simulator that moves neither);
+- the worst over every item, over its figure or not (gf180mcuD's
+  inverter's Voltages line, Not OK for its listed overshoot, named a
+  forward bias at 1.07 of Ledare's 0.1 V, which meets it within the
+  transient's 7.4 mV, in place of the eight items that fall short: !341's
+  review);
 - the worst item's value, place, state and condition (each moves with a
   change of the layout or the bench that leaves the ratio as it was);
 - every item with its ratio (a table of each check's findings, which the

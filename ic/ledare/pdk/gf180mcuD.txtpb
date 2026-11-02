@@ -955,7 +955,11 @@ signoff {
   # maximum periodically, at a duty cycle that TDDB lifetime would set and
   # that the manual doesn't give (`aging`, in gf180mcuD_signoff.txtpb).
   # It gives no figure for a junction's forward or reverse bias (LU.9 and
-  # LU.10 say it in words).
+  # LU.10 say it in words), nor do its electrical specifications for a
+  # poly resistor's voltage. The voltage check holds the forward bias and
+  # the poly resistors' voltage by Ledare's estimates, SKY130's ranges,
+  # apart (gf180mcuD_estimates.txtpb), and the cap of a test's supplies
+  # never.
   # Breakdown is no hazard of its own: the manual's BVDSS, BVox and
   # n-well-to-substrate figures, 10 V or more, are characterisation
   # minimums, not limits, far above the figures that these hold a device to.

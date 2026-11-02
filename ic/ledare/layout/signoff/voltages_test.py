@@ -41,7 +41,12 @@ from ic.ledare.layout.signoff import (
     voltages_report_pb2,
 )
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import check_estimates, estimate_part_pb2, pdk_pb2
+from ic.ledare.pdk import (
+    check_estimates,
+    estimate_part_pb2,
+    pdk_pb2,
+    voltages_estimates_listing,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
@@ -722,6 +727,92 @@ class MeasureTargetTest(unittest.TestCase):
                 ("core: pmos", "gate_body", 1, "Ledare's rough estimate"),
             ],
         )
+
+    def test_gf180mcuDs_estimates_hold_the_devices_and_never_the_cap(
+        self,
+    ) -> None:
+        """gf180mcuD's estimates of the junctions' forward bias and the poly
+        resistors' voltage, loaded from their libraries as the check's
+        program loads them (voltages_main.py): each device's forward bias is
+        held to its class's and polarity's figure, the PMOS's 0.1 V falling
+        short where the NMOS's 0.3 V holds the same 0.2 V, its reverse bias
+        unchecked still, and each poly resistor class's V_AB to 5 V; the
+        use's highest supply names no estimate; and the descriptor that
+        `pdk.load` reads answers both unchecked, though the estimates are in
+        the runfiles. The cap on a test's supplies (`Conditions.resolve`)
+        reads neither figure whatever the descriptor says, as
+        `SUPPLY_BOUNDED` leaves out the forward bias and every passive's, and
+        block code imports nothing of the estimates (estimates_imports_test),
+        so no assertion of the cap here could fail."""
+        estimated = check_estimates.load(
+            GF180, voltages_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
+        )
+        filled = check_estimates.filled(GF180.descriptor.signoff, estimated)
+
+        def kicked(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> VoltageReadings:
+            """The inverter's output 0.2 V above vdd, under the PMOS's
+            n-well, in one DC state, and 0.2 V below ground, over the
+            NMOS's substrate, in another."""
+            return VoltageReadings(
+                {
+                    At(state, c.describe()): {
+                        "MP": {"d": y, "g": c.vdd / 2, "s": c.vdd, "b": c.vdd},
+                        "MN": {"d": y, "g": c.vdd / 2, "s": 0.0, "b": 0.0},
+                    }
+                    for c in conditions
+                    for state, y in (("above", c.vdd + 0.2), ("below", -0.2))
+                },
+                {},
+            )
+
+        spec = inverter_spec()
+        report = voltages.measure_target(
+            "inverter", GF180, spec, "//t:inverter", kicked, filled
+        )
+        self.assertEqual(report.error, "")
+        found = {f.item: f for f in report.terminals}
+        pmos, nmos = found["MP: forward V_DB"], found["MN: forward V_DB"]
+        self.assertAlmostEqual(pmos.volts, 0.2, delta=1e-6)
+        self.assertAlmostEqual(nmos.volts, 0.2, delta=1e-6)
+        self.assertEqual(
+            (pmos.estimate, pmos.limit_v, pmos.over),
+            ("estimated_forward_bias", 0.1, True),
+        )
+        self.assertEqual(
+            (nmos.estimate, nmos.limit_v, nmos.over),
+            ("estimated_forward_bias", 0.3, False),
+        )
+        reverse = found["MN: reverse V_DB"]
+        self.assertEqual(reverse.estimate, "")
+        self.assertIn("no figure for a junction's bias", reverse.unchecked)
+        self.assertEqual(
+            [(e.figure, e.field, e.held) for e in report.estimated],
+            [
+                ("core: nmos", "forward_bias", 2),
+                ("core: pmos", "forward_bias", 2),
+                ("thick_oxide: nmos", "forward_bias", 0),
+                ("thick_oxide: pmos", "forward_bias", 0),
+                ("poly_high", "across", 0),
+                ("poly_p", "across", 0),
+            ],
+        )
+        (supply,) = report.supplies
+        self.assertEqual((supply.limit_v, supply.estimate), (3.63, ""))
+        for device_class in ("poly_high", "poly_p"):
+            resistor = circuit_pb2.Device(
+                name="R1",
+                pdk_resistor=circuit_pb2.PdkResistor(device_class=device_class),
+            )
+            held = voltages.figures(filled.answers.voltages.limits, resistor)
+            self.assertEqual(held["V_AB"].at_most.volts, 5.0)
+        descriptor = _limits(pdk_lib.load("gf180mcuD"))
+        for mosfets in descriptor.mosfets:
+            for polarity in (mosfets.nmos, mosfets.pmos):
+                self.assertTrue(polarity.forward_bias.HasField("unchecked"))
+        for resistors in descriptor.resistors:
+            self.assertTrue(resistors.across.HasField("unchecked"))
 
     def test_an_activity_alone(self) -> None:
         """Part 1 and part 3: the activity's every time, its output kicked

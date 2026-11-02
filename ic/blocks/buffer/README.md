@@ -257,11 +257,15 @@ overshoot (`_BUFFER_EXCURSIONS` in BUILD.bazel): `mid`, between the
 stages, which puts 8 of the items over their figures on gf180mcuD and 9 on
 sky130A; the input `a`, 6 and 4; and the output `y`, 2 and 4. inverter_x3
 lists the two that put its 8 and 8 there (`_INVERTER_X3_EXCURSIONS`): its
-input `a`, 6 and 4, and its output `y`, 2 and 4. The children test checks
-that each stage's lifetime is the buffer's, as `_SHARED` and the
-inverter's requirement files state one chip's; and the buffer's
-`rate_test` that the rate of all three is the SAR ADC's comparator clock,
-which they copy.
+input `a`, 6 and 4, and its output `y`, 2 and 4. On gf180mcuD, `mid`
+kicked to 3.73 V forward-biases the first stage's PMOS drain junction by
+0.103 V, 1.03 of 0.1 V, Ledare's rough estimate of a core PMOS's forward
+bias (SKY130's range), which it meets within the transient's tolerance,
+7.4 mV, as the inverter's does; inverter_x3's reaches 0.056 V. The
+children test checks that each stage's lifetime is the buffer's, as
+`_SHARED` and the inverter's requirement files state one chip's; and the
+buffer's `rate_test` that the rate of all three is the SAR ADC's
+comparator clock, which they copy.
 
 ## Sign-off
 

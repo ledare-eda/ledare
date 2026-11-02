@@ -1461,6 +1461,88 @@ class LinesTest(unittest.TestCase):
             )
         )
 
+    def test_a_not_ok_lines_worst_is_of_what_falls_short(self) -> None:
+        """A line with an item over its figure gives the worst of those
+        that are, not an item that meets its figure within the tolerance of
+        the analysis that gave it at a higher ratio, as a PMOS's forward bias
+        at 1.07 of 0.1 V does on gf180mcuD (!341)."""
+        reports = _reports()
+        assert reports.voltages is not None
+        reports.voltages.terminals.add(
+            item="M9: V_DS",
+            quantity="V_DS",
+            volts=2.0,
+            limit_v=1.95,
+            ratio=1.02,
+            over=True,
+        )
+        reports.voltages.terminals.add(
+            item="M3: forward V_DB",
+            quantity="forward V_DB",
+            volts=0.107,
+            limit_v=0.1,
+            ratio=1.07,
+            over=False,
+        )
+        line = _results(reports, known=("voltages|M9: V_DS|1.05|kicked",))["Voltages"]
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertTrue(
+            line.result.startswith(
+                "Worst 1.0 of 1.95 V, `M9: V_DS`, `M1: reverse V_DB` and "
+                "`core: supply`. Accepts"
+            ),
+            line.result,
+        )
+        self.assertNotIn("forward V_DB", line.result)
+
+    def test_a_worst_within_its_tolerance_says_that_it_meets_it(self) -> None:
+        """An item above its figure that meets it within the tolerance of the
+        analysis that gave it says so where a line names it at the worst:
+        alone at a ratio that reads above 1, or beside items at most their
+        figures at one that reads 1.0; and a Not OK line names it nowhere."""
+        reports = _reports()
+        assert reports.voltages is not None
+        within = reports.voltages.terminals.add(
+            item="M3: forward V_DB",
+            quantity="forward V_DB",
+            volts=0.107,
+            limit_v=0.1,
+            ratio=1.07,
+            over=False,
+        )
+        line = _results(reports)["Voltages"]
+        self.assertEqual(line.status, table.OK)
+        self.assertTrue(
+            line.result.startswith(
+                "Worst 1.1 of 0.1 V, `M3: forward V_DB`, which meets it within the "
+                "tolerance of the analysis that gave it. "
+            ),
+            line.result,
+        )
+        within.volts, within.ratio = 0.1004, 1.004
+        line = _results(reports)["Voltages"]
+        self.assertTrue(
+            line.result.startswith(
+                "Worst 1.0 of their figures, `M1: reverse V_DB`, `M3: forward V_DB` "
+                "and `core: supply`; `M3: forward V_DB` meets it within the "
+                "tolerance of the analysis that gave it. "
+            ),
+            line.result,
+        )
+        within.volts, within.ratio = 0.107, 1.07
+        over = reports.voltages.terminals.add()
+        over.CopyFrom(within)
+        over.item, over.ratio, over.over = "M4: forward V_DB", 1.12, True
+        line = _results(reports, known=("voltages|M4: forward V_DB|1.15|kicked",))[
+            "Voltages"
+        ]
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertTrue(
+            line.result.startswith("Worst 1.1 of 0.1 V, `M4: forward V_DB`. Accepts"),
+            line.result,
+        )
+        self.assertNotIn("M3: forward V_DB", line.result)
+
     def test_a_node_and_its_cause_that_the_block_accepts(self) -> None:
         """Of the switching blocks' listing (proposals/done/signoff.md, step
         7c): the node that puts items over their figures, by a cause, with its

@@ -134,10 +134,22 @@ _MATCHING = {
 # states the driver and the bench drives the clocks from it.
 _EXCURSIONS = {
     "gf180mcuD": {
-        "M1.d": {"overshoot": 1.02},
-        "M10.d": {"overshoot": 1.02},
-        "outn": {"overshoot": 1.06},
-        "outp": {"overshoot": 1.06},
+        "M1.d": {
+            "forward bias": 2.67,
+            "overshoot": 1.02,
+        },
+        "M10.d": {
+            "forward bias": 2.67,
+            "overshoot": 1.02,
+        },
+        "outn": {
+            "forward bias": 1.85,
+            "overshoot": 1.06,
+        },
+        "outp": {
+            "forward bias": 1.85,
+            "overshoot": 1.06,
+        },
         "tail": {"overshoot": 1.02},
     },
     "sky130A": {

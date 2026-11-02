@@ -410,9 +410,12 @@ So the sign-off table doesn't show "unchecked" beside a check that
 covers the row. A row that the PDK answers unchecked is estimated where
 anything gives a basis ("Estimates", below): SKY130's well bias, tap
 contacts, |V_GB| and matched sizes by GF180MCU's rules, which the PDK's
-answers leave unchecked. *Rejected:* a field per row (several are one
-PDK's, or a figure of another hazard); none for them (the table would have
-nothing to show).
+answers leave unchecked, and GF180MCU's junctions' forward bias and its
+poly resistors' voltage by SKY130's ranges where its models are valid;
+GF180MCU's reverse bias stays unchecked, as proposals/estimates.md's
+decision 9 gives it no estimate. *Rejected:* a field per row (several
+are one PDK's, or a figure of another hazard); none for them (the table
+would have nothing to show).
 
 **A PDK's tap distance is per device class: rules of steps by the
 diffusion's space to an n-well, each a figure that the PDK publishes for
@@ -504,7 +507,13 @@ report and the sign-off table say (proposals/done/signoff.md, decision 3):
   "6.5V/6V for 5V/6V process thick gate" means); V_DS at most Vddmax, 1.1 of the
   supply, 3.63 V and 6.6 V; the 2 fF/µm² MIM's 6.6 V (its electrical
   specifications, 6.2(c)); a junction's bias and the poly resistors
-  unchecked, as the manual and the specifications give none;
+  unchecked, as the manual and the specifications give none; Ledare
+  estimates apart, by SKY130's ranges, the forward bias, class for class
+  (`estimated_forward_bias`), and the voltage across each poly resistor
+  class, by res_high_po's 5.0 V (`estimated_poly_resistor_voltage`),
+  each held by the voltage check alone, never by the cap of a test's
+  supplies, which reads the descriptor, and the reverse bias stays
+  unchecked;
 - sky130A's are SkyWater's device details' ranges where its models are
   valid: V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's
   figure, the swap of drain and source (1.95 V for the 1.8 V devices,
@@ -532,7 +541,13 @@ low, which a block lists, and costs no block anything, as none uses
 those devices); the 6.5 V of GF180MCU's 5 V process for its 6 V devices
 (another process's devices). A figure of 0 V, sky130A's 5 V devices'
 forward bias, gives a value over it an infinite ratio, which no
-`at_most` accepts, so such a shortfall can't be listed.
+`at_most` accepts, so such a shortfall can't be listed; Ledare's estimate
+of gf180mcuD's thick-oxide devices' is read so too, and a block that falls
+short of it can't list the shortfall either: it fixes it, gives its own
+figure in the estimate's place or declines the estimate. Which of
+SKY130's figures gf180mcuD's estimates take is "Estimates", below, "An
+estimate from another PDK's figures for a device class takes those of
+that PDK's class of the same role, ...".
 
 **A PDK's resistor current figures are each resistor class's, a most
 current per µm of its width, its strips' widths summed, each a figure that
@@ -859,13 +874,15 @@ check's figures that the PDK gives, that fill another field than
 drawing reads, the tap distance's or the matched cuts'; a
 pinned figure that a pinned PDK's file no longer gives as the estimate
 states it, so that an update that changes one shows in the estimate that
-rests on it; and a PDK whose estimates aren't those that `ESTIMATES`
-gives it. The results quote the firmness, the basis's kind and its
-source: "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's
-figure: SKY130's res_high_po and res_xhigh_po)". *Rejected* (decision 8):
-three levels, a third for the PDK's own figures (the basis's kind says
-so already); no level (a reader would have to know which kinds are
-measured).
+rests on it; an estimate of a voltage figure that its derivation gives as
+a descriptor's, SKY130's ranges or V_GS figures, and that differs from
+the descriptor's (!341); and a PDK whose estimates aren't those that
+`ESTIMATES` gives it. The results quote the firmness, the basis's kind
+and its source: "Ledare's estimated resistor mismatch, 3.47 % µm (another
+PDK's figure: SKY130's res_high_po and res_xhigh_po)". *Rejected*
+(decision 8): three levels, a third for the PDK's own figures (the
+basis's kind says so already); no level (a reader would have to know
+which kinds are measured).
 
 **Each estimate is compiled to a binary of its own, of which a build step
 extracts the part that programs read, so that an edit of one reruns its
@@ -910,8 +927,9 @@ report, whose readers import nothing of it, so that an edit of its
 messages reruns only the programs that load an estimate, as
 `estimates_imports_test` holds of block code's libraries, the spec's and
 the layout's, and of the programs that every block's checks share.
-What an edit reruns, by kind (the mismatches' measured in !319; a check's
-figure's by the programs that carry it, unmeasured):
+What an edit reruns, by kind (the mismatches' measured in !319, a new
+check's figure's in !341; the rest by the programs that carry them,
+unmeasured):
 - an estimate's citations, derivation, spread or pins: its compile and
   its extractions, which write the same bytes, and the estimates' test;
 - a mismatch's figure, or the words that results quote: the planning
@@ -930,7 +948,11 @@ figure's by the programs that carry it, unmeasured):
   estimates' test reads, and the listing of its readers, so their reports
   on both PDKs, the readers' programs being one for both (the sign-off
   checks') or carrying the listing for both (the voltage check's, the
-  matching check's), their tests and the tables; no planning;
+  matching check's), their tests and the tables; no planning (measured in
+  !341: two of gf180mcuD's estimates of voltage figures, six figures,
+  reran the 68 voltage reports, every sky130A one and 12 of gf180mcuD's
+  writing the same bytes, the tests of the 26 that changed, every sign-off
+  table's check and 12 of Ledare's tests, and nothing else);
 - a check's figure, or the words that results quote: its readers' reports
   on its PDK, the sign-off checks' on both, as their one program carries
   every PDK's estimates as it carries every PDK's sign-off file, their
@@ -985,15 +1007,42 @@ the action held it to the estimate's. The cap of a test's supplies and
 the rows read the descriptor alone, and so does the voltage check's part
 1, the use's highest supply against each class, as the cap does: an
 estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
-changes no part-1 finding, and step 4's poly resistor's voltage on
-gf180mcuD will leave that class's part-1 finding unchecked, as its
-devices' own findings hold it. *Rejected:* each program filling its own
+changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves
+those classes' part-1 findings unchecked, as each resistor's own findings
+hold it, and its forward bias, which part 1 doesn't bound, none.
+*Rejected:* each program filling its own
 answers (three readers of one rule); estimates.proto's messages in the
 reports (their readers would import signoff.proto); the report's words
 without each item's estimate (a line couldn't tell which items rest on
 which figure); a decline or an override in the action's arguments (each
 edit would rerun the check); every item's value on every PDK (the
 reports of a PDK's own figures would change for no reader).
+
+**An estimate from another PDK's figures for a device class takes those of
+that PDK's class of the same role, as the descriptors name their classes
+by role; and gf180mcuD's estimate of a poly resistor's voltage holds each
+of its poly resistor classes.** gf180mcuD's forward bias "class for class"
+is the user's decision (proposals/estimates.md, decision 9); that the next
+such estimate follows it, and `poly_p`, are the coordinator's calls on
+!341. Each descriptor names its device classes by the same roles, by which
+a block asks for devices ("Devices by role"): `core`, the process's
+thin-oxide devices, GF180MCU's 3.3 V ones and SKY130's 1.8 V ones, and
+`thick_oxide`, its thick-oxide devices at a 5 V supply, GF180MCU's 6 V
+devices and SKY130's g5v0d10v5. So gf180mcuD's forward bias takes SKY130's
+V_BS range of each class and polarity, 0.3 V for the core NMOS, 0.1 V for
+the core PMOS and 0 V for the thick-oxide devices
+(`estimated_forward_bias`), as the estimates' test holds
+(`test_a_descriptors_figure_is_the_descriptors`). Its poly resistors'
+voltage, res_high_po's 5.0 V, holds `poly_high` and `poly_p` alike
+(`estimated_poly_resistor_voltage`): GF gives neither a voltage, and
+decision 9 is of "a poly resistor's voltage", taken before !335 added
+`poly_p`. *Rejected:* the classes matched by their supplies (GF180MCU's
+3.3 V devices lie between SKY130's two classes, so no range is theirs by
+voltage); 0.3 V for both polarities, and the current of GF's own diode
+model at the excursion, which would need a figure of current (decision 9's
+alternatives); `poly_high` alone (GF's unsalicided p+ poly, a poly
+resistor too, would answer its voltage unchecked where decision 9 gives a
+poly resistor a figure).
 
 **A program reads the part of a PDK's file that it needs, which a build
 step extracts, and the file keeps the form in which people read and

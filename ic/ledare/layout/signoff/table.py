@@ -413,14 +413,39 @@ def _named(items: Sequence[str], most: int = 3) -> str:
     return _and(named)
 
 
-def _at_worst(worst: tuple[str, list[str]], of: str) -> str:
+@dataclass(frozen=True)
+class Worst:
+    """A line's worst ratio, to two significant figures (`top`), and every
+    item at it (`items`), those over their figures first, each in natural
+    order (`_natural`); and those of them above their figure that meet it
+    within the tolerance of the analysis that gave them (`within`), which the
+    line then says."""
+
+    top: str
+    items: list[str]
+    within: tuple[str, ...] = ()
+
+
+def _at_worst(worst: Worst, of: str) -> str:
     """The worst ratio, `worst` as `_worst` gives it, to `of`, its figure,
-    and the items at it, how many where there are more than a few."""
-    top, items = worst
-    named = _named(items)
-    if len(items) > 4:
-        named = f"{len(items)} items, {named}"
-    return f"Worst {top} of {of}, {named}"
+    and the items at it, how many where there are more than a few; and,
+    where they meet it above it, within the tolerance of the analysis that
+    gave them, that they do: "Worst 1.1 of 0.1 V, `MP: forward V_DB`, which
+    meets it within the tolerance of the analysis that gave it"."""
+    named = _named(worst.items)
+    if len(worst.items) > 4:
+        named = f"{len(worst.items)} items, {named}"
+    text = f"Worst {worst.top} of {of}, {named}"
+    if not worst.within:
+        return text
+    one = len(worst.within) == 1
+    meet = (
+        f"{'meets' if one else 'meet'} it within the tolerance{'' if one else 's'} "
+        f"of the {'analysis' if one else 'analyses'} that gave {'it' if one else 'them'}"
+    )
+    if len(worst.within) == len(worst.items):
+        return f"{text}, which {meet}"
+    return f"{text}; {_named(worst.within)} {meet}"
 
 
 def _join(parts: Iterable[str]) -> str:
@@ -434,21 +459,43 @@ def _natural(item: str) -> list[str | int]:
     return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", item)]
 
 
+# A ratio above 1 by no more than this is at its figure: a float's rounding
+# of a figure met exactly, as 1.1 × 3.3 V against 3.63 V, 1.0000000000000002
+# of it.
+_AT_FIGURE = 1e-9
+
+
 def _worst(
     found: Iterable[tuple[str, float, bool]],
-) -> tuple[str, list[str]] | None:
+) -> Worst | None:
     """The worst ratio of `found`, items with their ratios and whether their
     test holds them over their figures, to two significant figures, and
     every item at it, those over their figures first, each in natural order
     (`_natural`); None for none. Whether an item is over is its test's,
     within the tolerance of the analysis that gave it, so that an item at its
-    figure exactly comes after those beyond it whatever the solver's noise."""
+    figure exactly comes after those beyond it whatever the solver's noise.
+    Where any item is over, the worst is the most of those that are, and
+    the items at it are those over and those at most their figures, so that
+    a Not OK line names what falls short, not an item above its figure that
+    meets it within that tolerance (!341); where none is, the items at it
+    above their figures meet them within that tolerance, which the line says
+    (`Worst.within`)."""
     held = [(item, value, over) for item, value, over in found if not math.isnan(value)]
     if not held:
         return None
-    top = ratio(max(value for _, value, _ in held))
-    over = {item: is_over for item, value, is_over in held if ratio(value) == top}
-    return top, sorted(over, key=lambda item: (not over[item], _natural(item)))
+    above = {item for item, value, _ in held if value > 1 + _AT_FIGURE}
+    if any(over for _, _, over in held):
+        top = ratio(max(value for _, value, over in held if over))
+        at = {
+            item: over
+            for item, value, over in held
+            if ratio(value) == top and (over or item not in above)
+        }
+    else:
+        top = ratio(max(value for _, value, _ in held))
+        at = {item: over for item, value, over in held if ratio(value) == top}
+    items = sorted(at, key=lambda item: (not at[item], _natural(item)))
+    return Worst(top, items, tuple(i for i in items if not at[i] and i in above))
 
 
 def _failing(check: str, by: str, problems: Sequence[str]) -> Line:
@@ -1271,10 +1318,10 @@ def signoff_line(
         # A least, the value's ratio to it, the worst the lowest.
         top = ratio(min(f.value / f.limit for f in least))
         at = [f for f in least if ratio(f.value / f.limit) == top]
-        worst = top, sorted({f.item for f in at}, key=_natural)
+        worst = Worst(top, sorted({f.item for f in at}, key=_natural))
     if worst:
         limits_at = {
-            (f.limit, f.unit, f.at_least) for f in measured if f.item in worst[1]
+            (f.limit, f.unit, f.at_least) for f in measured if f.item in worst.items
         }
         limit, unit, at_least = next(iter(limits_at))
         of = (
@@ -1388,7 +1435,7 @@ def voltages_line(
     worst = _worst((f.item, f.ratio, f.over) for f in held)
     parts = []
     if worst:
-        limits = {f.limit_v for f in held if f.item in worst[1]}
+        limits = {f.limit_v for f in held if f.item in worst.items}
         of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their figures"
         parts.append(_at_worst(worst, of))
     parts += _listing(check, listed)
@@ -1463,7 +1510,7 @@ def resistor_currents_line(
     worst = _worst((f.item, f.ratio, f.over) for f in held)
     parts = []
     if worst:
-        limits = {f.limit_ma_per_um for f in held if f.item in worst[1]}
+        limits = {f.limit_ma_per_um for f in held if f.item in worst.items}
         of = (
             f"{next(iter(limits)):g} mA per µm" if len(limits) == 1 else "their figures"
         )
