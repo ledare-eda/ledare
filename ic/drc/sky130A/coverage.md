@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 119 |
-| partial | 28 |
-| none | 114 |
+| full | 128 |
+| partial | 24 |
+| none | 109 |
 | not_applicable | 68 |
 | Not yet read | 272 |
 
@@ -23,12 +23,13 @@ layer or device absent from one layout does not make its rules
 inapplicable to the variant.
 
 These verdicts come from reading sources. Resolving an output name does
-not prove that its code detects a violation or checks a whole rule. No
-rule fixtures have confirmed these readings. Followed up distinguishes
-readings investigated further; scopes left unconfirmed during review await
-follow-up. It is not fixture evidence. Feature inventories describe scope,
-not a Boolean test of applicability. Users answer exceptions by rule in
-their own data and decide their own completeness.
+not prove that its code detects a violation or checks a whole rule.
+Entries with fixtures name them; those fixtures are tested separately.
+Followed up distinguishes readings investigated further; scopes left
+unconfirmed during review await follow-up. It is not fixture evidence.
+Feature inventories describe scope, not a Boolean test of applicability.
+Users answer exceptions by rule in their own data and decide their own
+completeness.
 
 Counts below count entries with a case of each reason. An entry with
 several reasons appears under each, so these totals need not sum to the
@@ -43,7 +44,7 @@ The manuals' full inventory is not checked yet.
 | flagged | 0 | 22 |
 | other_check | 0 | 4 |
 | no_figure | 1 | 2 |
-| not_coded | 27 | 72 |
+| not_coded | 23 | 67 |
 
 ## full
 
@@ -81,6 +82,8 @@ angle diff')
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20).
 
@@ -130,6 +133,8 @@ angle diff')
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20).
 
@@ -187,6 +192,8 @@ difftap.3, npc.2, nsdm.1, psdm.1, all space(), which measures notches too
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 No feature prerequisite: This specifies how every intra-layer spacing
 check treats notches; it has no particular layer, area or device
 prerequisite.
@@ -218,6 +225,8 @@ Reading detail: sky130A_mr.drc:1458: moduleCut.1 (any areaid.mt)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: areaid.mt (81/10).
 
@@ -258,6 +267,8 @@ Reading detail: sky130A_mr.drc:316: nwell.1
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: nwell (64/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -295,6 +306,8 @@ Reading detail: sky130A_mr.drc:320: nwell.2a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: nwell (64/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -326,6 +339,8 @@ Reading detail: sky130A_mr.drc:320: nwell.2a ('merged if less')
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: nwell (64/20).
 
@@ -361,6 +376,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: licon1 (66/44), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -398,6 +415,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
 
@@ -442,6 +461,8 @@ Reading detail: sky130A_mr.drc:325: nwell.6
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
 
@@ -488,6 +509,8 @@ Reading detail: sky130A_mr.drc:442: difftap.1_c (tap)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -524,6 +547,8 @@ areaid:ce
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: areaid.sc (81/4), diff (65/20), poly (66/20), tap
 (65/44).
@@ -575,6 +600,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: areaid.sc (81/4), diff (65/20), poly (66/20), tap
 (65/44).
@@ -637,6 +664,8 @@ Reading detail: sky130A_mr.drc:446: difftap.3
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -668,6 +697,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -714,6 +745,8 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -743,6 +776,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -778,6 +813,8 @@ Reading detail: sky130A_mr.drc:488: poly.1a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -810,6 +847,8 @@ Deck klayout_drc: none. Its limits: No poly.1b check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), lvtn (125/44), poly (66/20).
 
@@ -852,6 +891,8 @@ Reading detail: sky130A_mr.drc:494: poly.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -892,6 +933,8 @@ poly.c2, 0.16 um inside areaid:ce
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: poly (66/20), poly:res (66/13).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -926,6 +969,8 @@ Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -968,6 +1013,8 @@ Deck klayout_drc: none. Its limits: No poly-to-tap spacing check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: poly (66/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1005,6 +1052,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), poly (66/20), tap (65/44).
 
@@ -1044,6 +1093,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1076,9 +1127,92 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### poly.9
+
+Entry: p028-poly_dotdash.csv:13.
+
+> Poly resistor spacing to poly or spacing (no overlap) to diff/tap
+
+Source: p028-poly_dotdash.csv, CSV record 13.
+
+Published figure: 0.480 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. By the manual's words, including
+neighbouring resistor strips. Generic/generic and precision/precision
+pairs fill 0.210 to 0.480 um; mixed pairs fill 0.400 to 0.480 um, leaving
+Magic's RPM spacing to it.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: Generic/generic and
+precision/precision resistor strips are held only at 0.210 um, mixed pairs
+at 0.400 um. The own deck fills the missing intervals to 0.480 um.
+
+- Output: Distance between precision resistors < %d (poly.2). Source:
+sky130A/libs.tech/magic/sky130A.tech:4352.
+
+- Output: xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9).
+Source: sky130A/libs.tech/magic/sky130A.tech:4842.
+
+- Output: Poly resistor spacing to poly < %d (poly.9). Source:
+sky130A/libs.tech/magic/sky130A.tech:4845.
+
+- Output: Poly resistor spacing to poly < %d (poly.9). Source:
+sky130A/libs.tech/magic/sky130A.tech:4848.
+
+- Output: Poly resistor spacing to diffusion < %d (poly.9). Source:
+sky130A/libs.tech/magic/sky130A.tech:4854.
+
+Reading detail: sky130A.tech:4842: xhrpoly/uhrpoly resistor spacing to
+diffusion < %d (poly.9)
+
+Reading detail: sky130A.tech:4845: Poly resistor spacing to poly < %d
+(poly.9)
+
+Reading detail: sky130A.tech:4848: Poly resistor spacing to poly < %d
+(poly.9)
+
+Reading detail: sky130A.tech:4854: Poly resistor spacing to diffusion < %d
+(poly.9)
+
+Reading detail: sky130A.tech:4352: Distance between precision resistors <
+%d (poly.2) [0.21]
+
+Deck klayout_drc: none. Its limits: No poly-resistor checks
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: poly.9. Source: sky130A/sections/resistors.drc:29.
+
+Reading detail: By the manual's words, including neighbouring resistor
+strips. Generic/generic and precision/precision pairs fill 0.210 to 0.480
+um; mixed pairs fill 0.400 to 0.480 um, leaving Magic's RPM spacing to it.
+
+Reading detail: Fixture method OwnTest.test_poly9 in sky130A/own_test.py.
+
+Layers involved: diff (65/20), poly (66/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: By the manual's words, including neighbouring resistor
+strips. Generic/generic and precision/precision pairs fill 0.210 to 0.480
+um; mixed pairs fill 0.400 to 0.480 um, leaving Magic's RPM spacing to it.
+
+Upstream findings: sky-magic-resistor-space.
 
 ### poly.10
 
@@ -1105,6 +1239,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -1136,6 +1272,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -1172,6 +1310,8 @@ Reading detail: sky130A_mr.drc:518: rpm.1a
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: rpm (86/20).
 
@@ -1212,12 +1352,74 @@ Reading detail: sky130A_mr.drc:522: rpm.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: rpm (86/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Magic's cifspacing runs on rpm_generate (generated OR
 drawn RPM). errors.csv files the check as urpm.2 (r1046)
+
+### rpm.6
+
+Entry: p029-rpm_dotdash.csv:17.
+
+> Min spacing, no overlap, of rpm and nsdm
+
+Source: p029-rpm_dotdash.csv, CSV record 17.
+
+Published figure: 0.200 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Drawn NSDM spacing and overlap; only
+individual error places covered by Magic's 0.325 um check to N+ active are
+left to Magic, retaining independent pairs on the same RPM.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: Checks N+ diffusion and taps within
+0.325 um of RPM (rpm_nsd_check, sky130A.tech:1753: rpm.6's 0.2 plus nsdm's
+0.125 enclosure of N+ diff), not the drawn nsdm: nsdm nearer than 0.2 to
+RPM, or over it, passes when its diffusion is farther
+
+- Output: Distance from precision resistor to N+ diffusion < 0.525um
+(rpm.3 + rpm.6 + nsd.5a). Source:
+sky130A/libs.tech/magic/sky130A.tech:4371.
+
+Reading detail: sky130A.tech:4371: Distance from precision resistor to N+
+diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: rpm.6. Source: sky130A/sections/implants.drc:26.
+
+- Output: rpm.6. Source: sky130A/sections/implants.drc:28.
+
+Reading detail: Drawn NSDM spacing and overlap; only individual error
+places covered by Magic's 0.325 um check to N+ active are left to Magic,
+retaining independent pairs on the same RPM.
+
+Reading detail: Fixture method OwnTest.test_rpm6 in sky130A/own_test.py.
+
+Layers involved: nsdm (93/44), rpm (86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Drawn NSDM spacing and overlap; only individual error
+places covered by Magic's 0.325 um check to N+ active are left to Magic,
+retaining independent pairs on the same RPM.
+
+Upstream findings: sky-gap-rpm6-mask.
 
 ### rpm.7
 
@@ -1254,6 +1456,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: poly (66/20), rpm (86/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1285,6 +1489,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: poly (66/20), rpm (86/20).
 
@@ -1323,6 +1529,8 @@ Reading detail: sky130A_mr.drc:695: psdm.2 (width in periphery)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: nsdm (93/44), psdm (94/20).
 
@@ -1365,6 +1573,8 @@ Reading detail: sky130A_mr.drc:691: psdm.1 (spacing in periphery)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: nsdm (93/44), psdm (94/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1397,9 +1607,118 @@ Reading detail: sky130A_mr.drc:602, 691: nsdm.1, psdm.1 (spacing)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: nsdm (93/44), psdm (94/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### n/psd.7
+
+Entry: p032-n_psd_dotdash.csv:8.
+
+> Spacing of NSDM/PSDM to opposite implant diff or tap (for non-abutting
+> diff/tap edges)
+
+Source: p032-n_psd_dotdash.csv, CSV record 8.
+
+Published figure: 0.130 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Drawn implant to opposite-implant active at
+0.130 um; shared diff/tap edges are removed by merging active first.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
+the reader folds them into device types and Magic regenerates implants on
+output
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.7. Source: sky130A/sections/implants.drc:8.
+
+Reading detail: Drawn implant to opposite-implant active at 0.130 um;
+shared diff/tap edges are removed by merging active first.
+
+Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
+
+Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Drawn implant to opposite-implant active at 0.130 um;
+shared diff/tap edges are removed by merging active first.
+
+Upstream findings: sky-gap-implant7-mask.
+
+### n/psd.8
+
+Entry: p032-n_psd_dotdash.csv:9.
+
+> Nsdm and psdm cannot overlap diff/tap regions of opposite doping
+
+Source: p032-n_psd_dotdash.csv, CSV record 9.
+
+Published flags: DE.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Double implant on a P+ tap outside N-well.
+Magic catches the reverse N-well tap case as diff/tap.11 and KLayout
+catches overlap on diff.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: A tap under both implants is read as
+a P+ tap: this is caught in N-well, but NSDM is discarded on a P+ tap
+outside N-well.
+
+- Output: P-tap spacing to N-well < %d (diff/tap.11). Source:
+sky130A/libs.tech/magic/sky130A.tech:4246.
+
+Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
+over tap
+
+- Output: nsdm_psdm_overlap. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
+
+Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
+over active')
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: n/psd.8. Source: sky130A/sections/implants.drc:16.
+
+Reading detail: Double implant on a P+ tap outside N-well. Magic catches
+the reverse N-well tap case as diff/tap.11 and KLayout catches overlap on
+diff.
+
+Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
+
+Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Double implant on a P+ tap outside N-well. Magic catches
+the reverse N-well tap case as diff/tap.11 and KLayout catches overlap on
+diff.
+
+Upstream findings: sky-gap-implant8-tap.
 
 ### npc.1
 
@@ -1427,6 +1746,8 @@ Reading detail: sky130A_mr.drc:548: npc.1
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: npc (95/20), poly (66/20).
 
@@ -1459,6 +1780,8 @@ Reading detail: sky130A_mr.drc:550: npc.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: npc (95/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1489,9 +1812,63 @@ less than')
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: npc (95/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### npc.5
+
+Entry: p032-npc_dotdash.csv:6.
+
+> Max enclosure of poly overlapping slotted_licon by npcm (merge between
+> adjacent short edges of the slotted_licons if space < min)
+
+Source: p032-npc_dotdash.csv, CSV record 6.
+
+Published figure: 0.095 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Maximum 0.095 um enclosure on drawn NPC;
+merge between adjacent short slot ends only where the remaining NPC gap
+would be below 0.270 um.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: generates NPC 0.095 um around the
+resistor on output; checks nothing
+
+Reading detail: sky130A.tech:1139: layer NPC xpc,xhrpoly,uhrpoly (grow 95,
+output only)
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: npc.5. Source: sky130A/sections/resistors.drc:13.
+
+Reading detail: Maximum 0.095 um enclosure on drawn NPC; merge between
+adjacent short slot ends only where the remaining NPC gap would be below
+0.270 um.
+
+Reading detail: Fixture method OwnTest.test_npc5 in sky130A/own_test.py.
+
+Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Maximum 0.095 um enclosure on drawn NPC; merge between
+adjacent short slot ends only where the remaining NPC gap would be below
+0.270 um.
+
+Upstream findings: sky-gap-npc5-maximum.
 
 ### licon.1
 
@@ -1551,6 +1928,8 @@ Reading detail: sky130A_mr.drc:755: licon.1
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
 (94/20), rpm (86/20).
@@ -1620,6 +1999,8 @@ Reading detail: sky130A_mr.drc:750: MR_licon.SP.1
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: licon1 (66/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1627,6 +2008,57 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 Interpretation: KLayout's output isn't named licon.2
 
 Upstream findings: sky-klayout-licon-spacing-name.
+
+### licon.2c
+
+Entry: p034-licon_dotdash.csv:7.
+
+> Min spacing between two slotted_licon (except for rule licon.2b)
+
+Source: p034-licon_dotdash.csv, CSV record 7.
+
+Published figure: 0.510 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Long-to-long and long-to-short slot edges at
+0.510 um; short-to-short edges remain licon.2b.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
+inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
+resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
+slot itself is never checked. Head-to-head spacing 0.21
+(sky130A.tech:4352) is looser
+
+Deck klayout_drc: none. Its limits: licons inside prec_resistor
+((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
+and MR_licon.SP.1; nothing checks slots
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: licon.2c. Source: sky130A/sections/contacts.drc:23.
+
+Reading detail: Long-to-long and long-to-short slot edges at 0.510 um;
+short-to-short edges remain licon.2b.
+
+Reading detail: Fixture method OwnTest.test_licon2c in
+sky130A/own_test.py.
+
+Layers involved: licon1 (66/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Long-to-long and long-to-short slot edges at 0.510 um;
+short-to-short edges remain licon.2b.
+
+Upstream findings: sky-gap-licon2c-slots.
 
 ### licon.3
 
@@ -1665,6 +2097,8 @@ Reading detail: sky130A_mr.drc:745: licon.1_c
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: licon1 (66/44).
 
@@ -1707,6 +2141,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), licon1 (66/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1745,6 +2181,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), licon1 (66/44), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1782,6 +2220,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), licon1 (66/44).
 
@@ -1843,6 +2283,8 @@ by the combined reading.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: licon1 (66/44), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1883,6 +2325,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: licon1 (66/44), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1918,6 +2362,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: licon1 (66/44), poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -1950,9 +2396,74 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: licon1 (66/44), poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### licon.9
+
+Entry: p034-licon_dotdash.csv:18.
+
+> Spacing, no overlap, between poly_licon and psdm; In
+> SKY130DIA/SKY130TMA/SKY130PIR-10 flows, the rule is checked only between
+> (poly_licon outside rpm) and psdm
+
+Source: p034-licon_dotdash.csv, CSV record 18.
+
+Published figure: 0.110 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Drawn PSDM spacing and overlap outside RPM;
+only individual error places covered by Magic's P+ active spacing are left
+to Magic, retaining independent pairs on the same contact.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: Checks P+ diffusion 0.235 from the
+poly contact (0.11 plus psdm's 0.125 enclosure of P+ diff), not the drawn
+psdm, which Magic doesn't read as a layer: psdm over or within 0.11 of a
+poly licon passes when its diffusion is farther
+
+- Output: poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a).
+Source: sky130A/libs.tech/magic/sky130A.tech:4471.
+
+Reading detail: sky130A.tech:4471: poly contact spacing to P-diffusion <
+%d (licon.9 + psdm.5a) [0.235]
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: licon.9. Source: sky130A/sections/contacts.drc:10.
+
+- Output: licon.9. Source: sky130A/sections/contacts.drc:12.
+
+Reading detail: Drawn PSDM spacing and overlap outside RPM; only
+individual error places covered by Magic's P+ active spacing are left to
+Magic, retaining independent pairs on the same contact.
+
+Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
+
+Layers involved: licon1 (66/44), poly (66/20), psdm (94/20), rpm (86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Drawn PSDM spacing and overlap outside RPM; only
+individual error places covered by Magic's P+ active spacing are left to
+Magic, retaining independent pairs on the same contact.
+
+Upstream findings: sky-gap-licon9-mask.
 
 ### licon.10
 
@@ -1981,6 +2492,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), hvi (75/20), licon1 (66/44), nwell (64/20),
 poly (66/20), tap (65/44).
@@ -2019,6 +2532,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
 (66/20), tap (65/44).
@@ -2063,6 +2578,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
 (66/20), tap (65/44).
 
@@ -2098,6 +2615,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
 (66/20), tap (65/44).
@@ -2140,6 +2659,8 @@ Reading detail: sky130A_mr.drc:769: licon.13_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: diff (65/20), licon1 (66/44), npc (95/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -2171,6 +2692,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
 
@@ -2210,6 +2733,8 @@ Reading detail: sky130A_mr.drc:776: licon.17
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
 
@@ -2260,6 +2785,8 @@ Reading detail: sky130A_mr.drc:954: ct.1_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: mcon (67/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -2300,6 +2827,8 @@ Reading detail: sky130A_mr.drc:958: ct.2
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: mcon (67/44).
 
@@ -2344,6 +2873,8 @@ Reading detail: sky130A_mr.drc:954: ct.1_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: mcon (67/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -2380,6 +2911,8 @@ Reading detail: sky130A_mr.drc:975: ct.4
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: li1 (67/20), mcon (67/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -2414,6 +2947,8 @@ Reading detail: sky130A_mr.drc:894: li.1
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: li1 (67/20).
 
@@ -2452,6 +2987,8 @@ Reading detail: sky130A_mr.drc:898: li.3
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: li1 (67/20).
 
@@ -2499,6 +3036,8 @@ Reading detail: sky130A_mr.drc:907: li.5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: li1 (67/20), licon1 (66/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -2544,6 +3083,8 @@ Reading detail: sky130A_mr.drc:912: li.6
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: li1 (67/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -2581,6 +3122,8 @@ Reading detail: sky130A_mr.drc:929: MR_li.WID.4
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: areaid.ed (81/19), li1 (67/20), li1:res (67/13).
 
@@ -2625,6 +3168,8 @@ Reading detail: sky130A_mr.drc:803: capm.1
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: capm (89/44).
 
 Device classes involved: sky130_fd_pr__cap_mim_m3_1.
@@ -2668,6 +3213,8 @@ Reading detail: sky130A_mr.drc:807: capm.2a
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: capm (89/44).
 
@@ -2717,6 +3264,8 @@ Reading detail: sky130A_mr.drc:821: capm.2b_a
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: capm (89/44), met3 (70/20).
 
@@ -2770,6 +3319,8 @@ Reading detail: sky130A_mr.drc:830: capm.4
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: capm (89/44), via3 (70/44).
 
 Device classes involved: sky130_fd_pr__cap_mim_m3_1.
@@ -2817,6 +3368,8 @@ Reading detail: sky130A_mr.drc:834: capm.5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: capm (89/44), via3 (70/44).
 
 Device classes involved: sky130_fd_pr__cap_mim_m3_1.
@@ -2828,6 +3381,54 @@ Interpretation: The manual gives N/A for the met2 MiM flow. This reading
 translates met2 to met3, via2 to via3 and via to via2 for this variant, as
 the decks do. KLayout's separation likely misses via3 straddling the capm
 edge; Magic catches it
+
+### capm.6
+
+Entry: p036-capm_dotdash.csv:8.
+
+> Maximum Aspect Ratio (Length/Width)
+
+Source: p036-capm_dotdash.csv, CSV record 8.
+
+Published figure: N/A N/A.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. The selected maximum ratio is 20 from
+assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
+output says whose figure it is; the published N/A remains in figure.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: No check
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: capm.6. Source: sky130A/sections/capacitors.drc:14.
+
+Reading detail: The selected maximum ratio is 20 from
+assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
+output says whose figure it is; the published N/A remains in figure.
+
+Reading detail: Fixture method OwnTest.test_capm6 in sky130A/own_test.py.
+
+Layers involved: capm (89/44).
+
+Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+
+Scope: MiM on met3 in this variant; the quoted manual describes the met2
+flow.
+
+Interpretation: The selected maximum ratio is 20 from
+assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
+output says whose figure it is; the published N/A remains in figure.
 
 ### capm.7
 
@@ -2853,6 +3454,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: capm (89/44).
 
@@ -2899,6 +3502,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: capm (89/44), via2 (69/44).
 
 Device classes involved: sky130_fd_pr__cap_mim_m3_1.
@@ -2909,6 +3514,61 @@ flow.
 Interpretation: The manual gives N/A for the met2 MiM flow. This reading
 translates met2 to met3, via2 to via3 and via to via2 for this variant, as
 the decks do.
+
+### capm.10
+
+Entry: p036-capm_dotdash.csv:11.
+
+> capm must not straddle nwell, diff, tap, poly, li1 and met1 (Rule
+> exempted for capm overlapping capm_2t.dg)
+
+Source: p036-capm_dotdash.csv, CSV record 11.
+
+Published figure: N/A N/A.
+
+Published flags: TC.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. The PDK reference's
+capm.and(X).edges.not(capm.edges), including met2 for the decks' reading
+one metal up. Published N/A; outputs explicitly name that reading. A shape
+inside a plate violates; full coverage of a plate does not.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: No check
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: capm.10. Source: sky130A/sections/capacitors.drc:7.
+
+Reading detail: The PDK reference's capm.and(X).edges.not(capm.edges),
+including met2 for the decks' reading one metal up. Published N/A; outputs
+explicitly name that reading. A shape inside a plate violates; full
+coverage of a plate does not.
+
+Reading detail: Fixture method OwnTest.test_capm10 in sky130A/own_test.py.
+
+Layers involved: capm (89/44), diff (65/20), li1 (67/20), met1 (68/20),
+nwell (64/20), poly (66/20), tap (65/44), met2 (69/20).
+
+Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+
+Scope: MiM on met3 in this variant; the quoted manual describes the met2
+flow.
+
+Interpretation: The PDK reference's capm.and(X).edges.not(capm.edges),
+including met2 for the decks' reading one metal up. Published N/A; outputs
+explicitly name that reading. A shape inside a plate violates; full
+coverage of a plate does not.
 
 ### capm.11
 
@@ -2942,6 +3602,8 @@ Reading detail: sky130A_mr.drc:838: capm.11
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: capm (89/44), met3 (70/20).
 
@@ -2986,6 +3648,8 @@ Reading detail: sky130A_mr.drc:980: m1.1
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met1 (68/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3021,6 +3685,8 @@ Reading detail: sky130A_mr.drc:985: m1.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met1 (68/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3029,34 +3695,53 @@ Interpretation: KLayout checks 0.14 um only between non-huge edges
 (981-983); edges of huge (>3 um) met1 are checked at 0.28 um by m1.3ab,
 stricter. Notches included in both.
 
-### m1.3b
+### m1.3a
 
-Entry: p038-m1_dotdash.csv:6.
+Entry: p038-m1_dotdash.csv:5.
 
-> Min. spacing of huge_met1 to metal1 excluding features checked by m1.3a
+> Min. spacing of features attached to or extending from huge_met1 for a
+> distance of up to 0.280 µm to metal1 (rule not checked over non-huge
+> met1 features)
 
-Source: p038-m1_dotdash.csv, CSV record 6.
+Source: p038-m1_dotdash.csv, CSV record 5.
 
 Published figure: 0.280 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Deck magic_drc: full.
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Manual scope beyond the PDK halo, including
+exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
+PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
+with the PDK decks.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: checks spacing only among met1 lying
+within 0.28 um of huge met1 (as errors.csv r790 does); met1 0.28 um or
+more from the huge metal but closer than 0.28 um to an attached feature is
+outside the halo
 
 - Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
 sky130A/libs.tech/magic/sky130A.tech:4613.
 
-- Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4615.
+- Output: Spacing of metal1 features attached to and within 0.28um of
+large metal1 < %d (met1.3a). Source:
+sky130A/libs.tech/magic/sky130A.tech:4622.
+
+Reading detail: sky130A.tech:4622: Spacing of metal1 features attached to
+and within 0.28um of large metal1 < %d (met1.3a)
+
+Reading detail: sky130A.tech:1784: templayer m1_large_halo (m1_huge grown
+0.28, minus m1_huge, and allm1; m1_huge = opening by 3.0 um at 1780)
 
 Reading detail: sky130A.tech:4613: Metal1 > 3um spacing to unrelated m1 <
 %d (met1.3b)
 
-Reading detail: sky130A.tech:4615: Metal1 > 3um spacing to unrelated m1 <
-%d (met1.3b)
-
-Deck klayout_drc: full.
+Deck klayout_drc: partial. Its limits: only huge edges to any edge
+(separation) and huge to huge; two features both attached to huge met1
+(e.g. the U-notch between two stubs) are held only to m1.2's 0.14 um
 
 - Output: m1.3ab. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:993.
@@ -3066,14 +3751,26 @@ Reading detail: sky130A_mr.drc:990: m1.3ab
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:32.
+
+Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Reading detail: Fixture method OwnTest.test_m1_3a in sky130A/own_test.py.
+
 Layers involved: met1 (68/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Magic: widespacing above 3.005 um wide, 0.28 um. KLayout:
-huge = m1 sized -1.5/+1.5 (square_limit, so an exact 3 um opening),
-separation to non-huge edges and space among huge edges at 0.28 um; output
-named m1.3ab.
+Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Upstream findings: sky-gap-m1-3a-halo, sky-huge-exact-threshold.
 
 ### m1.4
 
@@ -3112,6 +3809,8 @@ Reading detail: sky130A_mr.drc:1010: m1.4
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: mcon (67/44), met1 (68/20).
 
@@ -3157,6 +3856,8 @@ Reading detail: sky130A_mr.drc:1048: m1.5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: mcon (67/44), met1 (68/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3196,6 +3897,8 @@ Reading detail: sky130A_mr.drc:1035: m1.6
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met1 (68/20).
 
@@ -3237,6 +3940,8 @@ Reading detail: sky130A_mr.drc:1037: m1.7
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met1 (68/20).
 
@@ -3298,6 +4003,8 @@ Reading detail: sky130A_mr.drc:1084: via.1a_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: areaid.mt (81/10), via (68/44).
 
 Areas involved: areaid.mt.
@@ -3345,6 +4052,8 @@ Reading detail: sky130A_mr.drc:1089: via.2
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: via (68/44).
 
@@ -3399,6 +4108,8 @@ Reading detail: sky130A_mr.drc:1084: via.1a_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: via (68/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3447,6 +4158,8 @@ Reading detail: sky130A_mr.drc:1113: via.4a_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met1 (68/20), via (68/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3487,6 +4200,8 @@ Reading detail: sky130A_mr.drc:1119: via.5a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met1 (68/20), via (68/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3525,6 +4240,8 @@ Reading detail: sky130A_mr.drc:1137: m2.1
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met2 (69/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3558,6 +4275,8 @@ Reading detail: sky130A_mr.drc:1144: m2.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met2 (69/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3565,34 +4284,52 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 Interpretation: As m1.2: KLayout's 0.14 um covers non-huge edges; huge
 edges are held to 0.28 um.
 
-### m2.3b
+### m2.3a
 
-Entry: p040-m2_dotdash.csv:6.
+Entry: p040-m2_dotdash.csv:5.
 
-> Min. spacing of huge_met2 to metal2 excluding features checked by m2.3a
+> Min. spacing of features attached to or extending from huge_met2 for a
+> distance of up to 0.280 µm to metal2 (rule not checked over non-huge
+> met2 features)
 
-Source: p040-m2_dotdash.csv, CSV record 6.
+Source: p040-m2_dotdash.csv, CSV record 5.
 
 Published figure: 0.280 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Deck magic_drc: full.
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Manual scope beyond the PDK halo, including
+exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
+PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
+with the PDK decks.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: checks spacing only among met2 within
+0.28 um of huge met2 (as r820); met2 0.28 um or more from the huge metal
+but closer than 0.28 um to an attached feature is outside the halo
 
 - Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
 sky130A/libs.tech/magic/sky130A.tech:4651.
 
-- Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4653.
+- Output: Spacing of metal2 features attached to and within 0.28um of
+large metal2 < %d (met2.3a). Source:
+sky130A/libs.tech/magic/sky130A.tech:4660.
+
+Reading detail: sky130A.tech:4660: Spacing of metal2 features attached to
+and within 0.28um of large metal2 < %d (met2.3a)
+
+Reading detail: sky130A.tech:1793: templayer m2_large_halo (m2_huge grown
+0.28, minus m2_huge, and allm2; m2_huge at 1789)
 
 Reading detail: sky130A.tech:4651: Metal2 > 3um spacing to unrelated m2 <
 %d (met2.3b)
 
-Reading detail: sky130A.tech:4653: Metal2 > 3um spacing to unrelated m2 <
-%d (met2.3b)
-
-Deck klayout_drc: full.
+Deck klayout_drc: partial. Its limits: only huge edges to any edge and
+huge to huge; spacing between features attached to huge met2 is held only
+to m2.2's 0.14 um
 
 - Output: m2.3ab. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1152.
@@ -3602,9 +4339,26 @@ Reading detail: sky130A_mr.drc:1149: m2.3ab
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:34.
+
+Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Reading detail: Fixture method OwnTest.test_m2_3a in sky130A/own_test.py.
+
 Layers involved: met2 (69/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Upstream findings: sky-gap-m2-3a-halo, sky-huge-exact-threshold.
 
 ### m2.4
 
@@ -3649,6 +4403,8 @@ Reading detail: sky130A_mr.drc:1170: m2.4_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met2 (69/20), via (68/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3688,6 +4444,8 @@ Reading detail: sky130A_mr.drc:1178: m2.5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met2 (69/20), via (68/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3723,6 +4481,8 @@ Reading detail: sky130A_mr.drc:1154: m2.6
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met2 (69/20).
 
@@ -3764,6 +4524,8 @@ Reading detail: sky130A_mr.drc:1155: m2.7
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met2 (69/20).
 
@@ -3821,6 +4583,8 @@ Reading detail: sky130A_mr.drc:1209: via2.1a_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: areaid.mt (81/10), via2 (69/44).
 
 Areas involved: areaid.mt.
@@ -3867,6 +4631,8 @@ Reading detail: sky130A_mr.drc:1213: via2.2
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: via2 (69/44).
 
@@ -3922,6 +4688,8 @@ Reading detail: sky130A_mr.drc:1209: via2.1a_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: via2 (69/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -3973,6 +4741,8 @@ Reading detail: sky130A_mr.drc:1237: via2.4_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met2 (69/20), via2 (69/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4009,6 +4779,8 @@ Reading detail: sky130A_mr.drc:1239: via2.5
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met2 (69/20), via2 (69/44).
 
@@ -4050,6 +4822,8 @@ Reading detail: sky130A_mr.drc:1253: m3.1
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met3 (70/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4089,6 +4863,8 @@ at 0.4)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met3 (70/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4096,49 +4872,81 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 Interpretation: KLayout splits met3 edges into huge and non-huge; every
 pair is checked at 0.3 or, with a huge edge, 0.4.
 
-### m3.3d
+### m3.3c
 
-Entry: p042-m3_dotdash.csv:8.
+Entry: p042-m3_dotdash.csv:7.
 
-> Min. spacing of huge_met3 to metal3 excluding features checked by m3.3a
+> Min. spacing of features attached to or extending from huge_met3 for a
+> distance of up to 0.400 µm to metal3 (rule not checked over non-huge
+> met3 features)
 
-Source: p042-m3_dotdash.csv, CSV record 8.
+Source: p042-m3_dotdash.csv, CSV record 7.
 
 Published figure: 0.400 µm.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Confidence: the huge threshold's boundary, see note
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Manual scope beyond the PDK halo, including
+exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
+PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
+with the PDK decks.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_test.py.
 
-- Output: Metal3 > 3um spacing to unrelated m3 < %d (met3.3d). Source:
-sky130A/libs.tech/magic/sky130A.tech:4689.
+Deck magic_drc: partial. Its limits: checks the halo (met3 within 0.4 um
+of huge met3) only against itself, as errors.csv r866 describes ('huge
+met3+nearby met3'); an attached feature's first 0.4 um against met3 that
+lies farther than 0.4 um from the huge shape (diagonal cases) is held only
+at m3.2's 0.3
 
-Reading detail: sky130A.tech:4689: Metal3 > 3um spacing to unrelated m3 <
-%d (met3.3d)
+- Output: Spacing of metal3 features attached to and within 0.40um of
+large metal3 < %d (met3.3c). Source:
+sky130A/libs.tech/magic/sky130A.tech:4694.
 
-Deck klayout_drc: full.
+Reading detail: sky130A.tech:4694: Spacing of metal3 features attached to
+and within 0.40um of large metal3 < %d (met3.3c)
+
+Reading detail: sky130A.tech:1802: templayer m3_large_halo = met3 within
+0.4 um of m3_huge (1798: met3 opened by 1.5 um), less m3_huge
+
+Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
+on the huge shape; attached features are non-huge edges, checked at m3.2's
+0.3 (two arms of a huge plate 0.35 um apart pass)
+
+- Output: m3.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1259.
 
 - Output: m3.3cd. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1267.
+
+Reading detail: sky130A_mr.drc:1255: huge_m3 = met3 opened by 1.5 um
 
 Reading detail: sky130A_mr.drc:1267: m3.3cd
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:36.
+
+Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Reading detail: Fixture method OwnTest.test_m3_3c in sky130A/own_test.py.
+
 Layers involved: met3 (70/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Both decks take huge metal as metal containing a square
-wider than 3 um (KLayout opens by 1.5 um; Magic's widespacing triggers at
-3.005 um and its m*_huge templayer opens by 1.5 um). The manual's
-assumptions (07-other.csv) give huge metal 'min. W and L 3', so a strap
-exactly 3.000 um wide is huge to the manual, if read as >= 3, but to
-neither deck.
+Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Upstream findings: sky-gap-m3-3c-halo, sky-huge-exact-threshold.
 
 ### m3.4
 
@@ -4179,6 +4987,8 @@ Reading detail: sky130A_mr.drc:1279: m3.4_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met3 (70/20), via2 (69/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4215,6 +5025,8 @@ Reading detail: sky130A_mr.drc:1281: m3.6
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met3 (70/20).
 
@@ -4275,6 +5087,8 @@ Reading detail: sky130A_mr.drc:1310: via3.1_b
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: via3 (70/44).
 
@@ -4337,6 +5151,8 @@ Reading detail: sky130A_mr.drc:1312: via3.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: via3 (70/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4384,6 +5200,8 @@ Reading detail: sky130A_mr.drc:1310: via3.1_b
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: via3 (70/44).
 
@@ -4454,6 +5272,8 @@ Reading detail: sky130A_mr.drc:1320: via3.4_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met3 (70/20), via3 (70/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4496,6 +5316,8 @@ Reading detail: sky130A_mr.drc:1331: via3.5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met3 (70/20), via3 (70/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4531,6 +5353,8 @@ Reading detail: sky130A_mr.drc:1339: m4.1
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met4 (71/20).
 
@@ -4570,6 +5394,8 @@ at 0.4)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met4 (71/20).
 
@@ -4624,6 +5450,8 @@ Reading detail: sky130A_mr.drc:1367: m4.3_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met4 (71/20), via3 (70/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4660,53 +5488,84 @@ Reading detail: sky130A_mr.drc:1350: m4.4a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met4 (71/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-### m4.5b
+### m4.5a
 
-Entry: p044-m4_dotdash.csv:9.
+Entry: p044-m4_dotdash.csv:8.
 
-> Min. spacing of huge_met4 to metal4 excluding features checked by m4.5a
+> Min. spacing of features attached to or extending from huge_met4 for a
+> distance of up to 0.400 µm to metal4 (rule not checked over non-huge
+> met4 features)
 
-Source: p044-m4_dotdash.csv, CSV record 9.
+Source: p044-m4_dotdash.csv, CSV record 8.
 
 Published figure: 0.400 µm.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Confidence: the huge threshold's boundary, see note
+Confidence: Source reading with breaking, meeting and context fixtures
+through all configured decks. Manual scope beyond the PDK halo, including
+exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
+PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
+with the PDK decks.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_test.py.
 
-- Output: Metal4 > 3um spacing to unrelated m4 < %d (met4.5b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4725.
+Deck magic_drc: partial. Its limits: checks the halo only against itself,
+as errors.csv r884 describes; an attached feature's first 0.4 um against
+met4 farther than 0.4 um from the huge shape is held only at m4.2's 0.3
 
-Reading detail: sky130A.tech:4725: Metal4 > 3um spacing to unrelated m4 <
-%d (met4.5b)
+- Output: Spacing of metal4 features attached to and within 0.40um of
+large metal4 < %d (met4.5a). Source:
+sky130A/libs.tech/magic/sky130A.tech:4730.
 
-Deck klayout_drc: full.
+Reading detail: sky130A.tech:4730: Spacing of metal4 features attached to
+and within 0.40um of large metal4 < %d (met4.5a)
+
+Reading detail: sky130A.tech:1811: templayer m4_large_halo = met4 within
+0.4 um of m4_huge (1807: met4 opened by 1.5 um), less m4_huge
+
+Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
+on the huge shape; attached features are checked at m4.2's 0.3
+
+- Output: m4.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1345.
 
 - Output: m4.5ab. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1355.
+
+Reading detail: sky130A_mr.drc:1341: huge_m4 = met4 opened by 1.5 um
 
 Reading detail: sky130A_mr.drc:1355: m4.5ab
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
+check the complementary cases named above.
+
+- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:38.
+
+Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Reading detail: Fixture method OwnTest.test_m4_5a in sky130A/own_test.py.
+
 Layers involved: met4 (71/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Both decks take huge metal as metal containing a square
-wider than 3 um (KLayout opens by 1.5 um; Magic's widespacing triggers at
-3.005 um and its m*_huge templayer opens by 1.5 um). The manual's
-assumptions (07-other.csv) give huge metal 'min. W and L 3', so a strap
-exactly 3.000 um wide is huge to the manual, if read as >= 3, but to
-neither deck.
+Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
+um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
+pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
+
+Upstream findings: sky-gap-m4-5a-halo, sky-huge-exact-threshold.
 
 ### m5.1
 
@@ -4736,6 +5595,8 @@ Reading detail: sky130A_mr.drc:1427: m5.1
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met5 (72/20).
 
@@ -4769,6 +5630,8 @@ Reading detail: sky130A_mr.drc:1429: m5.2
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met5 (72/20).
 
@@ -4812,6 +5675,8 @@ Reading detail: sky130A_mr.drc:1435: m5.3_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: met5 (72/20), via4 (71/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4848,6 +5713,8 @@ Reading detail: sky130A_mr.drc:1442: m5.4
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met5 (72/20).
 
@@ -4905,6 +5772,8 @@ Reading detail: sky130A_mr.drc:1394: via4.1_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: via4 (71/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4953,6 +5822,8 @@ Reading detail: sky130A_mr.drc:1401: via4.2
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: via4 (71/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -4999,6 +5870,8 @@ Reading detail: sky130A_mr.drc:1394: via4.1_b
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Layers involved: via4 (71/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
@@ -5042,6 +5915,8 @@ Reading detail: sky130A_mr.drc:1422: via4.4_a
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Layers involved: met4 (71/20), via4 (71/44).
 
@@ -5091,6 +5966,8 @@ Deck klayout_drc: none. Its limits: No device recognition or W/L check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond min
 W 0.42 / min L 0.15
@@ -5275,6 +6152,8 @@ nsdm, psdm, licon, li, mcon, m1-m5, via-via4
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured grid checks miss these
 published GDS purposes: LVS prune (84/44), areaid.cd (81/52), areaid.ce
@@ -5503,6 +6382,8 @@ via.1a, via2.1a (non_rectangles)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case resistor_cuts (not_coded): Non-Manhattan licon1 (66/44) inside
 precision resistors is exempted from KLayout cut-rectangle checks. Magic
 reconstructs the cuts and has no direct angle check on licon1, mcon
@@ -5563,6 +6444,8 @@ Reading detail: sky130A_mr.drc:1575, 1581: via3_angle, via4_angle
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case module_cut_angles (not_coded): Non-Manhattan via3 (70/44) or via4
 (71/44) in areaid.mt (81/10) can evade these rectangle/angle outputs.
 moduleCut.1 rejects the area marker separately; it is not a check of cut
@@ -5606,6 +6489,8 @@ with_angle(0..45))
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The corner-based check selects
 areaid.en AND uhvi; it does not check all edge directions.
@@ -5810,6 +6695,8 @@ m1-m5
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Non-45-degree edges with no sharp
 corner can pass on nwell (64/20), nsdm (93/44), psdm (94/20), npc (95/20)
@@ -6087,6 +6974,8 @@ m1-m5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Non-45-degree edges with no sharp
 corner can pass on nwell (64/20), nsdm (93/44), psdm (94/20), npc (95/20)
 and rpm (86/20). Poly resistor-purpose geometry (66/13) has no direct
@@ -6199,6 +7088,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case net_membership (not_coded): The configured check uses one spacing
 figure without deriving whether nwell and deep nwell belong to the same
 net or different nets. This membership can be derived from GDS
@@ -6242,6 +7133,8 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): A tap butted to a same-doped diff
 
 Layers involved: diff (65/20), tap (65/44).
@@ -6283,6 +7176,8 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): A tap between two same-doped diffs
 
 Layers involved: diff (65/20), tap (65/44).
@@ -6318,6 +7213,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Same-doped diff/tap abutments
 
@@ -6360,6 +7257,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Offsets from 0.125 um to under 0.13
 um, and same-doped abutments
@@ -6409,6 +7308,8 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): p+ diff entirely outside nwell (Magic
 reads it as a p-tap)
 
@@ -6427,74 +7328,6 @@ spacing to N-well (diff/tap.11)" (sky130A.tech:4246): its source/drain
 read as p-tap touch the generated nwell.
 
 Upstream findings: sky-magic-undefined-pfetexpand.
-
-#### poly.9
-
-Entry: p028-poly_dotdash.csv:13.
-
-> Poly resistor spacing to poly or spacing (no overlap) to diff/tap
-
-Source: p028-poly_dotdash.csv, CSV record 13.
-
-Published figure: 0.480 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: reads the manual's 'poly' as including other resistors' poly,
-as the PDK generator's 0.48 res_spacing suggests
-
-Deck magic_drc: partial. Its limits: Between one precision resistor
-(xhrpoly/xpc) and another Magic holds only 0.21 um (4352): '*poly'
-excludes xhrpoly and xpc. The PDK's own res_high_po generator spaces
-resistors 0.48 apart (res_spacing, sky130A.tcl:4075)
-
-- Output: Distance between precision resistors < %d (poly.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4352.
-
-- Output: xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9).
-Source: sky130A/libs.tech/magic/sky130A.tech:4842.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4845.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4848.
-
-- Output: Poly resistor spacing to diffusion < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4854.
-
-Reading detail: sky130A.tech:4842: xhrpoly/uhrpoly resistor spacing to
-diffusion < %d (poly.9)
-
-Reading detail: sky130A.tech:4845: Poly resistor spacing to poly < %d
-(poly.9)
-
-Reading detail: sky130A.tech:4848: Poly resistor spacing to poly < %d
-(poly.9)
-
-Reading detail: sky130A.tech:4854: Poly resistor spacing to diffusion < %d
-(poly.9)
-
-Reading detail: sky130A.tech:4352: Distance between precision resistors <
-%d (poly.2) [0.21]
-
-Deck klayout_drc: none. Its limits: No poly-resistor checks
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): A precision resistor to another
-precision resistor's poly is held only at 0.21 um, not 0.48
-
-Layers involved: diff (65/20), poly (66/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Magic measures from body and heads (xpc), and overlap with
-diff/tap is touching_illegal; elsewhere it is full
-
-Upstream findings: sky-magic-resistor-space.
 
 #### rpm.1b
 
@@ -6524,6 +7357,8 @@ Deck klayout_drc: none. Its limits: No resistor width check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The maximum (width exactly 0.35 um)
 isn't checked
 
@@ -6535,44 +7370,6 @@ Device classes involved: sky130_fd_pr__res_high_po_0p35.
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Upstream findings: sky-magic-rpm-name.
-
-#### rpm.6
-
-Entry: p029-rpm_dotdash.csv:17.
-
-> Min spacing, no overlap, of rpm and nsdm
-
-Source: p029-rpm_dotdash.csv, CSV record 17.
-
-Published figure: 0.200 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: templayers traced, not run
-
-Deck magic_drc: partial. Its limits: Checks N+ diffusion and taps within
-0.325 um of RPM (rpm_nsd_check, sky130A.tech:1753: rpm.6's 0.2 plus nsdm's
-0.125 enclosure of N+ diff), not the drawn nsdm: nsdm nearer than 0.2 to
-RPM, or over it, passes when its diffusion is farther
-
-- Output: Distance from precision resistor to N+ diffusion < 0.525um
-(rpm.3 + rpm.6 + nsd.5a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4371.
-
-Reading detail: sky130A.tech:4371: Distance from precision resistor to N+
-diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Drawn nsdm to rpm spacing and overlap
-
-Layers involved: nsdm (93/44), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 #### rpm.9
 
@@ -6601,47 +7398,12 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Drawn hvntm unchecked
 
 Layers involved: hvntm (125/20), poly (66/20), poly:res (66/13), psdm
 (94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.8
-
-Entry: p032-n_psd_dotdash.csv:9.
-
-> Nsdm and psdm cannot overlap diff/tap regions of opposite doping
-
-Source: p032-n_psd_dotdash.csv, CSV record 9.
-
-Published flags: DE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: the vanishing diff follows from the cifinput recipes
-
-Deck magic_drc: none. Its limits: a diff under both implants matches no
-reader recipe and vanishes (no DRC on it); a tap under both is read as a
-p-tap
-
-Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
-over tap
-
-- Output: nsdm_psdm_overlap. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
-
-Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
-over active')
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): nsdm and psdm both over a tap
-
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
@@ -6685,6 +7447,8 @@ Deck klayout_drc: none. Its limits: no implant-coverage check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Diff inside nwell, and tap, not
 covered by its implant
 
@@ -6725,6 +7489,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): A licon with no li over it, or no
 poly/diff/tap under it, passes both decks
 
@@ -6732,49 +7498,6 @@ Layers involved: diff (65/20), li1 (67/20), licon1 (66/44), poly (66/20),
 tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### licon.9
-
-Entry: p034-licon_dotdash.csv:18.
-
-> Spacing, no overlap, between poly_licon and psdm; In
-> SKY130DIA/SKY130TMA/SKY130PIR-10 flows, the rule is checked only between
-> (poly_licon outside rpm) and psdm
-
-Source: p034-licon_dotdash.csv, CSV record 18.
-
-Published figure: 0.110 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Checks P+ diffusion 0.235 from the
-poly contact (0.11 plus psdm's 0.125 enclosure of P+ diff), not the drawn
-psdm, which Magic doesn't read as a layer: psdm over or within 0.11 of a
-poly licon passes when its diffusion is farther
-
-- Output: poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4471.
-
-Reading detail: sky130A.tech:4471: poly contact spacing to P-diffusion <
-%d (licon.9 + psdm.5a) [0.235]
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Drawn psdm to poly licon spacing and
-overlap
-
-Layers involved: licon1 (66/44), poly (66/20), psdm (94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv checks only poly licons outside rpm (r746,
-r747), so licons in resistor heads are exempt
 
 #### licon.18
 
@@ -6803,6 +7526,8 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:788.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): NPC enclosure of poly licons outside
 areaid.ce (81/2) is not checked. The core-only licon.6 outputs do not
@@ -6850,6 +7575,8 @@ Reading detail: sky130A_mr.drc:826: capm.3
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Capm with no met3 under it is
 unchecked
 
@@ -6868,45 +7595,40 @@ reads one physical line at a time
 
 Upstream findings: sky-klayout-mim-enclosures.
 
-#### m1.3a
+#### m1.3b
 
-Entry: p038-m1_dotdash.csv:5.
+Entry: p038-m1_dotdash.csv:6.
 
-> Min. spacing of features attached to or extending from huge_met1 for a
-> distance of up to 0.280 µm to metal1 (rule not checked over non-huge
-> met1 features)
+> Min. spacing of huge_met1 to metal1 excluding features checked by m1.3a
 
-Source: p038-m1_dotdash.csv, CSV record 5.
+Source: p038-m1_dotdash.csv, CSV record 6.
 
 Published figure: 0.280 µm.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: checks spacing only among met1 lying
-within 0.28 um of huge met1 (as errors.csv r790 does); met1 0.28 um or
-more from the huge metal but closer than 0.28 um to an attached feature is
-outside the halo
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
+
+Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
+exactly 3.000 um, which the manual minimum W and L 3 is read as including.
 
 - Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
 sky130A/libs.tech/magic/sky130A.tech:4613.
 
-- Output: Spacing of metal1 features attached to and within 0.28um of
-large metal1 < %d (met1.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4622.
-
-Reading detail: sky130A.tech:4622: Spacing of metal1 features attached to
-and within 0.28um of large metal1 < %d (met1.3a)
-
-Reading detail: sky130A.tech:1784: templayer m1_large_halo (m1_huge grown
-0.28, minus m1_huge, and allm1; m1_huge = opening by 3.0 um at 1780)
+- Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
+sky130A/libs.tech/magic/sky130A.tech:4615.
 
 Reading detail: sky130A.tech:4613: Metal1 > 3um spacing to unrelated m1 <
 %d (met1.3b)
 
-Deck klayout_drc: partial. Its limits: only huge edges to any edge
-(separation) and huge to huge; two features both attached to huge met1
-(e.g. the U-notch between two stubs) are held only to m1.2's 0.14 um
+Reading detail: sky130A.tech:4615: Metal1 > 3um spacing to unrelated m1 <
+%d (met1.3b)
+
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
 
 - Output: m1.3ab. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:993.
@@ -6916,20 +7638,22 @@ Reading detail: sky130A_mr.drc:990: m1.3ab
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Case remaining_geometry (not_coded): met1 at 0.28 um or more from the huge
-metal but under 0.28 um from the attached part of a feature is held only
-to 0.14 um (the manual's 'to metal1' covers it; SkyWater's r790, spacing
-among huge+nearby met1, doesn't either)
+Deck own: none.
+
+Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
+minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
+boundary; the own deck fills the attached-feature rule only, not direct
+huge-boundary spacing.
 
 Layers involved: met1 (68/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Magic's halo rule covers r790 as SkyWater splits it
-(stub-to-stub within 0.28 um, which KLayout misses); together they miss
-only the case in gap. KLayout names it m1.3ab, merged with m1.3b.
-Interpretation of 'attached ... for a distance up to 0.28 um' is the
-medium part.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
+
+Upstream findings: sky-huge-exact-threshold.
 
 #### m1.4a
 
@@ -6968,6 +7692,8 @@ Reading detail: sky130A_mr.drc:1030: m1.4a_a
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): not coded m1.4a_a is
 in_cell6_m1.not(m1), met1 minus met1, always empty: the must-be-enclosed
 check (r794) is vacuous
@@ -6981,44 +7707,40 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Upstream findings: sky-klayout-m1-dead-code.
 
-#### m2.3a
+#### m2.3b
 
-Entry: p040-m2_dotdash.csv:5.
+Entry: p040-m2_dotdash.csv:6.
 
-> Min. spacing of features attached to or extending from huge_met2 for a
-> distance of up to 0.280 µm to metal2 (rule not checked over non-huge
-> met2 features)
+> Min. spacing of huge_met2 to metal2 excluding features checked by m2.3a
 
-Source: p040-m2_dotdash.csv, CSV record 5.
+Source: p040-m2_dotdash.csv, CSV record 6.
 
 Published figure: 0.280 µm.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: checks spacing only among met2 within
-0.28 um of huge met2 (as r820); met2 0.28 um or more from the huge metal
-but closer than 0.28 um to an attached feature is outside the halo
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
+
+Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
+exactly 3.000 um, which the manual minimum W and L 3 is read as including.
 
 - Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
 sky130A/libs.tech/magic/sky130A.tech:4651.
 
-- Output: Spacing of metal2 features attached to and within 0.28um of
-large metal2 < %d (met2.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4660.
-
-Reading detail: sky130A.tech:4660: Spacing of metal2 features attached to
-and within 0.28um of large metal2 < %d (met2.3a)
-
-Reading detail: sky130A.tech:1793: templayer m2_large_halo (m2_huge grown
-0.28, minus m2_huge, and allm2; m2_huge at 1789)
+- Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
+sky130A/libs.tech/magic/sky130A.tech:4653.
 
 Reading detail: sky130A.tech:4651: Metal2 > 3um spacing to unrelated m2 <
 %d (met2.3b)
 
-Deck klayout_drc: partial. Its limits: only huge edges to any edge and
-huge to huge; spacing between features attached to huge met2 is held only
-to m2.2's 0.14 um
+Reading detail: sky130A.tech:4653: Metal2 > 3um spacing to unrelated m2 <
+%d (met2.3b)
+
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
 
 - Output: m2.3ab. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1152.
@@ -7028,142 +7750,130 @@ Reading detail: sky130A_mr.drc:1149: m2.3ab
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Case remaining_geometry (not_coded): met2 at 0.28 um or more from the huge
-metal but under 0.28 um from the attached part of a feature is held only
-to 0.14 um (the manual's text covers it; r820 doesn't either)
+Deck own: none.
+
+Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
+minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
+boundary; the own deck fills the attached-feature rule only, not direct
+huge-boundary spacing.
 
 Layers involved: met2 (69/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Same structure as m1.3a.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
 
-#### m3.3c
+Upstream findings: sky-huge-exact-threshold.
 
-Entry: p042-m3_dotdash.csv:7.
+#### m3.3d
 
-> Min. spacing of features attached to or extending from huge_met3 for a
-> distance of up to 0.400 µm to metal3 (rule not checked over non-huge
-> met3 features)
+Entry: p042-m3_dotdash.csv:8.
 
-Source: p042-m3_dotdash.csv, CSV record 7.
+> Min. spacing of huge_met3 to metal3 excluding features checked by m3.3a
+
+Source: p042-m3_dotdash.csv, CSV record 8.
 
 Published figure: 0.400 µm.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Confidence: halo templayer traced; the manual's text ('to metal3') is
-broader than errors.csv's check
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
 
-Deck magic_drc: partial. Its limits: checks the halo (met3 within 0.4 um
-of huge met3) only against itself, as errors.csv r866 describes ('huge
-met3+nearby met3'); an attached feature's first 0.4 um against met3 that
-lies farther than 0.4 um from the huge shape (diagonal cases) is held only
-at m3.2's 0.3
+Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
+exactly 3.000 um, which the manual minimum W and L 3 is read as including.
 
-- Output: Spacing of metal3 features attached to and within 0.40um of
-large metal3 < %d (met3.3c). Source:
-sky130A/libs.tech/magic/sky130A.tech:4694.
+- Output: Metal3 > 3um spacing to unrelated m3 < %d (met3.3d). Source:
+sky130A/libs.tech/magic/sky130A.tech:4689.
 
-Reading detail: sky130A.tech:4694: Spacing of metal3 features attached to
-and within 0.40um of large metal3 < %d (met3.3c)
+Reading detail: sky130A.tech:4689: Metal3 > 3um spacing to unrelated m3 <
+%d (met3.3d)
 
-Reading detail: sky130A.tech:1802: templayer m3_large_halo = met3 within
-0.4 um of m3_huge (1798: met3 opened by 1.5 um), less m3_huge
-
-Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
-on the huge shape; attached features are non-huge edges, checked at m3.2's
-0.3 (two arms of a huge plate 0.35 um apart pass)
-
-- Output: m3.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1259.
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
 
 - Output: m3.3cd. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1267.
-
-Reading detail: sky130A_mr.drc:1255: huge_m3 = met3 opened by 1.5 um
 
 Reading detail: sky130A_mr.drc:1267: m3.3cd
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Case remaining_geometry (not_coded): an attached feature's first 0.4 um
-against met3 more than 0.4 um from the huge shape (corner/diagonal cases),
-held at 0.3 only; errors.csv r866 has the same scope as Magic
+Deck own: none.
+
+Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
+minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
+boundary; the own deck fills the attached-feature rule only, not direct
+huge-boundary spacing.
 
 Layers involved: met3 (70/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Both decks take huge metal as metal containing a square
-wider than 3 um (KLayout opens by 1.5 um; Magic's widespacing triggers at
-3.005 um and its m*_huge templayer opens by 1.5 um). The manual's
-assumptions (07-other.csv) give huge metal 'min. W and L 3', so a strap
-exactly 3.000 um wide is huge to the manual, if read as >= 3, but to
-neither deck.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
 
-#### m4.5a
+Upstream findings: sky-huge-exact-threshold.
 
-Entry: p044-m4_dotdash.csv:8.
+#### m4.5b
 
-> Min. spacing of features attached to or extending from huge_met4 for a
-> distance of up to 0.400 µm to metal4 (rule not checked over non-huge
-> met4 features)
+Entry: p044-m4_dotdash.csv:9.
 
-Source: p044-m4_dotdash.csv, CSV record 8.
+> Min. spacing of huge_met4 to metal4 excluding features checked by m4.5a
+
+Source: p044-m4_dotdash.csv, CSV record 9.
 
 Published figure: 0.400 µm.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Confidence: halo templayer traced; the manual's text is broader than
-errors.csv's check
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
 
-Deck magic_drc: partial. Its limits: checks the halo only against itself,
-as errors.csv r884 describes; an attached feature's first 0.4 um against
-met4 farther than 0.4 um from the huge shape is held only at m4.2's 0.3
+Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
+exactly 3.000 um, which the manual minimum W and L 3 is read as including.
 
-- Output: Spacing of metal4 features attached to and within 0.40um of
-large metal4 < %d (met4.5a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4730.
+- Output: Metal4 > 3um spacing to unrelated m4 < %d (met4.5b). Source:
+sky130A/libs.tech/magic/sky130A.tech:4725.
 
-Reading detail: sky130A.tech:4730: Spacing of metal4 features attached to
-and within 0.40um of large metal4 < %d (met4.5a)
+Reading detail: sky130A.tech:4725: Metal4 > 3um spacing to unrelated m4 <
+%d (met4.5b)
 
-Reading detail: sky130A.tech:1811: templayer m4_large_halo = met4 within
-0.4 um of m4_huge (1807: met4 opened by 1.5 um), less m4_huge
-
-Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
-on the huge shape; attached features are checked at m4.2's 0.3
-
-- Output: m4.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1345.
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
 
 - Output: m4.5ab. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1355.
-
-Reading detail: sky130A_mr.drc:1341: huge_m4 = met4 opened by 1.5 um
 
 Reading detail: sky130A_mr.drc:1355: m4.5ab
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Case remaining_geometry (not_coded): an attached feature's first 0.4 um
-against met4 more than 0.4 um from the huge shape (corner/diagonal cases),
-held at 0.3 only; errors.csv r884 has the same scope as Magic
+Deck own: none.
+
+Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
+minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
+boundary; the own deck fills the attached-feature rule only, not direct
+huge-boundary spacing.
 
 Layers involved: met4 (71/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Both decks take huge metal as metal containing a square
-wider than 3 um (KLayout opens by 1.5 um; Magic's widespacing triggers at
-3.005 um and its m*_huge templayer opens by 1.5 um). The manual's
-assumptions (07-other.csv) give huge metal 'min. W and L 3', so a strap
-exactly 3.000 um wide is huge to the manual, if read as >= 3, but to
-neither deck.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
+
+Upstream findings: sky-huge-exact-threshold.
 
 ## none
 
@@ -7188,6 +7898,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case operating_data (not_geometric): The rule needs operating current or
 other electrical data absent from GDS.
@@ -7221,6 +7933,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7252,6 +7966,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7281,6 +7997,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -7314,6 +8032,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7344,6 +8064,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7372,6 +8094,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7398,6 +8122,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -7426,6 +8152,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7452,6 +8180,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -7484,6 +8214,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7513,6 +8245,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7541,6 +8275,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -7567,6 +8303,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -7599,6 +8337,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
@@ -7633,6 +8373,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
@@ -7660,6 +8402,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: EXEMPT.
@@ -7692,6 +8436,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
 
@@ -7722,6 +8468,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
@@ -7756,6 +8504,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
 
@@ -7782,6 +8532,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
@@ -7812,6 +8564,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
@@ -7840,6 +8594,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
@@ -7870,6 +8626,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): not coded Published flags: RR, AL.
 
 Layers involved: met1 (68/20).
@@ -7899,6 +8657,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): not coded Published flags: A, AL.
 
 Layers involved: met1 (68/20).
@@ -7926,6 +8686,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: A, AL.
 
@@ -7956,6 +8718,8 @@ is a different check and is off
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): not coded not coded; FLOATING_MET's
 m2.x (1159) is a different check and is off Published flags: RR.
@@ -7989,6 +8753,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): not coded Published flags: RR.
 
 Layers involved: met2 (69/20).
@@ -8018,6 +8784,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): not coded Published flags: A.
 
 Layers involved: met2 (69/20).
@@ -8046,6 +8814,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): not coded Published flags: A.
 
 Layers involved: met2 (69/20).
@@ -8073,6 +8843,8 @@ Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: RR.
 
@@ -8103,6 +8875,8 @@ Deck klayout_drc: none. Its limits: no density check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): no density check Published flags: A.
 
 Layers involved: met3 (70/20).
@@ -8131,6 +8905,8 @@ Deck klayout_drc: none. Its limits: no density check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): no density check Published flags: A.
 
 Layers involved: met3 (70/20).
@@ -8158,6 +8934,8 @@ Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: RR.
 
@@ -8188,6 +8966,8 @@ Deck klayout_drc: none. Its limits: no density check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case published_guidance (flagged): no density check Published flags: A.
 
 Layers involved: met4 (71/20).
@@ -8215,6 +8995,8 @@ Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
@@ -8246,6 +9028,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case connectivity (other_check): This is a connectivity or
 device-recognition requirement for LVS or ERC; these DRC decks do not
 check it.
@@ -8276,6 +9060,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case connectivity (other_check): This is a connectivity or
 device-recognition requirement for LVS or ERC; these DRC decks do not
 check it.
@@ -8304,6 +9090,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case connectivity (other_check): This is a connectivity or
 device-recognition requirement for LVS or ERC; these DRC decks do not
 check it.
@@ -8331,6 +9119,8 @@ Deck klayout_drc: none. Its limits: nothing to check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case connectivity (other_check): nothing to check
 
 Layers involved: capm (89/44), met2 (69/20), met3 (70/20), via2 (69/44).
@@ -8357,6 +9147,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case unpublished_figure (no_figure): The required figure or allowed list
 is not published in these sources.
@@ -8386,6 +9178,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case unpublished_figure (no_figure): Maximum capm area unchecked
 
@@ -8424,6 +9218,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -8453,6 +9249,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8491,6 +9289,8 @@ are fetched as xx/20)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Pins outside their drawing shapes go
 unflagged
 
@@ -8521,6 +9321,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8558,6 +9360,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8604,6 +9408,8 @@ resistors from licon checks
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): A licon overlapping 66/13 (or diff
 res id) is flagged by neither deck
 
@@ -8629,6 +9435,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8656,6 +9464,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8689,6 +9499,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8737,6 +9549,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -8762,6 +9576,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8815,6 +9631,8 @@ Reading detail: sky130A_mr.drc:1041, 1159, 1268, 1356, 1436: m1.x-m5.x
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Floating poly, li, met1-met5 and capm
 are flagged by neither deck
 
@@ -8848,6 +9666,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -8873,6 +9693,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8902,6 +9724,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -8929,6 +9753,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -8955,6 +9781,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -8988,6 +9816,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -9017,6 +9847,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -9042,6 +9874,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Dummy-poly L unchecked
 
@@ -9093,6 +9927,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Poly on tap outside nwell isn't
 checked as such
 
@@ -9121,6 +9957,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): No rule names it
 
 Layers involved: diff (65/20), diff:res (65/13), poly (66/20).
@@ -9145,6 +9983,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -9173,6 +10013,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
@@ -9204,6 +10046,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Discrete width unchecked
 
 Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
@@ -9234,6 +10078,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Discrete width unchecked
 
 Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
@@ -9263,6 +10109,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
@@ -9295,6 +10143,8 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): One licon per xhrpoly_0p35 terminal
 is unchecked
@@ -9329,6 +10179,8 @@ and MR_licon.SP.1; nothing checks slots
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Licon count unchecked
 
 Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
@@ -9360,6 +10212,8 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
@@ -9393,6 +10247,8 @@ and MR_licon.SP.1; nothing checks slots
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Licon count unchecked
 
 Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
@@ -9424,6 +10280,8 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
@@ -9457,6 +10315,8 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): RPM's 0.2 um enclosure of the
 resistor is unchecked
@@ -9492,6 +10352,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): psdm's 0.11 um enclosure of the
 resistor is unchecked
 
@@ -9523,6 +10385,8 @@ Deck klayout_drc: none. Its limits: Only npc.1/npc.2 width and spacing
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): npc's 0.095 um enclosure of the
 resistor is unchecked
 
@@ -9550,6 +10414,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -9581,6 +10447,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -9619,6 +10487,8 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
 0.125 um
 
@@ -9652,6 +10522,8 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
 0.125 um
 
@@ -9682,38 +10554,10 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Each drawn implant reaching the
 diff/tap butting edge
-
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.7
-
-Entry: p032-n_psd_dotdash.csv:8.
-
-> Spacing of NSDM/PSDM to opposite implant diff or tap (for non-abutting
-> diff/tap edges)
-
-Source: p032-n_psd_dotdash.csv, CSV record 8.
-
-Published figure: 0.130 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm spacing of 0.13 um to
-opposite-implant diff or tap
 
 Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
 
@@ -9743,6 +10587,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Drawn nsdm area (0.265 um^2)
 
@@ -9774,6 +10620,8 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Drawn psdm area (0.255 um^2)
 
 Layers involved: nsdm (93/44), psdm (94/20).
@@ -9801,6 +10649,8 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
 um^2)
@@ -9837,45 +10687,12 @@ npc to gate
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Drawn npc spacing of 0.09 um to
 gates, and npc over a gate
 
 Layers involved: diff (65/20), npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### npc.5
-
-Entry: p032-npc_dotdash.csv:6.
-
-> Max enclosure of poly overlapping slotted_licon by npcm (merge between
-> adjacent short edges of the slotted_licons if space < min)
-
-Source: p032-npc_dotdash.csv, CSV record 6.
-
-Published figure: 0.095 µm.
-
-Evidence: source reading, low confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: 'npcm' reads as the NPC mask SkyWater derives; whether the
-check bites on drawn npc over a res_high_po head is unclear
-
-Deck magic_drc: none. Its limits: generates NPC 0.095 um around the
-resistor on output; checks nothing
-
-Reading detail: sky130A.tech:1139: layer NPC xpc,xhrpoly,uhrpoly (grow 95,
-output only)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Maximum 0.095 um npc(m) enclosure of
-poly at slotted licons
-
-Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
@@ -9904,6 +10721,8 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Slot width (exactly 0.19 um) is
 unchecked
@@ -9941,6 +10760,8 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Slot length (exactly 2.0 um) is
 unchecked
@@ -9980,6 +10801,8 @@ and MR_licon.SP.1; nothing checks slots
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Slot-to-slot spacing (0.35 um) is
 unchecked
 
@@ -9988,41 +10811,6 @@ Layers involved: licon1 (66/44).
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: errors.csv r743
-
-#### licon.2c
-
-Entry: p034-licon_dotdash.csv:7.
-
-> Min spacing between two slotted_licon (except for rule licon.2b)
-
-Source: p034-licon_dotdash.csv, CSV record 7.
-
-Published figure: 0.510 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. Head-to-head spacing 0.21
-(sky130A.tech:4352) is looser
-
-Deck klayout_drc: none. Its limits: licons inside prec_resistor
-((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
-and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Lateral slot-to-slot spacing (0.51
-um) is unchecked
-
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv r744
 
 #### licon.2d
 
@@ -10050,6 +10838,8 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Slot to square-licon spacing (0.51
 um) is unchecked
@@ -10083,6 +10873,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -10118,6 +10910,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -10152,6 +10946,8 @@ Deck klayout_drc: none. Its limits: Its 'licon.6' (sky130A_mr.drc:785,
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): npc's 0.1 um enclosure of poly licons
 is unchecked
@@ -10191,6 +10987,8 @@ Deck klayout_drc: none. Its limits: No check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): That every tap and every source
 diffusion holds a licon
 
@@ -10226,6 +11024,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -10254,6 +11054,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -10288,6 +11090,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -10298,78 +11102,6 @@ Device classes involved: s8rf2_xcmvpp_hd5_*.
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: errors.csv r769
-
-#### capm.6
-
-Entry: p036-capm_dotdash.csv:8.
-
-> Maximum Aspect Ratio (Length/Width)
-
-Source: p036-capm_dotdash.csv, CSV record 8.
-
-Published figure: N/A N/A.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: No check
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Maximum aspect ratio unchecked
-
-Layers involved: capm (89/44).
-
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
-
-Scope: MiM on met3 in this variant; the quoted manual describes the met2
-flow.
-
-Interpretation: The manual gives N/A for the met2 MiM flow. This reading
-translates met2 to met3, via2 to via3 and via to via2 for this variant, as
-the decks do. Manual N/A; SkyWater's assumptions/07-other.csv gives MiM_AR
-20
-
-#### capm.10
-
-Entry: p036-capm_dotdash.csv:11.
-
-> capm must not straddle nwell, diff, tap, poly, li1 and met1 (Rule
-> exempted for capm overlapping capm_2t.dg)
-
-Source: p036-capm_dotdash.csv, CSV record 11.
-
-Published figure: N/A N/A.
-
-Published flags: TC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: No check
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Case remaining_geometry (not_coded): Capm straddling nwell, diff, tap,
-poly, li1 or met1 is unchecked
-
-Layers involved: capm (89/44), diff (65/20), li1 (67/20), met1 (68/20),
-nwell (64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
-
-Scope: MiM on met3 in this variant; the quoted manual describes the met2
-flow.
-
-Interpretation: The manual gives N/A for the met2 MiM flow. This reading
-translates met2 to met3, via2 to via3 and via to via2 for this variant, as
-the decks do.
 
 #### m1.-
 
@@ -10400,6 +11132,8 @@ Deck klayout_drc: none. Its limits: no density rule
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case waffle_density (not_coded): The geometric density windows on met1 and
 its cmm1 waffle-drop layer are not coded. The RC flag requires the rule at
@@ -10435,6 +11169,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -10468,6 +11204,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
@@ -10503,6 +11241,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -10537,6 +11277,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -10570,6 +11312,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
@@ -10611,6 +11355,8 @@ Deck klayout_drc: none. Its limits: no density rule
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case waffle_density (not_coded): The geometric density windows on met2 and
 its cmm2 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -10644,6 +11390,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
@@ -10679,6 +11427,8 @@ moduleCut.1 flags any areaid.mt, so the case can't arise
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): not coded; 4672's message cites
 via2.4a but checks via2.5 not coded; sky130A_mr.drc:1457: moduleCut.1
@@ -10720,6 +11470,8 @@ Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case waffle_density (not_coded): The geometric density windows on met3 and
 its cmm3 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -10751,6 +11503,8 @@ out of via3.1, and areaid.mt itself is flagged as moduleCut.1
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: none.
 
 Case remaining_geometry (not_coded): not coded not coded; via3 in
 areaid.mt is left out of via3.1, and areaid.mt itself is flagged as
@@ -10792,6 +11546,8 @@ Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: none.
+
 Case waffle_density (not_coded): The geometric density windows on met4 and
 its cmm4 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -10827,6 +11583,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44).
@@ -10855,6 +11613,8 @@ Deck klayout_drc: none.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -10885,6 +11645,8 @@ Deck klayout_drc: none.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44).
@@ -10913,6 +11675,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -10943,6 +11707,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met1 (68/20).
@@ -10971,6 +11737,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11001,6 +11769,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met1 (68/20).
@@ -11029,6 +11799,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11059,6 +11831,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), met1 (68/20).
@@ -11087,6 +11861,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11119,6 +11895,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: via (68/44).
@@ -11148,6 +11926,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: via (68/44).
@@ -11176,6 +11956,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11207,6 +11989,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via (68/44).
@@ -11236,6 +12020,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11267,6 +12053,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via (68/44).
@@ -11297,6 +12085,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via (68/44).
@@ -11325,6 +12115,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11355,6 +12147,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met2 (69/20).
@@ -11383,6 +12177,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11413,6 +12209,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met2 (69/20).
@@ -11441,6 +12239,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11471,6 +12271,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met2 (69/20).
@@ -11499,6 +12301,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11529,6 +12333,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: value N/A in this flow; areaid.mt only
 
 Layers involved: areaid.mt (81/10), via2 (69/44).
@@ -11558,6 +12364,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: value N/A in this flow; areaid.mt only
 
@@ -11590,6 +12398,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: value N/A in this flow; areaid.mt only
 
 Layers involved: areaid.mt (81/10), via2 (69/44).
@@ -11619,6 +12429,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: value N/A in this flow (0.8/1.2 um via2s belong to another
 process variant)
@@ -11656,6 +12468,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: via2 (69/44).
@@ -11684,6 +12498,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11714,6 +12530,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: via2 (69/44).
@@ -11742,6 +12560,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11773,6 +12593,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via2 (69/44).
@@ -11802,6 +12624,8 @@ backend_flow = AL)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -11833,6 +12657,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via2 (69/44).
@@ -11863,6 +12689,8 @@ backend_flow = AL)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via2 (69/44).
@@ -11890,6 +12718,8 @@ Deck klayout_drc: none. Its limits: not coded as such; m3.3c is (m3.3cd)
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: value N/A in the manual; m3.3c carries the figure
 
@@ -11920,6 +12750,8 @@ Deck klayout_drc: none. Its limits: not coded as such; m3.3d is (m3.3cd)
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: value N/A in the manual; m3.3d carries the figure
 
 Layers involved: met3 (70/20).
@@ -11949,6 +12781,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: value N/A in the manual: no one-side met3 enclosure of via2 in
 this flow
@@ -11982,6 +12816,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: value N/A in the manual
 
 Layers involved: met3 (70/20), via2 (69/44).
@@ -12014,6 +12850,8 @@ Reading detail: sky130A_mr.drc:1285: m3.7
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met3 (70/20).
@@ -12045,6 +12883,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met3 (70/20).
@@ -12072,6 +12912,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12101,6 +12943,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met3 (70/20).
@@ -12128,6 +12972,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12157,6 +13003,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met3 (70/20).
@@ -12184,6 +13032,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12215,6 +13065,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: via3 (70/44).
@@ -12242,6 +13094,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12273,6 +13127,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met3 (70/20), via3 (70/44).
@@ -12300,6 +13156,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12330,6 +13188,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via3 (70/44).
@@ -12358,6 +13218,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12388,6 +13250,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via3 (70/44).
@@ -12417,6 +13281,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via3 (70/44).
@@ -12443,6 +13309,8 @@ Deck klayout_drc: none. Its limits: not coded as such; m4.4a is
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: value N/A in the manual; m4.4a carries the figure
 
@@ -12479,6 +13347,8 @@ Reading detail: sky130A_mr.drc:1372: m4.7
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met4 (71/20).
@@ -12510,6 +13380,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met4 (71/20).
@@ -12537,6 +13409,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12567,6 +13441,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met4 (71/20).
@@ -12594,6 +13470,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12623,6 +13501,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met4 (71/20).
@@ -12650,6 +13530,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12681,6 +13563,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: met4 (71/20), pad (76/20).
@@ -12709,6 +13593,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -12739,6 +13625,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via4 (71/44).
@@ -12768,6 +13656,8 @@ Deck klayout_drc: none. Its limits: not coded
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: not_applicable.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 Layers involved: mcon (67/44), via4 (71/44).
@@ -12796,6 +13686,8 @@ Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
+
+Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 

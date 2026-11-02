@@ -12,9 +12,11 @@ class ConfigurationTest(unittest.TestCase):
     def test_sky130(self) -> None:
         config = configuration("sky130A")
         self.assertEqual(
-            [d.id for d in config.decks], ["magic_drc", "klayout_drc", "magic_antenna"]
+            [d.id for d in config.decks],
+            ["magic_drc", "klayout_drc", "magic_antenna", "own"],
         )
-        magic, klayout, antenna = config.decks
+        magic, klayout, antenna, own = config.decks
+        self.assertEqual(own.klayout_drc.package_deck, "sky130A/own.drc")
         self.assertEqual(magic.magic_drc.style, "drc(full)")
         self.assertEqual(list(magic.magic_drc.mask_hints), ["RPM"])
         self.assertTrue(magic.magic_drc.euclidean)

@@ -72,6 +72,7 @@ genrule(
     srcs = [
         "//ic/drc/gf180mcuD:decks.txtpb",
         "//ic/drc/sky130A:decks.txtpb",
+        "//ic/drc/sky130A:own.drc",
         "@gf180mcu//:PDK_ROOT",
         "@sky130//:PDK_ROOT",
     ],
@@ -81,6 +82,7 @@ PATHS = {
     'sky130A_root': '$(rlocationpath @sky130//:PDK_ROOT)',
     'gf180mcuD_root': '$(rlocationpath @gf180mcu//:PDK_ROOT)',
     'sky130A_config': '$(rlocationpath //ic/drc/sky130A:decks.txtpb)',
+    'sky130A_own': '$(rlocationpath //ic/drc/sky130A:own.drc)',
     'gf180mcuD_config': '$(rlocationpath //ic/drc/gf180mcuD:decks.txtpb)',
     'magic': '$(rlocationpath //tools/magic)',
     'klayout': '$(rlocationpath //tools/klayout:strmrun)',
@@ -102,6 +104,7 @@ py_library(
     data = [
         "//ic/drc/gf180mcuD:decks.txtpb",
         "//ic/drc/sky130A:decks.txtpb",
+        "//ic/drc/sky130A:own",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@gf180mcu//:gf180mcuD",

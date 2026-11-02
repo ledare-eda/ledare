@@ -47,9 +47,10 @@ bugs {
   rule_text: "Poly resistor spacing to poly: 0.48 um."
   finding: "The scope of poly.9 is ambiguous. Magic and the generic resistor generator read it as spacing to other poly and allow precision resistor strips 0.21 um apart, citing poly.2. The res_high_po generator instead draws 0.48 um between strips. The intended applicability needs manual or upstream clarification."
   code_location: "drc: spacing of precision resistor poly, message poly.2"
-  confidence: interpretation
+  confidence: reproduced
   status: not_reported
   deck_outputs: "Distance between precision resistors < 0.21um (poly.2)"
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_poly9"
 }
 bugs {
   id: "sky-magic-tap-enclosure"
@@ -375,10 +376,11 @@ bugs {
   rule_text: "Spacing of features attached to or near huge metal."
   finding: "Two features both attached to huge metal, such as two stubs around a U-shaped gap, are missed. Magic checks this with its large-metal halo."
   code_location: "m1 and m2 huge-metal spacing derivation"
-  confidence: confirmed_by_source
+  confidence: reproduced
   status: not_reported
   deck_outputs: "m1.3ab"
   deck_outputs: "m2.3ab"
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a"
 }
 bugs {
   id: "sky-klayout-metal-hole"
@@ -1340,4 +1342,235 @@ bugs {
   confidence: interpretation
   status: not_reported
   deck_outputs: "DF.16_LV"
+}
+
+bugs {
+  id: "sky-gap-licon9-mask"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "licon.9"
+  rule_text: "Spacing, no overlap, between poly_licon outside RPM and psdm: 0.110 um."
+  finding: "A contact can be closer than 0.110 um to drawn PSDM while meeting Magic's combined 0.235 um spacing to P+ active. The running KLayout deck has no check."
+  code_location: "sky130A.tech:4471; sky130A_mr.drc licon section"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon9"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-licon2c-slots"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "licon.2c"
+  rule_text: "Min spacing between two slotted_licon, except the short-edge licon.2b case: 0.510 um."
+  finding: "Two long slot edges at 0.505 um pass both decks. Neither codes the 0.510 um slotted-contact rule."
+  code_location: "sky130A.tech licon spacing; sky130A_mr.drc prec_resistor licon exclusion"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon2c"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-npc5-maximum"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "npc.5"
+  rule_text: "Maximum NPC enclosure of poly overlapping slotted licon: 0.095 um, with short-end merging."
+  finding: "NPC enclosing slotted-contact poly by 0.100 um passes both decks. Neither checks this maximum."
+  code_location: "sky130A.tech NPC generation; sky130A_mr.drc NPC width and spacing section"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_npc5"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-implant7-mask"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "n/psd.7"
+  rule_text: "Spacing of NSDM/PSDM to opposite-implant diff or tap, for non-abutting edges: 0.130 um."
+  finding: "A drawn opposite implant 0.125 um from active passes both decks. The active has its proper implant and does not abut another active."
+  code_location: "sky130A.tech implant reconstruction; sky130A_mr.drc nsdm and psdm sections"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_npsd7"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-implant8-tap"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "n/psd.8"
+  rule_text: "Nsdm and psdm cannot overlap diff/tap regions of opposite doping."
+  finding: "Both implants over a P+ tap outside N-well pass both decks. Magic reads the PSDM tap, dropping the conflicting NSDM; KLayout checks implant overlap on diff only. The reverse N-well tap case is already caught by Magic as diff/tap.11."
+  code_location: "sky130A.tech cifinput nsd/psd; sky130A_mr.drc nsdm_psdm_overlap"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_npsd8"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-rpm6-mask"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "rpm.6"
+  rule_text: "Min spacing, no overlap, of RPM and NSDM: 0.200 um."
+  finding: "Drawn NSDM 0.195 um from RPM passes both decks. Magic checks RPM against N+ active at 0.325 um instead; KLayout has no RPM spacing check."
+  code_location: "sky130A.tech rpm_nsd_check and drc full; sky130A_mr.drc"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_rpm6"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-m1-3a-halo"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m1.3a"
+  rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
+  finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
+  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-m2-3a-halo"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m2.3a"
+  rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
+  finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
+  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m2_3a"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-m3-3c-halo"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m3.3c"
+  rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
+  finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
+  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m3_3c"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-gap-m4-5a-halo"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m4.5a"
+  rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
+  finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
+  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m4_5a"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-huge-exact-threshold"
+  pdk: "sky130A"
+  deck: "sky130A.tech and sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m1.3a, m1.3b, m2.3a, m2.3b, m3.3c, m3.3d, m4.5a, m4.5b"
+  rule_text: "assumptions/07-other.csv: Huge metal X min. W and L, 3 um, HugeM."
+  finding: "A reading difference, not a proven bug: the package reads the manual's minimum W and L 3 as inclusive, while both decks use a strict 1.500 um opening that loses exactly 3.000 um. The fixture with a 3.000 um-wide plate and an attached feature passes both PDK decks despite the sub-limit gap. The own deck follows the inclusive reading for attached features. Separate direct huge-boundary spacing at exactly 3.000 um remains a ledger case."
+  code_location: "sky130A.tech mN_huge shrink/grow 1500 and widespacing 3005; sky130A_mr.drc huge_mN sized(-1.5).sized(1.5); google/skywater-pdk 7198cf64 docs/rules/assumptions/07-other.csv, HugeM"
+  confidence: medium
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a (width=3.000 um case in huge_cases)"
+  status: not_reported
 }

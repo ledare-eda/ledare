@@ -119,12 +119,13 @@ layer or device absent from one layout does not make its rules
 inapplicable to the variant.
 
 These verdicts come from reading sources. Resolving an output name does
-not prove that its code detects a violation or checks a whole rule. No
-rule fixtures have confirmed these readings. Followed up distinguishes
-readings investigated further; scopes left unconfirmed during review await
-follow-up. It is not fixture evidence. Feature inventories describe scope,
-not a Boolean test of applicability. Users answer exceptions by rule in
-their own data and decide their own completeness.
+not prove that its code detects a violation or checks a whole rule.
+Entries with fixtures name them; those fixtures are tested separately.
+Followed up distinguishes readings investigated further; scopes left
+unconfirmed during review await follow-up. It is not fixture evidence.
+Feature inventories describe scope, not a Boolean test of applicability.
+Users answer exceptions by rule in their own data and decide their own
+completeness.
 
 Counts below count entries with a case of each reason. An entry with
 several reasons appears under each, so these totals need not sum to the

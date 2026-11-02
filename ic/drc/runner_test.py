@@ -78,7 +78,7 @@ class RunnerTest(unittest.TestCase):
                     self.assertEqual(
                         deck.violations, sum(len(r.violations) for r in deck.rules)
                     )
-                    if label == "clean" or configured.id == "magic_antenna":
+                    if label == "clean" or configured.id in ("magic_antenna", "own"):
                         self.assertEqual(deck.violations, 0)
                     else:
                         self.assertGreater(deck.violations, 0)
@@ -209,7 +209,12 @@ class RunnerTest(unittest.TestCase):
         self.assertGreater(
             report_pb2.Report.FromString(output.read_bytes()).violations, 0
         )
-        self.assertEqual([path.name for path in files.iterdir()], ["klayout_drc.lyrdb"])
+        self.assertEqual(
+            sorted(path.name for path in files.iterdir()),
+            ["klayout_drc.lyrdb", "own.lyrdb"]
+            if PDK == "sky130A"
+            else ["klayout_drc.lyrdb"],
+        )
         command[-1] = "wrong"
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 2)

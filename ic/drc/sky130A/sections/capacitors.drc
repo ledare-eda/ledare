@@ -1,0 +1,15 @@
+# capm.10: "capm must not straddle nwell, diff, tap, poly, li1 and met1"
+# (p036-capm_dotdash.csv). N/A in the published periphery table. Use
+# sky130A.lydrc's edge construction, also on met2 for the decks' reading
+# one metal up. An enclosed shape violates; a plate wholly covered by
+# the other layer does not. Neither running deck checks this rule.
+[nwell, diff, tap, poly, li, m1, m2].each do |under|
+  capm.and(under).edges.not(capm.edges).output(
+    "capm.10", "capm.10, the package's coding: plate straddles lower layer; decks' reading one metal up, published N/A")
+end
+
+# capm.6: "Maximum Aspect Ratio (Length/Width)". N/A in the periphery
+# rules; use the criteria page's MiM_AR = 20, not a periphery figure.
+# capm is rectangular (capm.8); bbox ratio works in either orientation.
+capm.without_bbox_aspect_ratio(1.0..20.0).output(
+  "capm.6", "capm.6, the package's coding: aspect ratio > 20; criteria page MiM_AR, not a published periphery figure (N/A)")

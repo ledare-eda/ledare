@@ -360,7 +360,9 @@ class RulesTest(unittest.TestCase):
     def test_deck_hashes_configuration_and_outputs(self) -> None:
         data, config = coverage.ledger(PDK), configuration(PDK)
         resources = Resources.for_pdk(PDK)
-        pinned = ledger.validate_pins(data, config, resources.pdk_root)
+        pinned = ledger.validate_pins(
+            data, config, resources.pdk_root, resources.package_root
+        )
         categories: dict[str, set[str]] = {deck.id: set() for deck in config.decks}
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -383,17 +385,38 @@ class RulesTest(unittest.TestCase):
                     categories[deck.configuration.id].update(
                         rule.name or rule.description for rule in deck.rules
                     )
-        ledger.validate_outputs(data, config, resources.pdk_root, pinned, categories)
+        ledger.validate_outputs(
+            data, config, resources.pdk_root, pinned, categories, resources.package_root
+        )
 
         changed = pb.RuleLedger()
         changed.CopyFrom(data)
         changed.decks[0].files[0].sha256 = "0" * 64
         with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
-            ledger.validate_pins(changed, config, resources.pdk_root)
+            ledger.validate_pins(
+                changed, config, resources.pdk_root, resources.package_root
+            )
+        if PDK == "sky130A":
+            changed.CopyFrom(data)
+            own = next(d for d in changed.decks if d.configuration.id == "own")
+            own.files[-1].sha256 = "0" * 64
+            with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+                ledger.validate_pins(
+                    changed, config, resources.pdk_root, resources.package_root
+                )
+            changed.CopyFrom(data)
+            own = next(d for d in changed.decks if d.configuration.id == "own")
+            del own.files[-1]
+            with self.assertRaisesRegex(ValueError, "unpinned deck dependency"):
+                ledger.validate_pins(
+                    changed, config, resources.pdk_root, resources.package_root
+                )
         changed.CopyFrom(data)
         changed.decks[0].configuration.id = "renamed"
         with self.assertRaisesRegex(ValueError, "configuration differs"):
-            ledger.validate_pins(changed, config, resources.pdk_root)
+            ledger.validate_pins(
+                changed, config, resources.pdk_root, resources.package_root
+            )
         for deck_id in categories:
             changed.CopyFrom(data)
             candidate = next(
@@ -411,7 +434,12 @@ class RulesTest(unittest.TestCase):
                     ValueError, "absent category|inactive message"
                 ):
                     ledger.validate_outputs(
-                        changed, config, resources.pdk_root, pinned, categories
+                        changed,
+                        config,
+                        resources.pdk_root,
+                        pinned,
+                        categories,
+                        resources.package_root,
                     )
 
     def test_missing_fields_and_invalid_unread_list_fail(self) -> None:

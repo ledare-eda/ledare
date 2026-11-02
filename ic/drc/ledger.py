@@ -117,8 +117,19 @@ def validate_entries(
     _require(pending == set(unread.keys), "unread list and unset coverage differ")
 
 
+def _deck_root(deck: decks_pb2.Deck, pdk_root: Path, package_root: Path | None) -> Path:
+    if deck.HasField("klayout_drc") and deck.klayout_drc.HasField("package_deck"):
+        _require(package_root is not None, "own deck needs a package root")
+        assert package_root is not None
+        return package_root
+    return pdk_root
+
+
 def validate_pins(
-    data: pb.RuleLedger, config: decks_pb2.Decks, root: Path
+    data: pb.RuleLedger,
+    config: decks_pb2.Decks,
+    root: Path,
+    package_root: Path | None = None,
 ) -> dict[str, set[str]]:
     """Return pinned source paths per deck, rejecting config and file drift."""
     _require(
@@ -127,6 +138,7 @@ def validate_pins(
     )
     pinned: dict[str, set[str]] = {}
     for deck in data.decks:
+        source_root = _deck_root(deck.configuration, root, package_root)
         paths: set[str] = set()
         for file in deck.files:
             _require(
@@ -137,20 +149,22 @@ def validate_pins(
             )
             paths.add(file.path)
             _require(
-                hashlib.sha256((root / file.path).read_bytes()).hexdigest()
+                hashlib.sha256((source_root / file.path).read_bytes()).hexdigest()
                 == file.sha256,
                 f"deck SHA-256 differs: {file.path}",
             )
         _require(paths, "deck has no pinned files")
         kind = deck.configuration.WhichOneof("runner")
         if kind == "klayout_drc":
-            main = deck.configuration.klayout_drc.deck
-            # Pin the Ruby helpers too: an output or its meaning can change there.
+            klayout = deck.configuration.klayout_drc
+            main = klayout.package_deck or klayout.deck
+            # Own sections and PDK Ruby helpers affect outputs and meaning.
+            pattern = "*.drc" if klayout.HasField("package_deck") else "*.rb"
             dependencies = {
-                str(path.relative_to(root))
-                for path in (root / main).parent.rglob("*.rb")
+                str(path.relative_to(source_root))
+                for path in (source_root / main).parent.rglob(pattern)
             }
-            _require(dependencies <= paths, "unpinned Ruby deck dependency")
+            _require(dependencies <= paths, "unpinned deck dependency")
         else:
             setup = (
                 deck.configuration.magic_drc.setup
@@ -169,6 +183,7 @@ def validate_outputs(
     root: Path,
     pinned: dict[str, set[str]],
     categories: dict[str, set[str]],
+    package_root: Path | None = None,
 ) -> None:
     """Resolve exact runtime categories and active raw Magic messages."""
     configured = {deck.id: deck for deck in config.decks}
@@ -187,7 +202,8 @@ def validate_outputs(
             for output in deck.outputs:
                 label = f"{rule.key}/{deck.deck}/{output.name}"
                 _require(output.file in pinned[deck.deck], f"{label}: unpinned source")
-                lines = (root / output.file).read_text().splitlines()
+                source_root = _deck_root(configured[deck.deck], root, package_root)
+                lines = (source_root / output.file).read_text().splitlines()
                 end = output.end_line or output.line
                 _require(
                     0 < output.line <= end <= len(lines),
