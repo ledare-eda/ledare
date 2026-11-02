@@ -16,10 +16,11 @@ layout tests run:
   that it is the hazard that the rule caught;
 - by Ledare's check: the sign-off report must have a finding of the hazard
   that falls short; and so where Ledare estimates what the PDK leaves out,
-  as sky130A's well bias, tap contacts, |V_GB| and matched sizes, a hazard
-  that an estimate answers being Ledare's check's on that PDK, its fixture
-  falling short against the estimate, as the checks' programs fill the
-  catalogue from it (ic/ledare/pdk/check_estimates.py);
+  as sky130A's well bias, tap contacts, |V_GB| and matched sizes and
+  gf180mcuD's forward bias and poly resistors' voltage, a hazard or a
+  figure that an estimate answers being Ledare's check's on that PDK, its
+  fixture falling short against the estimate, as the checks' programs
+  fill the catalogue from it (ic/ledare/pdk/check_estimates.py);
 - as unchecked: the sign-off report must list it as unchecked, with the
   descriptor's reason.
 
@@ -39,7 +40,8 @@ hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
 layout, holds its own fixture's devices and DC states, each beyond a
-figure that the descriptor gives, which it must find every one of
+figure that it holds, the descriptor's or Ledare's estimate's, which it
+must find every one of
 (`test_the_voltage_check_finds_its_fixture`), and so does the resistor
 current check, which reads no layout either, and its guideline's, the
 current that the PDK prefers, whose fixture exceeds that figure and not
@@ -530,9 +532,11 @@ class ConformanceTest(unittest.TestCase):
 
     def test_the_voltage_check_finds_its_fixture(self) -> None:
         """The voltage check, which reads no layout, as the descriptor
-        answers its hazard: by its figures, every one of them exceeded in
-        the fixture's DC states and at a time of its activities' periods,
-        and the use's supply beyond a class's; or as unchecked."""
+        answers its hazard: by its figures, and Ledare's estimates of those
+        that it leaves out, every one of them exceeded in the fixture's DC
+        states and at a time of its activities' periods, and the use's
+        supply beyond a class's figures of the descriptor's; or as
+        unchecked."""
         answer = self.answers.voltages
         signoff = report.report("voltages", self.pdk.name, self.answers)
         # The fixture puts each quantity that the check holds beyond its
@@ -549,7 +553,8 @@ class ConformanceTest(unittest.TestCase):
             {f.name for f in passives.fields} - {"device_class"},
         )
         if answer.WhichOneof("answer") == "limits":
-            fixture = fixtures.voltage_fixture(self.pdk)
+            # Beyond each figure that the check holds, its estimates' too.
+            fixture = fixtures.voltage_fixture(self.pdk, answer.limits)
             devices = voltages.placed(fixture.block)
             # Each state and period at the fixture's supply.
             supplies = {
@@ -557,8 +562,12 @@ class ConformanceTest(unittest.TestCase):
                 for at in [*fixture.states, *fixture.periods]
             }
             found = [
+                # The use's highest supply, against the PDK's figures alone,
+                # as the check holds it (voltages.py's `measure_target`).
                 *voltages.supply_findings(
-                    answer.limits, [d.device for d in devices], fixture.supply_v
+                    self.pdk.descriptor.signoff.voltages.limits,
+                    [d.device for d in devices],
+                    fixture.supply_v,
                 ),
                 *voltages.terminal_findings(
                     answer.limits, devices, fixture.states, supplies

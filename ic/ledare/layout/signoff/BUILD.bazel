@@ -442,9 +442,15 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:voltages_estimates_listed",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
         "//tools/python:protobuf",
+    ] + [
+        # gf180mcuD's estimates of the voltage figures that it leaves out,
+        # which the program that the test runs on it loads, and so the test.
+        "//ic/ledare/pdk:gf180mcuD_" + estimate
+        for estimate in estimates_read_by("gf180mcuD", "voltages")
     ],
 )
 

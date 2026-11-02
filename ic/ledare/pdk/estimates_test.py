@@ -58,6 +58,20 @@ _READERS = {
     "voltages": voltages_estimates_listing.ESTIMATES,
 }
 
+# The estimates of voltage figures whose derivations give them as a
+# descriptor's figures, by name: the PDK whose descriptor gives them; for a
+# MOSFET's, the field whose figure each field's is, of the class of the same
+# name and polarity; and for a resistor's, the class whose figure each
+# class's is.
+_A_DESCRIPTORS = {
+    # SKY130's V_BS ranges, class for class.
+    "estimated_forward_bias": ("sky130A", {"forward_bias": "forward_bias"}, ""),
+    # Each class's V_GS figure.
+    "estimated_gate_body_voltage": ("sky130A", {"gate_body": "gate_source"}, ""),
+    # res_high_po's.
+    "estimated_poly_resistor_voltage": ("sky130A", {}, "poly_high"),
+}
+
 _SUBCKT = re.compile(r"^\.subckt\s+(\S+)", re.IGNORECASE)
 _ENDS = re.compile(r"^\.ends\b", re.IGNORECASE)
 
@@ -318,6 +332,48 @@ class EstimatesTest(unittest.TestCase):
                     self.assertTrue(all(c.strip() for c in estimate.citations))
                     self.assertIn(estimate.basis, estimates.BASIS)
                     self.assertIn(estimate.firmness, estimates.FIRMNESS)
+
+    def test_a_descriptors_figure_is_the_descriptors(self) -> None:
+        """Each estimate whose derivation gives a descriptor's figure gives
+        that figure, so that an edit of the descriptor's shows in it:
+        gf180mcuD's forward bias, sky130A's of each class and polarity; its
+        poly resistors' voltage, res_high_po's; sky130A's |V_GB|, each
+        class's V_GS figure."""
+        seen = set()
+        for name in PDKS:
+            for estimate in self.loaded(name):
+                if estimate.name not in _A_DESCRIPTORS:
+                    continue
+                seen.add(estimate.name)
+                source, fields, resistor = _A_DESCRIPTORS[estimate.name]
+                theirs = pdk_lib.load(source).descriptor.signoff.voltages.limits
+                given = estimate.signoff.voltages.limits
+                with self.subTest(pdk=name, estimate=estimate.name):
+                    held = []
+                    for mosfets in given.mosfets:
+                        (their,) = [
+                            m
+                            for m in theirs.mosfets
+                            if m.device_class == mosfets.device_class
+                        ]
+                        for polarity in ("nmos", "pmos"):
+                            for field, figure in getattr(
+                                mosfets, polarity
+                            ).ListFields():
+                                source_figure = getattr(
+                                    getattr(their, polarity), fields[field.name]
+                                )
+                                held.append((figure, source_figure))
+                    for resistors in given.resistors:
+                        (their_resistor,) = [
+                            r for r in theirs.resistors if r.device_class == resistor
+                        ]
+                        held.append((resistors.across, their_resistor.across))
+                    self.assertTrue(held)
+                    for figure, source_figure in held:
+                        self.assertTrue(source_figure.HasField("at_most"))
+                        self.assertEqual(figure.at_most, source_figure.at_most)
+        self.assertEqual(seen, set(_A_DESCRIPTORS))
 
     def test_ledares_estimate_only_of_a_measured_basis(self) -> None:
         """An estimate is "Ledare's estimate" only of a measured figure of a

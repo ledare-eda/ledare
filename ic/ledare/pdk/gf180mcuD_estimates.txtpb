@@ -1,15 +1,19 @@
 # proto-file: ic/ledare/pdk/estimates.proto
 # proto-message: ledare.Estimates
 
-# Ledare's estimates of what GF180MCU doesn't publish, which simulations use
-# and which every result that rests on one names
-# (decisions/pdks_and_tools.md, "Estimates"). They are not GF's: the PDK's
-# answers are its descriptor's, gf180mcuD.txtpb, and its sign-off file's,
-# gf180mcuD_signoff.txtpb. Each is compiled to a binary of its own,
-# gf180mcuD_<name>.binpb, which a program names to load (estimates.py), so
-# that an edit of one reruns its readers alone, and an edit that changes
-# none, as a comment's, its compile alone. The estimates' names, and the
-# PDKs that have each, are `ESTIMATES` in ic/ledare/listing.bzl.
+# Ledare's estimates of what GF180MCU doesn't publish, which simulations and
+# checks use unless a block declines or overrides one, and which every
+# result that rests on one names (decisions/pdks_and_tools.md,
+# "Estimates"). They are not GF's: the PDK's answers are its descriptor's,
+# gf180mcuD.txtpb, and its sign-off file's, gf180mcuD_signoff.txtpb. Each
+# is compiled to a binary of its own, gf180mcuD_<name>.binpb, which a
+# program names to load (estimates.py), so that an edit of one reruns its
+# readers alone, and an edit that changes none, as a comment's, its compile
+# alone. The estimates' names, and the PDKs that have each, are `ESTIMATES`
+# in ic/ledare/listing.bzl. The first is a model's data; the others are a
+# check's figures, each of a figure that the descriptor answers unchecked,
+# with that answer's reason as what it publishes of it
+# (proposals/estimates.md, decision 9).
 
 estimates {
   name: "estimated_resistor_mismatch"
@@ -74,5 +78,92 @@ estimates {
     area: [ "r_l", "r_w" ]
     parallel: "par"
     coefficient_percent_um: 3.47
+  }
+}
+
+# Each body junction's forward bias, which GF180MCU's design manual gives no
+# figure of (14.1): SKY130's V_BS ranges, where its models are valid, class
+# for class. Each descriptor names its classes by the same roles: `core`,
+# the process's thin-oxide devices, GF180MCU's 3.3 V ones and SKY130's
+# 1.8 V ones, and `thick_oxide`, its thick-oxide devices at a 5 V supply,
+# GF180MCU's 6 V devices and SKY130's g5v0d10v5, whose ranges allow no
+# forward bias. The reverse bias stays unchecked: no estimate of it was
+# decided. The PDK's own figures, their kind (limits for a device's life)
+# and their source stay the descriptor's, and the cap that a test's
+# supplies take reads the descriptor alone, which holds no forward bias.
+estimates {
+  name: "estimated_forward_bias"
+  phrase: "junctions' forward bias"
+  missing: "GF180MCU's design manual gives no figure for a junction's bias"
+  basis: OTHER_PDK_MODEL_RANGE
+  firmness: ROUGH
+  source: "SKY130's"
+  citations: "SkyWater's device details (google/skywater-pdk, docs/rules/"
+             "device-details), nfet_01v8: \"V_{BS} = +0.3 to -1.95V\"; "
+             "pfet_01v8: \"V_{BS} = -0.1 to +1.95V\"; nfet_g5v0d10v5 and "
+             "pfet_g5v0d10v5: V_BS from 0, as sky130A.txtpb quotes them"
+  derivation: "the forward end of each SKY130 device's V_BS range, where its "
+              "models are valid, read as a limit, for the GF180MCU class of the "
+              "same role: 0.3 V for the core NMOS, 0.1 V for the core PMOS, 0 V for "
+              "the thick-oxide devices, as sky130A's descriptor holds its own"
+  spread: "0.3 V for both polarities, the alternative weighed; or the current "
+          "that GF's own diode model gives at the excursion, which would need a "
+          "figure of current; IHP's models hold |V_SB| alone, with no forward "
+          "figure"
+  signoff {
+    voltages {
+      limits {
+        mosfets {
+          device_class: "core"
+          nmos { forward_bias { at_most { volts: 0.3 } } }
+          pmos { forward_bias { at_most { volts: 0.1 } } }
+        }
+        mosfets {
+          device_class: "thick_oxide"
+          nmos { forward_bias { at_most { volts: 0 } } }
+          pmos { forward_bias { at_most { volts: 0 } } }
+        }
+      }
+    }
+  }
+}
+
+# The voltage across a poly resistor's terminals, which GF180MCU's
+# electrical specifications give none of: SKY130's res_high_po's, where its
+# models are valid, for both of the descriptor's poly resistor classes,
+# `poly_high` (ppolyf_u_1k) and `poly_p` (ppolyf_u), as GF gives neither a
+# voltage. The use's highest supply against these classes stays
+# unchecked, as the voltage check holds it to the PDK's figures alone; each
+# resistor's own findings hold it.
+estimates {
+  name: "estimated_poly_resistor_voltage"
+  phrase: "poly resistors' voltage"
+  missing: "GF180MCU's electrical specifications give its poly resistors no "
+           "voltage"
+  basis: OTHER_PDK_MODEL_RANGE
+  firmness: ROUGH
+  source: "SKY130's res_high_po"
+  citations: "SkyWater's device details (google/skywater-pdk, docs/rules/"
+             "device-details/res_high): |V_r0 - V_r1| 0 to 5.0 V, as sky130A.txtpb "
+             "quotes it"
+  derivation: "res_high_po's 5.0 V across its terminals, where its models are "
+              "valid, read as a limit, for each of GF180MCU's poly resistors: "
+              "ppolyf_u_1k, the 1 kOhm a square high-resistance p+ poly, and "
+              "ppolyf_u, the unsalicided p+ poly"
+  spread: "the one basis found, of another process's resistor: GF180MCU gives "
+          "neither class a voltage, and no other PDK's figure was weighed"
+  signoff {
+    voltages {
+      limits {
+        resistors {
+          device_class: "poly_high"
+          across { at_most { volts: 5.0 } }
+        }
+        resistors {
+          device_class: "poly_p"
+          across { at_most { volts: 5.0 } }
+        }
+      }
+    }
   }
 }

@@ -1071,7 +1071,9 @@ reads, simulating nothing of its own (ic/ledare/layout/signoff/
 voltages.py). Each figure holds a magnitude: the gate to the source, the
 drain and the body, the drain to the source, each body junction's
 forward and reverse bias, and a resistor's or a capacitor's across it;
-one that the PDK doesn't give (SKY130's gate to body) is reported
+one that the PDK doesn't give is held to Ledare's estimate of it, where
+Ledare estimates it (SKY130's gate to body, GF180MCU's forward bias and
+poly resistors' voltage), or else, as GF180MCU's reverse bias, reported
 unchecked with why. It also holds each device's terminals at every time
 of each activity's period to the same figures, an item by its worst at a
 DC state or over a period. An item over its figure, a device and a
@@ -1221,16 +1223,18 @@ with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ic/ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
-mismatch, say, and sky130A's well bias, tap contacts, |V_GB| and matched
-sizes, which GF180MCU's rules give. Every check and simulation that reads
-one uses it, and every result that rests on one says so, and how far to
-trust it: "Spec: OK, with Ledare's estimated resistor mismatch"; "Well
-bias: OK, against Ledare's rough estimate". A shortfall against one is
-a shortfall, which the block fixes or lists as any other. Where you judge
-an estimate too strict or too loose for the block, give your own figure in
-its place, with why, in `estimate_overrides`, by PDK; or decline it, with
-why, in `declined_estimates`, so that the block's results don't rest on
-it. Either says so in every result that it moves:
+mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched
+sizes, which GF180MCU's rules give, and gf180mcuD's junctions' forward
+bias and poly resistors' voltage, which SKY130's ranges give. Every check
+and simulation that reads one uses it, and every result that rests on
+one says so, and how far to trust it: "Spec: OK, with Ledare's estimated
+resistor mismatch"; "Well bias: OK, against Ledare's rough estimate". A
+shortfall against one is a shortfall, which the block fixes or lists as
+any other. Where you judge an estimate too strict or too loose for the
+block, give your own figure in its place, with why, in
+`estimate_overrides`, by PDK; or decline it, with why, in
+`declined_estimates`, so that the block's results don't rest on it.
+Either says so in every result that it moves:
 
 ```starlark
 ledare_block(
@@ -2016,12 +2020,14 @@ Unsupported lines, each only where a line is of it.
 
 A check that passed says so in a few words; one that holds a figure gives
 its worst ratio to it, to two significant figures, and names every item at
-it, those over their figures first; what the block lists comes with why
-and the bound that it accepts, a node and its cause where it lists the
-voltages' excursions so, and says so where listing it marks the block
-unfinished; what a check left out comes with why (a layer that no source
-limits, a quantity that the PDK gives no figure for, a DC state or an
-activity that the spec refuses); and a hazard that the PDK answers
+it, those over their figures first, of a line with items over their
+figures the worst of those; an item above its figure that meets it within
+the tolerance of the analysis that gave it says so; what the block lists
+comes with why and the bound that it accepts, a node and its cause where
+it lists the voltages' excursions so, and says so where listing it marks
+the block unfinished; what a check left out comes with why (a layer that
+no source limits, a quantity that the PDK gives no figure for, a DC state
+or an activity that the spec refuses); and a hazard that the PDK answers
 unchecked has no line unless its test fails, as where the block lists it
 in `known_violations`: then it is Not OK. A check that fails says what
 fails it, as its test does. A block without a layout has a line that its

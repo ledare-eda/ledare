@@ -3,12 +3,12 @@
 Status: decided by the user on 2026-10-31, every decision taken
 ([Decisions](#decisions)); steps 1a, the estimate and its names (!319),
 1b, declines and overrides (!322), 2, the voltage divider's Monte Carlo
-test of its ratio (!323), 3, sky130A's check figures (!337), and 6, GF's
-own matching for its unsalicided p+ poly resistor (!335), are built, and
-the rest isn't, so it stays in proposals/; each decision is recorded in
-decisions/ as the step that builds it lands. The proposal is to be
-implemented as a whole: its [Steps](#steps) are an order of merge
-requests, not of priority.
+test of its ratio (!323), 3, sky130A's check figures (!337), 4,
+gf180mcuD's check figures (!341), and 6, GF's own matching for its
+unsalicided p+ poly resistor (!335), are built, and the rest isn't, so it
+stays in proposals/; each decision is recorded in decisions/ as the step
+that builds it lands. The proposal is to be implemented as a whole: its
+[Steps](#steps) are an order of merge requests, not of priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things,
 which this proposal takes as given ([Summary](#summary)):

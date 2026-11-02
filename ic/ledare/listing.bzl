@@ -636,6 +636,16 @@ def unsimulated_words(unsimulated):
 # figures (ic/ledare/pdk/estimates.bzl), so that a program carries the
 # listing of what it reads alone.
 ESTIMATES = {
+    # GF180MCU's junctions' forward bias, which its design manual doesn't
+    # give: SKY130's V_BS ranges, class for class (proposals/estimates.md,
+    # decision 9).
+    "estimated_forward_bias": struct(
+        pdks = ["gf180mcuD"],
+        fills = "signoff",
+        answers = "voltages",
+        figures = ["core: nmos", "core: pmos", "thick_oxide: nmos", "thick_oxide: pmos"],
+        unit = "V",
+    ),
     # SKY130's |V_GB|, which its ranges don't give: each class's V_GS
     # figure, as GF180MCU's design manual holds the gate's DC maximum "to
     # any other node of the FET" and IHP's models hold VGB_MAX as VGS_MAX
@@ -655,6 +665,16 @@ ESTIMATES = {
         answers = "matching",
         figures = [],
         unit = "times the least",
+    ),
+    # GF180MCU's poly resistors' voltage, which its electrical
+    # specifications don't give: SKY130's res_high_po's, 5.0 V across its
+    # terminals, for both of its poly resistor classes.
+    "estimated_poly_resistor_voltage": struct(
+        pdks = ["gf180mcuD"],
+        fills = "signoff",
+        answers = "voltages",
+        figures = ["poly_high", "poly_p"],
+        unit = "V",
     ),
     "estimated_resistor_mismatch": struct(
         pdks = ["gf180mcuD"],

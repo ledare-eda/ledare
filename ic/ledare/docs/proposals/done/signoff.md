@@ -1353,7 +1353,7 @@ proposals/done/signoff.md's ...").
 | Hot carriers, BTI, TDDB lifetime, aging | GF180MCU gives qualitative advice and cites R-QR-MI-008, which isn't published. SKY130 gives nothing. Neither PDK's models age | `aging`, a hazard, unchecked |
 | SKY130's limits for a device's life | Only the models' validity ranges, and the high-voltage devices' failure points | The voltages' kind, `MODEL_VALIDITY` (step 6) |
 | A gate's voltage to the body on SKY130 | Its ranges give V_GS, V_DS and V_BS, and nothing for V_GB | sky130A's \|V_GB\| figure, unchecked with that reason (step 6) |
-| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it | gf180mcuD's junction figures, unchecked with that reason (step 6); the well-to-substrate junction, the well bias's, whose check keeps it reverse-biased at DC (step 8; unchecked on SKY130) |
+| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it | gf180mcuD's junction figures, unchecked with that reason (step 6), its forward bias held since proposals/estimates.md's step 4 against Ledare's rough estimate, SKY130's ranges, class for class; the well-to-substrate junction, the well bias's, whose check keeps it reverse-biased at DC (step 8; on SKY130 by Ledare's rough estimate since estimates.md's step 3) |
 | SKY130's latch-up rules beyond the tap distance | Under NDA: "Latchup and soft design rules" (known_issues) | sky130A's well bias's and tap contacts' reason |
 | Breakdown of drains and junctions | GF180MCU's BVDSS, BVox and n-well-to-substrate figures (≥ 10 V) are characterisation minimums, not limits, and lie far above any supply | The voltages, whose figures lie below them; the descriptors' comments say so |
 | Transient current in resistors | Neither source says whether its figure is an average, an RMS or a peak | The resistor current's, which reports a transient's as unchecked (step 6) |
@@ -1383,8 +1383,9 @@ and the checks above catch what of it the PDKs state. GF180MCU's IO.0
 asks that a diffusion that can be forward-biased be marked and ringed
 (IO.1 to IO.4), which Ledare can't draw (layout_coverage.md, "Guard
 rings"). The manual gives no figure for forward bias, so no check
-bounds it in a transient; the well bias check keeps every body on an
-extreme supply, which rules it out at DC.
+bounded it in a transient until Ledare's rough estimate of it, SKY130's
+ranges (proposals/estimates.md, step 4); the well bias check keeps every
+body on an extreme supply, which rules it out at DC.
 
 ## What it would find today
 
