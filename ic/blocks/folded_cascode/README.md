@@ -557,12 +557,13 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
 
 ### Critique
 
-The layout is 40.74 × 82.855 µm on gf180mcuD (3376 µm², against the rows
-engine's 40.74 × 85.16 µm, 3469 µm²), and passes DRC, LVS and the
-symmetry test. The picture draws the parameter file's finger counts only,
-so the closest sizes on sky130A (see sky130A), whose input pair has 20
-fingers, aren't drawn; their numbers below are of the rows engine's
-layout.
+The layout is 40.74 × 93.245 µm on gf180mcuD (3799 µm²; 3376 µm² when
+the picture replaced the rows engine's 40.74 × 85.16 µm, 3469 µm²,
+before two cuts by default and the vias that keep one cut stated by
+name, "Single cuts"), and passes DRC, LVS and the symmetry test. The
+picture draws the parameter file's finger counts only, so the closest
+sizes on sky130A (see sky130A), whose input pair has 20 fingers, aren't
+drawn; their numbers below are of the rows engine's layout.
 
 **Symmetry.** None of the 3958 parasitics that the symmetry test compares
 differs from its mirror image's. It doesn't compare `x` with `out`, which
@@ -625,9 +626,51 @@ at each level of its vias (finding 6).
 
 **Area.** On gf180mcuD the rows are 16.7 (the mirror's) to 39.9 µm (the
 lower sink row) wide, the cell is as wide as the widest, and diffusion
-covers 34 % of it. Aspect ratio 2.0. See findings 3 and 7.
+covers 30 % of it. Aspect ratio 2.3. See findings 3 and 7.
 
 **Pins.** All within 4 µm of the axis on gf180mcuD (finding 5).
+
+### Single cuts
+
+The parameters name the vias that keep one cut (`single_cuts`'s `at`,
+[routing.md, Single
+cuts](../../ledare/docs/routing.md#single-cuts)), each that the
+lowering finds no room for a second cut at, and every other connection
+holds two:
+
+* four of `f1`'s and four of `f2`'s on the folding nodes' tracks in the
+  upper sink row, two via1s at y = 41.70 µm and two via2s at 41.70 and
+  42.37 µm of each, which stand between native pins that the rows fix or
+  whose second cuts contradict the routing's constraints;
+* a via1 of `p1` and of `p2` by the axis, at y = 68.92 µm, whose second
+  cut's pads can't be proven apart from the shapes beside them, and,
+  with those two cuts, two via2s each of `ibias`, `inn` and `inp`, which
+  stand between native pins;
+* `pb`'s four via1s, two of `tail`'s, and, with `tail`'s two cuts, `bp`'s
+  two accesses, whose pads can't be proven apart; and `bp`'s two via2s
+  at the tail row's drains (`drain0+1`), between native pins, once every
+  other via takes two.
+
+`nb` and `vss` keep theirs stated whole: their single cuts include the
+rows' contacts, which no statement of vias names. Measured on gf180mcuD
+(!332), against the six nets stated whole, as main had them:
+
+| | Stated whole | Stated by vias |
+|---|---|---|
+| Single cuts accepted | 185 | 47 |
+| Cell | 40.74 × 85.825 µm, 3496.51 µm² | 40.74 × 93.245 µm, 3798.80 µm² |
+| Solves of the draw | 135 | 221 |
+| Draw, in one process | 158 to 173 s | 256 to 279 s |
+
+The cell is 8.6 % larger, within `max_area` (4336.25 µm²), as the rows
+stand further apart for the second cuts' pads; DRC, LVS, the symmetry and
+matching tests, the electromigration and voltage checks and the spec after
+layout hold within their limits. The worst tap distance moves from 0.72 to
+0.76 of 20 µm, and `vdd`'s via1 now ties `vss`'s m3 for the worst
+electromigration, at 0.93 of its limit. Stating `f1` and `f2` alone by
+their vias made the cell 3586.14 µm² and accepted 113, at 261 solves; the
+draw's cost is framework_feedback.md's ("Second cuts at a net's vias cost
+the folded cascode's draw 1.64 times the solves").
 
 ## Matching
 
@@ -1207,7 +1250,7 @@ same cell:
 | Settling, rising step | 38.3 ns | 37.6 ns | 50 ns |
 | Settling, falling step | 41.0 ns | 41.5 ns | 50 ns |
 | Supply current (560 µA) | 543.3 to 556.7 µA | 542.6 to 556.2 µA | ±20 %, at most 616 µA |
-| Area | 3376 µm² | | 4336 µm² |
+| Area | 3799 µm² | | 4336 µm² |
 | Offset without mismatch, at worst | -0.28 mV | -0.28 mV | ±1.65 mV |
 | 3-sigma offset (50 samples; its 95 % bound) | 6.31 mV (7.59) | 6.26 mV (7.52) | 16.5 mV |
 | Mean offset (its 95 % bound) | 0.38 mV (0.88) | 0.38 mV (0.87) | 1.65 mV |

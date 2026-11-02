@@ -567,6 +567,37 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(cuts.status, table.NOT_OK)
 
+    def test_single_cuts_stated_at_vias_name_each_via(self) -> None:
+        """Single cuts that a statement accepts at the vias that it names
+        (`at`): each item with how many and its vias, a sentence a
+        reason, as statements of one net's vias may give reasons of their
+        own."""
+        answer = signoff_lib.load(pdk_lib.load("gf180mcuD")).redundant_cuts
+        found = report_pb2.SignoffReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            checked=["redundant_cuts"],
+            stated=[
+                report_pb2.StatedSingleCuts(
+                    item="f1: via1", cuts=2, why="pins", at=["via.E.f1", "via.W.f1"]
+                ),
+                report_pb2.StatedSingleCuts(
+                    item="f1: via2", cuts=1, why="contradict", at=["via.E.f1+1"]
+                ),
+                report_pb2.StatedSingleCuts(item="vss: mcon", cuts=2, why="room"),
+            ],
+        )
+        cuts = table.signoff_line(
+            "redundant_cuts", answer, found, table.Listed((), (), _UNFINISHING)
+        )
+        self.assertEqual(
+            cuts.result,
+            "Every other connection holds two cuts. Accepts `f1: via1` (2, at "
+            "`via.E.f1` and `via.W.f1`): pins. Accepts `f1: via2` (1, at "
+            "`via.E.f1+1`): contradict. Accepts `vss: mcon` (2): room",
+        )
+        self.assertEqual(cuts.status, table.NOT_OK)
+
     def test_a_least_reads_as_the_value_s_ratio_to_it(self) -> None:
         """A figure that is the least that a value may be, GF180MCU's LU.7:
         the worst value's ratio to it, below 1 where it falls short, and the

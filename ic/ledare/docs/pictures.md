@@ -1182,7 +1182,9 @@ single_cuts(("inn", "inp"), why="...")     # inn's and inp's connections one cut
   cuts as shortfalls that the block accepts (routing.md, "Single cuts").
   The picture has no cuts to check, so `expand` checks only that a net's
   image under a symmetry declaration keeps single cuts too, so that the
-  images stay alike, naming the statement that would hold.
+  images stay alike, naming the statement that would hold. It states nets
+  whole; the vias that keep one cut alone, by their names, a block's
+  parameters state (`at`, routing.md, "Single cuts").
 - **`width(nets, nm)`.** A net or a tuple of nets, and a width in nm,
   which a block takes from its parameters, as it is a size of each PDK:
   every routed wire of those nets on each metal from `m2` up, tracks and
@@ -1599,16 +1601,23 @@ overlay is drawn on it: the double tail's feedback turns at its overlay's
 `T` are at `F+21`. Two elements that would share a name are told apart by a
 number after it (`.2`).
 
-So an edit keeps every name that the picture's own names give: inserting and
-deleting lines and columns, and moving columns, carry header and margin
-names with what they name. A name that falls back changes where an edit
-comes between its element and the name it counts from, or, for a number,
-anywhere before it. A block's picture test in `ic/framework_tests` pins
-names (its symmetry report, the orders that `draw` completes, the edits that
-change what the picture means), so where those fall back, name the column
-or the line in the picture, as the
-StrongARM names its channel lines (`top`, `above`, `upper`, `mid`, `lower`
-and `below` above its rows, `drain`, `jog` and `clock` among them).
+So an edit keeps every name that the picture's own names give: inserting
+and deleting lines and columns, and moving columns, carry header and
+margin names with what they name. A name that falls back changes where an
+edit comes between its element and the name it counts from, or, for a
+number, anywhere before it. A block's parameters that name a via that
+keeps one cut (`single_cuts`'s `at`) name it again after an edit that
+renames it, which the edit tool doesn't see: the old name may then name
+nothing, which the layout's `finish` refuses, a wire, a via of another net
+or a via whose mirror image isn't named, which the lowering refuses, or
+another via of the statement's nets, which then keeps one cut in its
+place, unreported, even where it could take two (routing.md, "Single
+cuts"). A block's picture test in `ic/framework_tests` pins names (its
+symmetry report, the orders that `draw` completes, the edits that change
+what the picture means), so where those fall back, name the column or the
+line in the picture, as the StrongARM names its channel lines (`top`,
+`above`, `upper`, `mid`, `lower` and `below` above its rows, `drain`,
+`jog` and `clock` among them).
 
 Names decide no geometry. The lowering breaks ties in its objective in the
 order in which the expansion makes its objects, kind by kind and each in
@@ -1617,8 +1626,15 @@ line moves nothing: the StrongARM's picture test relabels its columns and
 lines (G as Q, and each so that their names sort the other way round) and
 draws the same layout (`test_relabelled_columns_and_lines_draw_the_same`),
 which fails if the ties or the graph's order follow names, and the other
-picture blocks' tests relabel theirs too. Redrawing a picture, as an edit
-does, can still move what the objective leaves free.
+picture blocks' tests relabel theirs too, with the vias that the block's
+parameters name (`single_cuts`'s `at`), which `relabelled_fingerprints`
+gives the test's draw the relabelling for (`relabelled_statements`), and
+`fingerprints` renames as it renames the graph. A via that can't take a
+second cut draws the same whether it is named or not, so `fingerprints`
+fails where the renamed lowering finds other named vias than the first,
+and a test's draw checks that the lowering found each, as the folded
+cascode's does. Redrawing a picture, as an edit does, can still move
+what the objective leaves free.
 
 Messages give a name's position beside it, for
 finding it (`its pin, wire.A.top-top+3 (L1C19), ends at no ↓`), and explain

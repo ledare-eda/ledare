@@ -1070,11 +1070,12 @@ is the next entry's).
 
 **The lowering makes room for a second cut at every via that would make a
 connection by one, but on the nets that the block states keep single
-cuts, and keeps one cut only where it finds no room; and it draws as many
-cuts as fit where a via's shapes hold more, placed by the redundant cuts'
-check's rule and by no order of the graph's (two cuts by default decided
-by the user, 2026-10-31; the axis rule, the images held alike and turning
-before widening, the author's calls, pending the user's review).** The
+cuts and at the vias that it names, and keeps one cut only where it finds
+no room; and it draws as many cuts as fit where a via's shapes hold
+more, placed by the redundant cuts' check's rule and by no order of the
+graph's (two cuts by default decided by the user, 2026-10-31; the axis
+rule, the images held alike and turning before widening, the author's
+calls, pending the user's review).** The
 redundant cuts hold every connection to two cuts (verification.md, "The
 redundant cuts hold every connection to two cuts
 ..."), and the user asked that the lowering make room for the second by
@@ -1082,12 +1083,18 @@ default, so that a single via is a choice that a block states
 (`single_cuts`, routing.md, "Single cuts"), never what the routing left.
 `lower` (`_lower_doubled`) solves the graph first with every via one cut,
 as below, which finds the vias whose cut a connection has alone
-(`cut_room.connections`, as the check reads one), but on the stated nets.
-Each such via is then two cuts side by side at each such cut, before the
-solve, its pads holding them (`_two_cuts`), so that the solve keeps them
-apart from everything as it keeps any pad; the two stand along the axis
-along which their pads, about the via's point as the first solve placed
-it, come the least short of their layers' space from other nets' shapes
+(`cut_room.connections`, as the check reads one), but on the nets stated
+whole and at the vias that a statement names (`at`, `_stated_vias`): it
+refuses a name of its graph's that isn't a via, a via that isn't on the
+statement's nets, and one whose mirror image among those vias, by the
+groups below, isn't named too, and records the cuts that the named vias
+draw, by their owner, for the check (`Cell.named_cuts`), `finish`
+refusing a name that no lowering that drew found. Each such via is then
+two cuts side by side at each such cut, before the solve, its pads
+holding them (`_two_cuts`), so that the solve keeps them apart from
+everything as it keeps any pad; the two stand along the axis along
+which their pads, about the via's point as the first solve placed it,
+come the least short of their layers' space from other nets' shapes
 there and reach the least past the box of what it draws, summed over the
 via's mirror images; along the wires that meet it where both come as short
 (`_wire_axis`); a way whose pad on a pin is wider than the pin's window

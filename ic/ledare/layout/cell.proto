@@ -65,8 +65,24 @@ message Geometry {
   // The nets whose connections the block states keep single cuts, each
   // statement with its reason (`Layout.single_cuts`): the redundant cuts'
   // check takes a single cut on one of them, in this cell, as the block's
-  // stated answer, which the sign-off table names.
+  // stated answer, which the sign-off table names; of a statement that
+  // names its vias (`at`), the cuts of those vias alone (`named_cuts`).
   repeated SingleCuts single_cuts = 5;
+  // The cuts that the routing's vias that a statement of single cuts names
+  // drew (`SingleCuts.at`), each with its via's name, as the lowering
+  // knows the owner of each shape that it draws: the redundant cuts' check
+  // reads the cell, not the routing, so the cell says which of its cuts
+  // those vias drew.
+  repeated NamedCut named_cuts = 6;
+}
+
+// A cut that a via named by a statement of single cuts drew
+// (`Geometry.named_cuts`).
+message NamedCut {
+  // The via, by its routing object's name ("via.E.sink1+3").
+  string via = 1;
+  // The cut, of its cut layer ("via1"), as `Geometry.shapes` has it.
+  Shape cut = 2;
 }
 
 // An axis-aligned rectangle, x0 < x1 and y0 < y1, in nm.

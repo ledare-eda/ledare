@@ -673,6 +673,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:inverter_case",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:segment_cases",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",

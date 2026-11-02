@@ -11,6 +11,7 @@ from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.graph import (
+    Correspondence,
     Export,
     Graph,
     Junction,
@@ -148,3 +149,77 @@ def build(pdk: Pdk, kind: Kind, *, sugar: bool = False) -> Case:
     graph = program(kind, sugar=sugar)
     drawn = lower(fixture.layout, graph, fixture.pins, fixture.objects)
     return Case(fixture.block, fixture.layout.finish(), graph, drawn)
+
+
+def three_vias(pdk: Pdk, *, mirrored: bool = False) -> tuple[Prepared, Graph]:
+    """The bend's resistors, with two square pads of m1 on link drawn
+    directly, each as wide as one via1's pad either way, at the height of
+    R1's a, far to the left of both, one beyond the other, or, ``mirrored``,
+    either side of x = 0 at the same distance: the layout, with the pads
+    among its pins ("p" and "q"), and a graph that joins R0's a to R1's a on
+    m1 through a via up to m2 at its corner ("vj"), which takes two cuts,
+    and a via on each pad ("vp", "vq"), which a second cut's pad fits
+    neither way, on m2 to it, the two paired as mirror images where
+    ``mirrored``. Each via makes a connection of its own (decisions/
+    verification.md, "The redundant cuts hold every connection to two cuts
+    ...")."""
+    fixture = prepare(pdk, "bend")
+    layout = fixture.layout
+    tech = layout.tech
+    grid = tech.grid
+    via1 = tech.cut_between("m1", "m2")
+    m1 = tech.enclosure("m1", via1.name)
+    # A pad's enclosure of its cut, as the pin's window holds it, the PDK's
+    # figure for a matched device's cuts at least (`lowering._axes`).
+    enclosure = max(
+        m1.sides, m1.ends, tech.snap_up(tech.matched_enclosure("m1", via1.name))
+    )
+    across = -(-(via1.size_nm + 2 * enclosure) // (2 * grid)) * 2 * grid
+    y = fixture.pins["R1.a"].rect.cy
+    far = max(r.x1 for r in fixture.objects.values()) + 4000
+    far = -(-far // (2 * grid)) * 2 * grid
+    pads = {
+        "p": Shape("m1", Rect.centered(-far, y, across, across), "link"),
+        "q": Shape(
+            "m1",
+            Rect.centered(far if mirrored else -2 * far, y, across, across),
+            "link",
+        ),
+    }
+    for pad in pads.values():
+        layout.add(pad.layer, pad.rect, pad.net)
+    if mirrored:
+        wires = (
+            Segment("p-j", "m2", "vp", "vj", "right"),
+            Segment("j-q", "m2", "vj", "vq", "right"),
+        )
+    else:
+        wires = (
+            Segment("q-p", "m2", "vq", "vp", "right"),
+            Segment("p-j", "m2", "vp", "vj", "right"),
+        )
+    graph = Graph(
+        (
+            Pin("a", "R0.a"),
+            Pin("b", "R1.a"),
+            Pin("p", "p"),
+            Pin("q", "q"),
+            Via("vj", "m1", "m2"),
+            Via("vp", "m1", "m2", at="p"),
+            Via("vq", "m1", "m2", at="q"),
+        ),
+        (
+            Segment("link.rise", "m1", "a", "vj", "up"),
+            Segment("link.across", "m1", "vj", "b", "right"),
+            *wires,
+        ),
+        exports=(Export("link", "link.rise"),),
+        correspondences=(
+            (Correspondence("pads", (("vp", "vq"),), ("p", "q"), "mirror_x"),)
+            if mirrored
+            else ()
+        ),
+    )
+    return Prepared(
+        fixture.block, layout, {**fixture.pins, **pads}, fixture.objects
+    ), graph

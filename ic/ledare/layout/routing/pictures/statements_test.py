@@ -333,6 +333,15 @@ class DeclarationTest(unittest.TestCase):
             with self.subTest(message), self.assertRaisesRegex(PictureError, message):
                 make()
 
+    def test_a_picture_states_no_vias_that_keep_one_cut(self) -> None:
+        # A statement of vias (`at`) is a block's parameters', which the
+        # lowering checks with the vias' images; a picture's names nets.
+        stated = layout_lib.single_cuts("vss", at="via.A.top", why="w")
+        with self.assertRaisesRegex(
+            PictureError, r"a picture states nets' single cuts whole"
+        ):
+            _expanded(SHIELDED, [stated])
+
     def test_a_layout_without_a_picture_states_them_too(self) -> None:
         # Layout's own, which refuse with a LayoutError, not a PictureError.
         self.assertEqual(layout_lib.shield("clk", by="vss"), shield("clk", by="vss"))

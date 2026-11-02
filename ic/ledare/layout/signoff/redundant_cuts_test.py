@@ -11,9 +11,11 @@ import unittest
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import inverter_case
-from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, single_cuts
+from ic.ledare.layout.routing import segment_cases
+from ic.ledare.layout.routing.lowering import lower
 from ic.ledare.layout.signoff import main, redundant_cuts
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -52,19 +54,24 @@ def _pad(
     length: int,
     cuts: int = 1,
     gap: int = SPACE,
-    stated: tuple[tuple[tuple[str, ...], str], ...] = (),
+    stated: tuple[SingleCutsStatement, ...] = (),
+    named: tuple[str, ...] = (),
 ) -> Cell:
     """m1 and m2 over each other, `length` long and a via1 and its ends'
     enclosures tall, of net a, with `cuts` via1s from its left end, `gap`
     apart, each enclosed by the ends along x; `stated`, the cell's
-    statements of nets that keep single cuts."""
+    statements of nets that keep single cuts, and `named`, the vias that
+    drew its first cuts, in turn, as the cell records them."""
     cell = Cell("pad")
     height = SIZE + 2 * SIDES
     for layer in ("m1", "m2"):
         cell.add(layer, Rect(0, 0, length, height), "a")
     for i in range(cuts):
         x = ENDS + i * (SIZE + gap)
-        cell.add("via1", Rect(x, SIDES, x + SIZE, SIDES + SIZE), "a")
+        cut = Rect(x, SIDES, x + SIZE, SIDES + SIZE)
+        cell.add("via1", cut, "a")
+        if i < len(named):
+            cell.named_cuts.append(NamedCut(named[i], Shape("via1", cut, "a")))
     cell.single_cuts = list(stated)
     cell.freeze()
     return cell
@@ -154,7 +161,7 @@ class FindingsTest(unittest.TestCase):
         """A cell that states its net keeps single cuts has no finding of
         it: the report lists the net and the cut's layer apart, with how
         many and the reason."""
-        cell = _pad(1000, stated=((("a",), "a reason"),))
+        cell = _pad(1000, stated=(SingleCutsStatement(("a",), "a reason"),))
         found, stated = redundant_cuts.findings(
             cell, circuit_pb2.Package(), TECH, RULES
         )
@@ -168,7 +175,7 @@ class FindingsTest(unittest.TestCase):
         """A placed cell's statement answers for its own single cuts, which
         its parent's flat reading finds by the parent's net; another net's
         is held."""
-        child = _pad(1000, stated=((("a",), "the child's reason"),))
+        child = _pad(1000, stated=(SingleCutsStatement(("a",), "the child's reason"),))
         parent = Cell("parent")
         parent.place("X1", child)
         height = SIZE + 2 * SIDES
@@ -184,6 +191,36 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual([f.item for f in found], ["b: via1"])
         self.assertEqual([s.why for s in stated], ["the child's reason"])
 
+    def test_a_named_via_s_cut_is_its_answer_where_it_is_placed(self) -> None:
+        """A statement that names the vias that keep one cut answers for the
+        cuts that the cell records those vias drew, wherever its parent
+        places it, turned and mirrored, with the via's name; a cut that
+        another via drew, which it doesn't name, is held."""
+        child = _pad(
+            1000,
+            stated=(SingleCutsStatement(("a",), "the child's reason", ("v",)),),
+            named=("v",),
+        )
+        parent = Cell("parent")
+        parent.place("X1", child).orient(rotation=90, mirror=True).move(5000, 7000)
+        parent.freeze()
+        found, stated = redundant_cuts.findings(
+            parent, circuit_pb2.Package(), TECH, RULES
+        )
+        self.assertEqual(found, [])
+        (answer,) = stated
+        self.assertEqual(
+            (answer.item, answer.cuts, answer.why, list(answer.at)),
+            # The child's net, which no parent's net joins, by its path.
+            ("X1/a: via1", 1, "the child's reason", ["v"]),
+        )
+        other = _pad(
+            1000,
+            stated=(SingleCutsStatement(("a",), "a reason", ("w",)),),
+            named=("v",),
+        )
+        self.assertEqual(_items(other), ["a: via1"])
+
     def test_a_pdk_that_doesn_t_answer_by_its_cuts_finds_nothing(self) -> None:
         unchecked = signoff_pb2.RedundantCuts()
         unchecked.unchecked.reason = "made up"
@@ -193,6 +230,48 @@ class FindingsTest(unittest.TestCase):
             ),
             ([], []),
         )
+
+
+class NamedViasTest(unittest.TestCase):
+    """A statement that names the routing's vias that keep one cut (`at`),
+    lowered, finished and read from the cell's data as the sign-off checks'
+    action reads it: the check accepts the single cuts that those vias drew,
+    and holds any other single cut on its nets (`segment_cases.three_vias`,
+    whose pads' vias a second cut's pad fits neither way)."""
+
+    def test_the_named_vias_cuts_alone_are_its_answer(self) -> None:
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            for at, held in ((("vp", "vq"), []), (("vp",), ["link: via1"])):
+                with self.subTest(name, at=at):
+                    prepared, graph = segment_cases.three_vias(pdk)
+                    layout = prepared.layout
+                    layout.state(single_cuts("link", at=at, why="a reason"))
+                    lower(layout, graph, prepared.pins, prepared.objects)
+                    cell = layout.finish()
+                    found = main.measure(
+                        cell.library(pdk.name), prepared.block.package, pdk
+                    )
+                    findings = [
+                        f
+                        for f in found.findings
+                        if f.hazard == "redundant_cuts" and f.item.startswith("link")
+                    ]
+                    self.assertEqual([f.item for f in findings], held)
+                    if held:
+                        # vq's one cut, on its pad, beyond vp's.
+                        (finding,) = findings
+                        self.assertIn("a connection by one", finding.context)
+                        pad = prepared.pins["q"].rect
+                        self.assertTrue(
+                            pad.x0 <= round(finding.x_um * 1000) <= pad.x1
+                            and pad.y0 <= round(finding.y_um * 1000) <= pad.y1,
+                            (finding, pad),
+                        )
+                    self.assertEqual(
+                        [(s.item, s.cuts, s.why, list(s.at)) for s in found.stated],
+                        [("link: via1", len(at), "a reason", list(at))],
+                    )
 
 
 class ReportTest(unittest.TestCase):

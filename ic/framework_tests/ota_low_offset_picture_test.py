@@ -9,7 +9,7 @@ ic/blocks/ota/ota_low_offset_layout_test.py.
 """
 
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.ota import ota_low_offset_layout, ota_low_offset_parameters
@@ -227,7 +227,11 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
         pdk = pdks.load(LOWERED)
         p = params(LOWERED)
 
-        def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+        def draws(
+            texts: Sequence[str],
+            symmetry: Sequence[Symmetry],
+            names: Mapping[str, str],
+        ) -> str:
             layout = Layout(ota(p, pdk), pdk)
             native = place_ota_low_offset(layout)
             below, top = texts

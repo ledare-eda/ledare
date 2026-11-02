@@ -15,5 +15,6 @@
 # x 85.16 um) that its cell took when the limit was set, in the rows
 # engine's layout, a quarter more, so that a search pays for the area that
 # it adds, and a change of the layout that makes the cell a little larger
-# passes. The routing picture's cell takes 3376 um^2.
+# passes. The routing picture's cell takes 3798.80 um^2, its vias that keep
+# one cut stated by name (README.md, "Single cuts").
 max_area { square_meters: 4336.25e-12 }

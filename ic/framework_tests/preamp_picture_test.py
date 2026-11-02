@@ -11,7 +11,7 @@ ic/blocks/preamp/preamp_layout_test.py.
 """
 
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.preamp import preamp_layout, preamp_parameters
@@ -320,7 +320,11 @@ class PreampPictureTest(unittest.TestCase):
         pdk = pdks.load(PDK)
         p = params()
 
-        def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+        def draws(
+            texts: Sequence[str],
+            symmetry: Sequence[Symmetry],
+            names: Mapping[str, str],
+        ) -> str:
             layout = Layout(preamp(p, pdk), pdk)
             native = place_preamp(layout)
             below, top = texts

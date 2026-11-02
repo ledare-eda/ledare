@@ -1994,7 +1994,9 @@ what it accepts and why, or why a check has nothing to read in it
 
 A check is OK where it identified no issue; Not OK where it identified
 one, also one that the block accepts, in its BUILD.bazel or as the single
-cuts that its parameters state, or that leaves the block unfinished;
+cuts that its parameters state, of its nets or at its vias ([routing.md,
+Single cuts](routing.md#single-cuts)), or that leaves the block
+unfinished;
 Unchecked where the block leaves it unchecked, as it
 could change: its BUILD.bazel's `unchecked` names it, its `unsimulated`
 leaves out some of its spec's tests (the Spec line), or it has no spec or

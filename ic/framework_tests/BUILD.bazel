@@ -407,7 +407,13 @@ py_test(
 # names); in a full run the block's draw took 190 s. Enormous still: in a
 # full run under a heavier load, when the current DAC's picture test took
 # 387 s rather than its usual 64 to 122 s, the longer edits' shard took
-# 470 s, half of the 900 s that a large test gets.
+# 470 s, half of the 900 s that a large test gets. With the block's vias
+# that keep one cut stated by name (!332), whose draw takes 1.64 times the
+# solves, a run of //ic/ledare/... and //ic/framework_tests/... that
+# started at a load of 8 took 163 s (the edits), 104 s (the moves), 289 s
+# (the block's draw), 91 s (the relabelled picture) and 112 s (the
+# reversed names): four times the draw's shard is 1156 s, past a large
+# test's 900 s.
 py_test(
     name = "folded_cascode_picture_test",
     size = "enormous",

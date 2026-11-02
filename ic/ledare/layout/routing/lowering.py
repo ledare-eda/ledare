@@ -27,7 +27,7 @@ from math import gcd
 
 from ic.ledare.circuit import symmetry
 from ic.ledare.layout import abutment, cut_room, primitives
-from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.geometry import Rect, covered, union_area
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.constraints import Constraints, Difference
@@ -4484,18 +4484,20 @@ def _lower_doubled(
     "The lowering makes room for a second cut at every via ..."): the
     graph is solved first with every via one cut, as `_contact_cuts` fills
     it, which finds the vias whose cut a connection has alone, but on the
-    nets that the block states keep single cuts (`Layout.single_cuts`);
-    each such via's two cuts stand along the axis that leaves the most
-    room around it as that solve placed it, the vias that are mirror images
-    of each other alike (`_mirror_groups`); and it is solved again with
-    them. Where that fails, the vias that the failure names, with their
-    mirror images, are turned the other way, and it is solved again; where
-    that fails too, a failure that rows placed wider would mend is raised,
-    for ``lower``, or ``draw``, to place them so, and for another the vias
-    are kept at one cut. A failure that names no via draws every via as the
-    first solve did, which the redundant cuts' check reports, but one that
-    rows placed wider would mend, which is raised: wider with each set of
-    ``alike``'s gaps held equal, as ``lower`` widens them."""
+    nets that the block states keep single cuts (`Layout.single_cuts`) and
+    at the vias that it names (`_stated_vias`), whose cuts it records for
+    `Layout.finish` (`_drew`); each such via's two cuts stand along the
+    axis that leaves the most room around it as that solve placed it, the
+    vias that are mirror images of each other alike (`_mirror_groups`);
+    and it is solved again with them. Where that fails, the vias that the
+    failure names, with their mirror images, are turned the other way, and
+    it is solved again; where that fails too, a failure that rows placed
+    wider would mend is raised, for ``lower``, or ``draw``, to place them
+    so, and for another the vias are kept at one cut. A failure that names
+    no via draws every via as the first solve did, which the redundant
+    cuts' check reports, but one that rows placed wider would mend, which
+    is raised: wider with each set of ``alike``'s gaps held equal, as
+    ``lower`` widens them."""
     tech = layout.tech
     try:
         _lower(
@@ -4514,16 +4516,22 @@ def _lower_doubled(
         raise AssertionError("a dry lowering drew")
     nodes = {n.name: n for n in graph.nodes}
     targets = _targets(tech, first, nodes, layout._single_nets())
+    stated = _stated_vias(layout, graph, first, nodes, targets)
+    targets = {v: cuts for v, cuts in targets.items() if v not in stated}
     if not targets:
         made.clear()
-        return _lower(
+        return _drew(
             layout,
-            graph,
-            pins,
-            objects,
-            object_layers,
-            made,
-            object_spaces=object_spaces,
+            _lower(
+                layout,
+                graph,
+                pins,
+                objects,
+                object_layers,
+                made,
+                object_spaces=object_spaces,
+            ),
+            stated,
         )
     groups, unpaired = _mirror_groups(layout, graph, first, nodes, targets)
     # The solve holds the images that no correspondence paired to mirrored
@@ -4569,7 +4577,7 @@ def _lower_doubled(
                 doubled=plan,
             )
             layout._cuts_kept.update(kept)
-            return drawn
+            return _drew(layout, drawn, stated)
         except ConstraintError as error:
             widens = _widens(layout, made, error, alike)
             failure: LayoutError = error
@@ -4627,7 +4635,7 @@ def _lower_doubled(
     layout._cuts_kept.update(
         {g: "no way of drawing them two cuts held" for g in set(groups.values())}
     )
-    return drawn
+    return _drew(layout, drawn, stated)
 
 
 def _graph_rank(
@@ -4772,6 +4780,80 @@ def _targets(
                 continue
             found.setdefault(via, set()).add(cut.name)
     return found
+
+
+def _stated_vias(
+    layout: Layout,
+    graph: Graph,
+    first: _FirstPass,
+    nodes: Mapping[str, Node],
+    targets: Collection[str],
+) -> frozenset[str]:
+    """The vias of ``graph`` that the block states keep one cut
+    (`Layout.single_cuts`'s ``at``), which the lowering makes no room at,
+    and which `_drew` notes as found for `Layout.finish`, which refuses a
+    name that no lowering that drew found. A LayoutError for a name of
+    ``graph``'s that isn't a
+    via, a via that isn't on the statement's nets, as the first solve
+    drew it, and one of ``targets``, which make a connection by one cut,
+    whose mirror image among them, as the lowering takes them alike
+    (`_mirror_groups`), the block doesn't name too."""
+    single = layout._single_vias()
+    if not single:
+        return frozenset()
+    kinds = {
+        **{n.name: f"a {type(n).__name__.lower()}" for n in graph.nodes},
+        **{s.name: "a wire" for s in graph.segments},
+        **{a.name: "an access" for a in graph.accesses},
+    }
+    name = layout.schematic.name
+    found = frozenset(v for v in single if v in kinds)
+    for via in sorted(found):
+        statement = single[via]
+        if not isinstance(nodes.get(via), Via):
+            raise LayoutError(
+                f"{name}: {statement}: {via} is {kinds[via]} of the routing, not a via"
+            )
+        net = first.nets.get(via, "")
+        if net not in statement.nets:
+            raise LayoutError(
+                f"{name}: {statement}: {via} is a via of {net}, not of the "
+                "statement's nets"
+            )
+    named = [v for v in targets if v in found]
+    if named:
+        groups, _ = _mirror_groups(layout, graph, first, nodes, targets)
+        for via in sorted(named):
+            images = sorted(
+                w for w, g in groups.items() if g == groups[via] and w not in found
+            )
+            if images:
+                one = len(images) == 1
+                raise LayoutError(
+                    f"{name}: {single[via]}: names {via} but not its mirror "
+                    f"{'image' if one else 'images'} {' and '.join(images)}, "
+                    f"at which the lowering would make room for a second cut: "
+                    f"name {'it' if one else 'them'} too, as mirror images take "
+                    "their cuts alike"
+                )
+    return found
+
+
+def _drew(layout: Layout, drawn: DrawnGraph, stated: frozenset[str]) -> DrawnGraph:
+    """``drawn``, a lowering that drew, counted for `Layout.state` and
+    `Layout.finish`, with the vias of ``stated`` found, and the cuts that
+    they drew, which `finish` records in the cell for the redundant cuts'
+    check."""
+    layout._lowerings += 1
+    layout._vias_found |= stated
+    if stated:
+        cuts = {c.name for c in layout.tech.rules.cuts}
+        layout._named_cuts += [
+            NamedCut(owner, shape)
+            for owner, shape in drawn.shapes
+            if owner in stated and shape.layer in cuts
+        ]
+    return drawn
 
 
 def _mirror_groups(

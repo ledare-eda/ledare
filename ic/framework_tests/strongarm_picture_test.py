@@ -17,7 +17,7 @@ ic/blocks/strongarm/strongarm_layout_test.py.
 import re
 import textwrap
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 from ic.blocks.strongarm import strongarm_layout as layout_module
@@ -643,7 +643,11 @@ class StrongArmPictureTest(unittest.TestCase):
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
-            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+            def draws(
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
+            ) -> str:
                 layout = Layout(strongarm(p, pdk), pdk)
                 native = place_strongarm(layout)
                 below, top = texts
@@ -838,7 +842,11 @@ class FourTracksPictureTest(unittest.TestCase):
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
-            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+            def draws(
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
+            ) -> str:
                 layout = Layout(strongarm(p, pdk), pdk)
                 native = place_strongarm(layout)
                 below, top = texts

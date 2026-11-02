@@ -506,9 +506,10 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   a layout generator, or add one to the block's library, and sweep
   again.
 * A variant draws every connection two cuts but on the nets that its
-  parameters state keep single cuts (`single_cuts`, the base's unless it
-  sets its own; see [routing.md](routing.md#single-cuts)). A size that
-  leaves a connection by one cut on another net fails the redundant cuts'
+  parameters state keep single cuts, or at the vias that they name
+  (`single_cuts`, the base's unless it sets its own; see
+  [routing.md](routing.md#single-cuts)). A size that leaves a connection
+  by one cut on another net, or at another via, fails the redundant cuts'
   check, which names the via: that is the default working, as the user
   decided it, not a gap of the sweep. Where the trade-off is the
   variant's to make, state it in the variant, `single_cuts { nets: "x"

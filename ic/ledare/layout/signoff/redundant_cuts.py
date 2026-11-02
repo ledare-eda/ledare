@@ -24,7 +24,11 @@ cut that the PDK's answer names (`RedundantCutRules.cuts`):
 - a single cut on a net that the cell that holds it states keeps single
   cuts (`Layout.single_cuts`, `Cell.single_cuts`) is the block's stated
   answer, the trade-off made in the open, which the report lists with the
-  statement's reason, as the sign-off table names it;
+  statement's reason, as the sign-off table names it; of a statement that
+  names the routing's vias that keep one cut (`at`), only a cut that one
+  of those vias drew, as the cell records them (`Cell.named_cuts`), which
+  the report lists with its via's name, and any other single cut on its
+  nets breaks the rule;
 - an item is the cut's net and its layer, "vdd: mcon", the net as the cell
   names it, a placed block's port by its parent's net (`cell.Nets`), as the
   contact coverage names its items, at the item's first such connection
@@ -38,13 +42,13 @@ without a finding."""
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell, Nets, Shape
 from ic.ledare.layout.cut_room import connections
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.signoff import report_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import signoff_pb2
@@ -55,20 +59,23 @@ HAZARD = "redundant_cuts"
 @dataclass(frozen=True)
 class Single:
     """A connection by one cut: the cut, its layer, the net, as the cell
-    names it, and the reason of the statement that its net keeps single
-    cuts, in the cell that holds it, or "" where none says so."""
+    names it, the reason of the statement that its net keeps single cuts,
+    in the cell that holds it, or "" where none says so, and the via that
+    drew the cut, where the statement names it (`at`), else ""."""
 
     cut: Rect
     layer: str
     net: str
     why: str = ""
+    via: str = ""
 
 
 def singles(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[Single]:
     """Each connection by one cut of a layer in `held`, of `cell`, read
     flat, on the PDK of `tech`, with the reason of the statement that its
-    net keeps single cuts, where the cell that holds the cut states one."""
-    stated = _stated(cell)
+    net keeps single cuts, where the cell that holds the cut states one,
+    and, where the statement names the via that drew the cut, the via."""
+    stated, named = _stated(cell)
     by_layer: dict[str, list[tuple[str, Shape]]] = defaultdict(list)
     for path, shape in cell.flat():
         by_layer[shape.layer].append((path, shape))
@@ -86,24 +93,55 @@ def singles(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[Sin
             if len(members) != 1:
                 continue
             path, shape = drawn[members[0]]
-            why = stated.get(path, {}).get(shape.net, "")
-            found.append(Single(shape.rect, name, nets.net(path, shape.net), why))
+            via, why = named.get(
+                (path, shape.layer, shape.rect),
+                ("", stated.get(path, {}).get(shape.net, "")),
+            )
+            found.append(Single(shape.rect, name, nets.net(path, shape.net), why, via))
     return found
 
 
-def _stated(cell: Cell) -> dict[str, dict[str, str]]:
+def _stated(
+    cell: Cell,
+) -> tuple[dict[str, dict[str, str]], dict[tuple[str, str, Rect], tuple[str, str]]]:
     """By the path of each cell placed in `cell`, as `Cell.flat` names it
-    ("" for its own), the nets that it states keep single cuts, as it names
-    them, each with the statement's reason."""
-    out: dict[str, dict[str, str]] = {}
+    ("" for its own), the nets that it states keep single cuts at every
+    connection, as it names them, each with the statement's reason; and the
+    cuts that the vias that its statements name drew (`Cell.named_cuts`),
+    each by its path, layer and rectangle where it is in `cell`, as
+    `Cell.flat` places it, with the via's name and the reason."""
+    whole: dict[str, dict[str, str]] = {}
+    named: dict[tuple[str, str, Rect], tuple[str, str]] = {}
 
-    def visit(c: Cell, path: str) -> None:
-        out[path] = {net: why for nets, why in c.single_cuts for net in nets}
+    def visit(c: Cell, path: str, place: Callable[[Shape], Shape]) -> None:
+        whole[path] = {
+            net: stated.why
+            for stated in c.single_cuts
+            if not stated.at
+            for net in stated.nets
+        }
+        why = {via: stated.why for stated in c.single_cuts for via in stated.at}
+        for cut in c.named_cuts:
+            if cut.via in why:
+                at = place(cut.cut)
+                named[path, at.layer, at.rect] = (cut.via, why[cut.via])
         for instance in c.instances:
-            visit(instance.cell, f"{path}/{instance.name}" if path else instance.name)
+            visit(
+                instance.cell,
+                f"{path}/{instance.name}" if path else instance.name,
+                _placed(place, instance.transform),
+            )
 
-    visit(cell, "")
-    return out
+    visit(cell, "", lambda shape: shape)
+    return whole, named
+
+
+def _placed(
+    place: Callable[[Shape], Shape], transform: Transform
+) -> Callable[[Shape], Shape]:
+    """`place` after `transform`, as `Cell.flat` places a shape of a cell
+    placed by `transform` in one that `place` places."""
+    return lambda shape: place(shape.transformed(transform))
 
 
 def _shapes(
@@ -127,16 +165,18 @@ def findings(
     with a connection by one cut, at its first from the bottom left, by
     item; and apart, the items whose single cuts are on nets that their
     cells state keep them, by item and the statement's reason, each with
-    how many, as a parent's net may join children's that state them for
-    reasons of their own. None where the PDK doesn't answer the hazard by
-    the cuts that it holds."""
+    how many and the vias that drew them where the statement names them, as
+    a parent's net may join children's that state them for reasons of their
+    own. None where the PDK doesn't answer the hazard by the cuts that it
+    holds."""
     if hazard.WhichOneof("answer") != "limits":
         return [], []
     found = singles(cell, Nets(cell, package), tech, hazard.limits.cuts)
     by_item: dict[str, list[Single]] = defaultdict(list)
     # By item and reason: an item's single cuts may come from cells that
     # state them for reasons of their own, a parent's net joining two
-    # children's.
+    # children's, and from statements of vias of one net, each with its
+    # own.
     stated: dict[tuple[str, str], list[Single]] = defaultdict(list)
     for single in found:
         item = f"{single.net}: {single.layer}"
@@ -167,7 +207,12 @@ def findings(
             )
         )
     answers = [
-        report_pb2.StatedSingleCuts(item=item, cuts=len(stated[item, why]), why=why)
+        report_pb2.StatedSingleCuts(
+            item=item,
+            cuts=len(stated[item, why]),
+            why=why,
+            at=sorted({s.via for s in stated[item, why] if s.via}),
+        )
         for item, why in sorted(stated)
     ]
     return result, answers

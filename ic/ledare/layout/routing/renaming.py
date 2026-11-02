@@ -6,7 +6,10 @@ renamed.
 `reversing` renames a graph's objects and keeps its order, which tests the
 lowering; `relabelled` renames a picture's columns and lines in its text,
 which the expansion then names its objects after, so that a test of it
-also catches a graph whose order follows the names."""
+also catches a graph whose order follows the names. A block's statements
+of the vias that keep one cut (`single_cuts`'s `at`) name them as the
+graph does, so both rename those too (`fingerprints`,
+`relabelled_statements`), which the lowering would otherwise not find."""
 
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ from ic.ledare.layout.routing.graph import (
 )
 from ic.ledare.layout.routing.lowering import lower
 from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
+from ic.ledare.layout.techniques import SingleCuts, Stated
 
 
 def reversing(
@@ -40,16 +44,9 @@ def reversing(
     (``object_layers``) and the spaces of those that keep their own
     (``object_spaces``), with every name of a node, a segment, an object, a
     correspondence, an access, a spacing, a width and a statement of the
-    same metal renamed so that the names sort in reverse; pins keep their
-    native sources."""
-    names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
-    names |= set(objects) | {c.name for c in graph.correspondences}
-    names |= {a.name for a in graph.accesses} | {s.name for s in graph.spacings}
-    names |= {w.name for w in graph.widths} | {m.name for m in graph.same_metals}
-    for order in graph.orders:
-        names |= set(order.items)
-    ordered = sorted(names)
-    new = {name: f"n{len(ordered) - k:06d}" for k, name in enumerate(ordered)}
+    same metal renamed so that the names sort in reverse (`_reversed`); pins
+    keep their native sources."""
+    new = _reversed(graph, objects)
 
     def node(n: Pin | Junction | Via | Boundary) -> Pin | Junction | Via | Boundary:
         if isinstance(n, Via):
@@ -99,6 +96,40 @@ def reversing(
     return renamed, {new[k]: v for k, v in objects.items()}, layers, spaces
 
 
+def _reversed(graph: Graph, objects: Mapping[str, Rect]) -> dict[str, str]:
+    """The names that `reversing` gives ``graph``'s objects and ``objects``,
+    by their names, sorting in reverse."""
+    names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
+    names |= set(objects) | {c.name for c in graph.correspondences}
+    names |= {a.name for a in graph.accesses} | {s.name for s in graph.spacings}
+    names |= {w.name for w in graph.widths} | {m.name for m in graph.same_metals}
+    for order in graph.orders:
+        names |= set(order.items)
+    ordered = sorted(names)
+    return {name: f"n{len(ordered) - k:06d}" for k, name in enumerate(ordered)}
+
+
+def _restated(layout: Layout, names: Callable[[str], str]) -> None:
+    """``layout``'s statements of the vias that keep one cut
+    (`single_cuts`'s `at`) with each via renamed by ``names``, as the graph
+    that it lowers next names them (`renamed_statements`)."""
+    layout._stated = list(renamed_statements(layout._stated, names))
+
+
+def renamed_statements(
+    statements: Sequence[Stated], names: Callable[[str], str]
+) -> tuple[Stated, ...]:
+    """``statements``, each of the vias that keep one cut (`single_cuts`'s
+    `at`) with its vias renamed by ``names``, written as `single_cuts`
+    writes them, sorted; the others as they are."""
+    return tuple(
+        replace(s, at=tuple(sorted(names(v) for v in s.at)))
+        if isinstance(s, SingleCuts) and s.at
+        else s
+        for s in statements
+    )
+
+
 @dataclass(frozen=True)
 class Drawn(Graph):
     """A graph that draw() lowered last, with the gaps between the rows
@@ -142,8 +173,14 @@ def fingerprints(
     placed: Callable[[], tuple[Layout, NativeRows]], graph: Graph
 ) -> tuple[str, str]:
     """The fingerprints of ``graph`` lowered on rows that ``placed`` places
-    afresh: with its names, and with their order reversed."""
+    afresh: with its names, and with their order reversed, the vias that
+    the layout's statements name (`single_cuts`'s `at`) with them. An
+    AssertionError where the renamed lowering finds other vias of the
+    statements than the first, renamed: a via that can't take a second cut
+    draws the same whether it is named or not, so the fingerprints alone
+    wouldn't show a name left behind."""
     found: list[str] = []
+    named: set[str] = set()
     for rename in (False, True):
         layout, native = placed()
         if isinstance(graph, Drawn) and graph.gaps is not None:
@@ -153,8 +190,17 @@ def fingerprints(
         spaces: Mapping[str, Mapping[str, int]] = native.object_spaces
         lowered = graph
         if rename:
+            new = _reversed(graph, objects)
+            _restated(layout, lambda name: new.get(name, name))
             lowered, objects, layers, spaces = reversing(graph, objects, layers, spaces)
+            named = {new.get(via, via) for via in named}
         lower(layout, lowered, native.pins, objects, layers, spaces)
+        if rename and layout._vias_found != named:
+            raise AssertionError(
+                f"the renamed lowering found {sorted(layout._vias_found)} of the "
+                f"vias that the statements name, not {sorted(named)}"
+            )
+        named = set(layout._vias_found)
         found.append(layout.cell.fingerprint())
     return found[0], found[1]
 
@@ -241,15 +287,46 @@ def relabelled_symmetry(symmetry: Symmetry, names: Mapping[str, str]) -> Symmetr
     )
 
 
+def relabelled_name(name: str, names: Mapping[str, str]) -> str:
+    """The name of a picture's element, as the expansion names it
+    (ic/ledare/docs/pictures.md, "How elements are named"), once ``names``
+    relabels the picture's columns and lines: a via's, a bend's or a
+    landing's cell, its column and its line, each a name and how far from
+    it (`via.E.sink1+3`, `landing.A.tail+1`); any other keeps its name, as
+    one after a row and a bundle does (`sink1.f1.sd.access.5.via`)."""
+    kind, *parts = name.split(".")
+    if kind not in ("via", "bend", "landing") or len(parts) < 2:
+        return name
+
+    def renamed(part: str) -> str:
+        base, plus, rest = part.partition("+")
+        return names.get(base, base) + plus + rest
+
+    return ".".join([kind, renamed(parts[0]), renamed(parts[1]), *parts[2:]])
+
+
+def relabelled_statements(
+    statements: Sequence[Stated], names: Mapping[str, str]
+) -> tuple[Stated, ...]:
+    """``statements`` with the vias that they name (`single_cuts`'s `at`)
+    named as the picture relabelled by ``names`` names them
+    (`relabelled_name`)."""
+    return renamed_statements(statements, lambda via: relabelled_name(via, names))
+
+
 def relabelled_fingerprints(
-    draws: Callable[[Sequence[str], Sequence[Symmetry]], str],
+    draws: Callable[[Sequence[str], Sequence[Symmetry], Mapping[str, str]], str],
     pictures: Sequence[str],
     symmetry: Sequence[Symmetry],
     names: Mapping[str, str],
 ) -> tuple[str, str]:
     """The fingerprints of what ``draws`` draws from a block's ``pictures``
-    and ``symmetry``, and from them relabelled by ``names``."""
-    return draws(pictures, symmetry), draws(
+    and ``symmetry``, and from them relabelled by ``names``: ``draws`` is
+    given the relabelling too, none for the first, so that it states the
+    vias that keep one cut as the picture names them
+    (`relabelled_statements`)."""
+    return draws(pictures, symmetry, {}), draws(
         [relabelled(text, names) for text in pictures],
         [relabelled_symmetry(s, names) for s in symmetry],
+        names,
     )

@@ -13,7 +13,7 @@ ic/blocks/folded_cascode/folded_cascode_layout_test.py.
 """
 
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import ClassVar
 from unittest import mock
 
@@ -49,6 +49,7 @@ from ic.ledare.layout.routing.renaming import (
     drawn,
     fingerprints,
     relabelled_fingerprints,
+    relabelled_statements,
     relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
@@ -57,28 +58,30 @@ from tools.python import sharded_unittest
 PDK = "gf180mcuD"
 
 # The gaps that the block's, auto, come to, top to bottom, the first and
-# the last what the rules ask: with its vias two cuts each but on the
-# nets that its parameters state keep single cuts, the second cuts' pads
-# stand the last two rows 1425 nm apart, from 1165 nm while every via was
-# one cut, and others 10 to 840 nm nearer or further. Before !327, with
-# x's and out's vias one cut, as HiGHS 1.8 called their solves
-# infeasible, the first five were 460, 6445, 165, 480 and 2860 nm, the
-# ninth 6220 nm and the last 1685 nm.
+# the last what the rules ask: with its vias two cuts each but those that
+# its parameters name, and the nets nb and vss, the second cuts' pads
+# stand the second, fifth, ninth and tenth gaps 780 to 3980 nm further
+# apart than while f1, f2, p1, p2, pb and tail were stated whole (6965,
+# 3700, 6620 and 1845 nm), and the sixth and the last 200 and 260 nm
+# nearer (390 and 1425 nm; !332). Before !327, with x's and out's vias
+# one cut, as HiGHS 1.8 called their solves infeasible, the first five
+# were 460, 6445, 165, 480 and 2860 nm, the ninth 6220 nm and the last
+# 1685 nm.
 BLOCK_GAPS: tuple[Gap, ...] = (
     610,
-    6965,
+    8265,
     450,
     480,
-    3700,
-    390,
+    5520,
+    190,
     1325,
     420,
-    6620,
-    1845,
+    10600,
+    2625,
     2985,
     540,
     460,
-    1425,
+    1165,
 )
 
 
@@ -86,13 +89,16 @@ def params() -> FoldedCascodeParameters:
     return folded_cascode_parameters.parameters(PDK)
 
 
-def placed(gaps: Sequence[Gap] = ()) -> tuple[Layout, NativeRows]:
+def placed(
+    gaps: Sequence[Gap] = (), names: Mapping[str, str] | None = None
+) -> tuple[Layout, NativeRows]:
     """The block's rows, at ``gaps`` if given, else at the block's own,
-    with the nets that its parameters state keep single cuts, as the
-    block's layout draws them."""
+    with the nets and the vias that its parameters state keep single cuts,
+    as the block's layout draws them, the vias named as the picture
+    relabelled by ``names`` names them (`relabelled_statements`)."""
     pdk = pdks.load(PDK)
     layout = Layout(folded_cascode(params(), pdk), pdk)
-    layout.state(*parameters_single_cuts(params()))
+    layout.state(*relabelled_statements(parameters_single_cuts(params()), names or {}))
     if not gaps:
         return layout, place_folded_cascode(layout)
     with mock.patch.object(folded_cascode_layout, "_GAPS", tuple(gaps)):
@@ -219,13 +225,15 @@ class BDrawTest(unittest.TestCase):
             upper.envelope.y0 - lower.envelope.y1
             for upper, lower in zip(rows, rows[1:], strict=False)
         )
-        # Fifty-six lowerings, twelve more than while every via was one cut,
-        # whose second cuts' pads need the rows further apart: on the rows
-        # as near as the rules let them, which the routing doesn't fit, and
-        # on the rows placed again, further apart each time, a lowering
-        # where the proof wants orders, which draw adds, and those that
-        # contradict the rows' gaps, which it turns, until the room that
-        # they need places the rows again; the last of them, where it draws.
+        # Sixty-six lowerings, ten more than while f1, f2, p1, p2, pb and
+        # tail were stated whole (!332), and 22 more than while every via
+        # was one cut, whose second cuts' pads need the rows further apart:
+        # on the rows as near as the rules let them, which the routing
+        # doesn't fit, and on the rows placed again, further apart each
+        # time, a lowering where the proof wants orders, which draw adds,
+        # and those that contradict the rows' gaps, which it turns, until
+        # the room that they need places the rows again; the last of them,
+        # where it draws.
         # Forty-four while every via was one cut; nineteen, the rows placed
         # again twice, before the first via1s on the matched devices'
         # metal, and on the rails that the routing joins to them, enclosed
@@ -236,12 +244,13 @@ class BDrawTest(unittest.TestCase):
         # nearest line above it, as the rows' first room counted the orders
         # for the others only once draw had added them.
         self.assertEqual(gaps, BLOCK_GAPS)
-        self.assertEqual(self.lowerings, 56)
+        self.assertEqual(self.lowerings, 66)
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that draw() completes from the lowering's proof on the
-        # rows where it draws, 75 of them (69 with x's and out's vias one
-        # cut, before !327; 40 before !317), by a digest of
+        # rows where it draws, 75 of them (other orders than while f1, f2,
+        # p1, p2, pb and tail were stated whole, !332; 69 with x's and
+        # out's vias one cut, before !327; 40 before !317), by a digest of
         # the sorted list, which the failure lists to re-pin: most keep a
         # track's vias, on m2, from a diagonal neighbour's run, which the
         # picture draws on another line and in another column. It completed
@@ -249,7 +258,7 @@ class BDrawTest(unittest.TestCase):
         # that it found on the nearest line above it.
         digest, listed = completed_digest(self.result.completed)
         self.assertEqual(len(self.result.completed), 75)
-        self.assertEqual(digest, "6c450061d3e23a3c", listed)
+        self.assertEqual(digest, "636c74c0cb668f21", listed)
 
 
 class CRelabelTest(unittest.TestCase):
@@ -257,9 +266,15 @@ class CRelabelTest(unittest.TestCase):
         # The picture's columns and lines relabelled so that their names
         # sort the other way round, the declarations' with them, draw the
         # same layout (ic/ledare/layout/routing/renaming.py), on the rows at
-        # the block's gaps, stated.
-        def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
-            layout, native = placed(BLOCK_GAPS)
+        # the block's gaps, stated; and the lowering finds every via that
+        # the parameters name, relabelled, which a via that can't take a
+        # second cut would draw the same without.
+        def draws(
+            texts: Sequence[str],
+            symmetry: Sequence[Symmetry],
+            names: Mapping[str, str],
+        ) -> str:
+            layout, native = placed(BLOCK_GAPS, names)
             (text,) = texts
             expansion = expand(
                 parse(text),
@@ -269,6 +284,9 @@ class CRelabelTest(unittest.TestCase):
                 techniques=techniques(params()),
             )
             draw(layout, expansion, native)
+            self.assertEqual(
+                sorted(set(layout._single_vias()) - layout._vias_found), []
+            )
             return layout.cell.fingerprint()
 
         texts = [ROUTING]
