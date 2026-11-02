@@ -114,6 +114,43 @@ class NamedTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "has no shape on m3"):
             lower(g.layout, graph, g.pins, g.objects)
 
+    def test_an_order_on_cuts_survives_replay_and_separates_the_cuts(self) -> None:
+        # Two landings on one resistor head share their m1 and m2 pads;
+        # the cuts alone must stay a space apart.
+        f = segment_cases.prepare(pdks.load("gf180mcuD"), "bend")
+        # The native head alone is shorter than a via1's landing pad.
+        # Extend its m1 so both cuts can land within a physical pad.
+        head = f.pins["R0.a"]
+        pad = Shape("m1", head.rect.grown(1000), head.net)
+        f.layout.add(pad.layer, pad.rect, pad.net)
+        f.pins["R0.a"] = pad
+        d = Design("head")
+        left = d.via("left", bottom="m1", top="m2", at=d.pin("a", source="R0.a"))
+        right = d.via("right", bottom="m1", top="m2", at=d.pin("b", source="R0.a"))
+        order = d.order("cuts", "left_to_right", [left, right], layers=["via1"])
+        assert_type(order.layers, tuple[str, ...])
+        assert_type(left.bottom, Layer)
+        bridge = d.wire("bridge", left, right, layer="m2", direction="right")
+        d.export("port", "link", bridge)
+        source = d.finish()
+        namespace: dict[str, object] = {}
+        exec(source.python(), namespace)
+        replay = cast(Callable[[], Routing], namespace["build"])()
+        self.assertEqual(source.graph(), replay.graph())
+        self.assertEqual(replay.graph().orders[0].layers, ("via1",))
+        drawn = lower(f.layout, replay.graph(), f.pins, f.objects)
+        cuts = {
+            name: Rect.bounding(
+                shape.rect
+                for owner, shape in drawn.shapes
+                if owner == name and shape.layer == "via1"
+            )
+            for name in ("left", "right")
+        }
+        self.assertGreaterEqual(
+            cuts["right"].x0 - cuts["left"].x1, f.layout.tech.cut("via1").space_nm
+        )
+
     def test_a_spacing_names_two_sets_of_nets_and_survives_replay(self) -> None:
         d = Design("link")
         stated = d.spacing("apart", "link", ("vss", "b0"), times=3)

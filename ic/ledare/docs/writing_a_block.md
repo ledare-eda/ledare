@@ -916,7 +916,9 @@ bazel run //ic/ledare/layout:render -- \
 
 `--cell` renders another cell of the GDS, such as an instantiated block's.
 Relative paths are relative to where `bazel run` was invoked. Labels, such
-as pins' net names, are too small to read unless zoomed far in.
+as pins' net names, are too small to read unless zoomed far in. The
+descriptor's pin layers are visible even where the PDK's layer properties
+hide them.
 
 ## BUILD
 
@@ -1813,6 +1815,18 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
 bazel test //ic/blocks/inverter:all
 ```
 
+To run one generated check across all real blocks and their variants, use
+its aggregate suite, for example:
+
+```sh
+bazel test //ic/blocks:signoff_tests
+bazel test //ic/blocks:drc_tests //ic/blocks:lvs_tests
+bazel test //ic/blocks:spec_tests //ic/blocks:postlayout_tests
+```
+
+The suites include later variant declarations and select tests without
+analyzing an unfinished block's unusable `name` target.
+
 Each block/PDK has one schematic spec check and, with a layout, one post-layout
 check. A check is a build action, `:inverter_sky130A_report`, which runs the
 spec on prepared results (ngspice runs in separate Bazel actions) and writes
@@ -2051,11 +2065,43 @@ estimate", with both figures and the reason. A heading counts the lines
 against Ledare's estimates within OK and Not OK, "sky130A: 15 OK (2
 against Ledare's estimates), 2 Not OK (1 against Ledare's estimate)".
 
-After a change to Ledare that changes what the tables say, update every
-block's and variant's, Ledare's fixtures' among them:
+After a change to Ledare that changes what the tables say, update all
+real blocks and variants together:
 
 ```sh
-for target in $(bazel query 'attr(name, "_signoff_table$", kind(py_binary, //ic/...))'); do
-  timeout -k 60 -s INT 3600 bazel run "$target" -- --update
-done
+timeout -k 60 -s INT 3600 bazel run //ic/blocks:signoff_tables -- --jobs=8 --local_resources=cpu=8
+```
+
+This target selects the repository's example blocks and calls Ledare's
+reusable updater, `//ic/ledare/layout/signoff:update_tables`. The tool
+finds tagged writers in the selected packages, builds their current
+reports together, then updates the tables without another Bazel invocation
+per table. A failed build writes no tables; cached reports still update
+this checkout. Explicit patterns after `--` replace the default selection,
+for example `//ic/blocks/inverter/...`; `-//ic/blocks/ota/...` excludes a
+package. Other options pass to the inner build.
+
+Other projects can run the updater with their own packages:
+
+```sh
+bazel run //ic/ledare/layout/signoff:update_tables -- //analog/...
+```
+
+Or configure a project target:
+
+```starlark
+py_binary(
+    name = "signoff_tables",
+    main_module = "ic.ledare.layout.signoff.update_tables",
+    args = ["--default-pattern=//analog/..."],
+    deps = ["//ic/ledare/layout/signoff:update_tables"],
+)
+```
+
+Without a configured default or explicit patterns, the reusable updater
+selects all tagged writers under `//...`. Ledare's own fixtures can be
+updated together too:
+
+```sh
+timeout -k 60 -s INT 3600 bazel run //ic/ledare/layout/signoff:update_tables -- //ic/ledare/... --jobs=8 --local_resources=cpu=8
 ```

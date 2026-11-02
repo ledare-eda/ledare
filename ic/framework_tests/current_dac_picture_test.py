@@ -202,18 +202,19 @@ TECHNIQUES = [
 # 56) moves the array's mirror_y's axis off the rails' landings; made alike
 # in both, so does one within the array (28 to 55). A line inserted between
 # two columns that then face each other adds an order that only the wires
-# at their ends imply.
+# at their ends imply. COLUMNS names only I, so edits of other base
+# columns no longer fail on unused header letters.
 EDITS = """
 ROUTING under COLUMNS (lines and columns only)
-  ROUTING: 28 same, 2 symmetry, 97 misaligned
+  ROUTING: 49 same, 2 symmetry, 76 misaligned
     symmetry: insert_lines 27 56
     tolerated: insert_lines 5: wire.P.L1-top+4 left of wire.Q.top+2-tapc+1
     tolerated: insert_lines 11: wire.Q.top+2-tapc+2 left of wire.V.tapc-tapb
     tolerated: insert_lines 12: wire.P.top+3-tapc+3 left of wire.Q.tapc+1-tapb+1
     tolerated: insert_lines 27: wire.U.tap3-r5 left of wire.V.tap3-r5
     tolerated: insert_lines 56: wire.I.r0+2-tap0+2 left of wire.V.r0+1-tap0, wire.U.r0+1-tap0 left of wire.I.r0+2-tap0+2
-  COLUMNS: 1 same, 273 misaligned
-  all alike: 69 same, 28 symmetry
+  COLUMNS: 1 same, 192 misaligned
+  all alike: 48 same, 28 symmetry
     symmetry: insert_lines 28-55
     tolerated: insert_lines 28: wire.U.tap3-r5 left of wire.I.g5-r5+1
     tolerated: insert_lines 29: wire.I.g5-r5+2 left of wire.V.r5-r4
@@ -228,16 +229,19 @@ ROUTING under COLUMNS (lines and columns only)
     tolerated: insert_lines 55: wire.U.r0+1-tap0 left of wire.I.r0-r0+3
 """
 
-# And the moves and swaps of columns: made in one picture alone, each moves
-# it against the other. Swaps of two columns change the routing, as the
-# picture says they would: c's and cn's (G and H, 7>12), b's and bn's (J
+# And the moves and swaps of columns: COLUMNS draws only I. The accepted
+# edits of ROUTING neither move I nor pass it, so keep the pictures aligned
+# and have the same outcomes as edits made in both alike. COLUMNS' own
+# moves all move I against ROUTING. Swaps of two columns change the routing,
+# as the picture says they would: c's and cn's (G and H, 7>12), b's and bn's (J
 # and K, 17>22), and vss's right one and xd's (V and D, 113>116) trade
 # their orders against what they pass, and vdd's and vss's left one (N and
 # U, 37>41) adds orders that the orders before don't imply, losing none.
 MOVES = """
 ROUTING under COLUMNS (moves and swaps only)
-  ROUTING: 35 misaligned
-  COLUMNS: 1560 misaligned
+  ROUTING: 31 same, 4 changed
+    changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 0, gained 10), swap_columns 113>116 (orders lost 1, gained 6)
+  COLUMNS: 72 misaligned
   all alike: 31 same, 4 changed
     changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 0, gained 10), swap_columns 113>116 (orders lost 1, gained 6)
 """

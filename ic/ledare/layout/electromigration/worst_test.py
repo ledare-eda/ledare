@@ -13,7 +13,7 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.network import networks
 from ic.ledare.layout.electromigration.shapes import Index
-from ic.ledare.layout.electromigration.testing import TECH, TT, wired
+from ic.ledare.layout.electromigration.testing import TECH, TT, contacted, wired
 from ic.ledare.layout.electromigration.worst import (
     Worst,
     _covered,
@@ -152,6 +152,49 @@ class LayersTest(unittest.TestCase):
             (0.5, 1, "diff"),
         )
         self.assertEqual(list(contact.over), [])
+
+    def test_near_tied_locations_keep_the_first_without_hiding_a_failure(self) -> None:
+        cell = Cell("ties")
+        cell.add("m1", Rect(0, 0, 10000, 400), "a")
+        for x in (1000, 9000):
+            contacted(cell, "a", Rect.centered(x, 200, 360, 360))
+        network = networks(cell, TECH)["a"]
+        sections, cuts = len(network.sections), len(network.cuts)
+        self.assertGreater(sections, 1)
+        self.assertGreater(cuts, 1)
+        worst = Worst.of(network)
+        record(
+            worst,
+            np.full((sections, 1), 2.0),
+            np.full((cuts, 1), 2.0),
+            np.ones((sections, 1)),
+            np.ones((cuts, 1)),
+            _by("on"),
+        )
+        initial = layers(network, worst)
+        for delta in (1e-10, -1e-10):
+            with self.subTest(delta=delta):
+                worst.section_key[0] = worst.section_value[0] = 2 * (1 + delta)
+                worst.cut_key[0] = worst.cut_value[0] = 2 * (1 + delta)
+                found = layers(network, worst)
+                for layer in ("m1", "contact"):
+                    self.assertEqual(
+                        (found[layer].worst.x_um, found[layer].worst.y_um),
+                        (initial[layer].worst.x_um, initial[layer].worst.y_um),
+                    )
+                self.assertEqual(
+                    sorted((w.x_um, w.y_um) for w in found["m1"].over),
+                    sorted((w.x_um, w.y_um) for w in initial["m1"].over),
+                )
+        # A near tie straddling the limit must still report the failure.
+        worst.section_key[:] = worst.section_value[:] = 1 - 1e-10
+        worst.cut_key[:] = worst.cut_value[:] = 1 - 1e-10
+        worst.section_key[-1] = worst.section_value[-1] = 1 + 1e-10
+        worst.cut_key[-1] = worst.cut_value[-1] = 1 + 1e-10
+        found = layers(network, worst)
+        for layer in ("m1", "contact"):
+            self.assertGreater(found[layer].worst.ratio, 1)
+            self.assertEqual(len(found[layer].over), 1)
 
     def test_a_wire_is_a_straight_run_of_metal(self) -> None:
         """Cross-sections on one axis whose spans overlap with metal between

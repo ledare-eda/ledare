@@ -2189,6 +2189,10 @@ what they name through every edit that the tools make, so a block names the
 columns and lines that its pins would otherwise count from. The symmetry
 check's report names elements without positions, which explain prints
 beside it, and the pictures' own messages give a position beside a name.
+Each header letter stands over a column drawn on at least one line of
+that picture; otherwise parsing refuses it, since a misplaced letter
+would name an empty column and hide the mistake behind offset names. An
+overlay omits letters for columns it does not draw.
 Only the stacked pictures' header names columns, not an overlay's: what the
 picture below draws keeps its names whatever overlay a block draws on it.
 Margin names are identifiers, each used once, and neither a number

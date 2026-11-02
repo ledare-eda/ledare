@@ -8,6 +8,7 @@ import unittest
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import geometry
+from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.inverter_case import draw_inverter, draw_stage
 from ic.ledare.layout.layout import (
     Cell,
@@ -330,6 +331,19 @@ class ConnectTest(unittest.TestCase):
                     if a.distance(b) < space and not geometry.joined(a, b, mid)
                 ]
                 self.assertEqual(notches, [])
+
+    def test_a_landing_can_meet_its_existing_vias_pad(self) -> None:
+        """The lowest clear landing meets a wider same-net pad, rather
+        than leaving a notch beside the narrow pin below it."""
+        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        layout.add("m3", Rect(100, 0, 300, 1000), "mid")
+        layout.add("m3", Rect(0, 1000, 600, 1600), "mid")
+        landing = [Shape("m3", Rect(0, -200, 400, 200), "mid")]
+        self.assertEqual(layout._free_y("mid", landing, 600, 900), 800)
+        # The added joining candidate still obeys other nets' clearance.
+        layout.add("m3", Rect(0, 900, 400, 1100), "vdd")
+        with self.assertRaisesRegex(LayoutError, "no room for a wire of mid"):
+            layout._free_y("mid", landing, 600, 900)
 
     def test_keeps_clear_of_other_nets(self) -> None:
         layout = Layout(chain(units.um(3), self.pdk), self.pdk)

@@ -462,7 +462,10 @@ a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
 where it and its vias keep the rules' space from the shapes drawn so far (in
 the cell, inside the blocks placed in it, and the resistors and capacitors
 that join the cell when it is finished), and where the vias' pads stay on the
-pins. The space between two shapes on one layer is the layer's, or more next
+pins. The candidate heights include where a pad meets or aligns with
+metal of its own net, judged by the same spacing and notch checks: a
+short pin beside its access via may have room only at that via's pad.
+The space between two shapes on one layer is the layer's, or more next
 to wide metal (`wide_width_nm` and `wide_space_nm` of a `Layer`: SKY130's
 met1.3b, met2.3b, met3.3d and met4.5b, GF180MCU's M1.2b to M4.2b and MT.2b),
 or a capacitor's `space_nm` next to its bottom plate, which both
@@ -678,7 +681,10 @@ properties.** Looking at a layout is how to see why it is large or where a
 wire runs, and coding agents can read images but can't run a GUI. The pip
 `klayout` package's `LayoutView` renders without Qt or a display, and the
 PDKs' `.lyp` files give the colours and patterns designers know from
-KLayout. The descriptor names the file (`klayout_layer_properties`); the
+KLayout. The descriptor's pin layers are shown even where the `.lyp`
+hides them, as GF180MCU's does, so a change of the pins is visible too.
+Every other display property stays as the PDK supplies it. The descriptor
+names the file (`klayout_layer_properties`); the
 PDK's KLayout files are otherwise left out of its targets, so of them the
 tool's runfiles get only the `.lyp`. Each block gets a `<block>_<pdk>_render`
 genrule, tagged manual: it is cheap, but nothing checks it, and building

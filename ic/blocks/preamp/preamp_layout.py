@@ -131,7 +131,7 @@ bottom                      ↓      ↓                                   ↓  
 # rows' drains. A via at each join stacks on ROUTING's there. The lines
 # follow on from i1.
 COLUMNS = """
-                  A         B      C            D          E           F         G           X           P         R           U          V            W      Y         Z
+                                                           E                     G                       P                     U
 i1                                                         •                                                                   •
                                                            ║                                                                   ║
                                                            ║                     •                       •                     ║

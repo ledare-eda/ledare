@@ -1300,6 +1300,14 @@ way the gate runs); the order of the netlist's devices (it is neither the
 parallel fingers into one device, and the netlist extracted for it has no
 places either).
 
+**An extracted block keeps the schematic's port order in both its module
+and its SPICE subcircuit interface.** LVS matches the ports by name;
+Magic's order is incidental. Reordering only the module would connect a
+positional SPICE instance to the wrong nodes, so extraction rewrites the
+interface tokens together, preserving continuation lines, parameter
+assignments and the circuit body. *Rejected:* making every bench account
+for Magic's order, or requiring schematics to declare ports alphabetically.
+
 ## Net names
 
 **Layouts label every net with its schematic name.** Magic names a net
@@ -2077,7 +2085,11 @@ with its length (the wire's width), place and the drawn shapes that it
 crosses, and for each cut layer its worst cut, each with the state, the
 condition, the set of resistances, the exit and the figure (below) that
 put the most of its limit through it; and every wire and cut over its
-limit (below). Where several put as much through it within rounding, it
+limit (below). The layer's worst location and each over-limit wire's
+worst cross-section are the first in network order within `_ROUNDING`
+of the largest figure; a tie across the limit keeps an over-limit
+location, so rounding never hides a failure.
+Where several put as much through it within rounding, it
 names the earliest in the order that the check takes them: the sets of
 resistances, typical first, then the exits, then the conditions, the
 typical MOSFET corner first, each with the typical passive corner first,
@@ -3159,6 +3171,20 @@ cell by its content hash, and places and values that every change moves);
 - every table in `signoff/`, or every one beside its BUILD.bazel (a
 directory of one file, or a package's files crowded by its variants'
 tables, as the current mirror's six).
+
+**The bulk sign-off table updater discovers writers by tag within the
+caller's target patterns and builds their current reports before writing
+any table.** `//ic/ledare/layout/signoff:update_tables` builds batch
+launchers with the writers' default arguments and report runfiles, then
+runs them directly. It defaults to `//...`; a project target can set
+`--default-pattern`, which explicit patterns replace. The
+`//ic/blocks:signoff_tables` target configures this for this repository's
+example blocks. The successful build's events identify the launchers,
+including on cache hits; no output directory is scanned for old reports.
+*Rejected:* a framework tool in `ic/blocks` or restricted to its package,
+a second list of blocks and variants to maintain, a Bazel invocation per
+table, or updating some tables before discovering that another report
+failed to build.
 
 **A line of the sign-off table is rated OK, Not OK, Unchecked or
 Unsupported, what Ledare can't check yet in the block, and says in a few

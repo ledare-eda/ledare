@@ -14,7 +14,15 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    frame,
+    resistors,
+    row,
+    tap,
+)
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
@@ -207,6 +215,86 @@ class DummiesTest(unittest.TestCase):
             r'name="line4"\): at its left end, the finger',
         ):
             layout.finish()
+
+    def test_finish_numbers_dummies_before_filtering_passives_and_frames(self) -> None:
+        pdk = testing.tech("gf180mcuD").pdk
+        netlist = Netlist()
+        for k in range(2):
+            netlist.add(
+                f"M{k}",
+                pdk.device_class("core").nmos(w=1000, l=600),
+                d=f"y{k}",
+                g=f"a{k}",
+                s="vss",
+                b="vss",
+            )
+            netlist.add(
+                f"R{k}",
+                pdk.resistor_class("poly_high").resistor(l=2000),
+                a=f"a{k}",
+                b=f"y{k}",
+                body="vss",
+            )
+        block = netlist.build(
+            "indexed_dummies",
+            [*(inout(n) for n in ("a0", "y0", "a1", "y1")), ground("vss")],
+        )
+        first = (
+            resistors("R0", name="resistor0"),
+            row("M0", name="device0", sd="up"),
+            tap("vss", name="ground0"),
+        )
+        second = (
+            resistors("R1", name="resistor1"),
+            tap("vss", name="ground1"),
+            row("M1", name="device1", sd="up"),
+        )
+        for framed in (False, True):
+            layout = Layout(block, pdk)
+            if framed:
+                native = layout.place_frames(
+                    frame("first", *first), frame("second", *second), align="top"
+                )
+            else:
+                native = layout.place_rows(*first, *second)
+            # Neither passive taps nor the next frame's diffusion may be
+            # mistaken for a transistor band's dummies.
+            with self.assertRaises(LayoutError) as raised:
+                layout.finish()
+            self.assertNotIn("dummies can't be found", str(raised.exception))
+            self.assertNotRegex(str(raised.exception), "at its (left|right) end")
+            for name, index, frame_index in (("device0", 1, 0), ("device1", 2, 1)):
+                with self.subTest(framed=framed, row=name):
+                    changed = []
+                    for placed in native.rows:
+                        declaration = placed.declaration
+                        if declaration.name == name:
+                            assert isinstance(declaration, Transistors)
+                            placed = dataclasses.replace(
+                                placed,
+                                declaration=dataclasses.replace(declaration, dummies=1),
+                            )
+                        changed.append(placed)
+                    layout._native_rows = dataclasses.replace(
+                        native, rows=tuple(changed)
+                    )
+                    location = (
+                        f"frames[{frame_index}].rows[{index}]"
+                        if framed
+                        else f"rows[{index + 3 * frame_index}]"
+                    )
+                    with self.assertRaises(LayoutError) as raised:
+                        layout.finish()
+                    dummy_errors = [
+                        line.strip()
+                        for line in str(raised.exception).splitlines()
+                        if "at its left end" in line or "at its right end" in line
+                    ]
+                    self.assertEqual(len(dummy_errors), 2)
+                    self.assertTrue(
+                        all(line.startswith(location + ",") for line in dummy_errors)
+                    )
+                    self.assertNotIn("dummies can't be found", str(raised.exception))
 
 
 def _part(pdk: Pdk, m: circuit_pb2.Mosfet) -> Part:

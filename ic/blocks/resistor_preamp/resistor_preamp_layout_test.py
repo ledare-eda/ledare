@@ -11,6 +11,7 @@ that use these pictures are in ic/framework_tests.
 
 import textwrap
 import unittest
+from functools import cache
 
 from google.protobuf import text_format
 
@@ -48,6 +49,12 @@ def params() -> ResistorPreampParameters:
     return resistor_preamp_parameters.parameters(PDK)
 
 
+@cache
+def _default_layout() -> Layout:
+    """The finished default drawing; changed parameters draw separately."""
+    return resistor_preamp_layout.draw(params(), pdks.load(PDK))
+
+
 @generator(
     parameters=ResistorPreampParameters,
     ports=[
@@ -77,7 +84,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # left one of outn and the right one of outp; the inputs and ibias
         # from the rows to the bottom edge, where it joins them, inn's on the
         # left, inp's on the right and ibias's on the axis. All m3.
-        cell = resistor_preamp_layout.draw(params(), pdks.load(PDK)).cell
+        cell = _default_layout().cell
         box = cell.bbox
         pins = sorted(
             (pin.net, pin.layer, pin.rect.y0 == box.y0, pin.rect.y1 == box.y1)
@@ -119,7 +126,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # nets have no m1 but their terminals' and the landings' pads. Each
         # landing is two cuts of via1, as the lowering draws them by
         # default.
-        drawn = resistor_preamp_layout.draw(params(), pdks.load(PDK))
+        drawn = _default_layout()
         native = drawn.native_rows
         assert native is not None
         (loads,) = [r.envelope for r in native.rows if r.declaration.name == "loads"]
@@ -150,7 +157,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # pass a landing's cut and the terminal's m1 to reach the far load.
         # Without it the cell stays connected, through the terminals' m1,
         # and passes LVS.
-        cell = resistor_preamp_layout.draw(params(), pdks.load(PDK)).cell
+        cell = _default_layout().cell
         straps = sorted(
             (pin.rect for pin in cell.pins if pin.net == "vdd"), key=lambda r: r.x0
         )

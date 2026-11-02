@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import textwrap
 import unittest
+from dataclasses import dataclass
+from functools import cache
 
 from google.protobuf import text_format
 
@@ -22,8 +24,8 @@ from ic.blocks.miller_ota.miller_ota_layout import (
     miller_ota_layout,
 )
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
-from ic.ledare.layout.layout import Layout, LayoutError
-from ic.ledare.layout.routing.pictures import parse
+from ic.ledare.layout.layout import Layout, LayoutError, parameters_single_cuts
+from ic.ledare.layout.routing.pictures import Drawn, parse
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.units import length_nm
 
@@ -35,6 +37,26 @@ def params(pdk: str, extra: str = "") -> MillerOtaParameters:
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, p)
     return p
+
+
+@dataclass(frozen=True)
+class Finished:
+    """A finished Layout and the picture result that drew it."""
+
+    layout: Layout
+    drawn: Drawn
+
+
+@cache
+def _default_layout(pdk_name: str) -> Finished:
+    """One finished drawing per PDK; never finish its frozen Cell again."""
+    pdk = pdks.load(pdk_name)
+    p = params(pdk_name)
+    layout = Layout(miller_ota(p, pdk), pdk)
+    layout.state(*parameters_single_cuts(p))
+    drawn = draw_miller_ota(p, layout)
+    layout.finish()
+    return Finished(layout, drawn)
 
 
 class MillerOtaLayoutTest(unittest.TestCase):
@@ -57,7 +79,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
             ("sky130A", {"out": 2, "vdd": 2, "vss": 2}),
         ):
             with self.subTest(pdk=pdk):
-                cell = miller_ota_layout.draw(params(pdk), pdks.load(pdk)).cell
+                cell = _default_layout(pdk).layout.cell
                 box = cell.bbox
                 self.assertEqual({pin.layer for pin in cell.pins}, {"m3"})
                 for pin in cell.pins:
@@ -86,15 +108,18 @@ class MillerOtaLayoutTest(unittest.TestCase):
         # wells 5 um apart, before); stated wider, further apart.
         # compensation_gap sets the least between the compensation and the
         # rows beside it on either PDK.
-        pdk = pdks.load("gf180mcuD")
         for extra, least in (
             ("", 5860),
             ("stage_gap { um: 7 }", 7000),
         ):
             with self.subTest(extra=extra):
-                p = params("gf180mcuD", extra)
-                layout = Layout(miller_ota(p, pdk), pdk)
-                native = draw_miller_ota(p, layout).native
+                if extra:
+                    pdk = pdks.load("gf180mcuD")
+                    p = params("gf180mcuD", extra)
+                    layout = Layout(miller_ota(p, pdk), pdk)
+                    native = draw_miller_ota(p, layout).native
+                else:
+                    native = _default_layout("gf180mcuD").drawn.native
                 core, second, compensation = native.frames
                 self.assertEqual(second.envelope.x0 - core.envelope.x1, least)
                 wells = sorted(
@@ -126,7 +151,6 @@ class MillerOtaLayoutTest(unittest.TestCase):
         # out. sky130A states neither.
         for pdk_name in PDKS:
             with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
                 wide = length_nm(p.wire_width) if p.HasField("wire_width") else None
                 tall = length_nm(p.rail_width) if p.HasField("rail_width") else None
@@ -134,10 +158,10 @@ class MillerOtaLayoutTest(unittest.TestCase):
                     (wide is not None, tall is not None),
                     (pdk_name == "gf180mcuD",) * 2,
                 )
-                layout = Layout(miller_ota(p, pdk), pdk)
-                native = draw_miller_ota(p, layout).native
-                cell = layout.finish()
-                tech = layout.tech
+                finished = _default_layout(pdk_name)
+                native = finished.drawn.native
+                cell = finished.layout.cell
+                tech = finished.layout.tech
                 straps = {
                     pin.rect.width
                     for pin in cell.pins
@@ -203,10 +227,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
             ("sky130A", ("ground", "rz")),
         ):
             with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
-                layout = Layout(miller_ota(p, pdk), pdk)
-                native = draw_miller_ota(p, layout).native
+                native = _default_layout(pdk_name).drawn.native
                 rails = {
                     r.declaration.name: native.pins[r.rail.name].rect
                     for r in native.rows

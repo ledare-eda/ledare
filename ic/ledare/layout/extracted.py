@@ -2,9 +2,9 @@
 
 An extracted netlist is a SPICE subcircuit named after the schematic's module,
 with the schematic's ports as pins, possibly in another order. The block it
-becomes has an ExternalSpice module with the schematic's ports, so a bench can
-use it in place of the schematic. Its subcircuit is renamed to the module's
-name, `<schematic module>_extracted`.
+becomes has an ExternalSpice module and subcircuit interface in the schematic's
+port order, so a bench can use it in place of the schematic. Its subcircuit is
+renamed to the module's name, `<schematic module>_extracted`.
 
 Results of a layout that doesn't match its schematic don't describe the
 block, so a block is only made of an extracted netlist together with a
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2, validate
@@ -77,6 +77,30 @@ def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None
         )
 
 
+def _subckt_header(
+    lines: list[str], index: int
+) -> tuple[int, str, list[re.Match[str]]]:
+    """The header's end, original text, and directive/name/pin token spans.
+
+    Continuation markers are replaced by spaces for parsing only, so spans
+    still address the original text. Parameters are a suffix, including when
+    assignments have spaces around '=' or use the optional PARAMS: marker.
+    """
+    end = index + 1
+    while end < len(lines) and lines[end].lstrip().startswith("+"):
+        end += 1
+    header = "\n".join(lines[index:end])
+    logical = re.sub(r"(?m)^(\s*)\+", r"\1 ", header)
+    words = list(re.finditer(r"\S+", logical))
+    if len(words) < 2:
+        raise ExtractedError("a .subckt directive needs a name")
+    tail = words[1].end()
+    parameter = re.search(r"\bparams\s*:|[^\s=]+\s*=", logical[tail:], re.IGNORECASE)
+    if parameter is not None:
+        words = [word for word in words if word.start() < tail + parameter.start()]
+    return end, header, words
+
+
 def _subckt_line(spice: str) -> tuple[int, str, list[str]]:
     """The line number, name and pins of the only subcircuit in `spice`.
 
@@ -85,31 +109,36 @@ def _subckt_line(spice: str) -> tuple[int, str, list[str]]:
     lines = spice.splitlines()
     found: list[tuple[int, str, list[str]]] = []
     for index, line in enumerate(lines):
-        if not re.match(r"\.subckt\s", line, re.IGNORECASE):
+        if not re.match(r"\s*\.subckt\s", line, re.IGNORECASE):
             continue
-        words = line.split()[1:]
-        for following in lines[index + 1 :]:
-            if not following.startswith("+"):
-                break
-            words.extend(following[1:].split())
-        found.append((index, words[0], [w for w in words[1:] if "=" not in w]))
+        _, _, words = _subckt_header(lines, index)
+        found.append((index, words[1].group(), [w.group() for w in words[2:]]))
     if len(found) != 1:
         raise ExtractedError(f"expected one subcircuit, found {len(found)}")
     return found[0]
 
 
-def _renamed(spice: str, index: int, old: str, new: str) -> str:
-    """`spice` with the subcircuit on line `index` renamed from `old` to `new`."""
+def _renamed(
+    spice: str, index: int, old: str, new: str, pins: Sequence[str] | None = None
+) -> str:
+    """Rename the subcircuit, optionally reordering only its interface pins."""
     lines = spice.splitlines()
+    if pins is not None:
+        end, header, words = _subckt_header(lines, index)
+        # Replace only pin tokens; retain continuation lines, parameters, the
+        # circuit body and extraction marks verbatim.
+        for word, pin in reversed(list(zip(words[2:], pins, strict=True))):
+            header = header[: word.start()] + pin + header[word.end() :]
+        lines[index:end] = header.splitlines()
     lines[index] = re.sub(
-        rf"^(\.subckt\s+){re.escape(old)}\b",
+        rf"^(\s*\.subckt\s+){re.escape(old)}\b",
         rf"\g<1>{new}",
         lines[index],
         flags=re.IGNORECASE,
     )
     lines = [
         re.sub(
-            rf"^(\.ends\s+){re.escape(old)}\b",
+            rf"^(\s*\.ends\s+){re.escape(old)}\b",
             rf"\g<1>{new}",
             line,
             flags=re.IGNORECASE,
@@ -142,9 +171,9 @@ def block(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> Block:
     module = circuit_pb2.Module(
         name=name,
         kind=circuit_pb2.Module.MANUFACTURABLE,
-        ports=[ports[pin] for pin in pins],
+        ports=schematic.module.ports,
         external_spice=circuit_pb2.ExternalSpice(
-            subckt=name, spice=_renamed(spice, index, subckt, name)
+            subckt=name, spice=_renamed(spice, index, subckt, name, list(ports))
         ),
     )
     package = circuit_pb2.Package(top=name, modules=[module])

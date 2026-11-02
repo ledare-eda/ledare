@@ -139,7 +139,7 @@ vss       [───────────────────•───
 # their x, which the feeds from E and U end at. A via at each end stacks
 # on ROUTING's.
 COLUMNS = """
-            V             K   S           E           G                 X           T           O                 P           U           R   Q             W
+                              S           E           G                 X           T           O                 P           U           R
 vss2                          •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
 in_gates                                              •                                                           •
                                                       ║                                                           ║
