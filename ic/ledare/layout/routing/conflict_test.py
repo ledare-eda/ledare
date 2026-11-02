@@ -135,8 +135,9 @@ class ConflictTest(unittest.TestCase):
             history: Sequence[tuple[list[int], list[int], list[int]]],
             passes: int,
             p: int,
+            waiting: dict[int, int] | None = None,
         ) -> int:
-            found = _period(history, passes, p)
+            found = _period(history, passes, p, waiting)
             periods.append(found)
             return found
 
@@ -146,6 +147,148 @@ class ConflictTest(unittest.TestCase):
         self.assertEqual(found, _bellman_ford(names, befores, afters, distances))
         assert found is not None
         self.assertEqual(found[0][index["x"]], 3)
+
+    def test_a_period_whose_margin_changes_sign_waits_for_the_pass_that_does(
+        self,
+    ) -> None:
+        # As above: from the start the passes repeat every pass, but the
+        # fast cycle's margin into x changes its sign. The check doesn't try
+        # that period again before the pass at which x first follows the
+        # fast cycle, which it finds from the margins' growth.
+        names = ["$zero", "s0", "f0", "x", *(f"i{i}" for i in range(200))]
+        index = {n: i for i, n in enumerate(names)}
+        edges = (("s0", "s0", 1), ("f0", "f0", 2), ("s0", "x", 50), ("f0", "x", 0))
+        befores = [index[b] for b, _, _ in edges]
+        afters = [index[a] for _, a, _ in edges]
+        distances = [d for _, _, d in edges]
+        waits: list[dict[int, int]] = []
+
+        def period(
+            history: Sequence[tuple[list[int], list[int], list[int]]],
+            passes: int,
+            p: int,
+            waiting: dict[int, int] | None = None,
+        ) -> int:
+            found = _period(history, passes, p, waiting)
+            waits.append(dict(waiting or {}))
+            return found
+
+        with patch("ic.ledare.layout.routing.constraints._period", period):
+            _positive_cycle(names, befores, afters, distances)
+        values, parents = [0] * len(names), [-1] * len(names)
+        follows = None
+        for p in range(len(names)):
+            for k, (b, a, d) in enumerate(zip(befores, afters, distances, strict=True)):
+                if values[a] < values[b] + d:
+                    values[a], parents[a] = values[b] + d, k
+            if parents[index["x"]] == len(edges) - 1:
+                follows = p
+                break
+        self.assertEqual(waits[-1], {1: follows})
+
+    def test_a_margin_that_runs_out_at_the_last_pass_keeps_its_period(
+        self,
+    ) -> None:
+        # The passes repeat every pass, s raising w by 44 over the faster f,
+        # which gains 1 a pass on it: the margin of s's edge into w runs out
+        # at the last pass, 43, which leaves w's predecessor f's edge. The
+        # check takes no period while a margin changes its sign by then,
+        # whatever pass it waits for.
+        names = ["$zero", "s", "f", "w", *(f"i{i}" for i in range(40))]
+        index = {n: i for i, n in enumerate(names)}
+        edges = (("s", "s", 10), ("f", "f", 11), ("f", "w", 0), ("s", "w", 44))
+        befores = [index[b] for b, _, _ in edges]
+        afters = [index[a] for _, a, _ in edges]
+        distances = [d for _, _, d in edges]
+        found = _positive_cycle(names, befores, afters, distances)
+        self.assertEqual(found, _bellman_ford(names, befores, afters, distances))
+        assert found is not None
+        self.assertEqual(found[0][index["w"]], 2)
+
+    def test_a_period_waits_for_a_margin_that_runs_out_midway(self) -> None:
+        # As above, s raising w by 20: f's edge into w relaxes it again from
+        # pass 10, and s's last relaxes it in pass 18. The period waits for
+        # the one, a margin that grows past nothing, then for the other, one
+        # that falls to nothing, each pass found from the margins' growth as
+        # the passes find it.
+        names = ["$zero", "s", "f", "w", *(f"i{i}" for i in range(40))]
+        index = {n: i for i, n in enumerate(names)}
+        edges = (("s", "s", 10), ("f", "f", 11), ("f", "w", 0), ("s", "w", 20))
+        befores = [index[b] for b, _, _ in edges]
+        afters = [index[a] for _, a, _ in edges]
+        distances = [d for _, _, d in edges]
+        waits: list[int] = []
+
+        def period(
+            history: Sequence[tuple[list[int], list[int], list[int]]],
+            passes: int,
+            p: int,
+            waiting: dict[int, int] | None = None,
+        ) -> int:
+            found = _period(history, passes, p, waiting)
+            if waiting and (not waits or waits[-1] != waiting[1]):
+                waits.append(waiting[1])
+            return found
+
+        with patch("ic.ledare.layout.routing.constraints._period", period):
+            found = _positive_cycle(names, befores, afters, distances)
+        self.assertEqual(found, _bellman_ford(names, befores, afters, distances))
+        # Where f's edge relaxes w again, after the passes in which s's
+        # took w past it, and where s's first doesn't relax it.
+        values = [0] * len(names)
+        idle = False
+        starts = stops = None
+        for p in range(len(names)):
+            for k, (b, a, d) in enumerate(zip(befores, afters, distances, strict=True)):
+                relaxes = values[a] < values[b] + d
+                if relaxes:
+                    values[a] = values[b] + d
+                if k == 2 and not relaxes:
+                    idle = True
+                if k == 2 and relaxes and idle and starts is None:
+                    starts = p
+                if k == 3 and not relaxes and stops is None:
+                    stops = p
+        self.assertEqual((starts, stops), (10, 19))
+        self.assertEqual(waits, [starts, stops])
+
+    def test_the_cycle_check_stops_where_its_passes_repeat_with_a_period_of_six(
+        self,
+    ) -> None:
+        # A cycle of seven, its edges listed against its way round, takes a
+        # pass for each edge but the one from its last to its first, which
+        # the pass that takes that one takes too: the passes repeat with a
+        # period of six, as some of the folded cascode's contradictions do.
+        # x follows it by its 60, until a faster cycle, through f0,
+        # overtakes it, about the 70th pass: the check stops early, but not
+        # before.
+        names = ["$zero", "f0", "x", *(f"c{i}" for i in range(7))]
+        names += [f"i{i}" for i in range(400)]
+        index = {n: i for i, n in enumerate(names)}
+        ring = [(f"c{i}", f"c{(i + 1) % 7}", 1 if i == 0 else 0) for i in range(7)]
+        edges = (*reversed(ring), ("f0", "f0", 1), ("c3", "x", 60), ("f0", "x", 0))
+        befores = [index[b] for b, _, _ in edges]
+        afters = [index[a] for _, a, _ in edges]
+        distances = [d for _, _, d in edges]
+        periods: list[int] = []
+
+        def period(
+            history: Sequence[tuple[list[int], list[int], list[int]]],
+            passes: int,
+            p: int,
+            waiting: dict[int, int] | None = None,
+        ) -> int:
+            found = _period(history, passes, p, waiting)
+            periods.append(found)
+            return found
+
+        with patch("ic.ledare.layout.routing.constraints._period", period):
+            found = _positive_cycle(names, befores, afters, distances)
+        self.assertEqual(max(periods), 6)
+        self.assertLess(len(periods), len(names) // 4, "the passes didn't stop early")
+        self.assertEqual(found, _bellman_ford(names, befores, afters, distances))
+        assert found is not None
+        self.assertEqual(found[0][index["x"]], len(edges) - 1)
 
     def test_an_alignment_in_a_cycle_shows_as_an_equality(self) -> None:
         c = Constraints(1)
