@@ -22,18 +22,6 @@ history.
   width rather than points moved the folded cascode's by nothing.
   *Proposal:* refine a piece's mesh where a cut lands on a strap, rather
   than the whole layer, and remeasure the halving.
-- **An order's layers can't name a cut layer** (!316). `Design.order`'s
-  `layers` are typed as metals (`Layer`, `m1` to `m6`), but the voltage
-  divider's authored construction on GF180MCU leaves each head by two
-  landings on one terminal, whose pads join on the head's `m1` and on the
-  bridge's `m2`, so only their cuts need a space between them: an order on
-  `m1` doesn't prove the cuts apart (the lowering raises `Unproven` for
-  the two `via1` cuts), and one on every layer asks the `m2` pads apart
-  too, 0.74 µm, which the head doesn't hold. An order on `via1` does,
-  which the lowering keeps as it keeps any layer that it names, so the
-  construction casts the name to `Layer`. *Proposal:* `layers` typed to
-  take a cut layer too, which reruns every layout, as the authoring module
-  is in every block's code.
 - **What the kept layouts' macros needed has no caller** (!316, !321).
   With `parameters_library` gone, and merged_parameters.py's `--sizes-of`
   with it (!321), `parameters.variant_origin` still takes its `variant`
@@ -616,16 +604,6 @@ history.
   *Proposal:* the cause carries the polarity that its reason names, "a
   PMOS's forward bias", so that an NMOS's forward bias at the node needs
   an entry of its own.
-- **Rounding renames a layer's tied worst** (!333). A layer's worst is the
-  cross-section or cut with the most of its limit, an exact maximum
-  (`worst.layers`), so a change in rounding names another of equal ones:
-  of 5,830 figures that !333 left within rounding, 261 worsts are named
-  elsewhere, 246 of them at 1 pA or more within 2.3e-12, the StrongARM's
-  `vss` `m2` on sky130A from y = 5.526 to 1.193 µm and the power switch's
-  `vvdd` `m1` on gf180mcuD from x = −6.0 to −9.2 µm. No table or listing
-  quotes a place, but a report's diff shows them. *Proposal:* take the
-  first cross-section within `_ROUNDING` of the most, as `record` does
-  among states.
 - **`relabelled_fingerprints` can't tell that a test's draw left a
   statement's vias behind** (!332). A block's parameters that name the
   vias that keep one cut (`single_cuts`'s `at`) name them after the
@@ -960,17 +938,6 @@ history.
   layout's action. The fixture ties its source and drain to the tap's
   rail instead. *Proposal:* `finish` names each piece of a net that is
   under its layer's least area, as it names an open.
-- **An extracted block's ports are in Magic's order, not the schematic's**
-  (!281). The extracted subcircuit lists its ports by name
-  (`.subckt unfinished_… b g`), and `extracted.block` keeps that order,
-  so a block that declares `[inp("g"), ground("b")]` has `pins` ("g",
-  "b") before layout and ("b", "g") after it: the unfinished fixture's
-  `test_ports`, which compared them in the declared order, passed before
-  layout and failed after it, until its ports were declared in the order
-  of their names, as every other fixture's are, by habit rather than a
-  rule. *Proposal:*
-  `extracted.block` gives the extracted module the schematic's port
-  order, which LVS has matched by name.
 - **Nothing checks that an action's program holds no judging code**
   (!283). verification.md's "No action's program contains a test's
   judging code" is held by a cquery that a merge request's author runs by
@@ -1104,30 +1071,12 @@ history.
 
 ## Usability and ergonomics
 
-- **`Layout.connect` finds no height on a short pin beside its own via**
-  (!210). It tries the lowest height where its wire's via keeps the
-  space from every other shape, or just above another, but none where the
-  via's pad overlaps a via of the pin's own net (`_free_y` in
-  `layout.py`): on the resistor-load preamplifier's first `ibias` pin,
-  0.99 µm from the bottom edge to its gate's access via, the space left
-  below that via was too little and overlapping it no candidate, so
-  `connect("ibias")` found "no room". The layout turned the lower tail
-  row to put its gate above it, a pin of 4.04 µm. *Proposal:* add the
-  heights where the via's pad meets a via of its net to the candidates.
 - **A tap row's rail width is an argument of `place_rows`, not of
   `tap()`** (!188). It was kept off `tap()` because the rows engine's plan
   proto had to hold every field of `Taps`; since !230 nothing does, so a
   tap row's settings split between `tap()` and
   `place_rows(rail_widths=...)` for no reason left. *Proposal:*
   `tap(..., rail_width=nm)`.
-- **`finish` numbers native rows without their passive rows**
-  (`techniques.undummied`, from `Layout.finish`). Where a row's drawn
-  dummies differ from what it states, the message names the row as
-  `rows[k]` among the rows of transistors and taps only, so with a
-  passive row above it its `rows[k]` isn't the one that `place_rows` was
-  given; the row's repr beside it says which. Native placement's own
-  error numbers them as `place_rows` takes them. *Proposal:* the same
-  numbering there.
 - **`lower` takes the native rows as parallel mappings** (!216).
   `pins`, `objects`, `object_layers` and now `object_spaces` are four
   views of `NativeRows` that every caller passes and `renaming.reversing`
@@ -1383,11 +1332,6 @@ history.
   a layout's label and module, as `ledare_block` names its generator, or a
   binary takes `--parameters=<target>`.
 
-- **A header letter may name an empty column** (!296). The power switch's
-  header put `O` four columns left of `vvdd`'s column, over nothing, so
-  explain named its wires `O+4` and its README called the column O;
-  `pictures:edit check` read the picture as kept. *Proposal:* `check`, and
-  `parse`, refuse a header letter over a column that no line draws in.
 - **A notch that asks to move an access's landing names nothing that
   moves it** (!308). The StrongARM's latch head, 0.46 µm wide since 8c,
   faced its PMOS row's `outp` gate access's pad across 15 nm under m1's
@@ -1426,23 +1370,6 @@ history.
   gf180mcuD, at !325's parent and at main (cProfile, and the count of
   lowerings that the draw runs), and find which passes take the time
   before more tests are sized for it.
-- **Some block layout tests draw their block's parameters again in each
-  method** (!334). The current DAC's test draws them three times on each
-  PDK, with `current_dac_layout.draw(_params(name), pdk)` in three
-  methods; the resistor preamplifier's three times of its eight draws,
-  with `resistor_preamp_layout.draw(params(), pdk)`; and the Miller OTA's
-  layout test seven times of its 15, four on gf180mcuD and three on
-  sky130A, two with `miller_ota_layout.draw` and five with
-  `draw_miller_ota(p, layout)` into a fresh `Layout`, two of which it
-  finishes (`layout.finish()`). They took 86 to 142 s, 64 to 89 s and
-  130 to 194 s at a low load. *Proposal:*
-  such a test draws its block's parameters once on each PDK, in a helper
-  that its methods share (a `functools.cache` by the PDK's name), which
-  returns the finished `Layout`, which `LayoutGenerator.draw` returns
-  with its cell and `native_rows`, and, where a method reads it, what the
-  block's draw function returned, as `draw_miller_ota`'s `Drawn`; a
-  method that changes the drawing, or draws other parameters, draws its
-  own.
 - **Second cuts at a net's vias cost the folded cascode's draw 1.64 times
   the solves** (!332). The folded cascode states the vias that keep one
   cut by name (`single_cuts`'s `at`), where it stated `f1`, `f2`, `p1`,
@@ -1618,14 +1545,6 @@ history.
   old code checked out after a temporary commit of the work, and a diff
   of the dumps. *Proposal:* a hash of the shapes and one of the pins,
   and the change says which differs.
-- **gf180mcuD's renders draw no pins** (!234). The renders take the
-  PDK's KLayout layer properties, and gf180mcu.lyp hides the pins'
-  datatype (`Metal3_Label 42/10`, `visible` false, as for every metal),
-  where sky130A.lyp shows `met3.pin - 70/16`. So a render of a change to
-  pins alone, as the Miller OTA's inputs', is the same image on
-  gf180mcuD before and after. *Proposal:* `render` shows the pin layers
-  of the PDK's descriptor (`pin { layer datatype }`) whatever the layer
-  properties say.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
@@ -2073,17 +1992,6 @@ history.
   generator's name is the block's own). *Proposal:* `bazel run
   :<block>_<pdk>_profile`, made by `ledare_block` beside the render,
   which draws the layout under cProfile and prints the top of it.
-- **Listing every block's tests of a check takes a cquery that fails
-  without `--keep_going`** (!286). Running each block's sign-off test
-  by name, as a merge request of proposals/done/signoff.md did, means a
-  cquery of `filter('_signoff$', kind(py_test, //ic/blocks/<block>:all +
-  ...))` over the 17 packages, as `bazel query` refuses the load
-  scheduling flag; but `:all` of the DAC comparator holds its `name`, which
-  fails analysis as it has no spec (`_unusable`), so the cquery fails
-  until `--keep_going`, which then prints the error and the 49 labels.
-  *Proposal:* a `test_suite` per check in ic/blocks/BUILD.bazel,
-  `:<check>_tests`, of every block's and variant's test of it, which a
-  merge request names.
 - **A tap row adds a resistor network to its net that carries next to no
   current** (!287). Extraction gives every net between devices a resistor
   network ("Extraction keeps every resistor", verification.md), a tap
@@ -2128,18 +2036,6 @@ history.
   figure prints what to list. *Proposal:* a `bazel run` target per block
   that writes a check's entries into the block's constant from the built
   reports, as the qualification table's does into its file.
-- **A table of every block is a `bazel run` a block** (!295). Every block
-  and variant has a sign-off table, 42 of them with Ledare's fixtures', and
-  a change of what a line says, or of a report that every table reads,
-  needs each one's `bazel run :<name>_signoff_table -- --update`, one Bazel
-  command at a time, as the qualification tables and the goldens do. With
-  the reports in the disk cache each run takes a second or two; where a
-  block's simulations aren't (the double tail's and the mirror bank's
-  weren't on a cold worktree), the first run is the check's minutes.
-  *Proposal:* `//ic/blocks:signoff_tables`, a binary of every block's and
-  variant's arguments, as `:area_table` is of the goldens, which updates
-  them all in one command.
-
 - **Nothing draws a block's committed sweeps** (!300). The
   resistor-load preamplifier's bias sweep (sweeps/bias.txtpb) compares
   its circuit with 16/1 µm bias devices, whose layout sky130A's 6 µm

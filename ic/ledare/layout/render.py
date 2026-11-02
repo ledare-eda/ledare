@@ -59,6 +59,21 @@ def _cell_names(layout: kdb.Layout) -> str:
     return ", ".join(sorted(cell.name for cell in layout.each_cell()))
 
 
+def _show_pin_layers(view: klay.LayoutView, pdk: pdk_lib.Pdk) -> None:
+    """Show the descriptor's pin layers, keeping every other display setting."""
+    pins = {
+        (layer.pin.layer, layer.pin.datatype)
+        for layer in pdk.descriptor.layout.layers
+        if layer.HasField("pin")
+    }
+    iterator = view.begin_layers()
+    while not iterator.at_end():
+        properties = iterator.current()
+        if (properties.source_layer, properties.source_datatype) in pins:
+            properties.visible = True
+        iterator.next()
+
+
 def render(
     gds: Path,
     layer_properties: Path,
@@ -66,11 +81,15 @@ def render(
     size: int,
     window: kdb.DBox | None = None,
     cell: str | None = None,
+    *,
+    pdk: pdk_lib.Pdk | None = None,
 ) -> None:
     """Writes `out`, a PNG of `cell` (the top cell by default) of `gds`.
 
     The longer side of the image is `size` pixels. `window` is the region to
     show, in micrometers; by default, the whole cell with a small margin.
+    With `pdk`, its descriptor's pin layers are visible even if hidden in
+    `layer_properties`; all other layer properties are retained.
     """
     view = klay.LayoutView()
     index = view.load_layout(str(gds), True)
@@ -90,6 +109,8 @@ def render(
                 "one with --cell"
             )
     view.load_layer_props(str(layer_properties))
+    if pdk is not None:
+        _show_pin_layers(view, pdk)
     view.max_hier()
     shown = cellview.cell
     extent = shown.dbbox()
@@ -143,6 +164,7 @@ def main(argv: Sequence[str]) -> int:
         args.size,
         args.window,
         args.cell,
+        pdk=pdk,
     )
     return 0
 

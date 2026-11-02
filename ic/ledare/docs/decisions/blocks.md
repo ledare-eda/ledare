@@ -13,6 +13,14 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## All blocks
 
+**Reusable framework logic and tools live in `ic/ledare`; `ic/blocks`
+contains block implementations and their project configuration.** Ledare
+is a library for other projects too. A project's BUILD targets may select
+its blocks and call Ledare's tools, but those tools and their tests belong
+in Ledare and accept the caller's target patterns. *Rejected:* framework
+algorithms in an example block package, or a reusable tool that assumes
+all blocks live under `ic/blocks`.
+
 **A block is its schematic, bench and spec, and its layout once drawn.**
 Its code is `<block>.py`, `<block>_bench.py`, `<block>_spec.py` and
 `<block>_layout.py`, with their tests, beside the proto of its parameters
@@ -189,6 +197,17 @@ schematic, parameters, picture or placement, as the current mirror's did
 specimen that no block draws; the package inside `ic/blocks` (it would
 read as a block, and `//ic/blocks/...` would run its tests as the
 blocks').
+
+**Generated checks have a tag per check and aggregate suites over the
+real blocks and their variants.** `//ic/blocks:<check>_tests`, such as
+`signoff_tests` or `postlayout_tests`, expands each block package's
+implicit tagged suite. The macros declare that suite once; Bazel collects
+matching tests after the package loads, including later variants. The
+aggregate discovers block packages, so adding a block or variant needs no
+second list. It selects tests without analyzing an unfinished block's
+unusable `name`. *Rejected:* lists of variants or PDKs maintained beside
+their declarations, or a `cquery` of every package's `:all` that fails on
+those unusable targets.
 
 **A test or binary reads a block's parameters and requirements from its
 parameters library, `:<name>_parameters`.** `ledare_block` and

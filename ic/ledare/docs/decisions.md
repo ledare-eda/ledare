@@ -20,6 +20,11 @@ where.
 
 ## Language and formats
 
+**Ledare's reusable framework logic and tools live in `ic/ledare`;
+`ic/blocks` contains example block implementations and their project
+configuration.** The library must work with blocks in other projects.
+[Details](decisions/blocks.md#all-blocks).
+
 **Python for block code.** Generators, benches, specs and layouts share
 one language; tools that work only on protos may use another.
 [Details](decisions/blocks.md#all-blocks).

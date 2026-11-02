@@ -1089,3 +1089,17 @@ py_test(
         for estimate in estimates_of(pdk, "signoff")
     ],
 )
+
+# Project targets can choose their default block pattern; the reusable
+# updater discovers and updates tables anywhere in a caller's workspace.
+py_binary(
+    name = "update_tables",
+    srcs = ["update_tables.py"],
+)
+
+py_test(
+    name = "update_tables_test",
+    size = "small",
+    srcs = ["update_tables_test.py"],
+    deps = [":update_tables"],
+)

@@ -36,6 +36,10 @@ Anything after `#` is a comment, such as the row's devices after a band
 (`]  # M3 M3 M4 | M4 M3 M3`). Comments aren't part of the picture, and may
 stand where a column is on other lines.
 
+Every header letter stands over a column drawn on at least one line of
+that picture. An overlay leaves out letters for columns it does not draw;
+the base picture still supplies the composition's column names.
+
 Header names draw nothing. Renaming or swapping two of them changes only what
 the symmetry declarations and stacking read; to move a column, move its
 drawing, which the edit tool's `move-column` and `swap-columns` do (see

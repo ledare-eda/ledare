@@ -123,6 +123,16 @@ class EditTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f"{self.file}: ROUTING: line 1, column 18:", out)
 
+    def test_check_reports_a_header_over_an_empty_column(self) -> None:
+        self.file.write_text(SOURCE.replace("                  A", "A".rjust(40)))
+        status, out, _ = self.run_edit("check", str(self.file))
+        self.assertEqual(status, 1)
+        self.assertIn(
+            f"{self.file}: ROUTING: header column A, column 40: no line draws "
+            "in this column; move the header letter over its drawing, or remove it",
+            out,
+        )
+
     def test_ruler_prints_the_picture_with_its_positions(self) -> None:
         status, out, _ = self.run_edit("ruler", str(self.file))
         self.assertEqual((status, out), (0, parse(ROUTING).ruled()))

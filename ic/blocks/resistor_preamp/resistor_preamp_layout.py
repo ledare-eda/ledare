@@ -163,7 +163,7 @@ bottom          ↓                       ↓      ↓                          
 """
 
 COLUMNS = """
-                V     H     E     G     F      S                              A                               X                               B                              U      J     M     I     K     W
+                                                                                                              X
 drains                                                                                                        •
                                                                                                               ║
                                                                                                               ║
@@ -179,7 +179,7 @@ drains                                                                          
 # through a landing's cut and the terminal's m1 to the far load. The cell
 # is connected without it, through the terminals' m1, and passes LVS.
 HEADS = """
-                V     H     E     G     F      S                              A                               X                               B                              U      J     M     I     K     W
+
 loads                                                                                               •━━━━•         •━━━━•
 """
 

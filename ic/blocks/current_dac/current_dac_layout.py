@@ -135,7 +135,7 @@ tap0  ║    ║    ║    ║    ║    ║    ║   •━━[•────�
 # xa's and xd's accesses on the axis, with xd's stub (pictures.md,
 # "Composing pictures").
 COLUMNS = """
-      G    H    J    K    L    M    N   U        P                          I                        Q          V  D  A  B  C
+                                                                            I
 g5                                                                          •
                                                                             ║
                                                                             •

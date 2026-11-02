@@ -62,7 +62,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import cast
 
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare import units as lengths
@@ -70,7 +69,6 @@ from ic.ledare.layout.layout import Devices, Layout, LayoutError
 from ic.ledare.layout.routing import (
     Design,
     DrawnGraph,
-    Layer,
     Routing,
     Via,
     Wire,
@@ -214,15 +212,6 @@ def _left(names: Sequence[str]) -> list[str]:
     return [f"{name}.{t}" for name in names for t in ("a", "b")][1:]
 
 
-# The layer of the landings' cuts, on which `_head` orders a head's two
-# landings: their pads join on the head's m1 and on the bridge's m2, so
-# only the cuts are kept a space apart, which an order on m1 doesn't prove
-# of them. An order's layers are typed as metals (`Layer`), though the
-# lowering keeps the shapes on any layer that it names apart
-# (framework_feedback.md, "An order's layers can't name a cut layer").
-_CUTS = cast(Layer, "via1")
-
-
 def _head(d: Design, head: str, width: int) -> tuple[Via, Via, Wire]:
     """``head`` left by two landings, a cut of via1 each, ordered left to
     right, and joined on m2 between them, so that the two cuts share its
@@ -236,7 +225,9 @@ def _head(d: Design, head: str, width: int) -> tuple[Via, Via, Wire]:
         top="m2",
         at=d.pin(f"{head}.right.pin", source=head),
     )
-    d.order(f"{head}.landings", "left_to_right", [left, right], layers=[_CUTS])
+    # The pads join on the head's m1 and the bridge's m2; only the cuts
+    # need a space between them.
+    d.order(f"{head}.landings", "left_to_right", [left, right], layers=["via1"])
     bridge = d.wire(
         f"{head}.bridge", left, right, layer="m2", direction="right", width=width
     )

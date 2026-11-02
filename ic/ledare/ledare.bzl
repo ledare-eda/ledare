@@ -800,7 +800,8 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
         tags = ["manual"],
     )
     data = ":" + name + "_arguments"
-    py_test(
+    _check_test(
+        "postlayout" if extracted else "spec",
         name = name,
         size = "small",
         main_module = "ic.ledare.spec.reading",
@@ -1714,7 +1715,8 @@ def ledare_block(
     )
 
     # The block's own sources have no side effects.
-    py_test(
+    _check_test(
+        "purity",
         name = name + "_purity",
         size = "small",
         main_module = "ic.ledare.lint.purity",
@@ -2229,7 +2231,8 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         tags = ["manual"],
         visibility = private,
     )
-    py_test(
+    _check_test(
+        "drc",
         name = name + "_drc",
         size = "small",
         main_module = "ic.ledare.layout.answers_reading",
@@ -2247,7 +2250,8 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         tags = ["manual"],
         visibility = private,
     )
-    py_test(
+    _check_test(
+        "lvs",
         name = name + "_lvs",
         size = "small",
         main_module = "ic.ledare.layout.reading",
@@ -2498,7 +2502,8 @@ def _matching_check(name, block, pdk, deps, drawn):
         tags = ["manual"],
         visibility = private,
     )
-    py_test(
+    _check_test(
+        "matching",
         name = name,
         size = "small",
         main_module = "ic.ledare.layout.reading",
@@ -2762,7 +2767,8 @@ def _pool_check(name, check, block, layout, runner, pool):
         tags = ["manual"],
         visibility = private,
     )
-    py_test(
+    _check_test(
+        check,
         name = name,
         size = "small",
         main_module = "ic.ledare.layout.reading",
@@ -2887,7 +2893,8 @@ def _layout_checks(name, block, pdk):
         tags = ["manual"],
         visibility = private,
     )
-    py_test(
+    _check_test(
+        "signoff",
         name = signoff,
         size = "small",
         main_module = "ic.ledare.layout.answers_reading",
@@ -2949,7 +2956,8 @@ def _layout_checks(name, block, pdk):
         tags = ["manual"],
         visibility = private,
     )
-    py_test(
+    _check_test(
+        "symmetry",
         name = symmetry,
         size = "small",
         main_module = "ic.ledare.layout.reading",
@@ -3241,7 +3249,8 @@ def _block_golden_test(name, block, prefix, processes, golden, size):
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    py_test(
+    _check_test(
+        "layout_golden",
         name = name,
         size = size,
         main_module = "ic.ledare.layout.block_golden",
@@ -3422,7 +3431,8 @@ def _children_test(name, block, pdk):
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    py_test(
+    _check_test(
+        "children",
         name = name,
         size = "small",
         main_module = "ic.ledare.children",
@@ -3500,6 +3510,8 @@ def _block_checks(
       estimate_overrides: The block's own figures in place of Ledare's
         estimates, by process, with why, as `declined_estimates`.
     """
+
+    _package_check_suites()
 
     # Its parameters and requirements on each process, for the tests and
     # binaries that read them.
@@ -3592,6 +3604,7 @@ def _block_checks(
         no_dependency_test(
             name = name + "_signoff_imports_test",
             size = "small",
+            tags = ["ledare_check_signoff_imports"],
             programs = programs,
             forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
             why = "Its layout generator and the programs of its checks that don't load a sign-off file may not depend on //ic/ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
@@ -3698,7 +3711,8 @@ def _qualification_table(name, table, reports, processes, unsimulated = {}, decl
         for line in unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch"])
     ] + ["$(rlocationpaths %s)" % report for report in reports]
     deps = ["//ic/ledare/spec:qualification"]
-    py_test(
+    _check_test(
+        "qualification_table",
         name = binary + "_check",
         size = "small",
         main_module = "ic.ledare.spec.qualification",
@@ -3730,6 +3744,37 @@ _TABLE_CHECKS = [
     "preferred_resistor_currents",
     "high_voltage_wells",
 ]
+
+# All generated check families. Aggregate suites use the same names as the
+# tests' tags; the report-backed layout checks come from the table's catalogue.
+BLOCK_TEST_CHECKS = _TABLE_CHECKS + [
+    "spec",
+    "postlayout",
+    "children",
+    "layout_golden",
+    "purity",
+    "signoff_imports",
+    "qualification_table",
+    "signoff_table",
+]
+
+def _check_test(check, **kwargs):
+    if check not in BLOCK_TEST_CHECKS:
+        fail("no aggregate suite for Ledare check %s" % check)
+    kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
+    py_test(**kwargs)
+
+def _package_check_suites():
+    # With tests omitted, Bazel collects all matching tests in this package
+    # after loading it, including later block and variant declarations.
+    # One suite per package suffices however many blocks it declares.
+    for check in BLOCK_TEST_CHECKS:
+        name = "ledare_" + check + "_tests"
+        if not native.existing_rule(name):
+            native.test_suite(
+                name = name,
+                tags = ["ledare_check_" + check],
+            )
 
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -3793,6 +3838,39 @@ _signoff_table_arguments = rule(
     },
 )
 
+def _signoff_table_update_impl(ctx):
+    writer = ctx.attr.writer[DefaultInfo]
+    executable = writer.files_to_run.executable
+    args = [_rlocationpath(ctx, executable)] + ctx.attr.default_args + ["@" + _rlocationpath(ctx, ctx.file.arguments)]
+    quoted = ["'" + arg.replace("'", "'\\''") + "'" for arg in args]
+    out = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(
+        out,
+        "#!/bin/sh\nexec \"${RUNFILES_DIR:?}/\"%s %s \"$@\"\n" % (
+            quoted[0],
+            " ".join(quoted[1:]),
+        ),
+        is_executable = True,
+    )
+    return [DefaultInfo(
+        executable = out,
+        runfiles = ctx.runfiles(files = [executable]).merge(writer.default_runfiles),
+    )]
+
+# A batch launcher carries the same default arguments as `bazel run` of
+# the writer, plus its current reports and all its other runfiles. The bulk
+# updater builds these together, finds their exact paths in that build's
+# events, and runs them directly with RUNFILES_DIR set to their own tree.
+_signoff_table_update = rule(
+    implementation = _signoff_table_update_impl,
+    executable = True,
+    attrs = {
+        "arguments": attr.label(mandatory = True, allow_single_file = True),
+        "default_args": attr.string_list(),
+        "writer": attr.label(mandatory = True, executable = True, cfg = "target"),
+    },
+)
+
 def _signoff_table(name, block, processes, reports, table):
     """A block's sign-off table's test, and the binary that writes it.
 
@@ -3829,11 +3907,11 @@ def _signoff_table(name, block, processes, reports, table):
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    args = [
+    default_args = [
         "--source=%s/%s" % (package, table),
         "--target=//%s:%s" % (package, binary),
-        "@$(rlocationpath :%s_arguments)" % binary,
     ]
+    args = default_args + ["@$(rlocationpath :%s_arguments)" % binary]
 
     # The PDKs' answers, the descriptors' and the sign-off files', whose
     # sources and reasons the table gives.
@@ -3844,7 +3922,8 @@ def _signoff_table(name, block, processes, reports, table):
         for pdk in processes
         for estimate in estimates_of(pdk, "signoff")
     ]
-    py_test(
+    _check_test(
+        "signoff_table",
         name = binary + "_check",
         size = "small",
         main_module = "ic.ledare.layout.signoff.table",
@@ -3859,6 +3938,15 @@ def _signoff_table(name, block, processes, reports, table):
         args = args,
         data = [":" + binary + "_arguments"],
         deps = deps,
+    )
+    _signoff_table_update(
+        name = binary + "_update",
+        testonly = True,
+        writer = ":" + binary,
+        default_args = default_args,
+        arguments = ":" + binary + "_arguments",
+        tags = ["manual", "ledare_signoff_table_update"],
+        visibility = ["//visibility:private"],
     )
 
 # The rules that write the arguments of a golden test, a sweep, the

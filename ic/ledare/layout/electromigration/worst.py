@@ -139,14 +139,14 @@ def layers(
         if worst.section_key[k] >= 0:
             by_layer[section.layer].append(k)
     for layer, ks in by_layer.items():
-        k = max(ks, key=lambda k: (worst.section_key[k], -k))
+        k = _first_worst(ks, worst.section_key, worst.section_limit)
         measured = electromigration_report_pb2.LayerCurrent(layer=layer)
         measured.worst.CopyFrom(_section(network, worst, k))
         over = [
             k for k in ks if worst.section_limit[k] > 0 and worst.section_key[k] > 1
         ]
         wires = [
-            max(wire, key=lambda k: (worst.section_key[k], -k))
+            _first_worst(wire, worst.section_key, worst.section_limit)
             for wire in _wires(network, over)
         ]
         measured.over.extend(
@@ -159,7 +159,7 @@ def layers(
         if worst.cut_key[k] >= 0:
             cuts_by_layer[cut.layer].append(k)
     for layer, ks in cuts_by_layer.items():
-        k = max(ks, key=lambda k: (worst.cut_key[k], -k))
+        k = _first_worst(ks, worst.cut_key, worst.cut_limit)
         measured = electromigration_report_pb2.LayerCurrent(layer=layer)
         measured.worst.CopyFrom(_cut(network, worst, k))
         measured.over.extend(
@@ -171,6 +171,23 @@ def layers(
         )
         found[layer] = measured
     return found
+
+
+def _first_worst(
+    ks: Sequence[int],
+    key: npt.NDArray[np.float64],
+    limit: npt.NDArray[np.float64],
+) -> int:
+    """The first location within rounding of the largest figure, keeping
+    an over-limit location when the largest exceeds its limit."""
+    largest = max(ks, key=lambda k: key[k])
+    exceeds = limit[largest] > 0 and key[largest] > 1
+    return min(
+        k
+        for k in ks
+        if key[k] * (1 + _ROUNDING) >= key[largest]
+        and (not exceeds or (limit[k] > 0 and key[k] > 1))
+    )
 
 
 def _wires(network: Network, ks: Sequence[int]) -> list[list[int]]:

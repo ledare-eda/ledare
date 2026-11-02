@@ -64,6 +64,14 @@ x  *-----*
    |     |
 y  *-----*
 """
+# An overlay that retraces BASE's B alone: a strict header names only
+# columns the picture draws, so it can't repeat BASE's unused A.
+SPARSE = """
+         B
+x        *
+         |
+y        *
+"""
 BESIDE = """
 x         ^
           |
@@ -333,6 +341,82 @@ class OnlyTest(unittest.TestCase):
 
 
 class AlignedTest(unittest.TestCase):
+    def test_sparse_headers_align_only_the_columns_they_share(self) -> None:
+        sources = [Source("BASE", BASE), Source("SPARSE", SPARSE)]
+        found = {
+            (o.picture, o.operation, o.at, o.to): o
+            for o in edit_outcomes(
+                sources,
+                Composition(("BASE",), "SPARSE"),
+                everything,
+                only="moves and swaps",
+            )
+        }
+        for edit, verdict in (
+            # A moves without moving or passing B, which the overlay draws.
+            (("BASE", "move_column", 4, 6), "same"),
+            # Moving the shared B in just one picture parts them.
+            (("BASE", "move_column", 10, 8), "misaligned"),
+            (("SPARSE", "move_column", 10, 8), "misaligned"),
+            (("BASE", "move_column", 10, 9), "misaligned"),
+            # The same edits in both pictures keep B aligned.
+            ((ALIKE, "move_column", 4, 6), "same"),
+            ((ALIKE, "move_column", 10, 8), "same"),
+        ):
+            with self.subTest(edit=edit):
+                self.assertIn(edit, found)
+                self.assertEqual(found[edit].verdict, verdict, found[edit].detail)
+
+    def test_sparse_headers_do_not_hide_expansion_failures(self) -> None:
+        calls: list[Picture] = []
+
+        def refusing(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            if calls:
+                raise PictureError("refused")
+            calls.append(picture)
+            return nothing()
+
+        found = {
+            (o.picture, o.operation, o.at, o.to): o.verdict
+            for o in edit_outcomes(
+                [Source("BASE", BASE), Source("SPARSE", SPARSE)],
+                Composition(("BASE",), "SPARSE"),
+                refusing,
+                only="moves and swaps",
+            )
+        }
+        # Sparse headers don't excuse an expansion failure for a move
+        # that kept the pictures aligned; moving B alone still misaligns.
+        self.assertEqual(found.get(("BASE", "move_column", 4, 6)), "error")
+        self.assertEqual(found.get((ALIKE, "move_column", 4, 6)), "error")
+        self.assertEqual(found.get(("BASE", "move_column", 10, 8)), "misaligned")
+
+    def test_sparse_headers_do_not_exempt_graph_changes(self) -> None:
+        calls: list[Picture] = []
+
+        def dropping(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            found = named(picture)
+            nodes = () if calls else (Via("a", "m2", "m3"),)
+            calls.append(picture)
+            return replace(found, graph=replace(found.graph, nodes=nodes))
+
+        for field, expanded in (("nodes", dropping), ("orders", losing("a", "b"))):
+            with self.subTest(field=field):
+                found = edit_outcomes(
+                    [Source("BASE", BASE), Source("SPARSE", SPARSE)],
+                    Composition(("BASE",), "SPARSE"),
+                    expanded,
+                    only="moves and swaps",
+                )
+                (outcome,) = [
+                    o
+                    for o in found
+                    if (o.picture, o.operation, o.at, o.to)
+                    == ("BASE", "move_column", 4, 6)
+                ]
+                self.assertEqual(outcome.verdict, "changed", outcome.detail)
+                self.assertEqual(outcome.change, f"{field} lost 1, gained 0")
+
     def test_a_refused_edit_is_misaligned_only_if_it_moved_its_picture(self) -> None:
         # Every edit that composes fails to expand: an error where it kept
         # its picture aligned with the others, else a misalignment.

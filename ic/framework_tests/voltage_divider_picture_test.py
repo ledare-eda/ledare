@@ -114,27 +114,27 @@ UNITS2_1_SKY130A
     moves and swaps: 7 same
 UNITS2_2_SKY130A
   UNITS2_2_SKY130A: 52 same
-    moves and swaps: 12 same
+    moves and swaps: 11 same
 UNITS2_1_GF180MCUD under HEADS2_1_GF180MCUD under ENDS2_1_GF180MCUD
-  UNITS2_1_GF180MCUD: 7 same, 49 misaligned
-    moves and swaps: 31 misaligned
-  HEADS2_1_GF180MCUD: 1 same, 86 misaligned
-    moves and swaps: 222 misaligned
-  ENDS2_1_GF180MCUD: 1 same, 89 misaligned
-    moves and swaps: 253 misaligned, 8 unchecked
+  UNITS2_1_GF180MCUD: 10 same, 46 misaligned
+    moves and swaps: 15 same, 15 misaligned
+  HEADS2_1_GF180MCUD: 1 same, 75 misaligned
+    moves and swaps: 48 misaligned
+  ENDS2_1_GF180MCUD: 1 same, 78 misaligned
+    moves and swaps: 71 misaligned, 8 unchecked
     unchecked: move_column 16>(19 20) 46>(43 44) (nodes lost 0, gained 1), move_column 21>(18 19) 41>(44 45) (nodes lost 1, gained 2)
-  all alike: 36 same, 13 misaligned
-    moves and swaps: 31 same
+  all alike: 33 same, 13 misaligned
+    moves and swaps: 30 same
 UNITS2_2_GF180MCUD under HEADS2_2_GF180MCUD under ENDS2_2_GF180MCUD
-  UNITS2_2_GF180MCUD: 7 same, 40 misaligned
-    moves and swaps: 40 misaligned
-  HEADS2_2_GF180MCUD: 1 same, 89 misaligned
-    moves and swaps: 270 misaligned
-  ENDS2_2_GF180MCUD: 1 same, 94 misaligned
-    moves and swaps: 277 misaligned, 8 unchecked
+  UNITS2_2_GF180MCUD: 8 same, 39 misaligned
+    moves and swaps: 13 same, 25 misaligned
+  HEADS2_2_GF180MCUD: 1 same, 81 misaligned
+    moves and swaps: 48 misaligned
+  ENDS2_2_GF180MCUD: 1 same, 86 misaligned
+    moves and swaps: 56 misaligned, 8 unchecked
     unchecked: move_column 16>(19 20) 50>(47 48) (nodes lost 0, gained 1), move_column 21>(18 19) 45>(48 49) (nodes lost 1, gained 2)
-  all alike: 27 same, 13 misaligned
-    moves and swaps: 40 same
+  all alike: 26 same, 13 misaligned
+    moves and swaps: 38 same
 """
 
 

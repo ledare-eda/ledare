@@ -539,7 +539,10 @@ py_test(
     srcs = ["render_test.py"],
     deps = [
         ":render",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_klayout_layers",
         "@pypi//gdstk",
+        "@pypi//klayout",
     ],
 )
 
@@ -573,6 +576,7 @@ py_test(
     srcs = ["extracted_test.py"],
     deps = [
         ":extracted",
+        ":extracted_marks",
         ":verification_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",

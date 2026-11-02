@@ -1843,14 +1843,25 @@ class Layout:
                 for b in obstacles
             )
 
-        # The lowest y is `low`, or where one of the shapes is just above
-        # another.
+        # The lowest y is `low`, just above an obstacle, or where a pad
+        # meets or aligns with metal of its own net. The same clearance
+        # and notch checks judge all of these candidates.
         candidates = {low}
         for a in mine:
             for b in others[a.shape.layer]:
                 candidates.add(
                     b.shape.rect.y1 + max(a.space, b.space) - a.shape.rect.y0
                 )
+                if (
+                    id(b) in polygon
+                    and a.shape.rect.x0 <= b.shape.rect.x1
+                    and b.shape.rect.x0 <= a.shape.rect.x1
+                ):
+                    candidates.update(
+                        fixed - moving
+                        for fixed in (b.shape.rect.y0, b.shape.rect.y1)
+                        for moving in (a.shape.rect.y0, a.shape.rect.y1)
+                    )
         for y in sorted(tech.snap_up(c) for c in candidates):
             if y > high:
                 break
@@ -2157,30 +2168,46 @@ class Layout:
             }
             passive = {s for s, owner in native.owners.items() if owner in passive_rows}
             shapes = [s for s in self.cell.shapes if s not in passive]
-            stacks: list[tuple[list[CellRow], list[Shape], Rect]] = []
-            for placed in native.frames or (None,):
+            stacks: list[
+                tuple[list[CellRow], list[Shape], Rect, list[int], int | None]
+            ] = []
+            for frame_index, placed in enumerate(native.frames or (None,)):
                 own = (
                     {(s.layer, s.rect) for s in placed.shapes}
                     if placed is not None
                     else None
                 )
+                # Number each frame's rows before filtering passives, as
+                # place_rows/place_frames took them. Band matching still
+                # uses only the rows of transistors and taps.
+                indexed = [
+                    (k, r.declaration)
+                    for k, r in enumerate(
+                        r
+                        for r in native.rows
+                        if placed is None or r.frame == placed.name
+                    )
+                    if not isinstance(r.declaration, PassiveRow)
+                ]
                 stacks.append(
                     (
-                        [
-                            r.declaration
-                            for r in native.rows
-                            if not isinstance(r.declaration, PassiveRow)
-                            and (placed is None or r.frame == placed.name)
-                        ],
+                        [r for _, r in indexed],
                         shapes
                         if own is None
                         else [s for s in shapes if (s.layer, s.rect) in own],
                         native.bbox if placed is None else placed.envelope,
+                        [k for k, _ in indexed],
+                        None if placed is None else frame_index,
                     )
                 )
-            for cells, own_shapes, box in stacks:
+            for cells, own_shapes, box, indices, frame_index in stacks:
                 problems += techniques.undummied(
-                    own_shapes, box, cells, self._mosfets()
+                    own_shapes,
+                    box,
+                    cells,
+                    self._mosfets(),
+                    indices=indices,
+                    frame=frame_index,
                 )
             if self._stated:
                 # The blocks placed in the cell too: their metal over the
@@ -2191,7 +2218,7 @@ class Layout:
                     else self.cell.shapes
                 )
                 cleared = [s for s in self._stated if isinstance(s, Cleared)]
-                for cells, own_shapes, box in stacks:
+                for cells, own_shapes, box, _, _ in stacks:
                     names = {r.name for r in cells}
                     problems += techniques.uncleared_rows(
                         own_shapes,

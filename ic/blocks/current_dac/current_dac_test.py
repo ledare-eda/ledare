@@ -12,6 +12,7 @@ from __future__ import annotations
 import textwrap
 import unittest
 from collections import Counter
+from functools import cache
 
 from ic.blocks.current_dac import current_dac_parameters
 from ic.blocks.current_dac.current_dac import SOURCES, current_dac
@@ -39,6 +40,12 @@ def _params(name: str) -> CurrentDacParameters:
     return current_dac_parameters.parameters(name)
 
 
+@cache
+def _default_layout(name: str) -> Layout:
+    """One finished default drawing per PDK, shared only by readers."""
+    return current_dac_layout.draw(_params(name), pdk_lib.load(name))
+
+
 def _centroid(found: list[Finger]) -> tuple[float, float]:
     """Channel-area weighted centre in nm, independently of the rows."""
     area = sum(f.channel.area for f in found)
@@ -60,7 +67,7 @@ class SourceArrayTest(unittest.TestCase):
                 pdk = pdk_lib.load(name)
                 params = _params(name)
                 block = current_dac(params, pdk)
-                drawn = current_dac_layout.draw(params, pdk)
+                drawn = _default_layout(name)
                 found = fingers(drawn.cell, block.package)
                 devices = {
                     device.name: device.mosfet
@@ -146,7 +153,7 @@ class LayoutTest(unittest.TestCase):
         # its right column's length beside the middle of the source rows.
         for name in _PDKS:
             with self.subTest(pdk=name):
-                drawn = current_dac_layout.draw(_params(name), pdk_lib.load(name))
+                drawn = _default_layout(name)
                 self.assertEqual(
                     {(pin.net, pin.layer) for pin in drawn.cell.pins},
                     {
@@ -170,7 +177,7 @@ class LayoutTest(unittest.TestCase):
         # clear, as their nets are the rows' own.
         for name in _PDKS:
             with self.subTest(pdk=name):
-                drawn = current_dac_layout.draw(_params(name), pdk_lib.load(name))
+                drawn = _default_layout(name)
                 native = drawn.native_rows
                 assert native is not None
                 span = Rect.bounding(

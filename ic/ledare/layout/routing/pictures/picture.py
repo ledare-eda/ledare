@@ -484,6 +484,12 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
                 (line, start + len(drawn) - len(drawn.lstrip())),
                 f"{drawn.strip()!r} is drawn {in_margin}",
             )
+    for col, name in header.items():
+        if not any(col < len(row) and not row[col].isspace() for row in grid.rows):
+            raise PictureError(
+                f"header column {name}, column {col + 1}: no line draws in this "
+                "column; move the header letter over its drawing, or remove it"
+            )
     reader = _Reader(grid, horizontal, vertical)
     reader.read()
     rows = {band.name for band in reader.bands}

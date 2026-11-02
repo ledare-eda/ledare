@@ -543,7 +543,9 @@ space from the row, and its
 `m2` and `m3` a grid: a column beside a row needn't keep `m3`'s space from
 diffusion that `m3` never meets. With `layers=["m2"]` an order separates only
 their shapes on the same one of those layers, and any of their shapes from a
-layerless object such as a rail: where they face.
+layerless object such as a rail: where they face. The layer names may
+include cuts, for example `layers=["via1"]`, to order the cuts while
+allowing their metal pads to overlap.
 An item with no shape on the order's layers is refused, since the order would
 separate nothing. Shapes the order no longer separates are still checked, and
 an unproven separation is still an error.

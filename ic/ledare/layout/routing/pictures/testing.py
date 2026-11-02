@@ -761,6 +761,9 @@ class _Lift:
         column across the boundary joins; and, for a move or a swap, nothing
         that another draws on its lines in the columns it moved or passed."""
         # Stacking checks only these, so the stack composes past here.
+        # Sparse headers constrain only the names that pictures share:
+        # an overlay needn't name a base column it doesn't draw. The
+        # drawing checks below still catch edits that move past its metal.
         columns: dict[str, set[int]] = {}
         for picture in self.after.own.values():
             for col, name in picture.header.items():

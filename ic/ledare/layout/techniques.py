@@ -458,6 +458,9 @@ def undummied(
     rows: Rect,
     cells: Sequence[CellRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
+    *,
+    indices: Sequence[int] | None = None,
+    frame: int | None = None,
 ) -> list[str]:
     """How the dummy fingers that native rows `cells` (from the top down)
     drew, within `rows`, their extent, differ from what their declarations
@@ -473,7 +476,9 @@ def undummied(
     (Whether a channel of the right nets is a dummy or a schematic device,
     which LVS tells, the fingers' recognition (`fingers.py`) decides: a
     schematic device on a dummy's nets at a row's end, as the mirror bank's
-    MD is, is the row's end device here.)"""
+    MD is, is the row's end device here.) `indices` keeps the original row
+    numbers where passive rows have been filtered out, and `frame` names
+    the frame's place in `place_frames`. Neither changes band matching."""
     stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
     if not stated:
         return []
@@ -512,7 +517,11 @@ def undummied(
                     order[row.dummies], row.dummies, name, devices[name], regions, polys
                 )
             if wrong:
-                problems.append(f"rows[{k}], {row!r}: at its {side} end, {wrong}")
+                index = k if indices is None else indices[k]
+                where = f"rows[{index}]"
+                if frame is not None:
+                    where = f"frames[{frame}].{where}"
+                problems.append(f"{where}, {row!r}: at its {side} end, {wrong}")
     return problems
 
 

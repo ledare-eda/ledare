@@ -143,7 +143,7 @@ bottom   ↓                                          ↓
 # label, which stands between them, so that the two cuts of via1 share its
 # current and their pads stand together on its terminal.
 HEADS2_1_GF180MCUD = """
-         A           T            O                 S
+
 chain          •━━━━•  •━━━━•           •━━━━•
 
                •━━━━•  •━━━━•           •━━━━•
@@ -153,7 +153,7 @@ chain          •━━━━•  •━━━━•           •━━━━�
 # too, so that each of their stacks is a cut of via2 that shares the
 # current, rather than one via2 at the strap.
 ENDS2_1_GF180MCUD = """
-         A           T            O                 S
+
 chain          •════•
 
                                         •════•
@@ -180,7 +180,7 @@ bottom   ↓                      ↓                      ↓
 # Over UNITS2_2_GF180MCUD: each head's two landings joined on m2, over its
 # label.
 HEADS2_2_GF180MCUD = """
-         A           T          O         B            S
+
 chain          •━━━━•  •━━━━•       •━━━━•  •━━━━•
 
                •━━━━•  •━━━━•       •━━━━•  •━━━━•
@@ -188,7 +188,7 @@ chain          •━━━━•  •━━━━•       •━━━━•  
 
 # Over both: R0.a's and R3.b's landings joined on m3 too.
 ENDS2_2_GF180MCUD = """
-         A           T          O         B            S
+
 chain
 
                •════•                       •════•

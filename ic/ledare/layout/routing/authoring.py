@@ -208,7 +208,7 @@ class Derived(Named):
 class Order(Named):
     direction: OrderDirection
     items: tuple[Point | Wire | Obstacle, ...]
-    layers: tuple[Layer, ...] = ()
+    layers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -931,10 +931,10 @@ class Design:
         direction: OrderDirection,
         items: Sequence[Point | Wire | Obstacle],
         *,
-        layers: Sequence[Layer] = (),
+        layers: Sequence[str] = (),
     ) -> Order:
         """Order ``items`` along an axis; with ``layers``, separate only their
-        shapes on those layers."""
+        shapes on those layers, including cut layers such as ``via1``."""
         self._require(*items)
         return self._add(Order(name, direction, tuple(items), tuple(layers)))
 

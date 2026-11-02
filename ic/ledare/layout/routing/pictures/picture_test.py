@@ -241,6 +241,40 @@ class FormatTest(unittest.TestCase):
         text = "     A  # the column\nx    *-*\n"
         self.assertEqual(parse(text).formatted(), "     A  # the column\nx    •━•\n")
 
+    def test_a_header_names_only_columns_with_drawing(self) -> None:
+        for text, col in (
+            ("     A\nx       *-*\n", 6),
+            ("             A\nx    *-*  # a comment\n", 14),
+            ("          A\nx    *-*\n", 11),
+            ("     A\nx\n", 6),
+        ):
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(
+                    PictureError,
+                    f"header column A, column {col}: no line draws in this column; "
+                    "move the header letter over its drawing, or remove it",
+                ),
+            ):
+                parse(text)
+
+    def test_headers_may_name_ports_rails_and_stacked_columns(self) -> None:
+        for text in (
+            "        A\nx    *-@p\n",
+            "      A\nt [======= vss =======]\n",
+            "  A\nt [======= vss =======]\n",
+            # A partial picture's header may name drawing in another part
+            # of the stack: parse checks the combined picture.
+            stack("     A\nx       *-*\n", "y    *-*\n"),
+        ):
+            with self.subTest(text=text):
+                picture = parse(text)
+                self.assertEqual(parse(picture.formatted()).header, picture.header)
+
+        base = parse("     A\nx    *-------*\n")
+        top = parse("       B\nx      *-4-*\n")
+        self.assertEqual(overlay(base, top).header, base.header)
+
     def test_the_ruler_counts_as_messages_do(self) -> None:
         ruled = parse(WRITTEN).ruled().splitlines()
         self.assertEqual(ruled[0], "            1         2         3")
@@ -899,7 +933,7 @@ class OverlayTest(unittest.TestCase):
     def test_columns_keep_their_positions(self) -> None:
         base = parse("     A       B\n" + self.BASE)
         with self.assertRaisesRegex(PictureError, "column A isn't where it is below"):
-            overlay(base, parse("      A\nx       *-*", horizontal="m4"))
+            overlay(base, parse("        A\nx       *-*", horizontal="m4"))
         with self.assertRaisesRegex(PictureError, "put column A at 3 and 6"):
             stack("  A\nx *", "     A\ny    *")
 

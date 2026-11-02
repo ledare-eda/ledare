@@ -1,6 +1,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
 load(":users.bzl", "USERS")
 load(":voltages_test.bzl", "voltages_bzl_test_suite")
 
@@ -107,4 +108,25 @@ py_test(
         ":area_table",
         "//ic/ledare/layout:golden_py_pb2",
     ],
+)
+
+# Each block package's implicit suites select every tagged check, including
+# variants declared later in its BUILD file. Discover packages rather than
+# keeping a second list of the blocks, variants or supported processes.
+[
+    test_suite(
+        name = check + "_tests",
+        tests = [
+            "//ic/blocks/%s:ledare_%s_tests" % (package, check)
+            for package in subpackages(include = ["*"])
+        ],
+    )
+    for check in BLOCK_TEST_CHECKS
+]
+
+py_binary(
+    name = "signoff_tables",
+    args = ["--default-pattern=//ic/blocks/..."],
+    main_module = "ic.ledare.layout.signoff.update_tables",
+    deps = ["//ic/ledare/layout/signoff:update_tables"],
 )
