@@ -122,9 +122,11 @@ are their own targets' of 2026-10-31, after step 8c's metal around the
 matched contacts (proposals/done/signoff.md), which moved them by
 0.0001 %, and after !317's metal around the first vias on their heads,
 which moved the base's by 0.0001 % more; the other points' GF180 figures
-are the sweep's, before both, until the sweep runs again. The spread is
-of 2026-11-01, a sweep of the test that measures it alone
-(`--tests=test_ratio_spread`), which came after them: the 95 % upper
+are the sweep's, before both, until the sweep runs again. 2 + 2's SKY130
+ratio error is its target's of 2026-11-02, since `out`'s vias hold two
+cuts, which moved it by 0.0001 %. The spread is of 2026-11-01, a sweep of
+the test that measures it alone (`--tests=test_ratio_spread`), which came
+after the sweep's figures and the GF180 targets': the 95 % upper
 bound of the ratio's 3-sigma spread from the units' mismatch after
 layout, of 64 Monte Carlo samples (the limit is 5.21 % on GF180 and
 4.78 % on SKY130; on GF180 the samples vary the units by Ledare's
@@ -134,7 +136,7 @@ estimate of their mismatch, as GF's models draw none, README.md,
 | Variant | Ratio error GF180 / SKY130 | Spread GF180 / SKY130 | Area GF180 / SKY130 (um²) | Current GF180 / SKY130 (uA) | Electromigration GF180 / SKY130 |
 |---|---:|---:|---:|---:|---:|
 | Base (2 + 1) | +0.0124 / +0.0122 % | 4.17 / 3.39 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
-| 2 + 2 | +0.0007 / +0.0003 % | 2.92 / 2.37 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
+| 2 + 2 | +0.0007 / +0.0004 % | 2.92 / 2.37 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
 | 2 um units | +0.0379 / **+0.1001** % | **6.83** / **9.42** % | 26.8 / 23.5 | **540** / **210** | **2.62** / 0.94 |
 | 20 um units | +0.0030 / +0.0115 % | 2.33 / 3.31 % | **126** / **82.9** | 57.0 / 27.1 | 0.28 / 0.11 |
 
