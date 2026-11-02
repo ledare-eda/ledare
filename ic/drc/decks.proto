@@ -1,0 +1,49 @@
+// The geometric decks to run on one PDK variant.
+syntax = "proto3";
+
+package drc;
+
+message Decks {
+  string pdk = 1;
+  repeated Deck decks = 2;
+}
+
+message Deck {
+  // Stable within a PDK's configuration; also names its work directory.
+  string id = 1;
+  oneof runner {
+    MagicDrc magic_drc = 2;
+    KlayoutDrc klayout_drc = 3;
+    MagicAntenna magic_antenna = 4;
+  }
+}
+
+message MagicSetup {
+  // Paths relative to the pinned PDK root.
+  string magicrc = 1;
+  string tech = 2;
+}
+
+message MagicDrc {
+  MagicSetup setup = 1;
+  string style = 2;
+  repeated string mask_hints = 3;
+  bool euclidean = 4;
+}
+
+message MagicAntenna {
+  MagicSetup setup = 1;
+  string style = 2;
+}
+
+message KlayoutDrc {
+  // Relative to the pinned PDK root.
+  string deck = 1;
+  // input, report, topcell and threads belong to the runner.
+  repeated Variable variables = 2;
+}
+
+message Variable {
+  string name = 1;
+  string value = 2;
+}

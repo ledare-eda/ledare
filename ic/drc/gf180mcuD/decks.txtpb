@@ -1,0 +1,9 @@
+pdk: "gf180mcuD"
+decks {
+  id: "klayout_drc"
+  klayout_drc {
+    deck: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
+    variables { name: "variant" value: "D" }
+    variables { name: "decks" value: "all,-density" }
+  }
+}

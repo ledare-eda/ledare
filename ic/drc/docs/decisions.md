@@ -1,0 +1,90 @@
+# Package decisions
+
+**The package names no user and depends on nothing else in `ic/`.**
+
+Its code, data and documents describe the PDKs, tools and checks. Its
+targets are public, and its independence test reads the source files
+exported by each BUILD file's filegroup. This keeps it usable by any
+caller. Naming one caller or putting the package inside a caller would
+make that boundary a convention instead of a property of the package.
+
+**The package adds no patch and runs decks and tools as pinned.**
+
+It records findings in `upstream_bugs.txtpb`, with the rule's text, the
+problem, its location, confidence, pinned files and hashes, status and
+an optional reproducer. An existing workaround is recorded too. This
+keeps findings available for an upstream report without carrying local
+rule changes through PDK updates. Patched deck copies would create that
+maintenance burden; leaving findings unrecorded would lose the gaps.
+The repository's patches remain part of those pins:
+
+- `tools/pdk/gf180mcu_klayout_drc.patch` guards the version query
+  without Qt and changes no rule.
+- `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
+  cell's mask hints when copying its paint for hierarchical checks.
+- `tools/magic/antenna_from_each_gate.patch` checks each connected
+  piece of a gate's node at each plane, including stacked contacts.
+
+Calling these inputs unpatched would hide behavior needed to reproduce
+a check. A deck file's recorded hash is of the file as pinned, with
+the repository's patch applied where there is one.
+
+**The package's own decks use KLayout's DRC language.**
+
+The PDKs use that language, and its regions, edges, nets and devices
+provide the operations the rules need directly on GDS. Python over
+gdstk would require geometric operations of our own; a caller's layout
+objects would couple the check to that caller and exclude other GDS.
+
+**A rule's figures are the PDK's, or explicitly say whose they are.**
+
+A figure from the PDK cites its rule. A figure chosen where the PDK
+publishes none states that fact and its basis in the output description
+and, later, the ledger. Presenting a chosen figure as the PDK's would
+give a reader false evidence; silently dropping the check would hide
+what is not checked.
+
+**Each rule relied on is tested with a fixture that breaks it and one
+that meets it.**
+
+Tests draw their GDS with gdstk. For an own-deck rule, its failing
+fixture must be reported under that rule's ID by that deck and missed
+by the PDK's decks; its passing fixture must pass every deck. Rules
+checked by a PDK's deck have the same pairs. A family fixture alone
+does not establish that each rule works, and trusting a declared rule
+alone can miss a check that can never fire.
+
+**A check fails if its output cannot be accounted for completely.**
+
+A failed tool, an incomplete protocol or report, and a description not
+in the active rule list fail the check. A run also verifies the loaded
+Magic technology against the file whose declarations it reads. Treating
+unknown descriptions or missing completion as passing would hide a tool
+or PDK change. Tool chatter is kept in logs; all structured results must
+be read, with every native marker value preserved.
+
+**KLayout places retain marker strings and parsed bounds in nm.**
+
+The deck's strings preserve polygons, edge pairs and other marker data
+without losing precision. Where a geometric marker parses, its bounds
+are added in integer nanometers, rounded outward. All parsed report
+coordinates therefore use nm. Replacing a marker by its box would lose
+its shape; using native um for parsed KLayout coordinates would mix
+units with Magic's rectangles.
+
+**Magic's rule list is read from its active technology declarations.**
+
+Magic prints violated rules alone. Reading the loaded technology's
+declarations also records passing rules, under the same descriptions,
+with its style and variants respected. Real-tool fixtures check message
+expansions. A separate hand-maintained list could drift from the deck;
+listing only violations would leave passing rules unknown. A declaration
+is no proof that its implementation works; each rule needs its fixtures.
+
+**The rule ledger is no input of the check.**
+
+The report names rules as their decks output them. A reader looks up
+those names in the later ledger. Editing the ledger therefore reruns
+its readers and tests, not a layout's check. Putting ledger IDs into
+the runner's output would make every ledger edit invalidate otherwise
+unchanged checks. Deck configuration and deck code remain check inputs.
