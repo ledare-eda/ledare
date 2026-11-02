@@ -219,8 +219,8 @@ class ReportTest(unittest.TestCase):
 
     def test_a_check_that_ran_is_checked_whatever_it_found(self) -> None:
         """The inverter's bodies are on its supply and ground: no finding
-        of the well bias, but the check ran, on gf180mcuD; on sky130A, which
-        answers it unchecked, it didn't."""
+        of the well bias, but the check ran, on gf180mcuD; by sky130A's
+        answer, unchecked, without Ledare's estimate of it, it didn't."""
         found = main.measure(self.cells, self.block.package, GF180)
         self.assertNotIn("well_bias", [f.hazard for f in found.findings])
         self.assertEqual(

@@ -24,7 +24,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Matched cuts: OK | No matched devices | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK, with the `mim` mismatch that Ledare reads from the PDK's documented matching | All 8 expectations met, before and after layout. Its Monte Carlo tests vary `mim` by the mismatch that Ledare reads from the PDK's documented matching, 5.27 % µm, as the PDK's models draw none: `mismatch` | Its requirements, before and after layout, at their conditions |
 
-## sky130A: 6 OK, 5 Unchecked, 1 Not OK; 3 Unsupported
+## sky130A: 8 OK, 5 Unchecked, 1 Not OK; 3 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -35,11 +35,13 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Drops: Unsupported | No compared group asks for the same drops. `C0/C1/C2/C3/C4/CD` not compared: groups of capacitors aren't compared yet |  |
 | Antenna: OK | No violations | Magic's `antennacheck` with `style=ngspice()` |
 | Tap distance: OK | None falls short | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
+| Well bias: OK | None falls short | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
 | Preferred resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
 | High-voltage wells: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no wells and no DC state of its own |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
+| Tap contacts: OK | None falls short | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.7, as SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |
 | Contact coverage: OK | Worst 0.12 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `b0: via3` (1), `b1: via3` (2), `b2: via3` (4), `b3: via3` (4), `b4: via3` (5), `bd: via3` (1) and `vss: via3` (11): the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room | SkyWater's periphery rules, x.18, a guideline |
 | Spec: OK | All 8 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |

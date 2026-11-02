@@ -1493,15 +1493,24 @@ history.
   wire format by hand, as no protobuf is installed on the host, for each
   of ten builds of every sign-off table: five edits before and after.
   `--execution_log_json_file` gives each spawn's mnemonic as JSON that
-  stock Python reads, which !313's review used instead. !315 put the
-  action cache to use as well: it built three blocks' tests at the base
-  in a fresh worktree, every spawn a disk cache hit, and then at the head
-  in the same output base, whose log lists only the actions whose keys
-  changed, since the action cache satisfies the rest. The base's JSON log
-  was 12 GB for 14,345 spawns, mostly their inputs' lists, which a script
-  read one object at a time. The action cache does so only under the
-  base's `--disk_cache`: !322's head, built with `--disk_cache=` after a
-  base built from the disk cache, ran all 11,828 spawns again, a 10 GB
+  stock Python reads, which !313's review used instead. A diff of two
+  checkouts' `bazel aquery --output=jsonproto` says nothing of what
+  reruns: its `actionKey` is of an action's command line and its inputs'
+  paths, not their contents, so !337's 944 planning actions, whose
+  runner's code changed, kept their keys; and a cache hit's spawn in
+  either log carries the hit's time, not the action's, so the time that a
+  merge reruns comes from an earlier run's means. !337 built 50 table
+  checks in two fresh output bases, main's and the branch's, after `bazel
+  clean`, each from the disk cache in under two minutes, and compared the
+  compact logs' spawns by digest and by their outputs' digests. !315 put
+  the action cache to use as well: it built three blocks' tests at the
+  base in a fresh worktree, every spawn a disk cache hit, and then at the
+  head in the same output base, whose log lists only the actions whose
+  keys changed, since the action cache satisfies the rest. The base's JSON
+  log was 12 GB for 14,345 spawns, mostly their inputs' lists, which a
+  script read one object at a time. The action cache does so only under
+  the base's `--disk_cache`: !322's head, built with `--disk_cache=` after
+  a base built from the disk cache, ran all 11,828 spawns again, a 10 GB
   log; built back to the base, with `--disk_cache=` both times, it ran
   the 248 whose inputs differ. *Proposal:* a binary in tools/ that
   summarises an execution log, the JSON one or the compact, by mnemonic

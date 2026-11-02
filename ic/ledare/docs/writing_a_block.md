@@ -1221,9 +1221,11 @@ with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ic/ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
-mismatch, say. Every check and simulation that reads one uses it, and
-every result that rests on one says so, and how far to trust it: "Spec:
-OK, with Ledare's estimated resistor mismatch". A shortfall against one is
+mismatch, say, and sky130A's well bias, tap contacts, |V_GB| and matched
+sizes, which GF180MCU's rules give. Every check and simulation that reads
+one uses it, and every result that rests on one says so, and how far to
+trust it: "Spec: OK, with Ledare's estimated resistor mismatch"; "Well
+bias: OK, against Ledare's rough estimate". A shortfall against one is
 a shortfall, which the block fixes or lists as any other. Where you judge
 an estimate too strict or too loose for the block, give your own figure in
 its place, with why, in `estimate_overrides`, by PDK; or decline it, with
@@ -1238,24 +1240,38 @@ ledare_block(
 ```
 
 or, in the estimate's unit, which `ESTIMATES` in `ic/ledare/listing.bzl`
-gives:
+gives, a number for an estimate of one figure, and for one of several,
+as |V_GB| per class and polarity, a number for each that you give, by its
+name:
 
 ```starlark
 ledare_block(
     # Existing block definition...
-    estimate_overrides = {"gf180mcuD": {
-        "estimated_resistor_mismatch": {"value": 2.5, "why": "..."},
-    }},
+    estimate_overrides = {
+        "gf180mcuD": {
+            "estimated_resistor_mismatch": {"value": 2.5, "why": "..."},
+        },
+        "sky130A": {
+            "estimated_gate_body_voltage": {
+                "value": {"core: pmos": 2.0},
+                "why": "...",
+            },
+        },
+    },
 )
 ```
 
-The BUILD file fails to load on an estimate that none of the block's
-PDKs has, or on a figure that it doesn't have, on either without why, and
-on an estimate both declined and overridden; and a test fails on a decline
-or an override of an estimate that nothing in the block rests on, and on
-an override that gives the estimate's own figure. A variant's are its own,
-and a parent's spec follows the parent's alone, also for its children's
-devices.
+An estimate of a rule, as the well bias's, takes no figure: decline it,
+or list what falls short of it. The BUILD file fails to load on an
+estimate that none of the block's PDKs has, or on a figure that it
+doesn't have, on either without why, on an estimate both declined and
+overridden, and on one of a check's figures in a block without a layout;
+and a test fails on a decline or an override of an estimate that nothing
+in the block rests on, and on an override that gives the estimate's own
+figure. A decline or an override of a check's figure reaches its test and
+the sign-off table alone: the check's action measured against Ledare's
+estimate, and reruns for neither. A variant's are its own, and a parent's
+spec follows the parent's alone, also for its children's devices.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
@@ -1971,7 +1987,7 @@ what it accepts and why, or why a check has nothing to read in it
 ("Unchecked, as its BUILD.bazel lists: ..."):
 
 ```markdown
-## sky130A: 14 OK, 1 Not OK
+## sky130A: 16 OK (2 against Ledare's estimates), 1 Not OK (1 against Ledare's estimate)
 ...
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 ```
@@ -1987,9 +2003,9 @@ the block has: a matched group of resistors, capacitors or instances,
 which it has no rules for yet, say, as
 [layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't
 support checking in what the block has isn't listed: a hazard that the
-PDK answers unchecked, a check where no source gives a figure for
-anything that it measured. What is the chip's has no line; the table's
-introduction names it. A device that the block
+PDK answers unchecked, unless Ledare estimates it, and a check where no
+source gives a figure for anything that it measured. What is the chip's
+has no line; the table's introduction names it. A device that the block
 chose is no opt-out: its line is Unsupported, or not listed. A check of
 part of what its line names is rated on that part, but Unchecked where
 the block's BUILD.bazel leaves the rest out. Each PDK's heading
@@ -2016,7 +2032,16 @@ it, "Spec: OK, with Ledare's estimated resistor mismatch", or against the
 block's own figure, "with the block's own resistor mismatch, in place of
 Ledare's estimate", or what a decline leaves out, "without Ledare's
 estimated resistor mismatch", and in its result what each varies and in
-which tests, and the block's reason.
+which tests, and the block's reason. A line whose check holds one of
+Ledare's estimates of a check's figure is rated against it, "Well bias:
+OK, against Ledare's rough estimate", or in part, "Voltages: Not OK, V_GB
+against Ledare's rough estimate", Not OK so only where an item that the
+estimate holds falls short, and what checked it is the estimate,
+with why the PDK has none; declined, it is Unchecked, with the reason;
+overridden, "against the block's own figure, in place of Ledare's
+estimate", with both figures and the reason. A heading counts the lines
+against Ledare's estimates within OK and Not OK, "sky130A: 15 OK (2
+against Ledare's estimates), 2 Not OK (1 against Ledare's estimate)".
 
 After a change to Ledare that changes what the tables say, update every
 block's and variant's, Ledare's fixtures' among them:

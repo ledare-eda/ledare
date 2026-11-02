@@ -86,19 +86,26 @@ estimates ..."), and reaches the spec checks' planning and reports, as
 figures that it gives in their place, as `--declined-estimate` and
 `--estimate-override` (`estimate_arguments` in ic/ledare/listing.bzl), as
 the samples must deal them so; their reasons reach the tests and tables
-alone (proposals/estimates.md, "A model's data"). *Rejected:* the listing
-in the action (each edit would rerun the check, an activity's minutes, and
-step 2d would rerun every check); simulating every block with and without
-each estimate, so that a decline reached the tests alone (twice the Monte
-Carlo work for what few blocks decline); the reasons of a decline or an
-override in the planning's arguments (an edit of a reason would rerun
-every Monte Carlo sample whose plan changed); an action that judges and
-writes its
-verdict in the report (the report would say what the block lists rather
-than what the layout is; the sign-off table reads the listing from the
-block's LedareBlockInfo beside it); the electromigration test importing
-the block's spec to judge its declarations (a test that reads a report
-would need the block's code, and an edit of it would rerun the test).
+alone (proposals/estimates.md, "A model's data"). What a block takes of
+Ledare's estimates of a check's figure is a listing as any other: the
+names, the reasons and the block's own figures reach the check's test and
+the table alone (`--declined-estimate`, `--estimate-override`,
+`--estimate-figure`), as the action measured against every estimate and
+its report keeps each item's value where an estimate holds it, so that a
+decline or an override reruns no check (pdks_and_tools.md, "A check's
+figure that the PDK leaves out is filled from Ledare's estimate ...").
+*Rejected:* the listing in the action (each edit would rerun the check, an
+activity's minutes, and step 2d would rerun every check); simulating every
+block with and without each estimate, so that a decline reached the tests
+alone (twice the Monte Carlo work for what few blocks decline); the
+reasons of a decline or an override in the planning's arguments (an edit
+of a reason would rerun every Monte Carlo sample whose plan changed); an
+action that judges and writes its verdict in the report (the report would
+say what the block lists rather than what the layout is; the sign-off
+table reads the listing from the block's LedareBlockInfo beside it); the
+electromigration test importing the block's spec to judge its declarations
+(a test that reads a report would need the block's code, and an edit of it
+would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a
 layout's checks run ic/ledare/layout/reading.py, or answers_reading.py for
@@ -1984,22 +1991,25 @@ name another rule than G.MIM's).
 **A matched group from moderate up asks for non-minimum sizes, a
 geometric intent of its own, `NON_MINIMUM_SIZE` (`NonMinimumSize`):
 GF180MCU's MP.9, every finger of every member at least twice its class's
-least L and W, where the PDK's sign-off file states the multiple; held on
-gf180mcuD alone (decided by the user, 2026-10-30).** GF180MCU's 10.6.2
-MP.9 reads "Do not use smallest design rule lines and widths. Minimum
-device dimensions (L and W) used for matched pair shall be 2 or 3X to the
-minimum design rules in that technology for those devices", a guideline
-that its deck doesn't code; gf180mcuD's answer gives the least of its "2
-or 3X", 2, and the descriptor the least L and W of each class and polarity
-(pdks_and_tools.md, "A PDK's matched sizes are a multiple of each device
-class's least L and W, ..."). The moderate and precise presets include the
-intent, as they include `NoMimAbove`, and the matching test holds it as
-"non-minimum size", at moderate in `RULES`, last: each finger of each
-member, as drawn (fingers.py), its width and its length each at least the
-multiple of its class's least; its value the smallest ratio of a finger's
-to its least, against the multiple. sky130A answers it unchecked, as
-SkyWater publishes no matched-pair size guideline: the test doesn't measure
-it there, and the sign-off table's matching line says why, as it names
+least L and W, where the PDK's sign-off file states the multiple, or
+Ledare estimates one, as on sky130A (decided by the user, 2026-10-30 and
+2026-10-31).** GF180MCU's 10.6.2 MP.9 reads "Do not use smallest design
+rule lines and widths. Minimum device dimensions (L and W) used for
+matched pair shall be 2 or 3X to the minimum design rules in that
+technology for those devices", a guideline that its deck doesn't code;
+gf180mcuD's answer gives the least of its "2 or 3X", 2, and the descriptor
+the least L and W of each class and polarity (pdks_and_tools.md, "A PDK's
+matched sizes are a multiple of each device class's least L and W, ...").
+The moderate and precise presets include the intent, as they include
+`NoMimAbove`, and the matching test holds it as "non-minimum size", at
+moderate in `RULES`, last: each finger of each member, as drawn
+(fingers.py), its width and its length each at least the multiple of its
+class's least; its value the smallest ratio of a finger's to its least,
+against the multiple. sky130A answers it unchecked, as SkyWater publishes
+no matched-pair size guideline, and Ledare estimates it by MP.9's 2
+(proposals/estimates.md, decision 9), which the test holds there, the rule
+naming the estimate, and the sign-off table's matching line names,
+"non-minimum size against Ledare's rough estimate", as it names
 gf180mcuD's source, a guideline, where a group is checked (decision 5).
 A group short of
 it is listed as every matching rule is, "M1/M2: non-minimum size"; the
@@ -2614,10 +2624,15 @@ hand (a framework constant that no analysis gives, which a change of the
 analyses' tolerance would leave behind); the tolerance at the worst time
 alone (a lower value at a node nearer 0, whose tolerance is less, could
 exceed its figure unseen). A figure of 0 V, sky130A's 5 V devices' forward
-bias, makes a value over it infinitely over, which no `at_most` accepts. A figure that the descriptor
-answers unchecked, as sky130A's |V_GB|, has its worst reported with the
-reason, and no item that a block can list. A shortfall fails the test
-unless the target's `known_violations` lists for `voltages` the node that
+bias, makes a value over it infinitely over, which no `at_most` accepts. A
+figure that the descriptor answers unchecked has its worst reported with
+the reason, and no item that a block can list, unless Ledare estimates it,
+as sky130A's |V_GB|, by each class's V_GS figure, which then holds each
+device, named as Ledare's rough estimate; the use's highest supply is held
+to the PDK's figures alone, as the cap of a test's supplies is
+(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
+from Ledare's estimate ..."). A shortfall fails the test unless the
+target's `known_violations` lists for `voltages` the node that
 puts it over its figure and the cause, or, where no node does, its item,
 with the worst ratio that it accepts ("A finding keeps every node that may
 put it where it is worst, ..."; `CHECKS` marks it a check of a layout, as
@@ -3035,19 +3050,24 @@ value, limit and ratio 0, and its every finding falls short. Each check
 that ran without error is in the report's `checked` (since 8a), so that a
 check of a rule that finds nothing reads as passed, not as not run, and
 the sign-off test says so, with the descriptor's source ("well_bias: none
-falls short"). The table needed nothing more of the reports when it was
-built (2e): what the block lists, and why, is its LedareBlockInfo's, which
-the table reads beside the reports, as the tests do; what a check left out,
-and why, its report says already (a layer that no source limits, a figure
-that the PDK leaves unchecked, a hook that the spec refuses, the
-transients' resistor currents); and the voltages' kind is
-`VoltagesReport.kind` ("The sign-off table ...", below). A field is added
-with the step whose line first needs it.
-*Rejected:* findings grouped by hazard, a worst and those over, as
-`ElectromigrationReport`'s layers have them (the same with a message
-more, and each check would fill two places); findings that fall short
-only (the table couldn't say how near a block came); a figure of 1 for a
-rule's check (a ratio that no figure gives).
+falls short"); and each of Ledare's estimates that a check held is in its
+`estimated`, in words, with how many items it held, each finding naming
+the estimate whose figure or rule held it (`estimate`), the tap contacts
+reporting every region where their figure is an estimate
+(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
+from Ledare's estimate ..."). The table needed nothing more of the reports
+when it was built (2e): what the block lists, and why, is its
+LedareBlockInfo's, which the table reads beside the reports, as the tests
+do; what a check left out, and why, its report says already (a layer that
+no source limits, a figure that the PDK leaves unchecked, a hook that the
+spec refuses, the transients' resistor currents); and the voltages' kind
+is `VoltagesReport.kind` ("The sign-off table ...", below). A field is
+added with the step whose line first needs it. *Rejected:* findings
+grouped by hazard, a worst and those over, as `ElectromigrationReport`'s
+layers have them (the same with a message more, and each check would fill
+two places); findings that fall short only (the table couldn't say how
+near a block came); a figure of 1 for a rule's check (a ratio that no
+figure gives).
 
 **A check that reads the electromigration check's simulations writes a
 report of its own, with every item that it measured: the voltage check's,
@@ -3065,7 +3085,9 @@ that names nothing measured, as the electromigration report's every
 net's layers do; and what ran and what it left out: the figures' kind and
 source, the conditions, the use's highest supply, the DC states and the
 activities read, a figure that the descriptor leaves unchecked with its
-reason, and what
+reason, or, where Ledare estimates it, the estimate (`estimated`, and
+each finding's `estimate`, with its value beyond its tolerance,
+`beyond_v`, by which a test holds it to a block's own figure), and what
 the spec declares and refuses, by which the test holds the target's
 opt-out. `ResistorCurrentsReport` and `HighVoltageWellsReport`
 (resistor_currents_report.proto, high_voltage_wells_report.proto) are of
@@ -3351,6 +3373,46 @@ rests on it, says after its rating what it would have rested on all the
 same. *Rejected:* the words in the result alone (a reader who scans the
 ratings wouldn't see them); a rating of its own (a result that rests on an
 estimate is held as any other).
+
+**A line whose check holds one of Ledare's estimates of a check's figure
+is listed and rated by its check against the estimate, "Well bias: OK,
+against Ledare's rough estimate", or, of a part of the line, "Voltages:
+Not OK, V_GB against Ledare's rough estimate", what checked it the
+estimate, its basis's kind and source and why the PDK has none; declined,
+it is Unchecked, with the block's reason; overridden, it is rated against
+the block's own figure, "against the block's own figure, in place of
+Ledare's estimate", with both figures and the reason; and each process's
+heading counts the lines against Ledare's estimates within OK and Not OK
+(proposals/estimates.md, "The sign-off table").** A hazard that the PDK
+answers unchecked and Ledare estimates is no longer Unlisted, as the
+table fills the catalogue from the estimates as the checks' programs do
+(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
+from Ledare's estimate ..."), and its line reads the report's
+`estimated` and each item's `estimate`, and judges what the block takes
+of each estimate as its test does, the reasons and figures from the
+block's BUILD.bazel. A line that an estimate held nothing of, as the
+well bias of a block of capacitors alone, is rated as one with nothing
+at risk, OK, and isn't counted against the estimate. A Not OK line is
+rated and counted against an estimate only where an item that it held
+falls short: one that is Not OK for the PDK's figures or Ledare's own
+rules alone, its estimate's items meeting it, is rated plainly Not OK,
+and its result says what the estimate held, "...; every group that it
+holds meets it" (the coordinator's call on !337). The heading counts
+"sky130A: 15 OK (2 against Ledare's estimates), 2 Not OK (1 against
+Ledare's estimate)", the ratings' counts unchanged, and the introduction
+says, where a line is against an estimate, that such a line is held to a
+figure that the PDK doesn't publish, which Ledare chose, and isn't the
+foundry's sign-off. *Rejected:* a rating of its own, "OK (estimated)"
+(a shortfall against an estimate is a shortfall, decision 4, and the
+words after the rating say what it rests on, as the spec line's do); a
+Not OK line against every estimate that its check held (a group's
+missing dummies would read as the estimate's shortfall); the
+lines against estimates counted apart, after a semicolon, as the
+Unsupported ones are (they are the block's OK and Not OK, whose counts a
+reader adds); the spec lines that rest on a mismatch estimate counted too
+(their words are of a model's data, which every Monte Carlo result of the
+PDK rests on, and the count is of check figures held to a figure that the
+PDK doesn't publish).
 
 
 ## The tap distance

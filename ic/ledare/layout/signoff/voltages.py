@@ -79,7 +79,7 @@ from ic.ledare.layout.electromigration.simulation import (
 from ic.ledare.layout.signoff import holding, items, pool_measuring, voltages_report_pb2
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import check_estimates, pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
@@ -100,6 +100,9 @@ MOSFET = {
     "reverse V_SB": "reverse_bias",
     "reverse V_DB": "reverse_bias",
 }
+
+# The hazard, its field of `Signoff`.
+HAZARD = "voltages"
 
 # A resistor's or a capacitor's, across its terminals a and b, and the
 # figure of its class (`PassiveVoltages`).
@@ -430,6 +433,7 @@ def held(
     if answer != "at_most":
         raise VoltagesError(f"the descriptor gives no figure of {what}, nor why")
     holds = holding.held(found.volts, figure.at_most.volts, beyond_v)
+    found.beyond_v = beyond_v
     found.limit_v = holds.limit
     found.ratio = holds.ratio
     found.over = holds.over
@@ -632,12 +636,34 @@ def transient_findings(
 Read = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
 
 
+def held_by(
+    fill: check_estimates.Fill, found: Sequence[voltages_report_pb2.VoltageFinding]
+) -> int:
+    """How many of `found` the figure that `fill` filled holds: a class's
+    and polarity's ("core: pmos"), or a passive class's ("poly_high"),
+    figure of a quantity ("gate_body")."""
+    return sum(_holds(fill, f) for f in found)
+
+
+def _holds(
+    fill: check_estimates.Fill, found: voltages_report_pb2.VoltageFinding
+) -> bool:
+    """Whether the figure that `fill` filled holds `found`."""
+    device_class, _, polarity = fill.figure.partition(": ")
+    return (
+        found.device_class == device_class
+        and (not polarity or found.kind == polarity)
+        and {**MOSFET, **PASSIVE}.get(found.quantity) == fill.field
+    )
+
+
 def measure_target(
     cell: str,
     pdk: Pdk,
     spec: Spec[Any, Any] | None,
     target: str,
     read: Read,
+    filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None = None,
 ) -> voltages_report_pb2.VoltagesReport:
     """The report that `target`'s action writes of `cell`, its block's top
     module, whose spec is `spec` (None for a block without one), on `pdk`:
@@ -650,11 +676,17 @@ def measure_target(
     kept it from measuring (a use without a lifetime, or that the
     electromigration check's limits don't cover, which then simulates
     nothing; a descriptor whose answer gives no figures, or none of a
-    class) is the report's `error`."""
+    class) is the report's `error`. The figures are the PDK's descriptor's,
+    with what it leaves out filled from Ledare's estimates where `filled`
+    gives them (check_estimates.py), which hold each device; the use's
+    highest supply is held to the PDK's alone, as the cap of a test's
+    supplies is, and the report names each estimate that held a device
+    (`estimated`)."""
     report = voltages_report_pb2.VoltagesReport(cell=cell, pdk=pdk.name)
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
-    answer = pdk.descriptor.signoff.voltages
+    own = pdk.descriptor.signoff.voltages
+    answer = own if filled is None else filled.answers.voltages
     report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
     if report.unchecked:
         return report
@@ -677,7 +709,7 @@ def measure_target(
         report.supply_v = max(condition.vdd for condition in conditions)
         devices = placed(spec.dut)
         report.supplies.extend(
-            supply_findings(limits, [d.device for d in devices], report.supply_v)
+            supply_findings(own.limits, [d.device for d in devices], report.supply_v)
         )
         report.states.extend(state.name for state in dc_states(spec_class))
         found = read(spec, conditions)
@@ -690,11 +722,25 @@ def measure_target(
             report.transients.extend(
                 transient_findings(limits, devices, found.periods, supplies)
             )
+        measured = [*report.terminals, *report.transients]
+        for fill in filled.of(HAZARD) if filled is not None else []:
+            words = fill.words(held_by(fill, measured))
+            report.estimated.append(words)
+            for finding in measured:
+                if _holds(fill, finding):
+                    finding.estimate = words.estimate
+        # The value beyond its tolerance is kept where an estimate holds
+        # the finding alone, as only those does a test hold again, to a
+        # block's own figure in the estimate's place.
+        for finding in [*report.supplies, *measured]:
+            if not finding.estimate:
+                finding.ClearField("beyond_v")
     except (*pool_measuring.ERRORS, VoltagesError) as error:
         # What the block's use, its circuit or the PDK's descriptor gives the
         # check that it can't take (`pool_measuring.ERRORS`).
         del report.supplies[:]
         del report.terminals[:]
         del report.transients[:]
+        del report.estimated[:]
         report.error = str(error)
     return report

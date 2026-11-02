@@ -172,12 +172,21 @@ class ReportTest(unittest.TestCase):
         extra.CopyFrom(top.netlist.devices[0])
         extra.name = "MX"
         found = main.measure(cell.library(pdk.name), package, pdk)
-        # sky130A answers the tap contacts unchecked, so the tap distance alone
-        # reads the fingers there (tap_contacts_test has gf180mcuD's two).
-        (error,) = found.errors
-        self.assertEqual(error.hazard, "tap_distance")
-        self.assertIn("MX has 1 finger in the schematic but 0", error.reason)
+        # sky130A answers the matched cuts unchecked, so the tap distance
+        # and the tap contacts, which Ledare's estimate answers there, read
+        # the fingers (tap_contacts_test has gf180mcuD's three).
+        self.assertEqual(
+            [e.hazard for e in found.errors], ["tap_distance", "tap_contacts"]
+        )
+        self.assertIn("MX has 1 finger in the schematic but 0", found.errors[0].reason)
         self.assertNotIn("tap_distance", [f.hazard for f in found.findings])
+        # The tap contacts' estimate, which held nothing, as the check
+        # couldn't measure the cell, so that what checked it names it; the
+        # well bias's held the three bodies, MX's too.
+        self.assertEqual(
+            [(e.hazard, e.held) for e in found.estimated],
+            [("well_bias", 3), ("tap_contacts", 0)],
+        )
 
 
 class SignoffTestTest(unittest.TestCase):
@@ -218,7 +227,8 @@ class SignoffTestTest(unittest.TestCase):
         code, printed = self._test(self._entry("MN"), self._entry("MP"))
         self.assertEqual(code, 0, printed)
         self.assertIn("known, at most", printed)
-        self.assertIn("well_bias: unchecked:", printed)
+        self.assertIn("well_bias: none falls short", printed)
+        self.assertIn("well_bias: against Ledare's rough estimate", printed)
         self.assertTrue((self.outputs / "signoff_report.txtpb").exists())
 
     def test_an_unlisted_shortfall_fails(self) -> None:

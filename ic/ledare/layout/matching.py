@@ -159,17 +159,16 @@ from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.matching_rules import (
-    LEVELS,
-    RULES,
-    Level,
     group_name,
     in_words,
+    meets,
     natural,
     three_digits,
 )
+from ic.ledare.pdk import check_estimates, estimates_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
-from ic.ledare.pdk import signoff_pb2
+from ic.ledare.pdk.matching_estimates_listing import ESTIMATES
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 
@@ -247,6 +246,17 @@ class Sizes:
         return Sizes(answer.least_multiple, least)
 
 
+def checked_sizes(pdk: Pdk) -> tuple[Sizes | None, list[check_estimates.Fill]]:
+    """What the non-minimum size holds a matched group's fingers to on
+    `pdk` (`Sizes.of`): its sign-off file's `matching.sizes`, or, where it
+    states no multiple, Ledare's estimate of one, from its library
+    (ic/ledare/pdk/check_estimates.py), with the estimates that it rests
+    on, which the report names."""
+    estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+    filled = check_estimates.filled(signoff_lib.load(pdk), estimated)
+    return Sizes.of(pdk, filled.answers.matching.sizes), filled.of("matching")
+
+
 @dataclass(frozen=True)
 class Group:
     """A matched group of the module of the cell placed at `path` ("" for
@@ -261,12 +271,6 @@ class Group:
     @property
     def name(self) -> str:
         return group_name(self.path, self.members)
-
-
-def _rules(level: Level) -> list[str]:
-    """The rules of `level`: its own and those of the levels below it."""
-    top = LEVELS.index(level)
-    return [rule for rule, lowest in RULES.items() if LEVELS.index(lowest) <= top]
 
 
 # --- Groups and cells -------------------------------------------------------
@@ -1110,23 +1114,9 @@ def _meets(
     level: str,
     unmeasured: Collection[str] = (),
 ) -> str:
-    """The highest level up to `level` whose rules all pass, or "none"; a
-    rule of `unmeasured`, which the PDK states no figure of, as sky130A the
-    non-minimum size, isn't asked of any level."""
-    passed = {r.rule: r.passed for r in rules}
-    meets = "none"
-    if level == "custom":
-        return "custom" if all(passed.values()) else "none"
-    for candidate in LEVELS:
-        if all(
-            passed.get(rule, False)
-            for rule in _rules(candidate)
-            if rule not in unmeasured
-        ):
-            meets = candidate
-        else:
-            break
-    return meets
+    """The highest level up to `level` whose rules all pass, or "none"
+    (`matching_rules.meets`)."""
+    return meets({r.rule: r.passed for r in rules}, level, unmeasured)
 
 
 def report(
@@ -1136,6 +1126,7 @@ def report(
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
     sizes: Sizes | None = None,
+    estimated: Sequence[check_estimates.Fill] = (),
 ) -> matching_report_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
@@ -1150,7 +1141,9 @@ def report(
     sweep gives neither `tested` nor `foreign`. `sizes` is what the PDK
     holds the non-minimum size to (`Sizes.of`); where it is None, the PDK
     states no multiple and a group's rule of it isn't measured or
-    reported."""
+    reported. `estimated` are Ledare's estimates that `sizes` rests on
+    (`checked_sizes`), which the report names with how many groups each
+    held."""
     out = matching_report_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
     checked = [g for g in every if not _unchecked(g)]
@@ -1205,6 +1198,16 @@ def report(
                 )
         entry.rules.extend(results[rule] for rule in rules)
         entry.meets = _meets(entry.rules, group.level, () if sizes else (NON_MINIMUM,))
+    held = sum(
+        any(rule.rule == NON_MINIMUM for rule in group.rules) for group in out.groups
+    )
+    for fill in estimated:
+        words = fill.words(held)
+        out.estimated.append(words)
+        for group in out.groups:
+            for rule in group.rules:
+                if rule.rule == NON_MINIMUM and fill.field == "sizes":
+                    rule.estimate = words.estimate
     return out
 
 
@@ -1301,11 +1304,13 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
     params = _params(generator, args.parameters_file, Path)
     pdk = pdk_lib.load(args.pdk)
     cell, schematic = layout_of(generator, params, pdk, args.cells, Path)
+    sizes, estimated = checked_sizes(pdk)
     return report(
         cell,
         schematic.package,
         pdk.name,
-        sizes=Sizes.of(pdk, signoff_lib.load(pdk).matching.sizes),
+        sizes=sizes,
+        estimated=estimated,
         tested=tested_cells(args.tested, cell, pdk, Path),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]

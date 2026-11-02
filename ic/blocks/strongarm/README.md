@@ -1869,8 +1869,8 @@ sky130A; the rules each group falls short of are those that
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
 | M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies; on sky130A no unrelated metal (5.42 % of each one's gate area, under the clock's columns); on gf180mcuD non-minimum size (L 0.5 µm, 1.79 times its least) |
-| M3, M4 | moderate | minimal | current direction, interdigitation, dummies; on gf180mcuD non-minimum size (L 0.28 µm, its least) |
-| M5, M6 | moderate | minimal | current direction, interdigitation; dummies and non-minimum size (L 0.28 µm) on gf180mcuD |
+| M3, M4 | moderate | minimal | current direction, interdigitation, dummies; non-minimum size, on gf180mcuD by MP.9 (L 0.28 µm, its least) and on sky130A by Ledare's rough estimate of it (L 0.15 µm, its least) |
+| M5, M6 | moderate | minimal | current direction, interdigitation; dummies and non-minimum size (L 0.28 µm) on gf180mcuD; non-minimum size on sky130A by Ledare's rough estimate (L 0.15 µm, its least) |
 | M7, M8; M9, M10 | minimal | minimal | |
 
 The pair is the plain mirrored pair of the drawn picture, which the

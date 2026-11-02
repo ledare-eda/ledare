@@ -4,7 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
-load("//ic/ledare:listing.bzl", "ESTIMATES", "estimates_of")
+load("//ic/ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
 load(":estimates.bzl", "estimate_part", "estimates_listing_python")
@@ -323,15 +323,49 @@ py_test(
 # (decisions/pdks_and_tools.md, "Estimates"). Its messages are a proto of
 # their own, which neither pdk.proto nor signoff.proto imports, so that an
 # edit of them reruns only the programs that load an estimate, as
-# estimates_imports_test holds.
+# estimates_imports_test holds. It imports signoff.proto, as an estimate of
+# a check's figures holds a hazard's answer, so only the programs that load
+# a sign-off file read it; the others read the part of an estimate that a
+# build step extracts as estimate_part.proto's `EstimatePart`, which imports
+# pdk.proto alone, a check's figures of the descriptor's hazards as the
+# descriptor's message.
 proto_library(
     name = "estimates_proto",
     srcs = ["estimates.proto"],
+    deps = [
+        ":estimate_part_proto",
+        ":signoff_proto",
+    ],
 )
 
 py_proto_library(
     name = "estimates_py_pb2",
     deps = [":estimates_proto"],
+)
+
+proto_library(
+    name = "estimate_part_proto",
+    srcs = ["estimate_part.proto"],
+    deps = [":pdk_proto"],
+)
+
+py_proto_library(
+    name = "estimate_part_py_pb2",
+    deps = [":estimate_part_proto"],
+)
+
+# A figure that a check held by one of Ledare's estimates, in words, which
+# the checks' reports keep beside their figures' sources, and which imports
+# nothing, so that their readers import nothing of estimates.proto nor of
+# signoff.proto.
+proto_library(
+    name = "estimated_figure_proto",
+    srcs = ["estimated_figure.proto"],
+)
+
+py_proto_library(
+    name = "estimated_figure_py_pb2",
+    deps = [":estimated_figure_proto"],
 )
 
 # Each PDK's file compiled to a binary of each estimate,
@@ -463,7 +497,7 @@ py_library(
     name = "estimates",
     srcs = ["estimates.py"],
     deps = [
-        ":estimates_py_pb2",
+        ":estimate_part_py_pb2",
         ":pdk",
         "//ic/ledare/sim:mismatch",
         "@rules_python//python/runfiles",
@@ -487,6 +521,56 @@ estimates_listing_python(
     fills = "mismatch",
 )
 
+# Of a check's figures, those that each program that reads a check's
+# figures reads (`ESTIMATE_READERS` in ic/ledare/listing.bzl): the sign-off
+# checks' action's, the voltage check's and the matching check's, so that
+# an estimate that one doesn't read reruns none of its actions.
+[
+    estimates_listing_python(
+        name = reader + "_estimates_listing",
+        reader = reader,
+    )
+    for reader in ESTIMATE_READERS
+]
+
+# What fills a PDK's answers from its estimates of a check's figures where
+# it leaves them out, and says whose each figure is, in the words of
+# estimated_figure.proto, which the checks' reports keep.
+py_library(
+    name = "check_estimates",
+    srcs = ["check_estimates.py"],
+    deps = [
+        ":estimated_figure_py_pb2",
+        ":estimates",
+        ":pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
+# What an estimate fills, and every refusal, on answers made up for it.
+py_test(
+    name = "check_estimates_test",
+    size = "small",
+    srcs = ["check_estimates_test.py"],
+    deps = [
+        ":check_estimates",
+        ":estimate_part_py_pb2",
+        ":estimates_py_pb2",
+        ":pdk_py_pb2",
+        ":signoff_py_pb2",
+        "//ic/ledare:units_py_pb2",
+    ],
+)
+
+# The listings of what each program that reads a check's figures reads.
+[
+    py_library(
+        name = reader + "_estimates_listed",
+        srcs = [":" + reader + "_estimates_listing"],
+    )
+    for reader in ESTIMATE_READERS
+]
+
 # A PDK's estimates of a mismatch that its models don't draw, which a spec
 # check's planning and reports, the sweeps and the conformance tests deal,
 # each from its library (`<pdk>_<name>`), on which they depend.
@@ -497,8 +581,8 @@ py_library(
         ":mismatch_estimates_listing",
     ],
     deps = [
+        ":estimate_part_py_pb2",
         ":estimates",
-        ":estimates_py_pb2",
     ],
 )
 
@@ -513,6 +597,8 @@ py_test(
     args = PDKS,
     data = [":" + pdk + "_estimates_binpb" for pdk in PDKS],
     deps = [
+        ":check_estimates",
+        ":estimate_part_py_pb2",
         ":estimates",
         ":estimates_listed",
         ":estimates_py_pb2",
@@ -520,7 +606,13 @@ py_test(
         ":mismatch_models",
         ":models_tool",
         ":pdk",
+        ":pdk_py_pb2",
+        ":signoff",
+        ":signoff_py_pb2",
         "//tools/python:protobuf",
+    ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
+        ":" + pdk + "_signoff"
+        for pdk in PDKS
     ] + [":" + pdk + "_verification" for pdk in PDKS] + [
         ":" + pdk + "_" + name + suffix
         for name, estimate in ESTIMATES.items()
@@ -561,7 +653,34 @@ no_dependency_test(
     forbidden = ["ic/ledare/pdk/estimates_pb2.py"],
     programs = [
         ":estimates_compiler",
+        "//ic/ledare/layout/signoff:report",
+    ],
+)
+
+# That the programs that load an estimate but no sign-off file, the copy of
+# the models and the programs that every spec check's planner shares, read
+# it as the part that programs read (estimate_part.proto), and so carry none
+# of estimates.proto's code, which imports signoff.proto; and the test of
+# the test.
+no_dependency_test(
+    name = "estimate_part_imports_test",
+    size = "small",
+    forbidden = ["ic/ledare/pdk/estimates_pb2.py"],
+    programs = [
         ":models_tool",
+        "//ic/ledare/spec:runner",
+    ],
+    why = "Programs that load an estimate but no sign-off file read it as an EstimatePart (estimate_part.proto) and may not depend on :estimates_py_pb2, which imports signoff.proto (decisions/pdks_and_tools.md, \"Estimates\")",
+)
+
+no_dependency_test(
+    name = "estimate_part_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ic/ledare/pdk/estimate_part_pb2.py"],
+    programs = [
+        ":models_tool",
+        "//ic/ledare/spec:runner",
     ],
 )
 
@@ -629,7 +748,7 @@ py_library(
     name = "mismatch_models",
     srcs = ["mismatch_models.py"],
     deps = [
-        ":estimates_py_pb2",
+        ":estimate_part_py_pb2",
         ":pdk_py_pb2",
     ],
 )
@@ -639,7 +758,7 @@ py_binary(
     srcs = ["models.py"],
     main = "models.py",
     deps = [
-        ":estimates_py_pb2",
+        ":estimate_part_py_pb2",
         ":mismatch_models",
         ":pdk_py_pb2",
         ":sections",

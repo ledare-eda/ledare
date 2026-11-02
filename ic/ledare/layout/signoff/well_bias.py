@@ -81,6 +81,13 @@ def findings(
     return found
 
 
+def held(package: circuit_pb2.Package) -> int:
+    """How many bodies of the circuit `package` the check holds: of every
+    MOSFET and resistor, at every level (`bodies`)."""
+    modules = {m.name: m for m in package.modules}
+    return sum(1 for _ in bodies(modules, modules[package.top]))
+
+
 def bodies(
     modules: Mapping[str, circuit_pb2.Module], top: circuit_pb2.Module
 ) -> Iterator[Body]:

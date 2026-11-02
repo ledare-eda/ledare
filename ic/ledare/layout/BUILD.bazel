@@ -640,6 +640,7 @@ py_library(
         "//ic/ledare/layout/signoff:catalogue",
         "//ic/ledare/layout/signoff:report_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:signoff",
         "//ic/ledare/pdk:signoff_py_pb2",
@@ -683,6 +684,19 @@ py_library(
     srcs = ["matching_reading.py"],
     deps = [
         ":matching_rules",
+        ":verification_py_pb2",
+        "//ic/ledare:listing",
+    ],
+)
+
+# What a target takes of Ledare's estimates that held its groups, as the
+# test's verdict reads it, on reports made up for it.
+py_test(
+    name = "matching_reading_test",
+    size = "small",
+    srcs = ["matching_reading_test.py"],
+    deps = [
+        ":matching_reading",
         ":verification_py_pb2",
         "//ic/ledare:listing",
     ],
@@ -869,6 +883,7 @@ py_proto_library(
 proto_library(
     name = "matching_report_proto",
     srcs = ["matching_report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
 )
 
 py_proto_library(
@@ -944,6 +959,9 @@ py_library(
         "//ic/ledare:parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:matching_estimates_listed",
         "//ic/ledare/pdk:signoff",
         "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/schematic",

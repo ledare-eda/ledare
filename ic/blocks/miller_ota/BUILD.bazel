@@ -32,6 +32,13 @@ _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | 
 
 _COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.300 against 0.261 fF on gf180mcuD)"
 
+# The inverting input's excursion in the slewing activity, held to Ledare's
+# rough estimate of |V_GB| on sky130A, which its ranges give no figure of
+# (ic/ledare/pdk/sky130A_estimates.txtpb), with the bound that the voltage
+# test prints for it: its two tolerances above the worst ratio, rounded up
+# to a hundredth.
+_INN = "inn, the inverting input, stands at -0.462 V in the slewing activity, at fs, passives hl, 0.5 ns into the period that its transient ends with, which puts the input pair's M1 2.411 V from its gate to its n-well at vdd, 1.24 of Ledare's rough estimate of the gate-to-body voltage, SKY130's V_GS figure, 1.95 V, held to the body as GF180MCU holds a gate to any node, as SkyWater's ranges give none; listed as estimates' step 3 measured it, which changes no design: whether the excursion is the bench's stimulus or the circuit's is a follow-up (proposals/estimates.md, step 3)"
+
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
 # each kept clear of other nets' metal, without dummies or a common
 # centroid, and the pair's drains unlike to its sources (see README.md,
@@ -60,7 +67,10 @@ ledare_block(
     # See README.md, "Matching".
     known_violations = {
         "gf180mcuD": _MISMATCHES,
-        "sky130A": _MISMATCHES,
+        "sky130A": _MISMATCHES | {"voltages": {"inn: overshoot": {
+            "at_most": 1.25,
+            "why": _INN,
+        }}},
     },
     layout = "miller_ota_layout:miller_ota_layout",
     parameters_files = _PARAMETERS_FILES,

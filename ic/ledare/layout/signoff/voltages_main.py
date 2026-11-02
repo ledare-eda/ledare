@@ -29,12 +29,24 @@ from collections.abc import Sequence
 from ic.ledare.layout.electromigration.simulation import simulated_voltages, voltages
 from ic.ledare.layout.signoff import pool, voltages_report_pb2
 from ic.ledare.layout.signoff.voltages import measure_target
+from ic.ledare.pdk import check_estimates, estimate_part_pb2
+from ic.ledare.pdk.voltages_estimates_listing import ESTIMATES
 
 
 def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
-    """The check's report of the block's voltages."""
+    """The check's report of the block's voltages, by the PDK's figures and
+    Ledare's estimates of those that it leaves out, each from its library,
+    read as the part that a program which loads no sign-off file reads
+    (`EstimatePart`), the descriptor's answers filled from them
+    (check_estimates.py)."""
     read = pool.reader(given.simulations, voltages, simulated_voltages)
-    return measure_target(given.package.top, given.pdk, given.spec, given.target, read)
+    estimated = check_estimates.load(
+        given.pdk, ESTIMATES, estimate_part_pb2.EstimatePart
+    )
+    filled = check_estimates.filled(given.pdk.descriptor.signoff, estimated)
+    return measure_target(
+        given.package.top, given.pdk, given.spec, given.target, read, filled
+    )
 
 
 def main(argv: Sequence[str]) -> int:

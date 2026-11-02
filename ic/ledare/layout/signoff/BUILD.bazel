@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:listing.bzl", "CHECKS")
+load("//ic/ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_read_by")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
@@ -14,6 +14,7 @@ package(default_visibility = ["//visibility:public"])
 proto_library(
     name = "report_proto",
     srcs = ["report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
 )
 
 py_proto_library(
@@ -124,7 +125,10 @@ py_library(
 proto_library(
     name = "voltages_report_proto",
     srcs = ["voltages_report.proto"],
-    deps = ["//ic/ledare/pdk:pdk_proto"],
+    deps = [
+        "//ic/ledare/pdk:estimated_figure_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
 )
 
 py_proto_library(
@@ -155,6 +159,7 @@ py_library(
         "//ic/ledare/layout:operating_point",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:simulator",
@@ -174,6 +179,9 @@ py_library(
         ":voltages",
         ":voltages_report_py_pb2",
         "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:voltages_estimates_listed",
     ],
 )
 
@@ -429,6 +437,8 @@ py_test(
         "//ic/ledare/layout/electromigration:testing",
         "//ic/ledare/layout/electromigration:testing_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -507,8 +517,11 @@ py_library(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_estimates_listed",
         "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
@@ -516,11 +529,27 @@ py_library(
 # The program of the sign-off checks' report action (layout.bzl's
 # `layout_signoff`), with every PDK's descriptor and sign-off file, whose
 # answers its checks read and its report lists as unchecked, as DRC's
-# carries every PDK's decks.
+# carries every PDK's decks, and Ledare's estimates of what each leaves out
+# of its checks' figures (`ESTIMATE_READERS` in ic/ledare/listing.bzl).
 py_binary(
     name = "report",
     main_module = "ic.ledare.layout.signoff.main",
-    deps = [":main"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+    deps = [
+        ":estimated",
+        ":main",
+    ] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+)
+
+# Ledare's estimates of the sign-off checks' figures that the PDKs leave
+# out, each from its library, which the program and the tests that measure
+# as it does carry.
+py_library(
+    name = "estimated",
+    deps = [
+        "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_read_by(pdk, "signoff")
+    ],
 )
 
 # The tap distance's check of finished cells, drawn with the rows and the
@@ -531,6 +560,7 @@ py_test(
     size = "small",
     srcs = ["tap_distance_test.py"],
     deps = [
+        ":estimated",
         ":main",
         ":report_py_pb2",
         ":signoff",
@@ -558,6 +588,7 @@ py_test(
     size = "small",
     srcs = ["well_bias_test.py"],
     deps = [
+        ":estimated",
         ":main",
         ":report_py_pb2",
         ":signoff",
@@ -583,6 +614,7 @@ py_test(
     size = "small",
     srcs = ["tap_contacts_test.py"],
     deps = [
+        ":estimated",
         ":main",
         ":report_py_pb2",
         ":signoff",
@@ -608,6 +640,7 @@ py_test(
     size = "small",
     srcs = ["contact_coverage_test.py"],
     deps = [
+        ":estimated",
         ":main",
         ":report_py_pb2",
         ":signoff",
@@ -632,6 +665,7 @@ py_test(
     size = "small",
     srcs = ["redundant_cuts_test.py"],
     deps = [
+        ":estimated",
         ":main",
         ":report_py_pb2",
         ":signoff",
@@ -657,6 +691,7 @@ py_test(
     size = "small",
     srcs = ["matched_cuts_test.py"],
     deps = [
+        ":estimated",
         ":fixtures",
         ":main",
         ":signoff",
@@ -765,6 +800,7 @@ py_test(
     size = "small",
     srcs = ["resistor_currents_test.py"],
     deps = [
+        ":estimated",
         ":items",
         ":preferred_resistor_currents_main",
         ":resistor_currents",
@@ -814,6 +850,7 @@ py_test(
     size = "medium",
     srcs = ["high_voltage_wells_test.py"],
     deps = [
+        ":estimated",
         ":fixtures",
         ":high_voltage_wells",
         ":high_voltage_wells_main",
@@ -921,10 +958,20 @@ py_library(
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_signoff",
             "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/pdk:check_estimates",
+            "//ic/ledare/pdk:estimates_py_pb2",
+            "//ic/ledare/pdk:matching_estimates_listed",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/pdk:signoff",
+            "//ic/ledare/pdk:signoff_estimates_listed",
             "//ic/ledare/pdk:signoff_py_pb2",
+            "//ic/ledare/pdk:voltages_estimates_listed",
             "@rules_python//python/runfiles",
+        ] + [
+            # Ledare's estimates of the checks' figures that the PDK leaves
+            # out, which the checks hold, and so the fixtures.
+            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "signoff")
         ],
     )
     for pdk in PDKS
@@ -978,9 +1025,16 @@ py_library(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/layout/electromigration:report",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
+        "//ic/ledare/pdk:estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:matching_estimates_listed",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_estimates_listed",
         "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:voltages_estimates_listed",
         "//ic/ledare/spec:reading",
         "//ic/ledare/spec:reports",
         "//ic/ledare/spec:spec_report_py_pb2",
@@ -996,19 +1050,34 @@ py_test(
     size = "small",
     srcs = ["table_test.py"],
     deps = [
+        ":estimated",
         ":report_py_pb2",
         ":table",
         ":voltages_report_py_pb2",
+        "//ic/ledare:listing",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
+        "//ic/ledare/pdk:estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:high_voltage_well_rule_py_pb2",
+        "//ic/ledare/pdk:matching_estimates_listed",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_estimates_listed",
         "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/pdk:voltages_estimates_listed",
         "//ic/ledare/spec:measurement_py_pb2",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+    ] + [
+        # Every PDK's estimates of the checks' figures, which the table
+        # reads to fill what the PDK leaves out.
+        "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_of(pdk, "signoff")
     ],
 )

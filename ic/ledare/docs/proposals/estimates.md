@@ -3,11 +3,12 @@
 Status: decided by the user on 2026-10-31, every decision taken
 ([Decisions](#decisions)); steps 1a, the estimate and its names (!319),
 1b, declines and overrides (!322), 2, the voltage divider's Monte Carlo
-test of its ratio (!323), and 6, GF's own matching for its unsalicided
-p+ poly resistor (!335), are built, and the rest isn't, so it stays in
-proposals/; each decision is recorded in decisions/ as the step that
-builds it lands. The proposal is to be implemented as a whole:
-its [Steps](#steps) are an order of merge requests, not of priority.
+test of its ratio (!323), 3, sky130A's check figures (!337), and 6, GF's
+own matching for its unsalicided p+ poly resistor (!335), are built, and
+the rest isn't, so it stays in proposals/; each decision is recorded in
+decisions/ as the step that builds it lands. The proposal is to be
+implemented as a whole: its [Steps](#steps) are an order of merge
+requests, not of priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things,
 which this proposal takes as given ([Summary](#summary)):
@@ -648,7 +649,15 @@ Each PDK has a file of Ledare's estimates,
 messages are in `ic/ledare/pdk/estimates.proto`, in the package that owns
 the PDKs' files and their loaders (pdk.py and signoff.py), which imports
 pdk.proto and signoff.proto, and which neither imports, so that a change
-of its messages reruns only the programs that load estimates. The message
+of its messages reruns only the programs that load estimates. As built
+(step 3), the part of an estimate that programs read is a message of its
+own, `EstimatePart` in estimate_part.proto, which imports pdk.proto alone,
+its fields `PdkEstimate`'s but `signoff`, the descriptor's
+`DescriptorSignoff`: the programs that load no sign-off file, a spec
+check's planner, the copy of the models and the voltage check, read it so,
+and import nothing of signoff.proto, as the user decided on 2026-10-30 and
+`name_signoff_imports_test` holds; the enums and `MismatchEstimate` are
+estimate_part.proto's, which estimates.proto imports. The message
 of one is `PdkEstimate`, as `spec.Estimate` is a statistic's, and results
 always say "Ledare's estimate", never "the estimate": a qualification
 table's legend already says that a statistic "gives its estimate".
@@ -695,7 +704,10 @@ message PdkEstimate {
   repeated PinnedFigure pins = 10;
   oneof fills {
     // A check's figures: hazards' answers, in their own messages, with
-    // only the figures that the PDK leaves out.
+    // only the figures that the PDK leaves out. `EstimatePart`, the part
+    // that a program which loads no sign-off file reads, has field 11 as
+    // the descriptor's `DescriptorSignoff`, whose fields are the
+    // catalogue's by name, number and message (step 3).
     Signoff signoff = 11;
     // A model's data: a mismatch that the PDK's models don't draw.
     MismatchEstimate mismatch = 12;

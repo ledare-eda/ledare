@@ -1,12 +1,141 @@
 # proto-file: ic/ledare/pdk/estimates.proto
 # proto-message: ledare.Estimates
 
-# Ledare's estimates of what SKY130 doesn't publish, which simulations use
-# and which every result that rests on one names
-# (decisions/pdks_and_tools.md, "Estimates"). They are not SkyWater's: the
-# PDK's answers are its descriptor's, sky130A.txtpb, and its sign-off
-# file's, sky130A_signoff.txtpb. It has none, as SKY130's models draw the
-# mismatch of every class that its descriptor names. An estimate here
-# would be compiled to a binary of its own, sky130A_<name>.binpb, which a
-# program names to load (estimates.py), and named, with the PDKs that have
-# it, in `ESTIMATES` in ic/ledare/listing.bzl.
+# Ledare's estimates of what SKY130 doesn't publish, which checks use unless
+# a block declines or overrides one, and which every result that rests on
+# one names (decisions/pdks_and_tools.md, "Estimates"). They are not
+# SkyWater's: the PDK's answers are its descriptor's, sky130A.txtpb, and its
+# sign-off file's, sky130A_signoff.txtpb. Each is compiled to a binary of
+# its own, sky130A_<name>.binpb, which a program names to load
+# (estimates.py), so that an edit of one reruns its readers alone, and an
+# edit that changes none, as a comment's, its compile alone. The estimates'
+# names, and the PDKs that have each, are `ESTIMATES` in
+# ic/ledare/listing.bzl. It has no estimate of a mismatch, as SKY130's
+# models draw the mismatch of every class that its descriptor names; each
+# below is a check's figure, of a hazard or a figure that the PDK answers
+# unchecked, with that answer's reason as what it publishes of it
+# (proposals/estimates.md, decision 9).
+
+# Each n-well on the highest potential and the substrate on the lowest,
+# which Ledare's check holds by the roles of a block's ports, as on
+# gf180mcuD (ic/ledare/layout/signoff/well_bias.py).
+estimates {
+  name: "estimated_well_bias"
+  phrase: "well bias"
+  missing: "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
+           "soft design rules\")"
+  basis: OTHER_PDK_RULE
+  firmness: ROUGH
+  source: "GF180MCU's LU.9 and LU.10"
+  citations: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10), guidelines that its "
+             "deck doesn't code (drm_16), as gf180mcuD_signoff.txtpb quotes them"
+  derivation: "LU.9 puts n-well taps on the highest potential and LU.10 the substrate "
+              "on the lowest, a rule without a figure, which Ledare's check reads as "
+              "the roles of a block's ports, SUPPLY and GROUND, the same on every PDK"
+  spread: "the one basis found: IHP's layout rules (section 7.2) give a tap's "
+          "greatest space alone, and SkyWater's own rules are under NDA"
+  signoff {
+    well_bias {
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      limits { n_well: "LU.9" substrate: "LU.10" }
+    }
+  }
+}
+
+# Each region's taps' contacts against the channels in it, as on gf180mcuD
+# (ic/ledare/layout/signoff/tap_contacts.py).
+estimates {
+  name: "estimated_tap_contacts"
+  phrase: "tap contacts"
+  missing: "SkyWater publishes no guideline on a tap's contacts: its latch-up "
+           "rules beyond the tap distance are under NDA (known_issues, \"Latchup "
+           "and soft design rules\")"
+  basis: OTHER_PDK_RULE
+  firmness: ROUGH
+  source: "GF180MCU's LU.7"
+  citations: "GF180MCU design manual, 14.3.1 (LU.7), a guideline that its deck "
+             "doesn't code (drm_16), as gf180mcuD_signoff.txtpb quotes it"
+  derivation: "LU.7: \"Total equivalent contact area to the channel area generating "
+              "substrate current (Poly2 intersecting COMP) should be more than 3%. "
+              "This is a guideline only\"; held in each region, each n-well's and the "
+              "substrate's, as on gf180mcuD"
+  spread: "the one basis found: IHP's layout rules (section 7.2) state no "
+          "contacts' area, and SkyWater's own rules are under NDA"
+  signoff {
+    tap_contacts {
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      limits {
+        # LU.7: more than 3 %.
+        at_least_fraction: 0.03
+      }
+    }
+  }
+}
+
+# |V_GB| of each class and polarity, which SkyWater's ranges, where its
+# models are valid, give none of: each class's V_GS figure. The PDK's own
+# figures, its kind (model validity) and its source stay the descriptor's,
+# and the cap that a test's supplies take reads the descriptor alone.
+estimates {
+  name: "estimated_gate_body_voltage"
+  phrase: "gate-to-body voltage"
+  missing: "SkyWater's ranges give none"
+  basis: OTHER_PDK_RULE
+  firmness: ROUGH
+  source: "GF180MCU's gate maximum to any node, and IHP's VGB_MAX"
+  citations: "GF180MCU design manual, 14.1.4.2: the gate's DC maximum to any other "
+             "node of the FET, as gf180mcuD.txtpb quotes it"
+  citations: "IHP-Open-PDK's sg13g2_moslv_parm.lib, lines 186 and 187: \"VGS_MAX = "
+             "1.6 VGD_MAX = 1.6 VGB_MAX = 1.6\", checked where SWSOA is on"
+  derivation: "both hold the gate to the body by the gate's figure, V_GS's: SKY130's "
+              "1.95 V for its 1.8 V devices and 5.5 V for its 5 V ones"
+  spread: "V_DS's figure, the alternative weighed, is the same for the 1.8 V "
+          "devices and 11.0 V for the 5 V ones; no PDK found gives V_GB a figure "
+          "of its own"
+  signoff {
+    voltages {
+      limits {
+        mosfets {
+          device_class: "core"
+          nmos { gate_body { at_most { volts: 1.95 } } }
+          pmos { gate_body { at_most { volts: 1.95 } } }
+        }
+        mosfets {
+          device_class: "thick_oxide"
+          nmos { gate_body { at_most { volts: 5.5 } } }
+          pmos { gate_body { at_most { volts: 5.5 } } }
+        }
+      }
+    }
+  }
+}
+
+# The least L and W of a matched group's transistors, as a multiple of
+# their class's least, which the matching test holds from moderate up, as
+# on gf180mcuD (ic/ledare/layout/matching.py).
+estimates {
+  name: "estimated_matched_sizes"
+  phrase: "matched sizes"
+  missing: "SkyWater publishes no matched-pair size guideline"
+  basis: OTHER_PDK_RULE
+  firmness: ROUGH
+  source: "GF180MCU's MP.9"
+  citations: "GF180MCU design manual, 10.6.2 (MP.9), a guideline that its deck "
+             "doesn't code, as gf180mcuD_signoff.txtpb quotes it"
+  derivation: "MP.9: \"Minimum device dimensions (L and W) used for matched pair "
+              "shall be 2 or 3X to the minimum design rules in that technology for "
+              "those devices\"; the least of it, 2, times each class's least L and W, "
+              "the descriptor's, as on gf180mcuD"
+  spread: "MP.9 gives 2 to 3 times; no other PDK's figure was found"
+  signoff {
+    matching {
+      sizes {
+        source: "GF180MCU design manual, 10.6.2 (MP.9)"
+        guideline: true
+        least_multiple: 2
+      }
+    }
+  }
+}

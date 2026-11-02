@@ -77,7 +77,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from ic.ledare.pdk import estimates_pb2, pdk_pb2
+from ic.ledare.pdk import estimate_part_pb2, pdk_pb2
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
 # The functions of ngspice's expressions that draw random numbers.
@@ -123,7 +123,7 @@ class Added:
         return Added(added.parameter, (added.area,), added.parallel, scale)
 
     @staticmethod
-    def estimated(name: str, mismatch: estimates_pb2.MismatchEstimate) -> Added:
+    def estimated(name: str, mismatch: estimate_part_pb2.MismatchEstimate) -> Added:
         """The form of `mismatch`, Ledare's estimate `name`, whose
         coefficient each instance gives, so that the copy doesn't read
         it."""
@@ -530,7 +530,8 @@ class Dealing:
 
     @staticmethod
     def of(
-        descriptor: pdk_pb2.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] = ()
+        descriptor: pdk_pb2.Pdk,
+        estimated: Sequence[estimate_part_pb2.EstimatePart] = (),
     ) -> Dealing:
         """What `descriptor` lists as varying (`Simulation.mismatch_cells`),
         the cells that Magic extracts its capacitors as alike, the cells of

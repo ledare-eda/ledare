@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Literal
 
 Level = Literal["minimal", "moderate", "precise"]
@@ -39,6 +39,34 @@ RULES: dict[str, Level] = {
     "no MIM above": "moderate",
     "non-minimum size": "moderate",
 }
+
+
+def level_rules(level: Level) -> list[str]:
+    """The rules of `level`: its own and those of the levels below it."""
+    top = LEVELS.index(level)
+    return [rule for rule, lowest in RULES.items() if LEVELS.index(lowest) <= top]
+
+
+def meets(
+    passed: Mapping[str, bool], level: str, unmeasured: Collection[str] = ()
+) -> str:
+    """The highest level up to `level` whose rules all pass, `passed` by
+    rule, or "none"; a rule of `unmeasured`, which the PDK states no figure
+    of and Ledare estimates none of, or which the target declines Ledare's
+    estimate of, isn't asked of any level."""
+    found = "none"
+    if level == "custom":
+        return "custom" if all(passed.values()) else "none"
+    for candidate in LEVELS:
+        if all(
+            passed.get(rule, False)
+            for rule in level_rules(candidate)
+            if rule not in unmeasured
+        ):
+            found = candidate
+        else:
+            break
+    return found
 
 
 def group_name(path: str, members: Sequence[str]) -> str:

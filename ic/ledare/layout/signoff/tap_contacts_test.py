@@ -181,22 +181,37 @@ class FindingsTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    def test_it_runs_where_the_pdk_answers_by_its_figure(self) -> None:
+    def test_it_runs_by_the_pdks_figure_or_ledares_estimate(self) -> None:
         """The report of the sign-off checks' action has the check's finding
-        and says that it ran on gf180mcuD, which answers LU.7; sky130A
-        answers the hazard unchecked."""
+        and says that it ran: on gf180mcuD, which answers LU.7, its worst
+        region; on sky130A, which answers the hazard unchecked, against
+        Ledare's estimate, GF180MCU's LU.7, which the report names, every
+        region, each named by the estimate, so that the test can hold each
+        to a block's own figure."""
         for name in PDKS:
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
                 found = main.measure(cell.library(pdk.name), block.package, pdk)
-                hazards = [f.hazard for f in found.findings]
-                ran = name == "gf180mcuD"
-                self.assertEqual(hazards.count("tap_contacts"), int(ran))
-                self.assertEqual("tap_contacts" in found.checked, ran)
+                held = [f for f in found.findings if f.hazard == "tap_contacts"]
+                estimated = name == "sky130A"
+                self.assertEqual(len(held), 2 if estimated else 1)
+                self.assertIn("tap_contacts", found.checked)
+                self.assertNotIn("tap_contacts", [u.hazard for u in found.unchecked])
                 self.assertEqual(
-                    "tap_contacts" in [u.hazard for u in found.unchecked], not ran
+                    [f.estimate for f in held],
+                    ["estimated_tap_contacts" if estimated else ""] * len(held),
                 )
+                named = [e for e in found.estimated if e.hazard == "tap_contacts"]
+                if estimated:
+                    (entry,) = named
+                    self.assertEqual(entry.estimate, "estimated_tap_contacts")
+                    self.assertEqual(entry.firmness, "Ledare's rough estimate")
+                    self.assertEqual(entry.basis, "another PDK's rule")
+                    self.assertEqual(entry.held, 2)
+                    self.assertEqual({f.limit for f in held}, {3.0})
+                else:
+                    self.assertEqual(named, [])
 
     def test_fingers_that_cant_be_recognised_are_its_error(self) -> None:
         block, cell = _inverter(GF180)
@@ -211,6 +226,7 @@ class ReportTest(unittest.TestCase):
             [e.hazard for e in found.errors],
             ["tap_distance", "tap_contacts", "matched_cuts"],
         )
+        self.assertEqual(list(found.estimated), [])
         self.assertEqual(len({e.reason for e in found.errors}), 1)
         for hazard in ("tap_distance", "tap_contacts", "matched_cuts"):
             self.assertNotIn(hazard, found.checked)

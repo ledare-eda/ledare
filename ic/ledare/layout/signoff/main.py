@@ -12,7 +12,10 @@ contact coverage (contact_coverage.py), the redundant cuts
 the well bias (well_bias.py), of the circuit, and writes their
 SignoffReport, binary, whether or not the layout passes, with the hazards
 that the PDK answers as unchecked, in its descriptor or its sign-off file
-(`signoff.load`). Its test, `:<block>_<pdk>_signoff`, is
+(`signoff.load`), but where Ledare estimates what the PDK leaves out, which
+its checks hold, each of its estimates of their figures from its library
+(ic/ledare/pdk/check_estimates.py), and the report names
+(`SignoffReport.estimated`). Its test, `:<block>_<pdk>_signoff`, is
 ic/ledare/layout/answers_reading.py's `signoff`, which judges the report by
 what the target lists; this program holds none of that
 (decisions/verification.md, "No action's program contains a test's
@@ -44,9 +47,10 @@ from ic.ledare.layout.signoff import (
     well_bias,
 )
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import check_estimates, estimates_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk import signoff as signoff_lib
+from ic.ledare.pdk.signoff_estimates_listing import ESTIMATES
 
 
 def measure(
@@ -54,6 +58,7 @@ def measure(
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
     answers: signoff_pb2.Signoff | None = None,
+    estimated: Sequence[estimates_pb2.PdkEstimate] | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`: what the checks find, and the hazards
@@ -61,13 +66,23 @@ def measure(
     the cell says why in its `errors`, and one that ran without error is
     in its `checked`. The hazards' answers are `answers`, by default the
     PDK's whole catalogue, the descriptor's and its sign-off file's
-    (`signoff.load`)."""
+    (`signoff.load`), with each figure that it leaves out filled from
+    `estimated`, by default, of the PDK's catalogue, Ledare's estimates of
+    the checks' figures, each from its library, and of `answers`, none
+    (`check_estimates.filled`); each that a check held is in the report's
+    `estimated`, with how many items it held to it, and of the tap
+    contacts' every region is a finding, which its test holds to the
+    block's own figure where the block gives one."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
         )
     cell = from_library(library)
-    signoff = signoff_lib.load(pdk) if answers is None else answers
+    if answers is None:
+        filled = checked_answers(pdk, estimated)
+    else:
+        filled = check_estimates.filled(answers, estimated or [])
+    signoff = filled.answers
     found = report.report(cell.name, pdk.name, signoff)
     # The transistors' fingers and the taps, which the tap distance and the
     # tap contacts both read, found once; fingers that can't be recognised
@@ -88,8 +103,10 @@ def measure(
             )
         )
         _checked(found, tap_distance.HAZARD, signoff.tap_distance)
+    held: dict[str, int] = {}
     try:
         found.findings.extend(well_bias.findings(package, signoff.well_bias))
+        held[well_bias.HAZARD] = well_bias.held(package)
     except well_bias.WellBiasError as error:
         found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
     else:
@@ -104,6 +121,7 @@ def measure(
                 signoff.tap_contacts,
                 fingers=fingers,
                 distances=distances,
+                every=bool(filled.of(tap_contacts.HAZARD)),
             )
         )
         _checked(found, tap_contacts.HAZARD, signoff.tap_contacts)
@@ -113,11 +131,11 @@ def measure(
         )
     )
     _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)
-    held: list[matched_cuts.Cut] | None = None
+    cuts: list[matched_cuts.Cut] | None = None
     strip_error: matched_cuts.StripError | None = None
     if finger_error is None and matched_cuts.figures(signoff.matched_cuts):
         try:
-            held = matched_cuts.cuts(cell, package, Tech(pdk), fingers)
+            cuts = matched_cuts.cuts(cell, package, Tech(pdk), fingers)
         except matched_cuts.StripError as error:
             strip_error = error
     singles, stated = redundant_cuts.findings(
@@ -138,11 +156,53 @@ def measure(
                 Tech(pdk),
                 signoff.matched_cuts,
                 fingers=fingers,
-                held=held,
+                held=cuts,
             )
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
+    record_estimated(found, filled, held)
     return found
+
+
+def checked_answers(
+    pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] | None = None
+) -> check_estimates.Filled[signoff_pb2.Signoff]:
+    """`pdk`'s whole catalogue (`signoff.load`) with each figure of the
+    checks' that it leaves out filled from `estimated`, by default Ledare's
+    estimates of them, each from its library (`check_estimates.filled`)."""
+    if estimated is None:
+        estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+    return check_estimates.filled(signoff_lib.load(pdk), estimated)
+
+
+def record_estimated(
+    found: report_pb2.SignoffReport,
+    filled: check_estimates.Filled[signoff_pb2.Signoff],
+    held: dict[str, int],
+) -> None:
+    """Records in `found` each of Ledare's estimates that a check that ran
+    held, in the catalogue's order, with how many items it held to it: of a
+    hazard in `held`, as the well bias's bodies, that many, and of every
+    other, its findings, as a check that holds a figure by an estimate
+    reports every item; and each estimate of a check that couldn't measure
+    the cell, as holding none, so that what checked the block names it. A
+    sweep's report of the circuit alone records its well bias's so."""
+    errored = {error.hazard for error in found.errors}
+    descriptor = signoff_pb2.Signoff.DESCRIPTOR
+    assert descriptor is not None
+    hazards = sorted(
+        {*found.checked, *errored} & {fill.hazard for fill in filled.fills},
+        key=lambda hazard: descriptor.fields_by_name[hazard].index,
+    )
+    for hazard in hazards:
+        for fill in filled.of(hazard):
+            count = 0 if hazard in errored else held.get(hazard)
+            if count is None:
+                count = sum(f.hazard == hazard for f in found.findings)
+            found.estimated.append(fill.words(count))
+            for finding in found.findings:
+                if finding.hazard == hazard:
+                    finding.estimate = fill.name
 
 
 _Answer = (

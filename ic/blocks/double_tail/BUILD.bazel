@@ -62,6 +62,14 @@ _CLOCKED = "a clocked comparator has no DC operating point, so its spec refuses 
 
 _UNCHECKED = {"drops": _CLOCKED}
 
+# The matched groups' lengths against Ledare's rough estimate of matched
+# sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/sky130A_estimates.txtpb):
+# the pair's, the switches' and the latch's.
+_MP9_ESTIMATED = {
+    group + ": non-minimum size": {"why": "the pair's, the switches' and the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for them is a follow-up, which on gf180mcuD failed a decision and its energy (proposals/estimates.md, step 3)"}
+    for group in ("M1/M2", "M5/M6", "M7/M8", "M9/M10")
+}
+
 # What sky130A's rows fall short of, by the switches' finger width: the
 # parameter file's two 1.5 um fingers each side, and the authored
 # construction's own one 3 um finger (_AUTHORED_SIZES).
@@ -72,7 +80,7 @@ _SKY130A = {
         "M7/M8: current direction": {"why": _MIRRORED},
         "M7/M8: dummies": {"why": (_WIDTHS % "1.5") + _UNREACHED},
         "M7/M8: interdigitation": {"why": _APART},
-    } | _LATCH,
+    } | _LATCH | _MP9_ESTIMATED,
     "3": _PAIR | {
         "M5/M6: current direction": {"why": _MIRRORED},
         "M5/M6: dummies": {"why": _WIDTHS % "3"},
@@ -80,7 +88,7 @@ _SKY130A = {
         "M7/M8: current direction": {"why": _MIRRORED},
         "M7/M8: dummies": {"why": (_WIDTHS % "3") + _UNREACHED},
         "M7/M8: interdigitation": {"why": _APART},
-    } | _LATCH,
+    } | _LATCH | _MP9_ESTIMATED,
 }
 
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which

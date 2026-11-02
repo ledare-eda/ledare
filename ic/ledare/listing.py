@@ -14,7 +14,9 @@ that a test may read several:
   `--declined-estimate=<estimate>|<why>` (`declined`), and those that it
   gives its own figure for, `--estimate-override=<pdk>|<estimate>|<why>`
   (`overridden`), whose names and values the actions get, and the reports
-  give.
+  give, of a model's data; of a check's figures, which no action gets, the
+  block's own figures, `--estimate-figure=<pdk>|<estimate>|<figure>|<value>`
+  (`figures`).
 
 A test names the checks that it reads, and refuses a line of another. Each
 check's test parses its items in its own form, as its failures name a
@@ -24,7 +26,7 @@ shortfall: the electromigration test a net and a layer, "vdd: m3"
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 
@@ -126,3 +128,92 @@ def overridden(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
             raise ValueError(f"--estimate-override names {estimate} on {pdk} twice")
         found[pdk][estimate] = why
     return dict(found)
+
+
+@dataclass(frozen=True)
+class Taken:
+    """What a block takes of Ledare's estimates of a check's figures on a
+    process, as its check's test reads it: why it declines each that it
+    declines, by estimate (`declined`), and why it gives its own figures in
+    place of each that it overrides, and those figures, by estimate, then
+    figure, "" where the estimate has one (`overridden`, `figures`)."""
+
+    declined: dict[str, str]
+    overridden: dict[str, str]
+    figures: dict[str, dict[str, float]]
+
+    def of(self, names: Collection[str]) -> Taken:
+        """What the block takes of the estimates of `names` alone, as the
+        test of a check that reads them gets it."""
+        return Taken(
+            {n: why for n, why in self.declined.items() if n in names},
+            {n: why for n, why in self.overridden.items() if n in names},
+            {n: given for n, given in self.figures.items() if n in names},
+        )
+
+
+def taken(
+    declined_arguments: Sequence[str],
+    overridden_arguments: Sequence[str],
+    figure_arguments: Sequence[str],
+    pdk: str,
+) -> Taken:
+    """What the block takes of Ledare's estimates on `pdk`, from its
+    `--declined-estimate`, `--estimate-override` and `--estimate-figure`
+    arguments. Raises ValueError where a figure has no override; an
+    override of a model's data has none, its value the reports'."""
+    found = figures(figure_arguments).get(pdk, {})
+    whys = overridden(overridden_arguments).get(pdk, {})
+    stray = sorted(set(found) - set(whys))
+    if stray:
+        raise ValueError(
+            f"{', '.join(stray)} on {pdk} has a figure without its --estimate-override"
+        )
+    return Taken(declined(declined_arguments), whys, found)
+
+
+def figures(arguments: Sequence[str]) -> dict[str, dict[str, dict[str, float]]]:
+    """`--estimate-figure` arguments, "<pdk>|<estimate>|<figure>|<value>",
+    the block's own figures in place of Ledare's estimates of a check's
+    figures, by PDK, then estimate, then figure, "" of an estimate that has
+    one."""
+    found: dict[str, dict[str, dict[str, float]]] = defaultdict(
+        lambda: defaultdict(dict)
+    )
+    for argument in arguments:
+        fields = argument.split("|")
+        if len(fields) != 4 or not fields[0] or not fields[1]:
+            raise ValueError(
+                f"--estimate-figure={argument} isn't <pdk>|<estimate>|<figure>|<value>"
+            )
+        pdk, estimate, figure, value = fields
+        if figure in found[pdk][estimate]:
+            raise ValueError(
+                f"--estimate-figure names {estimate}'s {figure or 'figure'} on "
+                f"{pdk} twice"
+            )
+        found[pdk][estimate][figure] = float(value)
+    return {pdk: dict(by) for pdk, by in found.items()}
+
+
+def stale(taken: Taken, held: Mapping[str, int], check: str, pdk: str) -> list[str]:
+    """What is wrong with what a target takes of Ledare's estimates that
+    `check`'s report says it held, `held`, by estimate, each with how many
+    items the check held to it: a decline or an override of one that the
+    check held nothing to, or that it didn't hold at all, as nothing in the
+    block rests on it (decisions/blocks.md, "A block declines one of
+    Ledare's estimates ...")."""
+    problems = []
+    for name in sorted({**taken.declined, **taken.overridden}):
+        how = "declines" if name in taken.declined else "overrides"
+        if name not in held:
+            problems.append(
+                f"the target {how} {name} on {pdk}, which the {check} check didn't "
+                "hold: remove it"
+            )
+        elif not held[name]:
+            problems.append(
+                f"the target {how} {name} on {pdk}, but the {check} check held "
+                "nothing in the block to it: remove it"
+            )
+    return problems

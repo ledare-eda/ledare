@@ -24,7 +24,9 @@
 # which is the hazard's.
 antenna { deck { deck: MAGIC_ANTENNA } }
 # With the n-well-to-substrate junction, which is no device of the
-# circuit, and for which no model's range gives a figure.
+# circuit, and for which no model's range gives a figure. Its check holds
+# Ledare's estimate of it, GF180MCU's LU.9 and LU.10, apart
+# (sky130A_estimates.txtpb), as it does the tap contacts', LU.7's 3 %.
 well_bias {
   unchecked {
     reason: "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
@@ -152,7 +154,9 @@ left_out {
   }
 }
 # SkyWater's periphery rules and device details state no size for matched
-# devices, so the matching test's non-minimum size isn't held on sky130A.
+# devices, so sky130A answers the matching test's non-minimum size
+# unchecked, which the test holds by Ledare's estimate of it, GF180MCU's
+# MP.9, apart (sky130A_estimates.txtpb).
 matching {
   sizes {
     unchecked { reason: "SkyWater publishes no matched-pair size guideline" }

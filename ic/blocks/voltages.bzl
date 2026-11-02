@@ -27,7 +27,9 @@ _DECIDED = "decisions/verification.md, \"A switching block lists each node that 
 
 # What the node does, by PDK and cause: a body junction's forward bias
 # (`forward V_SB`, `forward V_DB`), or any other quantity past its figure,
-# a node kicked past a rail (`overshoot`). Each is worst at the use's
+# a node kicked past a rail (`overshoot`), on sky130A |V_GB| among them,
+# which Ledare's estimate holds (estimated_gate_body_voltage), so that an
+# entry names every shortfall that it accepts. Each is worst at the use's
 # highest supply.
 _WHY = {
     "gf180mcuD": {
@@ -35,7 +37,7 @@ _WHY = {
     },
     "sky130A": {
         "forward bias": "the node, kicked above vdd as a PMOS's drain or source, forward-biases the junction with the PMOS's n-well at vdd past the 0.1 V that SKY130's models cover, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3 and 7; " + _DECIDED + ")",
-        "overshoot": "the node, kicked past a rail through the overlap capacitance of the gates that switch it, puts the quantities of the devices on it past the 1.95 V where SKY130's models of its 1.8 V devices are valid, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3, 7 and 11; " + _DECIDED + ")",
+        "overshoot": "the node, kicked past a rail through the overlap capacitance of the gates that switch it, puts the quantities of the devices on it past the 1.95 V where SKY130's models of its 1.8 V devices are valid, or, of their gate-to-body voltage, which SKY130's ranges give no figure of, past Ledare's rough estimate of it, SKY130's V_GS figure, 1.95 V, held to the body as GF180MCU holds a gate to any node (ic/ledare/pdk/sky130A_estimates.txtpb), worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3, 7 and 11; " + _DECIDED + ")",
     },
 }
 

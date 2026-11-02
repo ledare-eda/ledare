@@ -1,0 +1,303 @@
+"""Tests of how Ledare's estimates of a check's figures fill a PDK's answers
+(check_estimates.py), on answers and estimates made up for them: what an
+estimate fills, and every refusal, the PDK's own figure always winning."""
+
+from __future__ import annotations
+
+import unittest
+
+from ic.ledare.pdk import (
+    check_estimates,
+    estimate_part_pb2,
+    estimates_pb2,
+    pdk_pb2,
+    signoff_pb2,
+)
+from ic.ledare.units_pb2 import Voltage
+
+_UNCHECKED = pdk_pb2.Unchecked(reason="the PDK's reason")
+
+
+def _figure(volts: float | None = None) -> pdk_pb2.VoltageFigure:
+    """A voltage figure: `volts`, or unchecked."""
+    if volts is None:
+        return pdk_pb2.VoltageFigure(unchecked=_UNCHECKED)
+    return pdk_pb2.VoltageFigure(at_most=Voltage(volts=volts))
+
+
+def _answers() -> signoff_pb2.Signoff:
+    """A catalogue: the well bias unchecked, the voltages by their figures,
+    the core NMOS's |V_GB| unchecked and its V_GS 1.95 V, the redundant
+    cuts by their rule, the tap distance by its figure, and the matched
+    sizes unchecked."""
+    return signoff_pb2.Signoff(
+        well_bias=signoff_pb2.WellBias(unchecked=_UNCHECKED),
+        voltages=pdk_pb2.Voltages(
+            source="the PDK's ranges",
+            limits=pdk_pb2.VoltageFigures(
+                kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
+                mosfets=[
+                    pdk_pb2.MosfetVoltages(
+                        device_class="core",
+                        nmos=pdk_pb2.TerminalVoltages(
+                            gate_source=_figure(1.95), gate_body=_figure()
+                        ),
+                    )
+                ],
+            ),
+        ),
+        redundant_cuts=signoff_pb2.RedundantCuts(
+            source="the PDK's rule",
+            limits=signoff_pb2.RedundantCutRules(cuts=["mcon"]),
+        ),
+        tap_distance=pdk_pb2.TapDistance(unchecked=_UNCHECKED),
+        matching=signoff_pb2.MatchingFigures(
+            sizes=signoff_pb2.MatchedSizes(unchecked=_UNCHECKED)
+        ),
+    )
+
+
+def _estimate(name: str, signoff: signoff_pb2.Signoff) -> estimates_pb2.PdkEstimate:
+    return estimates_pb2.PdkEstimate(
+        name=name,
+        phrase="a test's",
+        missing="the PDK gives none",
+        basis=estimate_part_pb2.OTHER_PDK_RULE,
+        firmness=estimate_part_pb2.ROUGH,
+        source="another PDK's rule",
+        signoff=signoff,
+    )
+
+
+def _gate_body(volts: float = 1.95) -> signoff_pb2.Signoff:
+    """An estimate's fill of the core NMOS's |V_GB|."""
+    return signoff_pb2.Signoff(
+        voltages=pdk_pb2.Voltages(
+            limits=pdk_pb2.VoltageFigures(
+                mosfets=[
+                    pdk_pb2.MosfetVoltages(
+                        device_class="core",
+                        nmos=pdk_pb2.TerminalVoltages(gate_body=_figure(volts)),
+                    )
+                ]
+            )
+        )
+    )
+
+
+_WELL_BIAS = signoff_pb2.Signoff(
+    well_bias=signoff_pb2.WellBias(
+        source="another PDK's manual",
+        limits=signoff_pb2.WellBiasRules(n_well="LU.9", substrate="LU.10"),
+    )
+)
+
+
+class FilledTest(unittest.TestCase):
+    def test_it_fills_what_the_pdk_answers_unchecked(self) -> None:
+        """A hazard answered unchecked, whole; a figure answered unchecked
+        within one answered by its figures, by its key and field; and
+        `matching.sizes`; each fill said, the PDK's answers untouched."""
+        answers = _answers()
+        before = answers.SerializeToString(deterministic=True)
+        sizes = signoff_pb2.Signoff(
+            matching=signoff_pb2.MatchingFigures(
+                sizes=signoff_pb2.MatchedSizes(least_multiple=2, source="MP.9")
+            )
+        )
+        found = check_estimates.filled(
+            answers,
+            [
+                _estimate("estimated_well_bias", _WELL_BIAS),
+                _estimate("estimated_gate_body", _gate_body()),
+                _estimate("estimated_sizes", sizes),
+            ],
+        )
+        self.assertEqual(answers.SerializeToString(deterministic=True), before)
+        self.assertEqual(
+            [(f.hazard, f.figure, f.field, f.name) for f in found.fills],
+            [
+                ("well_bias", "", "", "estimated_well_bias"),
+                ("voltages", "core: nmos", "gate_body", "estimated_gate_body"),
+                ("matching", "", "sizes", "estimated_sizes"),
+            ],
+        )
+        self.assertEqual(found.answers.well_bias, _WELL_BIAS.well_bias)
+        (core,) = found.answers.voltages.limits.mosfets
+        self.assertEqual(core.nmos.gate_body.at_most.volts, 1.95)
+        # The PDK's own figures, its kind and its source, stay its own.
+        self.assertEqual(core.nmos.gate_source.at_most.volts, 1.95)
+        self.assertEqual(found.answers.voltages.source, "the PDK's ranges")
+        self.assertEqual(found.answers.matching.sizes.least_multiple, 2)
+        words = found.fills[0].words(3)
+        self.assertEqual(
+            (words.firmness, words.estimated, words.basis, words.held),
+            (
+                "Ledare's rough estimate",
+                "Ledare's roughly estimated",
+                "another PDK's rule",
+                3,
+            ),
+        )
+
+    def _refuses(self, signoff: signoff_pb2.Signoff, message: str) -> None:
+        with self.assertRaisesRegex(check_estimates.FillError, message):
+            check_estimates.filled(_answers(), [_estimate("estimated_x", signoff)])
+
+    def test_the_pdks_own_figure_always_wins(self) -> None:
+        """A figure that the PDK gives, at another figure or the same, is
+        refused, as is an answer by its figures that the estimate gives
+        again, and a field of the answer beside its figures."""
+        refused = signoff_pb2.Signoff()
+        refused.voltages.limits.mosfets.add(
+            device_class="core"
+        ).nmos.gate_source.CopyFrom(_figure(2.5))
+        self._refuses(refused, "which the PDK answers by at_most")
+        source = signoff_pb2.Signoff()
+        source.CopyFrom(_gate_body())
+        source.voltages.source = "the estimate's"
+        self._refuses(source, "voltages's source, which the PDK answers by its figures")
+        kind = signoff_pb2.Signoff()
+        kind.CopyFrom(_gate_body())
+        kind.voltages.limits.kind = pdk_pb2.VoltageFigures.RELIABILITY
+        self._refuses(kind, "which the PDK answers: its own figure always wins")
+
+    def test_it_refuses_what_drawing_reads(self) -> None:
+        self._refuses(
+            signoff_pb2.Signoff(
+                tap_distance=pdk_pb2.TapDistance(
+                    source="a figure",
+                    limits=pdk_pb2.TapDistances(),
+                )
+            ),
+            "by whose figures the rows draw",
+        )
+
+    def test_it_refuses_a_key_that_the_pdk_lacks(self) -> None:
+        refused = signoff_pb2.Signoff()
+        refused.voltages.limits.mosfets.add(
+            device_class="other"
+        ).nmos.gate_body.CopyFrom(_figure(1.0))
+        self._refuses(refused, "voltages: mosfets other, which the PDK doesn't")
+
+    def test_it_refuses_a_list_that_the_pdk_answers(self) -> None:
+        self._refuses(
+            signoff_pb2.Signoff(
+                redundant_cuts=signoff_pb2.RedundantCuts(
+                    limits=signoff_pb2.RedundantCutRules(cuts=["via1"])
+                )
+            ),
+            r"\['via1'\], a list that the PDK answers",
+        )
+
+    def test_it_refuses_an_answer_that_the_pdk_leaves_unset(self) -> None:
+        answers = _answers()
+        answers.ClearField("well_bias")
+        with self.assertRaisesRegex(check_estimates.FillError, "doesn't answer"):
+            check_estimates.filled(answers, [_estimate("estimated_x", _WELL_BIAS)])
+
+    def test_it_refuses_an_estimate_that_states_nothing(self) -> None:
+        """An estimate of no hazard, of an answer unchecked itself or of
+        none, or of a mismatch."""
+        self._refuses(signoff_pb2.Signoff(), "fills nothing")
+        self._refuses(
+            signoff_pb2.Signoff(well_bias=signoff_pb2.WellBias(unchecked=_UNCHECKED)),
+            "as unchecked: an estimate gives a figure or a rule",
+        )
+        self._refuses(
+            signoff_pb2.Signoff(well_bias=signoff_pb2.WellBias(source="nothing")),
+            "as nothing",
+        )
+        mismatch = estimates_pb2.PdkEstimate(
+            name="estimated_x",
+            mismatch=estimate_part_pb2.MismatchEstimate(cell="r"),
+        )
+        with self.assertRaisesRegex(
+            check_estimates.FillError, "no estimate of a check"
+        ):
+            check_estimates.filled(_answers(), [mismatch])
+
+    def test_two_estimates_of_one_figure_are_refused_by_whose_it_is(self) -> None:
+        """A figure that an earlier estimate filled is that estimate's, not
+        the PDK's, as is any within a hazard that it filled whole."""
+        with self.assertRaisesRegex(
+            check_estimates.FillError,
+            "estimated_b gives voltages: core: nmos: gate_body, which estimated_a "
+            "fills already",
+        ):
+            check_estimates.filled(
+                _answers(),
+                [
+                    _estimate("estimated_a", _gate_body(1.95)),
+                    _estimate("estimated_b", _gate_body(2.0)),
+                ],
+            )
+        with self.assertRaisesRegex(
+            check_estimates.FillError, "which estimated_a fills already"
+        ):
+            check_estimates.filled(
+                _answers(),
+                [
+                    _estimate("estimated_a", _WELL_BIAS),
+                    _estimate("estimated_b", _WELL_BIAS),
+                ],
+            )
+
+    def test_a_fill_over_or_within_an_earlier_one_is_refused(self) -> None:
+        """A figure within one that an earlier estimate filled, and a whole
+        answer within which one filled a figure, are refused by whose that
+        figure is. `filled` reaches neither today, as no answer that it
+        fills whole holds figures, nor one with figures is unchecked; so
+        this test fills from made-up earlier fills."""
+        descriptor = signoff_pb2.Signoff.DESCRIPTOR
+        assert descriptor is not None
+        signoff = descriptor.fields_by_name["voltages"]
+        earlier = _estimate("estimated_a", _gate_body())
+        later = _estimate("estimated_b", _gate_body(2.0))
+        within = [check_estimates.Fill("voltages", "core", "", earlier)]
+        with self.assertRaisesRegex(
+            check_estimates.FillError,
+            "estimated_b gives voltages: core: nmos, which estimated_a fills already",
+        ):
+            check_estimates._fill(
+                _answers(),
+                signoff,
+                later.signoff.voltages,
+                "voltages",
+                (),
+                later,
+                within,
+            )
+        answers = _answers()
+        answers.voltages.ClearField("limits")
+        answers.voltages.unchecked.CopyFrom(_UNCHECKED)
+        keyed = [check_estimates.Fill("voltages", "core: nmos", "gate_body", earlier)]
+        with self.assertRaisesRegex(
+            check_estimates.FillError,
+            "estimated_b gives voltages, which estimated_a fills already",
+        ):
+            check_estimates._fill(
+                answers, signoff, later.signoff.voltages, "voltages", (), later, keyed
+            )
+
+    def test_the_descriptors_answers_fill_as_the_catalogue_does(self) -> None:
+        """The voltage check fills the descriptor's answers from its
+        estimates read as `EstimatePart`s, whose `signoff` is the
+        descriptor's message."""
+        answers = pdk_pb2.DescriptorSignoff()
+        answers.voltages.CopyFrom(_answers().voltages)
+        part = estimate_part_pb2.EstimatePart(
+            name="estimated_gate_body",
+            firmness=estimate_part_pb2.ROUGH,
+            basis=estimate_part_pb2.OTHER_PDK_RULE,
+        )
+        part.signoff.voltages.CopyFrom(_gate_body().voltages)
+        found = check_estimates.filled(answers, [part])
+        self.assertEqual(
+            [(f.hazard, f.figure, f.field) for f in found.fills],
+            [("voltages", "core: nmos", "gate_body")],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

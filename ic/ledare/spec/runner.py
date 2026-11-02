@@ -114,8 +114,8 @@ from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parallel import map_conditions
+from ic.ledare.pdk import estimate_part_pb2, mismatch_estimates
 from ic.ledare.pdk import estimates as estimates_lib
-from ic.ledare.pdk import estimates_pb2, mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import measurement_pb2, preparation_pb2, spec_report_pb2
@@ -301,7 +301,7 @@ def record_chosen(
     spec: spec_lib.Spec,
     report: spec_report_pb2.SpecReport,
     plan: preparation_pb2.Preparation,
-    estimated: Sequence[estimates_pb2.PdkEstimate],
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
 ) -> None:
@@ -376,7 +376,7 @@ class SpecRun:
         results: preparation_lib.Results | None = None,
         tests: Sequence[str] = (),
         *,
-        estimated: Sequence[estimates_pb2.PdkEstimate],
+        estimated: Sequence[estimate_part_pb2.EstimatePart],
         declined: Collection[str] = (),
         overrides: Mapping[str, float] = {},
     ) -> None:
@@ -656,7 +656,7 @@ def with_places(
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
     *,
-    estimated: Sequence[estimates_pb2.PdkEstimate],
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
 ) -> Block:
     """`dut`, with the places of its fingers if the block has a layout,
     `cell` (`drawn_cell` or `read_cell`), whose modules are `package`'s, the
@@ -681,7 +681,7 @@ def run_spec(
     layout: LayoutGenerator[P] | None = None,
     requirements: Message | None = None,
     *,
-    estimated: Sequence[estimates_pb2.PdkEstimate],
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
 ) -> spec_report_pb2.SpecReport:

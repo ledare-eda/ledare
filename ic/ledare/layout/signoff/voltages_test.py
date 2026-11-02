@@ -41,8 +41,8 @@ from ic.ledare.layout.signoff import (
     voltages_report_pb2,
 )
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import check_estimates, estimate_part_pb2, pdk_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
@@ -676,6 +676,52 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(over, [])
         gb = next(f for f in report.terminals if f.item == "MN: V_GB")
         self.assertEqual(gb.unchecked, "SkyWater's ranges give none")
+
+    def test_an_estimate_holds_each_device_and_part_1_the_pdks_figures(
+        self,
+    ) -> None:
+        """Where the answers that the check reads are filled from one of
+        Ledare's estimates, as sky130A's |V_GB|: each device's quantity that
+        the filled figure holds is held to it and names it, with its value
+        beyond its tolerance, which no other finding keeps; the report names
+        the estimate by each figure that it fills, with how many items it
+        held; and the use's highest supply is held to the PDK's figures
+        alone, as the cap of a test's supplies is."""
+        part = estimate_part_pb2.EstimatePart(
+            name="estimated_gate_body_voltage",
+            phrase="gate-to-body voltage",
+            firmness=estimate_part_pb2.ROUGH,
+            basis=estimate_part_pb2.OTHER_PDK_RULE,
+        )
+        core = part.signoff.voltages.limits.mosfets.add(device_class="core")
+        for polarity in (core.nmos, core.pmos):
+            polarity.gate_body.at_most.volts = 0.5
+        filled = check_estimates.filled(SKY130.descriptor.signoff, [part])
+        spec = inverter_spec(celsius=90, pdk=SKY130)
+        report = voltages.measure_target(
+            "inverter", SKY130, spec, "//t:inverter", _midway, filled
+        )
+        self.assertEqual(report.error, "")
+        (supply,) = report.supplies
+        self.assertEqual((supply.limit_v, supply.estimate), (1.95, ""))
+        self.assertNotIn("V_GB", supply.bound)
+        held = {f.item: f for f in report.terminals if f.estimate}
+        self.assertEqual(sorted(held), ["MN: V_GB", "MP: V_GB"])
+        for found in held.values():
+            self.assertEqual(found.estimate, "estimated_gate_body_voltage")
+            self.assertEqual((found.limit_v, found.unchecked), (0.5, ""))
+            self.assertGreater(found.beyond_v, 0)
+        self.assertTrue(any(f.over for f in held.values()))
+        others = [f for f in [*report.supplies, *report.terminals] if not f.estimate]
+        self.assertTrue(others)
+        self.assertEqual({f.beyond_v for f in others}, {0.0})
+        self.assertEqual(
+            [(e.figure, e.field, e.held, e.firmness) for e in report.estimated],
+            [
+                ("core: nmos", "gate_body", 1, "Ledare's rough estimate"),
+                ("core: pmos", "gate_body", 1, "Ledare's rough estimate"),
+            ],
+        )
 
     def test_an_activity_alone(self) -> None:
         """Part 1 and part 3: the activity's every time, its output kicked

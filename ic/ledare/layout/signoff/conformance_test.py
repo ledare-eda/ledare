@@ -15,7 +15,11 @@ layout tests run:
   violation (`reported`); and the fixture must break no other rule, so
   that it is the hazard that the rule caught;
 - by Ledare's check: the sign-off report must have a finding of the hazard
-  that falls short;
+  that falls short; and so where Ledare estimates what the PDK leaves out,
+  as sky130A's well bias, tap contacts, |V_GB| and matched sizes, a hazard
+  that an estimate answers being Ledare's check's on that PDK, its fixture
+  falling short against the estimate, as the checks' programs fill the
+  catalogue from it (ic/ledare/pdk/check_estimates.py);
 - as unchecked: the sign-off report must list it as unchecked, with the
   descriptor's reason.
 
@@ -81,8 +85,16 @@ from ic.ledare.layout.signoff import (
     voltages,
 )
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import (
+    check_estimates,
+    estimates_pb2,
+    matching_estimates_listing,
+    pdk_pb2,
+    signoff_estimates_listing,
+    signoff_pb2,
+    voltages_estimates_listing,
+)
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk import signoff as signoff_lib
 
 PDK = ""
@@ -273,7 +285,20 @@ class ConformanceTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
-        self.answers = signoff_lib.load(self.pdk)
+        # The catalogue as the checks' programs read it: with what the PDK
+        # leaves out of their figures filled from Ledare's estimates.
+        estimated = check_estimates.load(
+            self.pdk,
+            {
+                **matching_estimates_listing.ESTIMATES,
+                **signoff_estimates_listing.ESTIMATES,
+                **voltages_estimates_listing.ESTIMATES,
+            },
+            estimates_pb2.PdkEstimate,
+        )
+        self.answers = check_estimates.filled(
+            signoff_lib.load(self.pdk), estimated
+        ).answers
         self.directory = Path(tempfile.mkdtemp())
 
     def _reports(
@@ -481,8 +506,9 @@ class ConformanceTest(unittest.TestCase):
     def test_the_matched_sizes_are_the_fixture_s(self) -> None:
         """The matched sizes' fixture, a moderate pair of the least NMOS,
         falls short of the matching test's non-minimum size where the PDK
-        states a multiple of the least, gf180mcuD's MP.9, by its length;
-        sky130A answers it unchecked, so its report has no such rule."""
+        states a multiple of the least, gf180mcuD's MP.9, by its length, or
+        Ledare estimates one, sky130A's by GF180MCU's; a PDK that answers it
+        unchecked, with no estimate, has no such rule in its report."""
         fixture = fixtures.matched_sizes(self.pdk)
         sizes = matching.Sizes.of(self.pdk, self.answers.matching.sizes)
         report = matching.report(

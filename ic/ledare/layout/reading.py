@@ -585,6 +585,14 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
     return not problems
 
 
+def _taken(args: argparse.Namespace, pdk: str) -> listing.Taken:
+    """What the target takes of Ledare's estimates of the check's figures on
+    `pdk`, as its arguments give it."""
+    return listing.taken(
+        args.declined_estimate, args.estimate_override, args.estimate_figure, pdk
+    )
+
+
 def check_matching(args: argparse.Namespace, outputs: Path) -> bool:
     """The matching test: the report that its action wrote, by the
     shortfalls that the block lists."""
@@ -592,11 +600,13 @@ def check_matching(args: argparse.Namespace, outputs: Path) -> bool:
     # Without the groups measured, as for fingers that can't be recognised,
     # what the block lists names nothing of the report, and the error alone
     # fails the test.
+    taking: list[str] = []
     if not report.error:
+        taking = matching_reading.as_taken(report, _taken(args, report.pdk))
         matching_reading.mark_known(report, matching_reading.known_rules(args.known))
     write_report(report, outputs / "matching_report.txtpb")
     print(matching_reading.summary(report))
-    found = matching_reading.problems(report)
+    found = taking + matching_reading.problems(report)
     if found:
         print("\nThe matching check fails:")
         for problem in found:
@@ -629,7 +639,8 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     opt-out and the shortfalls that it lists."""
     report = read_report(voltages_report_pb2.VoltagesReport, args.report)
     known = pool_reading.known(args.known, voltages_reading.CHECK)
-    problems = voltages_reading.judge(
+    taking = voltages_reading.as_taken(report, _taken(args, report.pdk))
+    problems = taking + voltages_reading.judge(
         report,
         args.block,
         pool_reading.opted_out(args.unchecked, voltages_reading.CHECK),
@@ -731,6 +742,23 @@ def main(argv: Sequence[str]) -> int:
     matching.add_argument(
         "--known", action="append", default=[], help="matching|<group>: <rule>||<why>"
     )
+    # What the target takes of Ledare's estimates of the check's figures.
+    for taking in (matching, voltages):
+        taking.add_argument(
+            "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
+        )
+        taking.add_argument(
+            "--estimate-override",
+            action="append",
+            default=[],
+            help="<pdk>|<estimate>|<why>",
+        )
+        taking.add_argument(
+            "--estimate-figure",
+            action="append",
+            default=[],
+            help="<pdk>|<estimate>|<figure>|<value>",
+        )
     # The target, as errors name it.
     electromigration_.add_argument("--block", required=True)
     electromigration_.add_argument(

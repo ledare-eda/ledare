@@ -300,7 +300,8 @@ of its devices, and each device's terminals at the DC states that its
 spec declares and at every time of its activities' periods, by the same
 figures, read from the electromigration check's simulations, each a
 magnitude against a figure that the PDK publishes, GF180MCU's for a
-device's life, SKY130's where its models are valid. So a sky130A use
+device's life, SKY130's where its models are valid, or, where it
+publishes none, Ledare's estimate, as sky130A's |V_GB|. So a sky130A use
 states supplies of at most 1.083 of nominal, 1.95 V, or lists the
 shortfall, and a supply that a spec's test states above the figure is
 simulated at it, which the spec's report states.

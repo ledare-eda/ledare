@@ -24,7 +24,9 @@ the figure's, which they must exceed (`at_least`): so its ratio is the
 figure's to the value, above 1 where it falls short, as every figure's is,
 and at 1 too, infinite for a region with channels and no tap. Each region
 that falls short is a finding, worst first, or, where none does, the one
-that comes nearest. The
+that comes nearest; or, where the figure is Ledare's estimate, every
+region, worst first, so that its test can hold each to a block's own
+figure in the estimate's place. The
 descriptor's answer says what it holds a region to: its figure (`limits`);
 a hazard that a deck answers is DRC's, and one that is unchecked the report
 lists without a finding."""
@@ -72,11 +74,13 @@ def findings(
     *,
     fingers: Sequence[fingers_lib.Finger] | None = None,
     distances: taps.Distances | None = None,
+    every: bool = False,
 ) -> list[report_pb2.SignoffFinding]:
     """The tap contacts' findings of finished `cell`, whose modules `package`
     has: each region whose taps' contacts fall short of the PDK's figure
     against its channels, at it too, as the figure is what they must exceed,
-    worst first, or, where none does, the one that comes nearest; none where
+    worst first, or, where none does, the one that comes nearest, or, with
+    `every`, as where the figure is Ledare's estimate, every region; none where
     the PDK doesn't answer the hazard by its figure, or the cell has no
     transistor. The cell's `fingers` and its taps' `distances` are found
     where they aren't given, as the sign-off checks' action gives those that
@@ -109,6 +113,8 @@ def findings(
         for key, region in held.items()
     ]
     measured.sort(key=lambda f: (-f.ratio, f.item))
+    if every:
+        return measured
     falling = [f for f in measured if f.ratio >= 1]
     return falling or measured[:1]
 

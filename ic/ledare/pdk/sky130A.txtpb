@@ -727,7 +727,9 @@ signoff {
   # Each is held by its magnitude: V_GS's range from 0 holds |V_GS|, and |V_GD|
   # by the swap of drain and source, which magnitudes can't tell apart; V_DS's
   # |V_DS|; and V_BS's the body's forward and reverse bias, at the source
-  # and at the drain alike (decision 11). They give nothing for V_GB.
+  # and at the drain alike (decision 11). They give nothing for V_GB, which
+  # the voltage check holds by Ledare's estimate, each class's V_GS figure,
+  # apart (sky130A_estimates.txtpb), and the cap of a test's supplies never.
   # Breakdown is no hazard of its
   # own: the high-voltage devices' failure points (hv.rst) are, as it says,
   # not operating voltages, and lie at or above these ranges, and it gives

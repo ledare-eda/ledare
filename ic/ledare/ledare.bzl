@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_reason_arguments", "estimates_of", "known_arguments", "known_child_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_read_by", "known_arguments", "known_child_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -875,7 +875,7 @@ def _spec_arguments_impl(ctx):
         ctx,
         [_rlocationpath(ctx, report) for report in reports] +
         (known_arguments(info.known_violations, pdk, ["postlayout"]) if ctx.attr.postlayout else []) +
-        estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk]),
+        estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = ["mismatch"]),
     )
     return [DefaultInfo(
         files = depset([out]),
@@ -1613,7 +1613,7 @@ def ledare_block(
 
     _check_known(name, processes, bool(layout), known_violations, unchecked, spec = bool(spec))
     check_unsimulated(name, unsimulated, spec = bool(spec))
-    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec))
+    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = bool(layout))
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1865,7 +1865,7 @@ def ledare_variant(
     }, variant = True)
     _check_known(name, processes, has_layout, known_violations, unchecked)
     check_unsimulated(name, unsimulated)
-    check_estimates(name, processes, declined_estimates, estimate_overrides)
+    check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
@@ -2428,7 +2428,7 @@ def _matching_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + known_arguments(info.known_violations, ctx.attr.pdk, ["matching"]))
+    ] + known_arguments(info.known_violations, ctx.attr.pdk, ["matching"]) + _estimates_taken(info, ctx.attr.pdk, "matching"))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2470,7 +2470,12 @@ def _matching_check(name, block, pdk, deps, drawn):
         name = name + "_tool",
         testonly = True,
         main_module = "ic.ledare.layout.matching",
-        deps = ["//ic/ledare/layout:matching", "//ic/ledare/pdk:" + pdk + "_signoff"] + deps,
+        deps = ["//ic/ledare/layout:matching", "//ic/ledare/pdk:" + pdk + "_signoff"] + [
+            # Ledare's estimates of the figures of the PDK's that it reads
+            # that the PDK leaves out (`ESTIMATE_READERS`).
+            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+            for estimate in estimates_read_by(pdk, "matching")
+        ] + deps,
         tags = ["manual"],
         visibility = private,
     )
@@ -2688,7 +2693,8 @@ def _pool_arguments_impl(ctx):
     # shortfalls in their cells are theirs too.
     listed = (unchecked_arguments(info.unchecked, [check]) +
               known_arguments(info.known_violations, pdk, [check]) +
-              (known_child_arguments(info.children, pdk, [check]) if _POOL_CHECKS[check].children else []))
+              (known_child_arguments(info.children, pdk, [check]) if _POOL_CHECKS[check].children else []) +
+              _estimates_taken(info, pdk, check))
     out = _arguments_file(ctx, [
         check,
         "--report=" + _rlocationpath(ctx, report),
@@ -2777,6 +2783,23 @@ _SIGNOFF_CHECKS = [
     "matched_cuts",
 ]
 
+def _estimates_taken(info, pdk, reader):
+    """What a check's test reads of what the block takes of the estimates.
+
+    Of Ledare's estimates of its figures on `pdk` that `reader`'s program
+    reads (`ESTIMATE_READERS` in listing.bzl): the estimates that the block
+    declines and those that it gives its own figures for, with why, and
+    those figures; none of a check that reads none. Its action gets none of
+    them: it measured against every estimate (decisions/verification.md, "A
+    check's action measures, and its test judges by what the block
+    lists").
+    """
+    if reader not in ESTIMATE_READERS:
+        return []
+    reads = ESTIMATE_READERS[reader]
+    return (estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = reads) +
+            estimate_figure_arguments(info.estimate_overrides, [pdk], reads = reads))
+
 def _signoff_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
@@ -2785,7 +2808,7 @@ def _signoff_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "signoff",
         "--report=" + _rlocationpath(ctx, report),
-    ] + known_arguments(info.known_violations, pdk, _SIGNOFF_CHECKS))
+    ] + known_arguments(info.known_violations, pdk, _SIGNOFF_CHECKS) + _estimates_taken(info, pdk, "signoff"))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2977,7 +3000,12 @@ def _layout_checks(name, block, pdk):
                 block,
                 traits.program,
                 "//ic/ledare/pdk:" + pdk,
-            ] + (["//ic/ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []),
+            ] + (["//ic/ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + [
+                # Ledare's estimates of the check's figures that the PDK
+                # leaves out, which its program loads by name.
+                "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+                for estimate in (estimates_read_by(pdk, check) if check in ESTIMATE_READERS else [])
+            ],
             tags = ["manual"],
             visibility = private,
         )
@@ -3617,6 +3645,12 @@ def _block_checks(
             "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
             for pdk in processes
             for estimate in estimates_of(pdk, "mismatch")
+        ] + [
+            # And of a check's figures that a PDK leaves out, which its
+            # variants' checks hold, as the block's checks do.
+            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+            for pdk in processes
+            for estimate in estimates_of(pdk, "signoff")
         ] + (list({
             # The programs of the checks that read the pool beside the
             # electromigration check, and what counts their shortfalls
@@ -3661,7 +3695,7 @@ def _qualification_table(name, table, reports, processes, unsimulated = {}, decl
         "--target=//%s:%s" % (package, binary),
     ] + [
         _quoted(line)
-        for line in unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes)
+        for line in unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch"])
     ] + ["$(rlocationpaths %s)" % report for report in reports]
     deps = ["//ic/ledare/spec:qualification"]
     py_test(
@@ -3708,6 +3742,7 @@ def _signoff_table_arguments_impl(ctx):
     args += unchecked_arguments(info.unchecked, sorted(CHECKS))
     args += unsimulated_arguments(info.unsimulated)
     args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
+    args += estimate_figure_arguments(info.estimate_overrides, info.processes)
     files = []
     for pdk in info.processes:
         args.append("--process=" + pdk)
@@ -3802,7 +3837,13 @@ def _signoff_table(name, block, processes, reports, table):
 
     # The PDKs' answers, the descriptors' and the sign-off files', whose
     # sources and reasons the table gives.
-    deps = ["//ic/ledare/layout/signoff:table"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in processes]
+    deps = ["//ic/ledare/layout/signoff:table"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in processes] + [
+        # And Ledare's estimates of the figures that they leave out, with
+        # which the checks' programs fill them.
+        "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in processes
+        for estimate in estimates_of(pdk, "signoff")
+    ]
     py_test(
         name = binary + "_check",
         size = "small",

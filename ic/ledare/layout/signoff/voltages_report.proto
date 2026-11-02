@@ -8,6 +8,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/pdk/estimated_figure.proto";
 import "ic/ledare/pdk/pdk.proto";
 
 // What the check measured, at the use's supplies: the use's highest supply
@@ -64,6 +65,14 @@ message VoltagesReport {
   // Each device's worst of each quantity over the activities' periods, at
   // every time, alike, against the figures that hold it at DC.
   repeated VoltageFinding transients = 17;
+  // The figures that the check held devices to where the PDK gives none,
+  // each one of Ledare's estimates, by class and polarity ("core: pmos")
+  // and figure ("gate_body"), with how many of `terminals` and
+  // `transients` it held: so that the report says whose each figure is,
+  // `source` the PDK's, and the test holds what the block declines or
+  // overrides of them. The use's highest supply is held to the PDK's
+  // figures alone (`supplies`), as the cap of a test's supplies is.
+  repeated EstimatedFigure estimated = 18;
 }
 
 // An item that the check measured: its worst value against its figure.
@@ -107,8 +116,17 @@ message VoltageFinding {
   double ratio = 10;
   string unchecked = 11;
   // Whether it is beyond its figure, by more than the tolerance of the
-  // analysis that gave it, at any time (holding.py's `tolerance`).
+  // analysis that gave it, at any time (holding.py's `tolerance`), and,
+  // where one of Ledare's estimates holds it (`estimate`), the most that
+  // its value was beyond that tolerance at any time, in volts, by which it
+  // is over a figure where that is above the figure: so that a test holds
+  // it to a block's own figure in place of the estimate as the action held
+  // it to the estimate's. 0 of a finding that the PDK's figure holds.
   bool over = 12;
+  double beyond_v = 20;
+  // The estimate whose figure holds it, where it is one of Ledare's
+  // (`VoltagesReport.estimated`), by its name; empty where the PDK's.
+  string estimate = 21;
   repeated string bound = 13;
   // What the target's known_violations accepts of it, as its test marks it:
   // the entry's why and at_most, and what the entry names (`known_by`), the
