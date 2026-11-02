@@ -78,10 +78,22 @@ class UpstreamBugsTest(unittest.TestCase):
         by_id = {bug.id: bug for bug in bugs.bugs}
         for id, outputs in {
             "gf180-tap-reach": ["DF.13_LV", "DF.13_MV"],
-            "gf180-nplus-case": ["NP.5di"],
-            "gf180-pplus-case": ["PP.5dii"],
+            "gf180-nplus-case": ["NP.5ci", "NP.5cii", "NP.5di", "NP.5dii"],
+            "gf180-pplus-case": ["PP.5ci", "PP.5cii", "PP.5di", "PP.5dii"],
+            "gf180-slotting-keepouts": [f"MSLOT{level}.9" for level in range(1, 6)],
         }.items():
             self.assertEqual(list(by_id[id].deck_outputs), outputs)
+        for id in (
+            "gf180-mv-exclusions",
+            "gf180-ldmos-tap-distance",
+            "gf180-dummy-overlap",
+            "gf180-neoee-zero-boundaries",
+        ):
+            self.assertEqual(
+                by_id[id].confidence, upstream_bugs_pb2.UpstreamBug.interpretation
+            )
+            self.assertIn("fixture", by_id[id].finding)
+            self.assertFalse(by_id[id].reproducer)
         for id, path in {
             "gf180-manual-de3": "39_Dummy_layers_104.csv",
             "gf180-manual-metal-number": "22_Metaln_58.csv",

@@ -47,7 +47,8 @@ with the repository's patch applied where there is one. Manual defects
 cite the manual's repository, commit and file instead of a deck file.
 
 The package's own decks and their rule fixtures come later. The ledger
-records source readings; its inventory is not yet complete.
+records source readings. GF's pinned design-manual tables and rule-bearing
+prose have been inventoried; SKY's inventory remains in progress.
 Passing these decks does not establish that every published PDK rule
 has been checked. The findings in `upstream_bugs.txtpb` include known
 gaps, source readings that need confirmation, and harmless message bugs.
@@ -81,25 +82,25 @@ against the checked-in file.
 
 The inventory has 601 SKY130 periphery-table entries: 119 full,
 28 partial, 114 none, 68 not applicable (59 copper-only, nine N/A), and
-272 not yet read. GF has 216 read entries: 153 full, 44 partial and 19
-none. Its remaining table IDs have not been inventoried yet. Other
-manuals and prose rules remain to be read in both PDKs. Unread entries
+272 not yet read. GF has 1,175 entries from 85 manual CSV tables and
+rule-bearing prose: 320 full, 245 partial, 556 none and 54 not applicable.
+All GF entries have been read and followed up; its unread list is empty.
+SKY's other manuals and prose rules remain to be read. Unread entries
 have no coverage and are listed explicitly in `not_yet_read.txtpb`.
 That file is a temporary test allowance, not an exception for any user.
 
 The review changed two SKY130 angle entries from full to partial and
-identified a core-only check of licon.18, formerly none. On GF, three
-grid/angle entries and twelve voltage-column entries changed from full
-to partial. Thirteen voltage-column entries, including one already
-partial, leave special-process MV exclusions unconfirmed. Their named
-cases identify what the next reading must settle. Geometry checks read
-selected GDS purposes; their cases name omitted layers and datatypes.
+identified a core-only check of licon.18, formerly none. The GF reading
+resolved the thirteen previously unconfirmed voltage-column cases and
+followed up the other pending entries. Its remaining partial cases name
+the exact unchecked geometry, process scope or required annotations.
+Geometry checks read selected GDS purposes; their cases name omitted
+layers and datatypes.
 
-Of the read entries, 159 SKY130 and 151 GF readings are marked followed
-up. Unconfirmed scopes found during review await follow-up even if part
-of the entry was investigated before. This distinction is independent
-of coverage. No rule fixtures yet confirm these readings; even a full
-verdict is a source interpretation.
+Of the read entries, 159 SKY130 and all 1,175 GF readings are marked
+followed up. This distinction is independent of coverage. No rule
+fixtures yet confirm these readings; even a full verdict is a source
+interpretation.
 An output name resolving in a running deck proves no more than that the
 output exists. KLayout DBU, for example, declares its category only on
 a GDS with the wrong database unit, which the inventory test also runs.
@@ -109,9 +110,10 @@ unread list, configured switches, SHA-256 of the exact decks and Ruby
 helpers read, active Magic messages in `drc(full)` and KLayout categories
 from running the configured deck. Every read entry must name layers,
 areas or device classes in its needs, or explicitly explain why it has
-no particular feature prerequisite. **Checking every ID against the
-manuals comes later**: the manuals need pinned Bazel repositories outside
-this package. The tests therefore do not claim a complete manual index.
+no particular feature prerequisite. The GF test pins the published-ID
+and source-row counts of each rule-bearing table from the pinned manual.
+It does not fetch and compare the manual CSVs as Bazel inputs. SKY's full
+manual index still needs checking against its pinned source.
 
 An entry's feature inventory describes scope, with the rule's words
 stating alternatives and exceptions. It is not an applicability program.

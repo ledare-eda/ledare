@@ -585,13 +585,16 @@ bugs {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
     sha256: "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514"
   }
-  rule: "NP.5d.I"
-  rule_text: "Nplus extension beyond COMP, case selected by Nplus edges."
-  finding: "The case is selected by the COMP edge rather than the implant edge."
-  code_location: "np5di edge selection"
+  rule: "NP.5c; NP.5d"
+  rule_text: "Extension beyond COMP: For Inside DNWELL: I\\) For Nplus < 0.43μm from LVPWELL edge for Nwell or DNWELL tap inside DNWELL II\\) For Nplus >= 0.43μm from LVPWELL edge for Nwell or DNWELL tap inside DNWELL Extension beyond COMP: For Outside DNWELL, inside Nwell: I\\) For Nwell overlap of Nplus < 0.43μm II\\) For Nwell overlap of Nplus >= 0.43μm"
+  finding: "The 0.43 um well-edge case is selected from NCOMP edges, rather than Nplus edges as the manual requires. This affects both the LVPWELL cases NP.5c.I/II and Nwell cases NP.5d.I/II. A closer implant can receive the looser 0.02 um case."
+  code_location: "nplus.rb:157-198"
   confidence: interpretation
   status: not_reported
+  deck_outputs: "NP.5ci"
+  deck_outputs: "NP.5cii"
   deck_outputs: "NP.5di"
+  deck_outputs: "NP.5dii"
 }
 bugs {
   id: "gf180-pplus-case"
@@ -601,12 +604,15 @@ bugs {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb"
     sha256: "0cb0ea019125c68bf514c1c3a2c79ff87c87e8d740b695066bad6955e4444f7c"
   }
-  rule: "PP.5d.II"
-  rule_text: "Pplus extension beyond COMP, case selected by Pplus edges."
-  finding: "The case is selected by the COMP edge rather than the implant edge."
-  code_location: "pp5dii edge selection"
+  rule: "PP.5c; PP.5d"
+  rule_text: "Extension beyond COMP: For Inside DNWELL, inside LVPWELL: I\\) For LVPWELL overlap of Pplus >= 0.43μm for LVPWELL tap II\\) For LVPWELL overlap of Pplus < 0.43um for the LVPWELL tap Extension beyond COMP: For Outside DNWELL I\\) For Pplus to NWELL space >= 0.43μm for Pfield or LVPWELL tap II\\) For Pplus to NWELL space < 0.43μm for Pfield or LVPWELL tap"
+  finding: "The 0.43 um case is selected from PCOMP edges instead of the Pplus edges specified by the manual, both for LVPWELL and external Nwell cases."
+  code_location: "pplus.rb:155-195"
   confidence: interpretation
   status: not_reported
+  deck_outputs: "PP.5ci"
+  deck_outputs: "PP.5cii"
+  deck_outputs: "PP.5di"
   deck_outputs: "PP.5dii"
 }
 bugs {
@@ -650,10 +656,10 @@ bugs {
     sha256: "fe65056bf6179fe43f6f4f2923f3966d03a1231ab310ff6c175c07080d9290ae"
   }
   rule: "NW.1b; NW.6"
-  rule_text: "Minimum N-well resistor width; N-well resistors can only exist outside DNWELL."
-  finding: "Any RES_MK straddling an N-well edge is taken for an N-well resistor, without distinguishing another resistor at that edge."
-  code_location: "NW.1b and NW.6 resistor-region derivation"
-  confidence: interpretation
+  rule_text: "Min. Nwell Width as a resistor (Outside DNWELL only) Nwell resistors can only exist outside DNWELL"
+  finding: "NW.1b derives the resistor only from RES_MK interacting Nwell but not inside it, missing contained markers and potentially selecting an unrelated resistor straddling the well. NW.6 separately selects whole Nwell polygons inside RES_MK, so a shorter resistor marker on an extended well is not checked against DNWELL."
+  code_location: "nwell.rb:50-61, 135-136"
+  confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "NW.1b_LV"
   deck_outputs: "NW.1b_MV"
@@ -765,4 +771,573 @@ bugs {
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/gf180mcu_klayout_drc.patch"
+}
+bugs {
+  id: "gf180-butted-implant-scope"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
+    sha256: "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb"
+    sha256: "0cb0ea019125c68bf514c1c3a2c79ff87c87e8d740b695066bad6955e4444f7c"
+  }
+  rule: "NP.3b; PP.3b"
+  rule_text: "Space to PCOMP: For Inside DNWELL, inside LVPWELL: I\\) For PCOMP overlap by LVPWELL < 0.43μm II\\) For PCOMP overlap by LVPWELL >= 0.43μm Space to NCOMP: For Inside DNWELL. I\\) NCOMP space to LVPWELL >= 0.43μm II\\) NCOMP space to LVPWELL< 0.43μm"
+  finding: "np3_nplus/pp3_pplus remove an entire implant if it interacts any butted COMP pair. Another edge of the same implant near an unrelated opposite-type COMP is then omitted, including the DNWELL cases."
+  code_location: "nplus.rb:56-79; pplus.rb:55-77"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "NP.3bi"
+  deck_outputs: "NP.3bii"
+  deck_outputs: "PP.3bi"
+  deck_outputs: "PP.3bii"
+}
+bugs {
+  id: "gf180-lres-scope"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lres.rb"
+    sha256: "53dd5a9f68a45e0ea7f90862da7fb43c4f37fae9dd6e72d87b9c99bb7c8337ac"
+  }
+  rule: "LRES.4; LRES.6; LRES.9"
+  rule_text: "Minimum space from Poly2 resistor to unrelated Poly2 Minimum salicide block overlap of Poly2 resistor in width direction Nplus Poly2 resistor shall be covered by RES_MK marking. RES_MK length shall be coincide with resistor length (Defined by SAB length) and width covering the width of Poly2. If the size of single RES_MK mark layer is greater than 15000um2 and both side (X and Y) are greater than 80um. Then the minimum spacing to adjacent RES_MK layer"
+  finding: "The unrelated-Poly2 input removes every SAB-interacting polygon. LRES.6 has no outside term for a SAB strip narrower than the resistor. The LRES.9 marking selector itself requires RES_MK, so wholly unmarked resistors cannot reach it."
+  code_location: "lres.rb:32-33, 54-55, 70-71, 93-95"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "LRES.4"
+  deck_outputs: "LRES.6"
+  deck_outputs: "LRES.9a"
+  deck_outputs: "LRES.9b"
+}
+bugs {
+  id: "gf180-v5-marker-direction"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+  }
+  rule: "PL.11"
+  rule_text: "V5_Xtor must enclose 5V device"
+  finding: "The code selects V5_XTOR marks not interacting Dualgate or OTP_MK; it does not find a 5 V device lacking V5_XTOR. A missing or partially enclosing mark is not validated by PL.11."
+  code_location: "poly2.rb:183-184"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "PL.11"
+}
+bugs {
+  id: "gf180-mv-exclusions"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb"
+    sha256: "fe65056bf6179fe43f6f4f2923f3966d03a1231ab310ff6c175c07080d9290ae"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+  }
+  rule: "NW.2a; DF.4d; PL.5a; PL.5b"
+  rule_text: "Min. Nwell Space (Outside DNWELL) [Equi-potential], Merge if the space is less than Min. (Nwell overlap of NCOMP) outside DNWELL Space from field Poly2 to unrelated COMP Spacer from field Poly2 to Guard-ring Space from field Poly2 to related COMP"
+  finding: "Equal-potential Nwell spacing is suppressed in YMTP but only different-potential spacing has a replacement. DF.4d excludes NEO_EE_MK in its MV branch although the published NeoEE exception is LV only. PL.5a/b use outside(sramcore) on whole MV Poly2, removing ordinary-region portions of boundary-crossing interconnect. Source interpretation requiring fixtures before reporting: show an underspaced equal-potential YMTP Nwell pair, an insufficiently enclosed MV NeoEE NCOMP, and an underspaced MV Poly2 crossing a SramCore boundary escaping the respective checks, with passing controls."
+  code_location: "nwell.rb:71-81; comp.rb:334-337; poly2.rb:118-132"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "DF.4d_LV"
+  deck_outputs: "DF.4d_MV"
+  deck_outputs: "NW.2a_LV"
+  deck_outputs: "NW.2a_MV"
+  deck_outputs: "PL.5a_LV"
+  deck_outputs: "PL.5a_MV"
+  deck_outputs: "PL.5b_LV"
+  deck_outputs: "PL.5b_MV"
+}
+bugs {
+  id: "gf180-antenna-well-credit"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
+    sha256: "c825524a8764244c7bf2462aae16b01d8559402a1b365fbfc33c24388531c889"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb"
+    sha256: "f479825c3b9593c3018e4760d1bcfc690ba47ccbb7b4f8cb6dbdba8f2d6f2ad1"
+  }
+  rule: "ANT.2; ANT.3; ANT.4; ANT.5; ANT.6; ANT.7; ANT.9; ANT.10; ANT.11; ANT.12; ANT.14; ANT.15; ANT.16"
+  rule_text: "Maximum ratio of Metal1 perimeter area to related gate oxide area Maximum ratio of Metal2 perimeter area to related gate oxide area Maximum ratio of Metal3 perimeter area to related gate oxide area Maximum ratio of Metal4 perimeter area to related gate oxide area Maximum ratio of Metal5 perimeter area to related gate oxide area Maximum ratio of MetalTop perimeter area to related gate oxide area Maximum ratio of Via1 area to related gate oxide area Maximum ratio of Via2 area to related gate oxide area Maximum ratio of Via3 area to related gate oxide area Maximum ratio of Via4 area to related gate oxide area If MIM is between Metaln and Metal (n+1), Then: Maximum ratio of each of the metal layer (Metal (n+1) to MetalTop) perimeter area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.14 for M3, M4, ... MetalTop to its related MIM) If MIM is between Metaln and Metal (n+1), then: Maximum ratio of each of Via (Vian to most top Via) area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.15 for V2, V3, ... most top Via to its related MIM) If any of the above antenna ratio rules fails then the antenna diodes shall be connected in a reverse bias mode between the metal line failing antenna ratio (connected to gate poly or MIM cap top plate) and the substrate underneath. For DRC check if Metaln or Vian fails antenna ratio then it shall check whether this Metaln or Vian is directly connected to COMP through lower level metals, vias and contacts or not? Case (a): Connection to COMP is not present: Flag error Case (b): Connection to COMP is present: Then: (i) For Thin gate case: (COMP AND Poly2 NOT DUALGATE): Treat Gate area = (thin gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=2 (ii) For Thick gate case (COMP AND Poly2 AND DUALGATE) Treat Gate area = (Thick gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 (iii) For MIM Cap case: Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-A process) Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-B process) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 And check back the validity of antenna ratios as specified in rules ANT.1 to ANT.15."
+  finding: "The antenna helpers add area(nwell) to n_diode/p_diode COMP area before multiplying by MF. ANT.16 permits COMP area only. A connected large Nwell therefore grants arbitrary extra denominator credit and can hide excessive antenna."
+  code_location: "antenna.rb:25-41; generic_layers.rb:180-194"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "ANT.16_i_ANT.10"
+  deck_outputs: "ANT.16_i_ANT.11"
+  deck_outputs: "ANT.16_i_ANT.12"
+  deck_outputs: "ANT.16_i_ANT.2"
+  deck_outputs: "ANT.16_i_ANT.3"
+  deck_outputs: "ANT.16_i_ANT.4"
+  deck_outputs: "ANT.16_i_ANT.5"
+  deck_outputs: "ANT.16_i_ANT.6"
+  deck_outputs: "ANT.16_i_ANT.9"
+  deck_outputs: "ANT.16_ii_ANT.10"
+  deck_outputs: "ANT.16_ii_ANT.11"
+  deck_outputs: "ANT.16_ii_ANT.12"
+  deck_outputs: "ANT.16_ii_ANT.2"
+  deck_outputs: "ANT.16_ii_ANT.3"
+  deck_outputs: "ANT.16_ii_ANT.4"
+  deck_outputs: "ANT.16_ii_ANT.5"
+  deck_outputs: "ANT.16_ii_ANT.6"
+  deck_outputs: "ANT.16_ii_ANT.9"
+  deck_outputs: "ANT.16_iii_ANT.14_M5_MIMB"
+  deck_outputs: "ANT.16_iii_ANT.15_V4_MIMB"
+}
+bugs {
+  id: "gf180-antenna-mimb-stack"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
+    sha256: "c825524a8764244c7bf2462aae16b01d8559402a1b365fbfc33c24388531c889"
+  }
+  rule: "ANT.14; ANT.15; ANT.16"
+  rule_text: "If MIM is between Metaln and Metal (n+1), Then: Maximum ratio of each of the metal layer (Metal (n+1) to MetalTop) perimeter area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.14 for M3, M4, ... MetalTop to its related MIM) If MIM is between Metaln and Metal (n+1), then: Maximum ratio of each of Via (Vian to most top Via) area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.15 for V2, V3, ... most top Via to its related MIM) If any of the above antenna ratio rules fails then the antenna diodes shall be connected in a reverse bias mode between the metal line failing antenna ratio (connected to gate poly or MIM cap top plate) and the substrate underneath. For DRC check if Metaln or Vian fails antenna ratio then it shall check whether this Metaln or Vian is directly connected to COMP through lower level metals, vias and contacts or not? Case (a): Connection to COMP is not present: Flag error Case (b): Connection to COMP is present: Then: (i) For Thin gate case: (COMP AND Poly2 NOT DUALGATE): Treat Gate area = (thin gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=2 (ii) For Thick gate case (COMP AND Poly2 AND DUALGATE) Treat Gate area = (Thick gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 (iii) For MIM Cap case: Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-A process) Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-B process) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 And check back the validity of antenna ratios as specified in rules ANT.1 to ANT.15."
+  finding: "Option-B blocks at Via3 and Metal4 connect FuseTop to Via3 unconditionally for any metal count. In five-metal variant D, MIM B is reached through Via4 and Metal5, so these earlier stages merge nodes that are not connected at that process step."
+  code_location: "antenna.rb:323-325, 373-375, 439-441, 483-485"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "ANT.16_i_ANT.2"
+  deck_outputs: "ANT.16_ii_ANT.2"
+  deck_outputs: "ANT.16_iii_ANT.14_M5_MIMB"
+  deck_outputs: "ANT.16_iii_ANT.15_V4_MIMB"
+}
+bugs {
+  id: "gf180-esd-marker-coverage"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb"
+    sha256: "ed986bc7bf91c90b17a4b969b3861c9cb84100314392fbea4e0147a7c37fa0e8"
+  }
+  rule: "ESD.9; ESD.10"
+  rule_text: "ESD implant layer must be overlapped by Dualgate layer (as ESD implant option is only for 5V/6V devices) LVS_IO shall be drawn covering I/O MOS active area by minimum overlap"
+  finding: "ESD.9 accepts any overlap with Dualgate rather than requiring complete coverage. ESD.10 tests only COMP already not_outside LVS_IO, omitting a wholly absent I/O marker."
+  code_location: "esd.rb:115-123"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "ESD.10"
+  deck_outputs: "ESD.9"
+}
+bugs {
+  id: "gf180-nat-distance"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb"
+    sha256: "1af61b1c2ec2f91470001ab9fdb0dd6ff86cc513d06008cfd897e4124170440c"
+  }
+  rule: "NAT.6"
+  rule_text: "Two or more COMPs if connected to different potential are not allowed under same NAT layer"
+  finding: "Candidate unlike-net diffusion pairs are limited to a 10 um conn_space search, although the rule forbids different-potential COMPs anywhere inside one NAT mark. Farther pairs escape; operating voltage/polarity is not checked."
+  code_location: "nat.rb:71-77"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "NAT.6"
+}
+bugs {
+  id: "gf180-bjt-marker-selection"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/drc_bjt.rb"
+    sha256: "9f1b5ca6e8123b04c353b52f3ac25b8a8f3e6782a22ea5bab7996976ce61711a"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvs_bjt.rb"
+    sha256: "58bec979196b5b47e391550d1a10b5d54806d261fad0da1edea387b61c2c0688"
+  }
+  rule: "BJT.1; LVS_BJT.1"
+  rule_text: "Min. DRC_BJT overlap of DNWELL for NPN BJT Minimum LVS_BJT enclosure of NPN or PNP Emitter COMP layers"
+  finding: "The NPN DRC_BJT selector requires all three terminals already inside the mark. The LVS_BJT selector likewise requires emitter interaction with the marker. Missing/insufficient marks can therefore exclude their own violations."
+  code_location: "drc_bjt.rb:31-36; lvs_bjt.rb:30-33"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "BJT.1"
+  deck_outputs: "LVS_BJT.1"
+}
+bugs {
+  id: "gf180-efuse-dimensions"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb"
+    sha256: "8688f3952f9b3cb3dfd5a32f61c517af9e87391a75acd320d42b199eed8d52b2"
+  }
+  rule: "EF.06; EF.07; EF.08; EF.09"
+  rule_text: "Min. Max. Cathode Poly2 width Min. Max. Cathode Poly2 length Min. Max. Anode Poly2 width Min. Max. Anode Poly2 length"
+  finding: "cathode_width and anode_width each join an edge subset with its complement and hence contain every terminal edge. Width checks then also reject legal length-direction edges, while the length checks subtract all edges and are always empty. A normal 2.26x1.84 cathode or 1.06x2.43 anode is falsely reported."
+  code_location: "efuse.rb:105-130"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "EF.06"
+  deck_outputs: "EF.07"
+  deck_outputs: "EF.08"
+  deck_outputs: "EF.09"
+}
+bugs {
+  id: "gf180-efuse-unrelated-poly"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb"
+    sha256: "8688f3952f9b3cb3dfd5a32f61c517af9e87391a75acd320d42b199eed8d52b2"
+  }
+  rule: "EF.10; EF.11"
+  rule_text: "Min. Cathode Poly2 to Poly2 space Min. Anode Poly2 to Poly2 space"
+  finding: "space() is called on cathode and anode independently; it never compares either terminal with unrelated Poly2 outside that same terminal class."
+  code_location: "efuse.rb:136-143"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "EF.10"
+  deck_outputs: "EF.11"
+}
+bugs {
+  id: "gf180-efuse-marker-ends"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb"
+    sha256: "8688f3952f9b3cb3dfd5a32f61c517af9e87391a75acd320d42b199eed8d52b2"
+  }
+  rule: "EF.14; EF.16a; EF.16b"
+  rule_text: "Min. EFUSE_MK enclose LVS_Source Cathode must contain exact number of Contacts at each ends Anode must contain exact number of Contacts at each ends"
+  finding: "EF.14 excludes LVS_Source wholly outside EFUSE_MK. EF.16a/b count four contacts anywhere in a terminal, without constraining them to the specified ends."
+  code_location: "efuse.rb:162-181"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "EF.14"
+  deck_outputs: "EF.16a"
+  deck_outputs: "EF.16b"
+}
+bugs {
+  id: "gf180-ldmos-tap-distance"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb"
+    sha256: "f026a12c91807f846a0ad0da2966c2f7a4da8c1188fd58f5136aaf884ad19ca4"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb"
+    sha256: "fb7da8183d20f72969e514ab8108d2f319bd3d57d1557bcda78ea38c863b3edb"
+  }
+  rule: "MDN.5c; MDP.3c; MDP.4b"
+  rule_text: "Maximum distance of the nearest edge of the substrate tab from NCOMP edge Maximum distance of the nearest edge of the DNWELL tab (NCOMP inside DNWELL) from PCOMP edge (PCOMP inside DNWELL) Maximum distance of the nearest edge of the DNWELL from the PCOMP Guard ring outside DNWELL"
+  finding: "MDN.5c and MDP.4b retain distance errors only inside pcomp.holes, which omits missing rings. MDP.3c asks whether NCOMP interacts four PCOMP separation markers instead of requiring each PCOMP to be within 15 um of a DNWELL tap. Source interpretation requiring fixtures before reporting: show an absent or distant ring/tap escaping MDN.5c and MDP.4b, and a PCOMP without a nearby DNWELL tap escaping MDP.3c, alongside passing controls."
+  code_location: "ldnmos.rb:144-148; ldpmos.rb:113-115, 156-160"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "MDN.5c"
+  deck_outputs: "MDP.3c"
+  deck_outputs: "MDP.4b"
+}
+bugs {
+  id: "gf180-ldpmos-ring-length"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb"
+    sha256: "fb7da8183d20f72969e514ab8108d2f319bd3d57d1557bcda78ea38c863b3edb"
+  }
+  rule: "MDP.17"
+  rule_text: "(a) For better latch up immunity, it is necessary to put DNWELL guard ring Check DRC Between “MVPSD Inside DNWELL covered by LDMOS_XTOR” and NCOMP (outside DNWELL and outside Nwell) when spacing between them is less than 40um (b) Layout for DNWELL guard ring shall follow rule DN.1, DN.2a, DN.2b, DN.3, DF.4b, DF.18, and MDP.15. (c) DNWELL guard ring shall have NCOMP tab to be connected to highest Potential. (d) DNWELL guard ring length shall be bigger than the width of “MVPSD inside Check DRC DNWELL” and NCOMP."
+  finding: "Only subchecks 17a and 17c are implemented. No code checks part (d), the required length of the intervening DNWELL guard ring. Part (c) checks NCOMP presence in holed DNWELL without validating connection to the highest potential."
+  code_location: "ldpmos.rb:399-413"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MDP.17a"
+  deck_outputs: "MDP.17c"
+}
+bugs {
+  id: "gf180-dummy-required-rows"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb"
+    sha256: "f2f46c908e2c97d7d7491ca602d91b4c29a97e3b60130446998e59acc38a8cc8"
+  }
+  rule: "DCF.8b; DCF.11b; DCF.13"
+  rule_text: "There must be at least one row of dummy COMP (or substrate tie) between RES_MK layer and the transistor channel active if RES_MK layer\'s both side (x and y) dimensions are greater than: There must be at least one row of dummy COMP (or substrate tie) between NDMY layer and the transistor channel active if NDMY layer\'s both side (x and y) dimensions are greater than: Dummy COMP should not exist under IND_MK layer There must be at least one row of dummy COMP (or substrate tie) between IND_MK layer and the transistor channel active if IND_MK layer\'s both side (x and y) dimensions are greater than:"
+  finding: "No check implements the required intervening dummy-COMP/substrate-tie row beside a large RES_MK, NDMY or IND_MK region. DCF.8b and DCF.11b are explicitly marked For DRC in the manual."
+  code_location: "dummy_comp.rb:entire enabled deck, between DCF.8a/11a/12 declarations"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-dummy-shapes"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb"
+    sha256: "f2f46c908e2c97d7d7491ca602d91b4c29a97e3b60130446998e59acc38a8cc8"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb"
+    sha256: "63ab114f3be999f76a6f2f20d3d4cfc25fe9353c4726a9c860e2e70bbbd6d244"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb"
+    sha256: "6239ec9ddb96a6c5f6a5238b3b0b75bda2e7ca7596a93c258561ff0f17fc9ea3"
+  }
+  rule: "DCF.1c; DPF.1; DM.1"
+  rule_text: "A staggered array of dummy COMP 5 umX5 um squares is created to cover the prime die (1), frame, SLM Etest patterns and SLM reliability test patterns. Dummy Poly2 is generated on top of dummy COMP by sizing up the Dummy COMP by 0.3um per side. The size of the dummy poly2 is 5.6 umX 5.6um square, and generated in prime die (1). Min/Max Dummy metal line width/length"
+  finding: "DCF.1c square size/staggering and DM.1 2x2 um dummy-metal shape are not implemented. DPF.1 only asks that each poly dummy cover a COMP dummy; it omits the 0.3 um oversize, 5.6x5.6 um shape and prime-die restriction."
+  code_location: "dummy_poly2.rb:33-34; dummy_comp.rb and dummy_metal.rb absent shape checks"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "DPF.1"
+}
+bugs {
+  id: "gf180-disabled-dummy-layers"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb"
+    sha256: "63ab114f3be999f76a6f2f20d3d4cfc25fe9353c4726a9c860e2e70bbbd6d244"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb"
+    sha256: "6239ec9ddb96a6c5f6a5238b3b0b75bda2e7ca7596a93c258561ff0f17fc9ea3"
+  }
+  rule: "DPF.12; DPF.13; DM.4; DM.5; DM.6; DM.7"
+  rule_text: "Space of dummy poly2 fill to active circuit metal1 (2) Space of dummy poly2 fill to active circuit metal2 (2) Dummy Metal space to Subsequent Metal layer (E.g. Dummy M1 space to M2) Dummy Metal space to Previous Metal layer (E.g. Dummy M2 space to M1; Dummy M1 space to Poly2) No overlap of Dummy Metal with the Subsequent Metal layers No overlap of Dummy Metal with the Previous layers"
+  finding: "The cross-layer spacing/overlap checks are comments under DUMMY_SUB_PREV. decks=all does not enable commented code."
+  code_location: "dummy_poly2.rb:97-115; dummy_metal.rb:42-56"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-dummy-overlap"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb"
+    sha256: "f2f46c908e2c97d7d7491ca602d91b4c29a97e3b60130446998e59acc38a8cc8"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb"
+    sha256: "63ab114f3be999f76a6f2f20d3d4cfc25fe9353c4726a9c860e2e70bbbd6d244"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb"
+    sha256: "6239ec9ddb96a6c5f6a5238b3b0b75bda2e7ca7596a93c258561ff0f17fc9ea3"
+  }
+  rule: "DCF.4; DCF.5; DCF.6a; DCF.6b; DCF.6c; DCF.6d; DCF.8a; DCF.11a; DCF.12; DPF.4; DPF.5; DPF.6a; DPF.6b; DPF.6c; DPF.6d; DPF.8; DPF.9; DPF.11; DPF.14; DPF.15; DPF.16; DPF.17; DPF.18; DPF.19; DM.3; DM.8"
+  rule_text: "Space from dummy COMP to COMP (circuit COMP). Space from dummy COMP to poly2 Space from dummy COMP to Nwell boundary Space from dummy COMP to DNWELL boundary Space from dummy COMP to LVPWELL boundary Space from dummy COMP to Dualgate boundary Space from dummy COMP to Resistor marking layer (RES_MK). Dummy COMP should not exit under RES_MK Dummy COMP cannot exit under “NDMY” marking layer and space from dummy COMP to dummy COMP excluding layer (NDMY) (2) Minimum dummy COMP space to IND_MK layer Space of dummy poly2 to COMP Space of dummy poly2 to poly2 Space of dummy poly2 to Nwell boundary Space of dummy poly2 to DNWELL boundary Space of dummy poly2 to LVPWELL boundary Space of dummy poly2 to Dualgate boundary Space from dummy poly2 to Resistor marking layer (RES_MK). Space of dummy poly2 to Pad Space to dummy COMP exclude layer Minimum dummy poly2 space to IND_MK layer Dummy poly2 should not exist under IND_MK layer Minimum dummy poly2 space to MTPMARK layer Dummy poly2 should not exist under MTPMARK layer Dummy poly2 cannot exit under the marking layer “PMNDMY” Space from dummy poly2 to dummy poly2 excluding layer (PMNDMY) (2) Minimum space between dummy metal and circuit Metal line There should not be any dummy metal pattern fill in the following areas (i) MIM CAP area (recognized by Fuse Top) (ii) Poly fuse area (recognized by POLYFUSE) (iii) Metal fuse area (recognized by FUSEWINDOW_D) (iv) Dummy metal exclusion area (recognized by PMNDMY) (v) MTP mark area (recognized by MTPMK) (vi) OTP mark area ( recognized by OTP_MK) Space from these Structures"
+  finding: "These separation-only checks do not establish forbidden containment/overlap or both sides of well-boundary clearances. A scratch probe found a COMP dummy wholly inside NDMY, poly dummy wholly inside IND_MK, and metal dummy wholly inside circuit metal/PMNDMY were missed by their relevant separation checks. The distinct zero-overlap DPF.15/17/18 declarations are absent. Source interpretation requiring committed fixtures before reporting: reproduce each claimed containment miss through the configured runner, with nearby passing controls and the expected rule categories."
+  code_location: "dummy_comp.rb:67-116; dummy_poly2.rb:45-131; dummy_metal.rb:38-66"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "DCF.11a"
+  deck_outputs: "DCF.12"
+  deck_outputs: "DCF.4"
+  deck_outputs: "DCF.5"
+  deck_outputs: "DCF.6a"
+  deck_outputs: "DCF.6b"
+  deck_outputs: "DCF.6c"
+  deck_outputs: "DCF.6d"
+  deck_outputs: "DCF.8a"
+  deck_outputs: "DM1.3"
+  deck_outputs: "DM1.8"
+  deck_outputs: "DM2.3"
+  deck_outputs: "DM2.8"
+  deck_outputs: "DM3.3"
+  deck_outputs: "DM3.8"
+  deck_outputs: "DM4.3"
+  deck_outputs: "DM4.8"
+  deck_outputs: "DM5.3"
+  deck_outputs: "DM5.8"
+  deck_outputs: "DPF.11"
+  deck_outputs: "DPF.14"
+  deck_outputs: "DPF.16"
+  deck_outputs: "DPF.19"
+  deck_outputs: "DPF.4"
+  deck_outputs: "DPF.5"
+  deck_outputs: "DPF.6a"
+  deck_outputs: "DPF.6b"
+  deck_outputs: "DPF.6c"
+  deck_outputs: "DPF.6d"
+  deck_outputs: "DPF.8"
+  deck_outputs: "DPF.9"
+}
+bugs {
+  id: "gf180-slotting-gaps"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+    sha256: "e13b27c8dbff98162a96a0f2483ab25f41666d8757ccfbb2ca72d9d85766bbce"
+  }
+  rule: "MSLOT.4; MSLOT.10"
+  rule_text: "Slot space (slot mark layers) a. Minimum b. Maximum Slot mark layer on the metal hole (same metal level, e.g. Metal1_Slot on the Metal1 hole) are not allowed"
+  finding: "MSLOT.4 checks the 10 um minimum but not the published 30 um maximum slot spacing. MSLOT.10 slot-on-metal-hole prohibition has no implementation."
+  code_location: "mslot.rb:90-94 and end of mslot_rules"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MSLOT1.4"
+  deck_outputs: "MSLOT2.4"
+  deck_outputs: "MSLOT3.4"
+  deck_outputs: "MSLOT4.4"
+  deck_outputs: "MSLOT5.4"
+}
+bugs {
+  id: "gf180-slotting-keepouts"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+    sha256: "e13b27c8dbff98162a96a0f2483ab25f41666d8757ccfbb2ca72d9d85766bbce"
+  }
+  rule: "MSLOT.9 (deck name; unnamed manual CSV records 14-19)"
+  rule_text: "Exceptions for MetalTop under Pad, MIM bottom plate under FuseTop, MetalTop under FuseWindow_D, Metal3 under FuseTop, and MetalTop under UBM; minimum distance to these layers: 5 um."
+  finding: "The unlabeled 5 um keepout group (deck category MSLOT.9) uses geometry already sized by 5 um, then checks another 5 um separation, and applies these geometries to every metal level. Whole overlap is not explicitly checked."
+  code_location: "manual 68_ESD8_Metal_Slotting_183.csv records 14-19; mslot.rb:32-38, 109-112"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "MSLOT1.9"
+  deck_outputs: "MSLOT2.9"
+  deck_outputs: "MSLOT3.9"
+  deck_outputs: "MSLOT4.9"
+  deck_outputs: "MSLOT5.9"
+}
+bugs {
+  id: "gf180-guard-ring-packaging"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb"
+    sha256: "20c8ec2b1d843c299e78a98111dfa46556fbe7e016023a6d2a0cf44bd99ce001"
+  }
+  rule: "GR.11"
+  rule_text: "Pad opening on top of GUARD_RING_MK layer"
+  finding: "GR.11 always reports a guard-ring mark lacking Pad interaction. The solder-bump column requires the opposite: Pad over the ring is forbidden. Some interaction also does not prove the required ring opening construction."
+  code_location: "guard_ring.rb:108-109"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "GR.11"
+}
+bugs {
+  id: "gf180-no-pad-bump-checks"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/cup.rb"
+    sha256: "6dba4c9ee5555424e04b25b0125ea2ee769ac52afbf4e23eb090d741e0800273"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb"
+    sha256: "20c8ec2b1d843c299e78a98111dfa46556fbe7e016023a6d2a0cf44bd99ce001"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+    sha256: "e13b27c8dbff98162a96a0f2483ab25f41666d8757ccfbb2ca72d9d85766bbce"
+  }
+  rule: "PAD.4; TM.1a; TM.2a; TM.3a; TM.6; TM.7; TM.8; TM.9; TM.10; PM.1; PM.2; PM.3; PM.4; PM.5"
+  rule_text: "Top layer metal overlap of pad opening Min Passivation Opening Min UBM Opening (defined by the layers UBMPPeri or UBMPArray or UBMEPlate layers depending upon the process) Min Bump Pad Pad without UBM layers is not allowed except the Pad under PROBE_MK marking. Shape of the Pad shall be at least octagonal (or more closer to circular) except the Pad under PROBE_MK marking. Space from edge of top via to the edge of UBM opening Partially overlap of top via with passivation opening is not allowed Space from edge of top via to the edge of passivation opening Min PROBE_MK overlap of probe pad passivation opening Min probe pad passivation opening1 Min probe pad pitch1 Min Probe pad top layer metal overlap of pad opening Min Probe pad passivation opening to solder bump UBM opening"
+  finding: "No PAD, TM or PM rule implementation exists in the enabled registry. CUP.2/3 check bond-pad metal width and spacing; GR.11 checks Pad interaction with GUARD_RING_MK; MSLOT*.9 checks slot keep-outs derived from Pad and other structures. These checks do not implement the cited PAD/TM/PM rules."
+  code_location: "Enabled registry; cup.rb:43-50; guard_ring.rb:108-109; mslot.rb:32-38, 109-112"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-no-schottky-checks"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb"
+    sha256: "f479825c3b9593c3018e4760d1bcfc690ba47ccbb7b4f8cb6dbdba8f2d6f2ad1"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  rule: "SK.1; SK.2; SK.3; SK.4; SK.5; SK.6; SK.7; SK.8; SK.9; SK.10; SK.11; SK.12; SK.14; SK.15; SK.16; SK.17"
+  rule_text: "Min “Schottky_diode” marking layer width Min “Schottky_diode” marking layer space Min “Schottky_diode” marking layer enclose schottky diode anode and cathode COMP Schottky diode shall need both cathode and anode a\\) Only Cathode COMP or only Anode COMP under “Schottky_diode” Marking is not allowed B\\) “Schottky_diode” without COMP is not allowed. Min/Max schottky diode\'s anode COMP to cathode COMP space Min. Schottky diode Anode COMP to Nplus space Min. Schottky diode Anode COMP to Pplus space Min. Schottky diode outside DNWELL is not allowed Min. DNWELL enclose schottky diode Anode COMP Min. “Schottky_diode” space to PCOMP Min. “Schottky_diode” space to LVPWELL Poly2 intersect with Schottky_diode mark layer is not allowed a\\) Two anode COMP area must be separated by cathode COMP in the anode width direction (two anode comp can not exist side by side without having cathode COMP in between). B\\) Cathode COMP length cannot be shorter than that of anode COMP length. Min. Anode COMP to Nwell space Min/Max schottky diode anode width (shorter dimension of schottky diode anode COMP) (This is for model accuracy of schottky diode) Each anode must have cathode on both sides of anode width direction"
+  finding: "Schottky_diode is imported and excluded from generic implant coverage, but there is no SK rule implementation in the registry."
+  code_location: "Entire enabled registry and imported layer derivations"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-no-io-latchup-checks"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb"
+    sha256: "f479825c3b9593c3018e4760d1bcfc690ba47ccbb7b4f8cb6dbdba8f2d6f2ad1"
+  }
+  rule: "IO.0; IO.1; IO.2; IO.3; IO.4"
+  rule_text: "To flag I/O latch-up related violation: i. Non well tap COMP directly connected to PAD is recommended to be marked by “Latchup_MK” layer. (b) Min/max Latchup_MK layer overlap of COMP (directly connected to Pad) (a1) NCOMP in PSub directly connected to I/O pad must be surrounded by Psub tap inside the Psub without any PCOMP in NWELL in between (Exclude the case when each NMOS transistor have full width butting to well tap). (a2) It should also be directly surrounded by an Nwell guard ring (Non broken NCOMP ring inside Nwelll). Nwell guard ring shall be connected to the most positive supply. Max space of Nwell guard ring to the NCOMP in Psub directly connected to I/O pad. (b) Within 15um from the edge of the NCOMP connected to I/O pad (marked by Latchup_MK): Max Nwell tap distance to PCOMP inside Nwell (irrespective of its direct connection to Pad) Minimum recommended Nwell guard ring width: (Maximize contact to guard uniformly. As a guideline, ratio of total contact area to the active area of the guard ring should be more than 5%). a1\\) PCOMP in Nwell directly connected to I/O pad must be surrounded by Nwell tap inside the Nwell (Exclude the case when each PMOS transistor have full width butting to well tap). a2\\) It should also be directly surrounded by PCOMP guard ring outside Nwell. PCOMP guard ring shall be connected to the lowest potential. Max space of guard ring PCOMP to the PCOMP in Nwell directly connected to the I/O pad. b\\) Within 10um from the edge of the PCOMP connected to I/O Pad (marked by Latchup_MK): Max P substrate tap distance to NCOMP outside Nwell (irrespective of its direct connection to Pad) Minimum recommended PCOMP guard ring width: (Maximize contact to guard uniformly. As a guideline, ratio of total contact area to the active area of the guard ring should be more than 5%)."
+  finding: "Latchup_MK is read, but there is no I/O latch-up tracing, required guard-ring, local tap distance or contact-ratio implementation."
+  code_location: "Entire enabled registry and imported layer derivations"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-no-sab-esd-checks"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb"
+    sha256: "ed986bc7bf91c90b17a4b969b3861c9cb84100314392fbea4e0147a7c37fa0e8"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+    sha256: "b2bb0b46c9188fae59a44c7cda468db8f16b16b1b77cad309d429241ea5c2d36"
+  }
+  rule: "LVESD.1; HVNESD.1; HVPESD.1"
+  rule_text: "LV MOSFET used for ESD protection should be enclosured by ESD_MK, ESD_MK must enclose well pick-up implant HV NMOSFET used for ESD protection should be enclosured by ESD_MK, ESD_MK must enclose well pick-up implant HV PMOSFET used for ESD protection should be enclosured by ESD_MK, ESD_MK must enclose well pick-up implant"
+  finding: "esd.rb checks the implant ESD on 24/0, not ESD_MK on 24/5. No SAB ESD MOSFET finger, source/drain contact or required marking rule family is implemented."
+  code_location: "Entire enabled registry and imported layer derivations"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-manual-appendix-otp-dcf"
+  pdk: "gf180mcuD"
+  rule: "O.SB.13; DCF.7a"
+  rule_text: "Min. area of silicide block (um2) Space from dummy COMP in prime die including guard ring to the scribe line"
+  finding: "The appendix calls O.SB.13 a zero SAB/Poly2 overlap rule; the OTP table calls O.SB.13 a minimum area rule, actively coded at 1.488/2 um2. The appendix also gives DCF.7a as 8 um while the dummy COMP table gives 26 um."
+  code_location: "records 24 and 42"
+  confidence: interpretation
+  status: not_reported
+  manual {
+    repository: "google/gf180mcu-pdk"
+    commit: "de3240d7529a6970437ac3344820aaae7839f215"
+    path: "docs/physical_verification/design_manual/tables_clear/70_not_coded_rules_187.csv"
+  }
+}
+bugs {
+  id: "gf180-neoee-zero-boundaries"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  rule: "EE.DF.4d_LV; EE.DF.16_LV"
+  rule_text: "Minimum Nwell overlap of NCOMP and minimum outside-Nwell space to NCOMP in NeoEE: 0 um."
+  finding: "A zero minimum still constrains overlap/abutment. DF.4d excludes NEO_EE_MK without an explicit zero-enclosure replacement. DF.16 checks the generic 0.43 um gap after subtracting Nwell from NCOMP; complete zero-boundary coverage for crossing topologies is not established. Source interpretation requiring fixtures before reporting: show a NeoEE NCOMP violating zero Nwell enclosure without a DF.4d marker, and a boundary-crossing NeoEE NCOMP case that DF.16 misses, with valid abutting controls."
+  code_location: "comp.rb:313-337 and 675-681; no NeoEE-specific check in the registry"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "DF.16_LV"
 }
