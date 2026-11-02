@@ -1,10 +1,13 @@
 # Proposal: an index of the PDKs' rules, each answered
 
-Status: proposed, for the user's decision ([Decisions](#decisions)).
-Nothing is built. Its [Steps](#steps) are step 1, which builds the index
+Status: decided by the user on 2026-11-02, every decision taken by its
+recommendation ([Decisions](#decisions)). Nothing is built, so it stays
+in proposals/; each decision is recorded in decisions/ as the step that
+builds it lands. Its [Steps](#steps) are step 1, which builds the index
 and its test with every row answered as things stand, and then the gaps
 that the index shows, which the user chooses among with the whole list in
-front of them.
+front of them. The rows that the merges since !318 changed are answered
+as of main 1acf9994 ([The inventory](#the-inventory)).
 
 The user, on 2026-10-31, having read !317's list "GF180MCU guidelines
 still not held after this change":
@@ -123,18 +126,18 @@ Ledare's lists, found:
   layout RCX", and Magic's extraction leaves it out too.
 
 The inventory has 241 rows: 175 of GF180MCU and 66 of SKY130. Of them,
-104 apply to a block and are answered in four parts, 3 are sections
-answered by their rules' rows, 69 don't apply, and 65 are the chip's. Of
-the 104, 66 have a check today, in full or in part, and 33 wait for a
-later step, of this proposal or one that another decided. 5 can't have
-one, three of which [Decisions](#decisions), 8 would answer: 14.1.4.1
-a, b and e, on hot carriers, for which estimates.md found nothing to
-base a number on; the duty cycle of a gate's excursions, which Ledare
-holds at the DC maximum, the strictest reading; and a bus's 45°
-corners, which Ledare doesn't draw
+105 apply to a block and are answered in four parts, 3 are sections
+answered by their rules' rows, 68 don't apply, and 65 are the chip's. Of
+the 105, 68 have a check today, in full or in part, and 35 wait for a
+later step, of this proposal or one that another decided, 14.1.4.1 a, b
+and e among them, on hot carriers, to which G21 gives rough figures of
+Ledare's ([Decisions](#decisions), 8). 2 can't have one: the duty cycle
+of a gate's excursions, which Ledare holds at the DC maximum, the
+strictest reading; and a bus's 45° corners, which Ledare doesn't draw
 ([What the inventory comes to](#what-the-inventory-comes-to)).
 
-What it proposes, for the user to decide ([Decisions](#decisions)):
+What it proposes, which the user decided by taking each recommendation
+([Decisions](#decisions)):
 
 - **A guideline that gives no figure is a gap, not "not possible".** A
   figure of Ledare's fills it, said to be Ledare's: an estimate in
@@ -159,14 +162,17 @@ What it proposes, for the user to decide ([Decisions](#decisions)):
   proposal answers it, and changes no check, no drawing and no figure.
 - **Later steps are the gaps**, G1 to G26, listed with the rows that
   each would answer, for the user to choose among.
-- **Decisions to revisit, as calls, each with its cost unmeasured:**
-  signoff.md's decision 15 holds CO.6iii, Vn.3iii and Vn.4iii on matched
-  devices alone, where a block could ask for the same figure on other
-  nets ([Decisions](#decisions), 4); estimates.md counts gf180mcuD's
-  contact coverage no gap (7), leaves hot carriers unchecked (8), and
-  leaves without an estimate what it found nothing to base one on (9);
-  and sky130A's `matched_cuts` answer rests on a premise that the
-  criteria page contradicts (10).
+- **Decisions revisited, as calls, each with its cost unmeasured, and
+  each decided as recommended:** signoff.md's decision 15 holds
+  CO.6iii, Vn.3iii and Vn.4iii on matched devices alone, where a block
+  could ask for the same figure on other nets, which G9 takes up as one
+  later step, decision 15 kept until then ([Decisions](#decisions), 4);
+  estimates.md counts gf180mcuD's contact coverage no gap, which G20
+  fills (7), leaves hot carriers unchecked, which G21 checks against
+  rough figures of Ledare's (8), and leaves without an estimate what it
+  found nothing to base one on, which stays so (9); and sky130A's
+  `matched_cuts` answer rests on a premise that the criteria page
+  contradicts, which G22 corrects with the answer (10).
 
 ## Why the lists kept surfacing
 
@@ -399,9 +405,9 @@ What stays "not possible":
   figure found for these processes" (estimates.md, "1. What to check"
   and "What it leaves out"). The correction above doesn't reach them:
   it is about a figure that a basis gives and the PDK doesn't publish,
-  and estimates.md found no basis for these. Whether a figure of
-  Ledare's with no basis at all should stand in for them is
-  [Decisions](#decisions), 9.
+  and estimates.md found no basis for these. A figure of Ledare's with
+  no basis at all doesn't stand in for them, as
+  [Decisions](#decisions), 9 decided.
 - **What would loosen what Ledare holds**: the duty cycle of a gate's
   excursions.
 - **What no choice of a block's moves**: a bus's 45° corners.
@@ -414,7 +420,7 @@ possible" is open to a search, and the index shows which
 
 ### Where the answers live
 
-**Recommended: a file per PDK of its own,
+**Decided: a file per PDK of its own,
 `ic/ledare/pdk/<pdk>_rules.txtpb`, whose message is in
 `ic/ledare/pdk/rules.proto`, and which its test alone reads, as text,
 because the index is another kind of thing than a sign-off answer.**
@@ -529,7 +535,7 @@ still fails the row.
   message beside `left_out`, with no `answer`, so that the hazards'
   readers pass it by (hazards.py), as the coordinator first suggested.
   It would keep a PDK's sign-off answers and its rules in one file,
-  which the recommendation weighs against what the index is. The
+  which the decision weighs against what the index is. The
   sign-off
   file's compile, `binary_proto` (ic/ledare/pdk/binary_proto.bzl),
   would write `<pdk>_signoff.binpb` without `rules`, for the programs
@@ -554,8 +560,8 @@ still fails the row.
   reasoning of a decided entry, decisions/pdks_and_tools.md, "A sign-off
   answer is in a file that only its readers load, as a report is, ...",
   from a file that only its readers load to sources structured by what
-  they hold, from which a build step extracts each reader's part; if the
-  user takes this form, step 1 revises that entry so.
+  they hold, from which a build step extracts each reader's part. The
+  user decided the file of its own, so the entry stands.
 - **A table in markdown**, this proposal's or layout_coverage.md's, with
   a test that parses it: decisions.md, "Protobuf for Ledare's own data
   formats"; and layout_coverage.md is by technique, where 134 of the
@@ -706,18 +712,21 @@ section 5 gap shows.
   pointer to the index, an edit of a comment, which reruns the file's
   compile alone (!313). `left_out`'s three `matching` entries stay, as
   the sign-off table says them.
-- **estimates.md**: a row whose check or outcome rests on an estimate
-  that estimates.md decided says so, "Not yet: estimates.md, resistor
-  mismatch", until its step lands. A row whose gap estimates.md didn't
-  list, as DMF.4's contact coverage on gf180mcuD, names the estimate
-  that a later step would add in estimates.md's form (G20): the index is
-  where such gaps are found, and the estimates' file where their figures
-  live. A reader that Ledare lacks, as each transistor's nrs and nrd,
-  which the models read, is a proposal of its own, as estimates.md's
-  decision 10 decided for SA and SB, not a step here. 14.1.4.1's
-  guidelines on hot carriers, for which estimates.md found nothing to
-  base a number on, are "not possible" here with its reason, and a call
-  ([Decisions](#decisions), 8).
+- **estimates.md**: a row whose check or outcome rests on an estimate that
+  estimates.md decided says so, "Not yet: estimates.md's ...", until its
+  step lands, and then "Has", with the step's merge request: its steps 1a
+  to 6 landed after this inventory was first read (!319, !322, !323, !335,
+  !337, !341, !345), and the rows that rest on them say so. A row whose
+  gap estimates.md didn't list, as DMF.4's contact coverage on gf180mcuD,
+  names the estimate that a later step would add in estimates.md's form
+  (G20): the index is where such gaps are found, and the estimates' file
+  where their figures live. A reader that Ledare lacks, as each
+  transistor's nrs and nrd, which the models read, is a proposal of its
+  own, as estimates.md's decision 10 decided for SA and SB, not a step
+  here. 14.1.4.1's guidelines on hot carriers, for which estimates.md
+  found nothing to base a lifetime on, are G21's, rough figures of
+  Ledare's on the guidelines' own forms, as [Decisions](#decisions), 8
+  decided; a drift model stays unchecked.
 - **layout_coverage.md** is organised by technique. A row's technique
   part names layout_coverage.md's technique where it has one (Guard
   rings, Dummies, ...), and step 1 adds to that technique's "Checks and
@@ -735,7 +744,7 @@ section 5 gap shows.
 - **signoff.md's decision 15**: CO.6iii, Vn.3iii and Vn.4iii are held on
   matched devices alone, now with their first via1s (!317). The index
   answers them so, other nets' cuts "not possible" while the decision
-  stands, puts the broader reading to the user as a call
+  stands, takes the broader reading up as one later step, G9
   ([Decisions](#decisions), 4), and reads TCONOVLP on sky130A as the
   decision reads CO.6iii.
 - **signoff.md's decision 5**: a guideline with a figure fails like a
@@ -765,16 +774,23 @@ section 5 gap shows.
   proposal of its own. The index answers the outcomes that wait for
   one so (nrs and nrd, SA and SB, the extracted wires' variation, a
   resistor body's coupling), and builds none of them as a step.
-- **decisions/verification.md, "The redundant cuts hold each connection
-  by one cut where the shapes that it lands on have room for two"**, and
-  the 7 single cuts beside a track's end that !317 left: the index
-  answers 7.12's note 2 and 7.14's note 3 as that entry reads them, and
-  the 7 as G8's.
+- **decisions/verification.md, "The redundant cuts hold every
+  connection to two cuts: ..."**, as !325 revised it after this
+  inventory was first read: a connection by one cut breaks the rule,
+  and on a net, or at a via, that the block states keeps single cuts it
+  is a shortfall that the block accepts, which the sign-off table rates
+  Not OK. The index answers 7.12's note 2, 7.14's note 3, DMF.3a,
+  DMF.3b, 5.3 item 8 and x.18 as that entry reads them; G8, the stricter
+  reading, is what !325 built.
 
 ## The inventory
 
 Every row as of 2026-10-31, at main 5e67809e, from the sources pinned
-below. A part's cell is one of:
+below, and those that the merges since changed as of 2026-11-02, at main
+1acf9994: estimates.md's steps 1a to 6 (!319, !322, !323, !335, !337,
+!341, !345), the redundant cuts (!325, !332) and the same metal (!320,
+!324); and POLYRCD's check, whose first reading named rules that no deck
+codes. A part's cell is one of:
 
 - **All**, of an intent alone: the rule holds every device or shape of
   its kind, or its condition is one that a check measures, so that no
@@ -836,6 +852,7 @@ The sources, as read:
 | Vn.3iii | Metal*n* over a via by 0.12 µm on every side "for minimum Vian resistance variation" (guideline, 7.14) | Has: groups, every via1 on the Metal1 that joins a matched device's contacts (!317). Other via1s, Via2 to Via4: No, as CO.6iii's other nets | Has: the lowering draws those via1s' pads at 0.12 µm (decisions/authored_routing.md, "A matched device's first vias, ..."). Others: as the intent | Has: `matched_cuts`, on those via1s. Others: as the intent | Not yet: as CO.6iii |
 | Vn.4iii | Metal*n+1* over a via by 0.12 µm on every side, as Vn.3iii (7.14) | As Vn.3iii | As Vn.3iii | As Vn.3iii | Not yet: as CO.6iii |
 | HRES.11 | "Maximum current density of Poly2 resistor (mA/um)": 1 (10.3) | All | Has: a resistor's width and number of strips are its parameters | Has: `resistor_currents`, at the DC states. A transient's: No, the manual doesn't say whether its figure is an average, an RMS or a peak (decisions/verification.md, "The resistor current check") | Has: the pool's DC currents |
+| PRES.8 | "Maximum current density of Poly2 resistor (mA/um)": 1 (10.1), of the P+ poly resistor, which `poly_p` draws (ppolyf_u, estimates.md's step 6, !335) | All | Has: as HRES.11 | Has: `resistor_currents`, at the DC states. A transient's: No, as HRES.11 | Has: the pool's DC currents |
 | G.MIMTM | "There cannot be any sensitive matching analog circuitry underneath MIM" (guideline, 10.4.2, option B, gf180mcuD's) | Has: groups from moderate up (`NoMimAbove`) | Has: the block's placement; no rule of placement keeps a MIM off a group's gates, and the check finds one there | Has: the matching test's "no MIM above", on transistor groups. Resistor and capacitor groups: G5 | Has in part: the extraction gives the plates' coupling to the nets below; the guideline gives no other cause |
 | MIMTM.12 | "For MIM need to identify its' length and width, use MIM_L_MK to mark MIM capacitor's length"; drm_16: "Commented (not coded by default). Caught by LVS" (10.4.2) | All | G18: the descriptor's layout has no MIM_L_MK | Has: LVS, which compares each capacitor's size as Magic extracts it from its plates | Has: the MIM's model at its drawn size |
 | LU.7 | "Maximize the number of contacts in the substrate and well taps", more than 3 % of the channel area (guideline, 14.3.1) | All | Has: tap rows, whose strips hold as many cuts as fit (decisions/rows.md). "Maximize": G17 | Has: `tap_contacts`, per region (decision 14) | No: latch-up, as the legend's |
@@ -858,13 +875,12 @@ The rows that name a section:
 |---|---|---|
 | DN.Note1 | Both 3.3 and 6 V transistors are not allowed in the same DNWELL | Doesn't apply: the descriptor's layout has no DNWELL |
 | LPW.4 | An LVPWELL resistor covered by RES_MK | Doesn't apply: no LVPWELL, and no resistor class of it |
-| NW.7 | An n-well resistor covered by RES_MK | Doesn't apply: no resistor class of n-well; `poly_high` is the only resistor class |
+| NW.7 | An n-well resistor covered by RES_MK | Doesn't apply: no resistor class of n-well; the resistor classes, `poly_high` and `poly_p`, are of poly |
 | DF.1b | "Width with low sheet resistivity (guideline)", a COMP resistor, 0.3 µm | Doesn't apply: no resistor class of COMP |
 | DF.15a | NCOMP inside DNWELL and Dualgate only on 6 V VDD | Doesn't apply: no DNWELL, no Dualgate |
 | DF.15b | NCOMP inside DNWELL outside Dualgate only on 3.3 V VDD | Doesn't apply: no DNWELL |
 | DV.4 | "Circuits covered by Dualgate layer will have 6V gate oxide for 6V operation" | Doesn't apply: a definition, and the descriptor's layout has no Dualgate, so no block draws a 5 or 6 V device (the `thick_oxide` class has no layout; no block in ic/blocks names it) |
 | Vn.5 | "Vian stack over contact is permitted (allowable rules)" | Doesn't apply: it permits, and asks nothing of a layout |
-| PRES.8 | Maximum current density of the P+ poly resistor | Doesn't apply: no PRES class; `poly_high` is the HRES resistor, ppolyf_u_1k, held by HRES.11 |
 | LRES.8 | Maximum current density of the N+ poly resistor | Doesn't apply: no LRES class |
 | MIM.12 | MIM_L_MK, option A | Doesn't apply: option A's; gf180mcuD draws option B ("The MIMTM rules (option B on five metals: Metal4 and FuseTop ...)", the descriptor), whose MIMTM.12 has its row |
 | G.MIM | "There cannot be any sensitive matching analog circuitry underneath MIM", option A | Doesn't apply: option A's. G.MIMTM, option B's, says the same and has its row; the matching test's "no MIM above" cites both (matching.py) |
@@ -897,7 +913,7 @@ is always better to follow certain good practices of layout".
 | SH.9 | No resistor heads shared between strips of different widths, or contacted by one contact: "Fill whole width of resistor by contacts" (in images/sh9.png alone) | All | Has: each strip has heads of its own, contacted across its width, "one slot, or as many squares as fit" (passives.py) | G14 | Has: the models' heads (`heads_in_model`) |
 | DMF.1 | Bus routing: 45° corners better than 90° | All | No: Ledare draws rectangles alone | No: as the technique: no route can turn otherwise, so no choice of a block's, or of a search's, moves it | No: yield |
 | DFM.2 | Several lines: "Avoid minimum line width and space if there is a space" | All | Has in part: a picture's `width` and `spacing` statements. Elsewhere: G13 | G13: a figure of Ledare's from 5.3 item 2's 10 % (another section's figure of the same PDK), where a measure of room of Ledare's finds room beside a run | Has: the extraction's resistance and coupling |
-| DMF.3a, DMF.3b | "Multiple contacts and via better than the single one" | All | Has: the lowering fills as many cuts as fit at a contact's via (!310), and a tap's strips (decisions/rows.md). The 7 single cuts beside a track's end: G8 | Has: `redundant_cuts`. A stricter reading: G8 | Has: the electromigration check, per cut. Opens: No, yield |
+| DMF.3a, DMF.3b | "Multiple contacts and via better than the single one" | All | Has: the lowering fills as many cuts as fit at a contact's via (!310), and a tap's strips (decisions/rows.md), and two cuts at every other via where its solve finds room (!325). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, !325, !332) | Has: `redundant_cuts`, every connection two cuts, a block's stated single cuts each Not OK (!325) | Has: the electromigration check, per cut. Opens: No, yield |
 | DMF.4 | Source and drain contacts: a column across the region is best, corner contacts the worst | All | Has: a column of contacts in every source and drain region (mos.py) | G20: an estimate of Ledare's for gf180mcuD's `contact_coverage` in DMF.4's own form, from CO.2a's contact space ([Decisions](#decisions), 7) | Not yet: each transistor's source and drain squares, nrs and nrd, which the models' cards read with their rsh (7 Ω a square on gf180mcuD's) and Ledare's netlists don't give, a proposal of its own, as SA and SB are (estimates.md, decision 10) |
 | DMF.5 | Poly contacts and vias on a pad wider than their line | All | Has: the rows' heads are poly pads wider than the gates, with an m1 pad; the lowering's vias stand on pads | G14: a cut's pad wider than the line that reaches it by the cut's enclosure on each side, the PDK's own figure, Ledare's reading of "wider" | No: yield |
 | DMF.6 | A gate's end cap longer than the least (Y2 > Y1) | All | G13: the rows draw PL.4's least, 0.22 µm (the descriptor's poly-over-diffusion extension) | G13: Y2 over Y1 by a figure of Ledare's, from 5.3 item 2's 10 % (another section's figure of the same PDK) | No: lithography, the line end's shortening, as the legend's |
@@ -918,7 +934,7 @@ is always better to follow certain good practices of layout".
 | 5.3 item 5 | "Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules" | All | Has: a MOSFET as a capacitor is a block's choice; no class of MOS capacitor (layout_coverage.md, "MOS capacitors and varactors") | G19: a MOSFET wired as a capacitor, its drain, source and body on one net, above a gate area of Ledare's. Antenna: Has, the deck (`antenna`) | No: yield, as the legend's, the oxide's random defects |
 | 5.3 item 6 | "Avoid long parallel routing of intra-layer metal lines" | Has: `Sensitive` and `Aggressor` (intents.md) | Has: pictures' spacing and shields | Has in part: `Spec.coupling`'s limits, from extraction, which hold the coupling that the rule is for; of length itself, none | Has: the extracted coupling, in the spec after layout |
 | 5.3 item 7 | "Use top-metal as power supply, ground, and bus signal and global interconnect" | Has in part: the ports' `supply` and `ground` roles, which the schematic states; the top metal's use is mostly the chip's, whose wiring is global | Has: pictures choose each run's layer | Has in part: what the rule is for, the drops and electromigration, from extraction | Has: the extraction's resistance, the drops and the electromigration check |
-| 5.3 item 8 | "Use as many redundant contacts and vias as possible" | All | Has: as DMF.3a. The rest: G8 | Has: `redundant_cuts` and the electromigration check | Has: the electromigration check per cut; opens: No, yield |
+| 5.3 item 8 | "Use as many redundant contacts and vias as possible" | All | Has: as DMF.3a | Has: `redundant_cuts` and the electromigration check | Has: the electromigration check per cut; opens: No, yield |
 | 5.3 item 9 | Dummy poly and metal fill by the designer where densities are below the minimums | | | | The chip's: fill and density, which `decks=all,-density` leaves out (`left_out`) |
 | 5.3 item 10 | Labels and logos obey the design rules | | | | Doesn't apply: no block draws a logo; a cell's labels are its pins' text |
 
@@ -926,19 +942,19 @@ is always better to follow certain good practices of layout".
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
-| 5.4 item 1 | "For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules" | All | Has: the descriptor's HRES rules draw `poly_high` (passives.py) | Has: the deck's HRES rules | Has: the resistor's model |
+| 5.4 item 1 | "For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules" | All | Has: the descriptor's HRES and PRES rules draw `poly_high` and `poly_p` (passives.py) | Has: the deck's HRES and PRES rules | Has: the resistor's model |
 | 5.4 item 2 | "Use small Nplus/Psub diode ... to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID", polarity reverse in normal operation | All | G15: no diode class (layout_coverage.md, "Diodes"); authored routing can take a gate's wire up a layer (layout_coverage.md, "Antenna protection") | Has: the deck's antenna rules, ANT.14 and ANT.15 for a MIM's top plate (`antenna`) | No: plasma damage, as the legend's |
-| 5.4 item 3 | "Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)" | Has: groups at precise | Has in part: `clear` rows and placement. Resistors, capacitors, poly and diffusion: G4 | Has: the matching test's "no unrelated metal", over transistor groups' gates, at most 1 %, a tolerance of Ledare's own. Poly, diffusion, what lies under them, resistor and capacitor groups: G4 | Has in part: the extraction's coupling; stress and passivation aren't modelled |
-| 5.4 item 4 | "For better resistor accuracy, it is better to use wider and longer resistors" | Has: groups | Has: a resistor's width, length and strips are parameters | Has in part: a spec's Monte Carlo limits, where a block's spec states them, which price a resistor's area by its spread, on sky130A today. gf180mcuD: Not yet, as the outcome | sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Not yet, estimates.md's resistor mismatch (decided, not built) |
-| 5.4 item 5 | For matching, "refer to the device mismatch guidelines in the design rule document and the device characterization report" | Has: groups | Has: the rows of 10.6.2 below | Has: the matching test | Has: Monte Carlo from the models, and gf180mcuD's MIM by Ledare's reading of GF's matching figure (the descriptor; estimates.md, "The principle, restated"). gf180mcuD's resistors: Not yet, as item 4 |
+| 5.4 item 3 | "Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)" | Has: groups at precise | Has in part: `clear` rows and placement, and `same_metal(..., coverage="none")`, which the lowering's solve holds, keeping all metal off a transistor group's gates (!320). Resistors, capacitors, poly and diffusion: G4 | Has: the matching test's "no unrelated metal", over transistor groups' gates, at most 1 %, a tolerance of Ledare's own. Poly, diffusion, what lies under them, resistor and capacitor groups: G4 | Has in part: the extraction's coupling; stress and passivation aren't modelled |
+| 5.4 item 4 | "For better resistor accuracy, it is better to use wider and longer resistors" | Has: groups | Has: a resistor's width, length and strips are parameters | Has in part: a spec's Monte Carlo limits, where a block's spec states them, which price a resistor's area by its spread, the voltage divider's ratio on both PDKs among them (estimates.md's step 2, !323) | sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare's estimate (estimates.md's step 1a, !319) and `poly_p` by GF's own figure (its step 6, !335) |
+| 5.4 item 5 | For matching, "refer to the device mismatch guidelines in the design rule document and the device characterization report" | Has: groups | Has: the rows of 10.6.2 below | Has: the matching test | Has: Monte Carlo from the models, and gf180mcuD's MIM by Ledare's reading of GF's matching figure (the descriptor; estimates.md, "The principle, restated"). gf180mcuD's resistors: as item 4 |
 
 #### 7 and 8: notes on the rule pages
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
 | 7.7 note 2 | Dummy poly2 fill: "customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated", and "Customer need to separate circuit Metal1 and Metal2 from dummy metal", by 4.1's datatypes (4.1 note 4) | G16 | G16: `exclude_fill` draws NDMY, the dummy COMP exclusion; the descriptor's layout has no PMNDMY, which excludes dummy poly and metal. Circuit metal: Has, a block draws its metal in the descriptor's drawing datatypes, never a dummy's | G16: PMNDMY over the areas that a block states sensitive, the statement being the mark that the note asks the customer for | No: the chip's fill, as the legend's |
-| 7.12 note 2 | "For better yield and reliability try to avoid single contacts on any layer" | All | Has: as DMF.3a | Has: `redundant_cuts`, a second cut where it fits (decision 19). Stricter: G8 | Has: the electromigration check per cut; opens: No, yield |
-| 7.14 note 3 | "For better yield and reliability try to avoid single vias on any layer (put multiple)" | All | Has: as DMF.3a. The 7 single via1s beside a track's end: G8 | Has: as 7.12 note 2 | As 7.12 note 2 |
+| 7.12 note 2 | "For better yield and reliability try to avoid single contacts on any layer" | All | Has: as DMF.3a | Has: `redundant_cuts`, as DMF.3a's (decision 19) | Has: the electromigration check per cut; opens: No, yield |
+| 7.14 note 3 | "For better yield and reliability try to avoid single vias on any layer (put multiple)" | All | Has: as DMF.3a | Has: as 7.12 note 2 | As 7.12 note 2 |
 | 8.0 notes | Repairs of an antenna: a diode on the gate's net, or a jump to an upper metal near the gate | All | Has in part: authored routing can jump a gate's wire up a layer. A diode: G15 | Has: the deck's antenna rules (`antenna`) | No: plasma damage, as the legend's |
 
 #### 10: analog devices and matched pairs
@@ -961,12 +977,12 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | MP.2b | Avoid 1 finger against n, and one finger of n against the rest | Has: groups | Has: as MP.2a | Has: "unit devices" (minimal). Passives: G5 | Has: Monte Carlo |
 | MP.3 | "As close as possible to each other" | Has: groups | Has: adjacent places, rows and frames | Has: "distance" (minimal, within 20 µm) and "compactness" (precise), tolerances of Ledare's own, as MP.3 states none. Passives: G5 | Has: gradients, on transistors' fingers |
 | MP.4 | "Preferably surrounded by one row of identical dummy devices" | Has: groups | Has: `row(..., dummies=n)`. Resistors and capacitors: real schematic dummies only (layout_coverage.md, "Dummy resistors") | Has: "dummies" (moderate). Passives: G5 | Not yet: their stress, as MP.5. Their etch: No, lithography, which nothing gives a basis to model (estimates.md, "What it leaves out") |
-| MP.5 | "Identical surrounding around it", as an n-well beside one and a tap beside the other | Has: groups | Has: rows and frames | Has: "same diffusion lengths" and "same metal" (moderate), "same well edges" (precise), to tolerances of Ledare's own. Passives: G5 | Not yet: the diffusion's stress, each finger's SA and SB in the netlists, a proposal of its own (estimates.md, decision 10), with gf180mcuD's coefficients Ledare's estimate and sky130A's the PDK's own. Well proximity: No, nothing confirmed to base a number on (estimates.md) |
+| MP.5 | "Identical surrounding around it", as an n-well beside one and a tap beside the other | Has: groups | Has: rows and frames; the same metal by `same_metal`, which the lowering's solve holds, none over a group's gates or each member's share alike (!320, !324) | Has: "same diffusion lengths" and "same metal" (moderate), "same well edges" (precise), to tolerances of Ledare's own. Passives: G5 | Not yet: the diffusion's stress, each finger's SA and SB in the netlists, a proposal of its own (estimates.md, decision 10), with gf180mcuD's coefficients Ledare's estimate and sky130A's the PDK's own. Well proximity: No, nothing confirmed to base a number on (estimates.md) |
 | MP.6 | "Metal connection width and lengths to each identical node of the matched pair shall be similar" | Has: groups; `ParasiticSymmetry` and a group's drops | Has: pictures reflect wiring | Has in part: the symmetry test's mirrored parasitics, drops and coupling, where declared, to tolerances of Ledare's own (`left_out`). Widths and lengths: G10. Passives: G5 | Has: the extraction. Its variation: Not yet, estimates.md's wire mismatch (its decision 10) |
 | MP.7 | "Shall run in parallel and not in perpendicular or anti Parallel" | Has: groups | Has: one gate direction in the rows. Current direction as a placement choice: G11 (layout_coverage.md, "Same current direction": no) | Has: "gate direction" (minimal) and "current direction" (moderate), tolerances of Ledare's own. Passives: G5 | No: lithography, the source and drain's asymmetry, as the legend's |
 | MP.8 | "Use cross-coupled or interleave kind of layout" | Has: groups | Has: the native rows' orders (ABBA, ABAB, quads) | Has: "interdigitation" (moderate) and "common centroid" (precise), tolerances of Ledare's own. Passives: G5 | Has: gradients |
 | MP.9 | "Do not use smallest design rule lines and widths", L and W "2 or 3X" the least | Has: groups from moderate up (`NonMinimumSize`) | Has: the schematic's sizes | Has: "non-minimum size", twice the least (decision 20). Passives: G5 | Has in part: Monte Carlo's area scaling; the edges' variation beyond it isn't modelled |
-| MP.10 | No unrelated conductors, "metal, poly or salicided diffusion", over or under them | Has: groups at precise | Has in part: `clear` rows | Has in part: "no unrelated metal" (precise), other nets' metal over the gates at most 1 %, a tolerance of Ledare's own (`left_out`). Poly, diffusion, what lies under: G4. Passives: G4 | Has in part: the extraction's coupling; stress and passivation aren't modelled |
+| MP.10 | No unrelated conductors, "metal, poly or salicided diffusion", over or under them | Has: groups at precise | Has in part: `clear` rows, and `same_metal(..., coverage="none")`, as 5.4 item 3's | Has in part: "no unrelated metal" (precise), other nets' metal over the gates at most 1 %, a tolerance of Ledare's own (`left_out`). Poly, diffusion, what lies under: G4. Passives: G4 | Has in part: the extraction's coupling; stress and passivation aren't modelled |
 | MP.11 | "Shall not be separated by unrelated devices in between" | Has: groups | Has: rows and frames | Has: "compactness" (precise), a tolerance of Ledare's own. Passives: G5 | Has: gradients |
 | MP.12 | "Identical DC bias at all identical device nodes" | Has: groups that ask for drops | Has: the schematic | Has: the symmetry test's same drops, at the typical DC state. Passives: G5 | Has: the spec's DC states |
 | MP.13 | "Same well (either both Nwell or both Pwell) underneath" | Has: groups | Has: one polarity per group | Has: the validation's one polarity. Passives: G5 | Has: the models' bodies, as drawn |
@@ -985,18 +1001,18 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | 14.1.1 | A design range of −40 to 125 °C; below 0 °C, hot carriers per R-QR-MI-008 | Has: the use's lifetime (`ledare.Lifetime`) and the spec's conditions | Has: sizes | Has: the electromigration check fails a use hotter than its columns. Below 0 °C: No, R-QR-MI-008 isn't published (`aging`) | Has: simulation at the conditions' temperatures. Hot carriers: No, the models don't age |
 | 14.1.2 | "Power supply voltage must satisfy both the hot carrier constraints on the drain voltage as well as the gate-oxide integrity constraints on the gate voltage", within 10 % over nominal (Vddmax), 3.3 V for LV and 5 V or 6 V for HV devices; "Similarly high voltage case drain and gate voltages shall not exceed more that 10%" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, the use's highest supply against each class | Has: the DC states and activities that `voltages` reads |
 | 14.1.4.1, opening | "Power supply voltage must be controlled to within 10% over Vdd (Vddmax)", and "In case of multiple power supplies on same chip, special attention must be paid to FETs connected to higher power supply so that voltage across them does not exceed Vddmax for any significant amount of time" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, every time point of the activities against each class's DC maximum (decision 7), the strictest reading of "any significant amount of time" | Has: the DC states and activities that `voltages` reads |
-| 14.1.4.1 a | "Use minimum-channel FETs only when necessary" | All; a block declines or overrides G21's figure, with why, where the least length is necessary | Has: L is a parameter | No, as estimates.md decided: aging has nothing to base a number on, and "necessary" would need one. A rough figure of Ledare's on the guideline's own form: [Decisions](#decisions), 8 (G21) | No: aging, as the legend's |
-| 14.1.4.1 b | Longer than minimum channel FETs "For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage" | G21: the block's statement of the devices whose linear-region drive current or transconductance is critical, the guideline's own condition | Has: as a | No: as a | No: as a |
+| 14.1.4.1 a | "Use minimum-channel FETs only when necessary" | All; a block declines or overrides G21's figure, with why, where the least length is necessary | Has: L is a parameter | G21: a rough figure of Ledare's on the guideline's own form, a device at the least length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum ([Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on | No: aging, as the legend's |
+| 14.1.4.1 b | Longer than minimum channel FETs "For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage" | G21: the block's statement of the devices whose linear-region drive current or transconductance is critical, the guideline's own condition | Has: as a | G21: as a, of the devices that the block states | No: as a |
 | 14.1.4.1 c | Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles "for voltages over Vddmax"; "In the event of high fanout (>10), speed-critical circuits should preferably be partitioned" | G12: the block's statement of its speed-critical nets, the guideline's own condition | Has: sizes and topology | Has: `voltages` holds every time of the activities to the DC maximum (decision 7). Fanout above 10: G12 | No: as a |
 | 14.1.4.1 d | "Minimize switching time and current in the circuits" | Has: the spec's power limits | Has: sizes | Has in part: the spec's power and energy limits, where a block's spec states them | Has: the spec's energy and power measurements |
-| 14.1.4.1 e | "Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode" | All: every NMOS in bi-directional mode, which the activities' currents show | Has: as a | No: as a | No: as a |
+| 14.1.4.1 e | "Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode" | All: every NMOS in bi-directional mode, which the activities' currents show | Has: as a | G21: an NMOS at the least length whose drain current reverses | No: as a |
 | 14.1.4.2, DC | The gate-node voltage at most 3.63 V, 6.5 or 6 V for thick gates | All | Has: sizes and bias | Has: `voltages`, \|V_GS\|, \|V_GD\| and \|V_GB\| | Has: the DC states and activities |
 | 14.1.4.2, duty cycle | Excursions above the DC maximum allowed at a duty cycle that "will depend upon TDDB lifetime" | All | Has: as DC | No: held at the DC maximum instead, the strictest reading, which an estimate of the duty cycle would loosen (estimates.md, "An estimate loosens no figure that Ledare holds") | No: aging, as the legend's |
 | 14.2 | Electromigration: Tables 14.3 and 14.4, at 85, 110 and 125 °C | All | Has: `width` and via arrays | Has: `electromigration`, the descriptor's columns | Has: the pool's currents |
-| 14.3 | "If circuit situations are such that it expects certain device source/drain junctions to be forward biased under any circuit operation situations then those diffusions must be marked by the “Latchup_MK” layer with zero overlap to that diffusion and follow the I/O latchup rules" (14.3); 14.3.2's examples include "(b) Nodes that experience significant over voltage with respect to Vdd or under voltage with respect to Vss" | G7: the block's statement of the diffusions that its circuit may forward-bias | G6 and G7: the mark G7's, on the stated diffusions, and the I/O rules' guard rings G6's (IO.1); the descriptor's layout has no Latchup_MK | At DC: Has, `well_bias` keeps every body on an extreme supply. The statement: G7, against the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD (decided, not built), as the manual gives no figure | Has: the activities' junction voltages, which `voltages` reads |
+| 14.3 | "If circuit situations are such that it expects certain device source/drain junctions to be forward biased under any circuit operation situations then those diffusions must be marked by the “Latchup_MK” layer with zero overlap to that diffusion and follow the I/O latchup rules" (14.3); 14.3.2's examples include "(b) Nodes that experience significant over voltage with respect to Vdd or under voltage with respect to Vss" | G7: the block's statement of the diffusions that its circuit may forward-bias | G6 and G7: the mark G7's, on the stated diffusions, and the I/O rules' guard rings G6's (IO.1); the descriptor's layout has no Latchup_MK | At DC: Has, `well_bias` keeps every body on an extreme supply. In the activities: Has, `voltages` holds each MOSFET junction's forward bias to Ledare's estimate on gf180mcuD, as the manual gives no figure (estimates.md's step 4, !341). The statement: G7, against the junctions that the voltage check finds forward-biased | Has: the activities' junction voltages, which `voltages` reads |
 | LU.3 | Psub tap to NCOMP outside n-wells: 15, 30 or 50 µm by the space y to an n-well | All | Has: tap rows, which the rows keep within it (`Tech.tap_distance`) | Has: `tap_distance` | No: latch-up, as the legend's |
 | LU.4 | N-well tap to PCOMP in the n-well, by y as LU.3 | All | Has: as LU.3 | Has: `tap_distance` | No: as LU.3 |
-| 14.3.3 | "Diode under dc forward bias should be avoided as a circuit component"; if used, marked by Latchup_MK and "surrounded by N+/Nwell guard rings and optionally by P+ guard rings. Such rules need to be followed if significant over voltage and under voltage conditions exist in any diffusion in the core" | G7: as 14.3; a diode as a circuit component is the schematic's | G6 and G7: the rings G6's, the mark G7's; no diode class (layout_coverage.md, "Diodes") | At DC: Has, `well_bias`. The statement: G7, as 14.3 | Has: as 14.3 |
+| 14.3.3 | "Diode under dc forward bias should be avoided as a circuit component"; if used, marked by Latchup_MK and "surrounded by N+/Nwell guard rings and optionally by P+ guard rings. Such rules need to be followed if significant over voltage and under voltage conditions exist in any diffusion in the core" | G7: as 14.3; a diode as a circuit component is the schematic's | G6 and G7: the rings G6's, the mark G7's; no diode class (layout_coverage.md, "Diodes") | At DC and in the activities: Has, as 14.3. The statement: G7, as 14.3 | Has: as 14.3 |
 | 14.3.4 item 3 | "Use butted source and substrate contacts as much as possible", else the least distance between source and tap | G3 | G3 | G3 | No: latch-up, as the legend's |
 | 14.3.4 item 4 | "Maximize the number of contacts and metal width in all guard rings" | All | G6. Tap rows' contacts: Has, as LU.7 | G6 | No: as item 3 |
 | 14.3.4 item 5 | "Widen the widths of guard rings if found emptier space after the complete block layout" | All | G6 | G6 | No: as item 3 |
@@ -1064,7 +1080,7 @@ Frame only", the chip's; P, AL, DNF and EXEMPT.
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
-| x.4 | "Electrical DR cover layout guidelines for electromigration" | All | Has: `width` and via arrays | Has: `electromigration`, the standard cells' tech LEF's limits at 90 °C, SkyWater giving none (sky130A.txtpb) | Has: the pool's currents |
+| x.4 | "Electrical DR cover layout guidelines for electromigration" | All | Has: `width` and via arrays | Has: `electromigration`, the standard cells' tech LEF's limits at 90 °C, SkyWater giving none (sky130A.txtpb), and Ledare's estimates above 90 °C and of licon (estimates.md's step 5, !345) | Has: the pool's currents |
 | licon.12 | "Max SD width without licon": 5.7 µm | All | Has: a column of contacts in every source and drain region | Has: `contact_coverage` | Not yet: as DMF.4, at sky130A's rsh of 1.0 Ω a square (nfet_01v8), and as SkyWater's extraction rules ask (rcx, SR.diff.2) |
 | li.2 | "Max ratio of length to width of LI without licon or mcon": 10 | All | Has: the rows' and the lowering's li | Has: `contact_coverage` | Has: the extraction's li resistance |
 
@@ -1097,7 +1113,7 @@ The NC rules that don't apply:
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
-| x.18 | "Use redundant mcon, via, via2, via3 and via4" | All | Has: the tap strips hold as many cuts as fit, and the lowering's arrays | Has: `redundant_cuts`. A stricter reading: G8 | Has: the electromigration check per cut; opens: No, yield |
+| x.18 | "Use redundant mcon, via, via2, via3 and via4" | All | Has: the tap strips hold as many cuts as fit, and the lowering's arrays and second cuts, as GF180MCU's DMF.3a | Has: `redundant_cuts`, as GF180MCU's DMF.3a | Has: the electromigration check per cut; opens: No, yield |
 | m2.3c | "Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B =< 0.032, outside areaid:sc", 0.145 µm | All | Has: every shape has a net | G24: Table C3's floating_met2 ("met*.dg not connected to diffusion or tap" through the metals above and below), AR_met2_A and AR_met2_B over a cell's nets, holding 0.145 µm; met2NotConnVia, which Table C3 doesn't define, by a reading of Ledare's, named so | No: yield, as the legend's |
 
 | Rule | What it asks | Answer |
@@ -1111,15 +1127,15 @@ The NC rules that don't apply:
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
 | hvnwell, its note | "All nwell connected to voltages greater than 1.8V must be enclosed by hvi" (periphery-rules.rst, the function line of the `(hvnwell.-)` table) | All | Not yet: the descriptor's layout has no `hvi`, which pdks_and_tools.md declines to add until a block uses a 5 V device ("A PDK's high-voltage wells' rule is ..."), so a well above 1.8 V falls short | Has: `high_voltage_wells`, at the nominal supply | Has: the DC states and activities' well voltages |
-| Device details, operating ranges | Each device's "Operating Voltages where SPICE models are valid" (nfet_01v8) or "Operating ranges where SPICE models are valid" (res_high): nfet_01v8's V_DS and V_GS 0 to 1.95 V, V_BS +0.3 to −1.95 V; cap_mim 0 to 5.0 V; res_high_po 0 to 5.0 V | All | Has: sizes and bias | Has: `voltages`, as `MODEL_VALIDITY` (decisions 3 and 11). \|V_GB\|, which the ranges don't give: Not yet, estimates.md's estimate (decided, not built) | Has: the DC states and activities |
+| Device details, operating ranges | Each device's "Operating Voltages where SPICE models are valid" (nfet_01v8) or "Operating ranges where SPICE models are valid" (res_high): nfet_01v8's V_DS and V_GS 0 to 1.95 V, V_BS +0.3 to −1.95 V; cap_mim 0 to 5.0 V; res_high_po 0 to 5.0 V | All | Has: sizes and bias | Has: `voltages`, as `MODEL_VALIDITY` (decisions 3 and 11). \|V_GB\|, which the ranges don't give: Has, against Ledare's estimate (estimates.md's step 3, !337) | Has: the DC states and activities |
 | res_high_po, current | "Currents up to 500 µA/µm of width" | All | Has: width and strips | Has: `resistor_currents`, DC | Has: the pool's DC currents |
 | res_high_po, preferred use | "(preferred use ≤ 100 µA/µm)" | All | Has: width and strips | Has: `preferred_resistor_currents`, DC | Has: as above |
 | res_high_po, fixed widths | "The fixed-width resistors may only be used in the above configurations" | All | Has: `poly_high` is res_high_po_0p35 at its fixed 0.35 µm (`fixed_width_nm`) | Has: LVS: Magic extracts a strip as res_high_po_0p35 only between 0.34 and 0.36 µm wide (sky130A.tech), and another width as another device | Has: its model |
 | rcx.rst | "Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided": the periphery rules' rpm.1b to rpm.1f name res_high_po's five widths so | All: every res_high_po, sky130A's only resistor class, matched or not | G4: placement and routing that keep other nets' conductors off every res_high_po body | G4: no other net's conductor over or under a res_high_po body | Not yet: neither extraction models it. The same page says that the coupling "is not included in layout RCX", and Magic's tech file removes resistor types "from all parasitic capacitance calculations" (sky130A.tech, lines 5259 to 5262; its overlap rules use `allpolynonres`, which excludes xhrpoly), and suggests a model, hedged: "Technically, the capacitance probably should be split between the two terminals. Unsure of the correct model." (lines 5261 and 5262). That is a reader that Ledare lacks, a proposal of its own, as estimates.md's decision 10 decides of them. G4's check holds the guideline meanwhile |
 | TCONOVLP | "Minimum mcon overlap onto LI for reproducible contact resistance", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45) | Has: groups, matched devices' mcons, as decision 15 reads GF180MCU's CO.6iii ([Decisions](#decisions), 10). Others: No, as CO.6iii's other nets | G22: the rows draw li over mcon at ct.4's 0 (sky130A.txtpb), as sky130A's `matched_cuts` answer gives them no figure | G22: `matched_cuts` on sky130A, answered unchecked for a reason that this criterion contradicts (below) | Not yet: as CO.6iii |
-| POLYRCD, POLYRSPC | "Poly resistor width and spacing to reduce CD variation (um)", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below) | All: every res_high_po | Has in part: the width, as res_high_po's widths are rpm.1b to rpm.1f's, 0.35 µm and up. Spacing: G23, as the resistors draw strips at poly.2's 0.21 µm (sky130A.txtpb) | Has in part: the width, by the deck's rpm.1b to rpm.1f. Spacing: G23 | No: lithography, a strip's CD by its neighbours, as the legend's |
+| POLYRCD, POLYRSPC | "Poly resistor width and spacing to reduce CD variation (um)", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below) | All: every res_high_po | Has in part: the width, as res_high_po's widths are rpm.1b to rpm.1f's, 0.35 µm and up. Spacing: G23, as the resistors draw strips at poly.2's 0.21 µm (sky130A.txtpb) | Has in part: the width, by Magic's DRC, which holds every res_high_po strip to 0.35 µm at least ("P+ poly.1a", sky130A.tech), and by LVS, as res_high_po's fixed widths; neither deck codes rpm.1b to rpm.1f by name. Spacing: G23 | No: lithography, a strip's CD by its neighbours, as the legend's |
 | MiM_AR | "MiM Capacitor aspect ration", 20 (07-other.csv, line 35), the figure that capm.6, "Maximum Aspect Ratio (Length/Width)", leaves N/A | All | Has: a capacitor's width and length are a block's parameters | G25: a MIM's length over its width, and its width over its length, at most 20 | No: yield, as the legend's; the page gives no other cause |
-| known_issues | "Latchup and soft design rules", among the files for Mentor Calibre that the first publication lacks, of which "manually created files which provide similar functionality are available from SkyWater directly under NDA" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules | All | Has: tap rows, as for the tap distance | Not yet: estimates.md's estimates of `well_bias` and `tap_contacts`, GF180MCU's LU.9, LU.10 and LU.7 (decided, not built) | No: latch-up, as the legend's |
+| known_issues | "Latchup and soft design rules", among the files for Mentor Calibre that the first publication lacks, of which "manually created files which provide similar functionality are available from SkyWater directly under NDA" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules | All | Has: tap rows, as for the tap distance | Has: `well_bias` and `tap_contacts` against Ledare's estimates, GF180MCU's LU.9, LU.10 and LU.7 (estimates.md's step 3, !337) | No: latch-up, as the legend's |
 
 | Rule | What it asks | Answer |
 |---|---|---|
@@ -1161,8 +1177,8 @@ Two readings that the rows rest on:
   page asks 0.12 µm of li over mcon "for reproducible contact
   resistance" (TCONOVLP), SkyWater's counterpart of CO.6iii, and every
   sky130A layout draws 0. Step 1 changes no answer, so it leaves the
-  reason as it is, and its row says so; when the reason is corrected is
-  [Decisions](#decisions), 10.
+  reason as it is, and its row says so; G22 corrects the reason with the
+  answer, as [Decisions](#decisions), 10 decided.
 
 Read without rows, with why: the criteria page beyond the rows above,
 whose tables are process data (thicknesses, implant angles, junction
@@ -1186,37 +1202,38 @@ as 12, counts once.
 
 | | Rows | Four parts | Sections, by their rows | Don't apply | The chip's |
 |---|---|---|---|---|---|
-| GF180MCU, drm_16 | 54 | 13 | 3 | 16 | 22 |
+| GF180MCU, drm_16 | 54 | 14 | 3 | 15 | 22 |
 | GF180MCU, section 5 | 36 | 34 | 0 | 1 | 1 |
 | GF180MCU, sections 4 and 6 to 14 | 85 | 40 | 0 | 24 | 21 |
 | SKY130 | 66 | 17 | 0 | 28 | 21 |
-| All | 241 | 104 | 3 | 69 | 65 |
+| All | 241 | 105 | 3 | 68 | 65 |
 
-Of the 104 rows answered in four parts, by part, a part that is "Has"
+Of the 105 rows answered in four parts, by part, a part that is "Has"
 for some of what the rule holds and "G*n*" or "No" for the rest, as
 MP.10's check, counted as Has:
 
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
-| Intent | 63 | 31 | 0 | 10 |
-| Technique | | 84 | 1 | 19 |
-| Check | | 66 | 5 | 33 |
-| Outcome | | 47 | 46 | 11 |
+| Intent | 64 | 31 | 0 | 10 |
+| Technique | | 85 | 1 | 19 |
+| Check | | 68 | 2 | 35 |
+| Outcome | | 48 | 46 | 11 |
 
-Of the intents, 63 are All: no block states anything, and 31 rest on a
+Of the intents, 64 are All: no block states anything, and 31 rest on a
 block's statement, matched groups' above all.
 
 The outcome's 46 "not possible" are what Ledare has no model of, and
 what no source read gives a basis to model: mostly the legend's
 latch-up, yield, lithography, plasma damage and aging, and the chip's
-fill. Every one of them but five has a check, today or by a later step,
-which holds what simulation can't show. Of the five, the duty cycle of a
-gate's excursions is held at the DC maximum, the strictest reading, and
-a bus's 45° corners are no block's choice; so 14.1.4.1 a, b and e,
-longer channels than the least where hot carriers would age a device,
-are the rows that a search could exploit with nothing in Ledare to
-catch it, by taking the least channel wherever it buys speed or area
-([Decisions](#decisions), 8).
+fill. Every one of them but two has a check, today or by a later step,
+which holds what simulation can't show: the duty cycle of a gate's
+excursions, held at the DC maximum, the strictest reading, and a bus's
+45° corners, which are no block's choice, so that a search can exploit
+neither. 14.1.4.1 a, b and e, longer channels than the least where hot
+carriers would age a device, were the rows that a search could exploit
+with nothing in Ledare to catch it, by taking the least channel
+wherever it buys speed or area; G21 gives them rough figures of
+Ledare's ([Decisions](#decisions), 8).
 
 The outcome's 11 "not yet" each wait for a reader that Ledare lacks, a
 proposal of its own as estimates.md's decision 10 decides of them: five,
@@ -1243,9 +1260,9 @@ its report and sign-off line call the figure Ledare's
 | G4 | Unrelated conductors over and under matched devices: poly and salicided diffusion, and what lies under, for transistor groups; every conductor for resistor and capacitor groups; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models | Check (the matching test's, by its intents; rcx.rst's, on every res_high_po) | MP.10; 5.4 item 3; rcx.rst |
 | G5 | The matching test's rules for resistor and capacitor groups, which it names "not checked" today | Check | MP.1 to MP.13 for passives; G.MIMTM for passives |
 | G6 | Guard rings: a block's statement of the devices that a ring surrounds, a primitive of the rows that draws rings of taps around them, and a check of them | Intent, technique, check | DFM.9; 14.3; 14.3.3; 14.3.4 items 4 and 5 |
-| G7 | Forward-biased diffusions: a block's statement of the diffusions that its circuit may forward-bias; Latchup_MK, which the layout draws on them, with G6's rings around them; and a check that compares the statement with the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD. The layout draws by the statement, never by a simulation | Intent, technique, check | 14.3; 14.3.3 |
-| G8 | Single cuts: Metal2 past a track's end, so that the 7 single via1s beside matched first vias get a second (framework_feedback.md, "A filled cut's metal stops where the track ends"); and the redundant vias' stricter reading, every connection two cuts with a net's opt-out (signoff.md, queued) | Technique, check | 7.12 note 2; 7.14 note 3; DMF.3a; DMF.3b; 5.3 item 8; x.18 |
-| G9 | If the user takes [Decisions](#decisions), 4: the matched figure beyond a matched device's contacts and first via1s | Intent, technique, check | CO.6iii; Vn.3iii; Vn.4iii; 5.3 item 3 |
+| G7 | Forward-biased diffusions: a block's statement of the diffusions that its circuit may forward-bias; Latchup_MK, which the layout draws on them, with G6's rings around them; and a check that compares the statement with the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD, which the voltage check holds since its step 4 (!341). The layout draws by the statement, never by a simulation | Intent, technique, check | 14.3; 14.3.3 |
+| G8 | Built by !325, after this inventory was first read: every connection held to two cuts, the lowering placing a second where it finds room, single cuts only on the nets, or at the vias (!332), that a block states, with why, each Not OK in its sign-off table; framework_feedback.md's entry on the 7 single via1s beside matched first vias, "A filled cut's metal stops where the track ends", went with it | Technique, check | 7.12 note 2; 7.14 note 3; DMF.3a; DMF.3b; 5.3 item 8; x.18 |
+| G9 | As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s | Intent, technique, check | CO.6iii; Vn.3iii; Vn.4iii; 5.3 item 3 |
 | G10 | A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node | Check | MP.6 |
 | G11 | Current direction as a placement choice of the rows | Technique | MP.7 |
 | G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does | Intent, check | 14.1.4.1 c |
@@ -1256,8 +1273,8 @@ its report and sign-off line call the figure Ledare's
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, "A tap row draws one row of contacts") | Technique | LU.7 |
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS | Technique | MIMTM.12 |
 | G19 | A check of a MOSFET wired as a capacitor, its drain, source and body on one net, whose gate area is above a figure of Ledare's. No basis was found here; the step looks first, the antenna rules' gate areas being the nearest figures of the same PDK, and answers 5.3 item 5 "not possible" if it finds none | Check | 5.3 item 5 |
-| G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, after its step 3 builds the loading of a check's estimates: the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7) | Check | DMF.4; DFM.10 |
-| G21 | If the user takes [Decisions](#decisions), 8: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e) | Intent, check | 14.1.4.1 a, b and e |
+| G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7) | Check | DMF.4; DFM.10 |
+| G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e) | Intent, check | 14.1.4.1 a, b and e |
 | G22 | sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was | Technique, check | TCONOVLP |
 | G23 | res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it | Technique, check | POLYRCD, POLYRSPC |
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
@@ -1299,12 +1316,16 @@ the readers that Ledare lacks, which are proposals of their own
 
 ## Decisions
 
-Proposed, for the user. Each gives the recommendation first.
+The user decided every one on 2026-11-02, by taking each
+recommendation: "update the proposal's status to be decided, and mark
+the recommended decisions for the 'Decisions' section as the decided
+thing". Each keeps its options and facts, as the record of what was
+weighed.
 
 1. **Where the index lives.** Decided by the file structure that is
    more logical, as the user's guidance on 2026-10-31 has it, with
    reruns handled by extraction where they would weigh.
-   *Recommended:* a file per PDK of its own, `<pdk>_rules.txtpb`, its
+   *Decided:* a file per PDK of its own, `<pdk>_rules.txtpb`, its
    message in `rules.proto`, read by its test alone, with the steps in
    one file for both. The index is another kind of thing than a
    sign-off answer: rules by the PDK's IDs, from a list that the PDK
@@ -1334,7 +1355,7 @@ Proposed, for the user. Each gives the recommendation first.
      gf180mcuD_signoff.txtpb before it compiled the file);
    - a markdown table with a test that parses it (decisions.md's
      protobuf entry).
-2. **What the test reads.** *Recommended:* the manuals, pinned as Bazel
+2. **What the test reads.** *Decided:* the manuals, pinned as Bazel
    repositories, google/gf180mcu-pdk at a897aa30, the commit that the
    pinned PDK names, and google/skywater-pdk at 7198cf64, the commit
    read here; the pinned deck's comments; and the sweep's lines, each
@@ -1348,7 +1369,7 @@ Proposed, for the user. Each gives the recommendation first.
    manuals and the comments alone, with check 3 the only guard for
    prose; a list of IDs checked into the repository (what the index's
    author typed, so a missed rule stays missed).
-3. **Step 1's scope.** *Recommended:* as [A row](#a-row) draws it: the
+3. **Step 1's scope.** *Decided:* as [A row](#a-row) draws it: the
    rules that a PDK's sources say aren't checked, the guidelines,
    recommendations and criteria that they give, and the uncoded rules
    that this reading met and that apply (DCF.8b and DCF.11b).
@@ -1379,7 +1400,7 @@ Proposed, for the user. Each gives the recommendation first.
    - **Via2 to Via4 on a matched device's nets**, which carry the same
      current as its first via1s.
 
-   *Recommended:* G9 as one later step, its cost measured first, as
+   *Decided:* G9 as one later step, its cost measured first, as
    !317 measured the first via1s, and decision 15 kept until then, the
    other nets' cuts "not possible" in the index while it stands. *Cost:*
    not measured for either. The bounds known: 8b's probe drew every cut
@@ -1390,7 +1411,7 @@ Proposed, for the user. Each gives the recommendation first.
    would add pads on every via of those nets' stacks. *Alternatives:*
    leave decision 15 as it is, and G9 with it; every cut, as 8b's probe
    drew it (decision 15 rejected it for its area and 8 picture edits).
-5. **The decision that records the index.** *Recommended:* an entry in
+5. **The decision that records the index.** *Decided:* an entry in
    decisions/pdks_and_tools.md, "Sign-off": "Every rule that a PDK's
    sources say isn't checked, and every guideline, recommendation and
    criterion that they give, has a row of the PDK's rules index, by its
@@ -1407,7 +1428,7 @@ Proposed, for the user. Each gives the recommendation first.
    rows must move with it. *Alternative:* the area entry alone (a
    change outside sign-off, as a rows technique like G3's, would not
    read it).
-6. **How layout_coverage.md links to the rows.** *Recommended:* step 1
+6. **How layout_coverage.md links to the rows.** *Decided:* step 1
    adds the rule IDs to the "Checks and remaining gaps" cell of each
    technique that a row's technique part names, and the test checks
    that each named technique exists and names the row. *Alternative:* a
@@ -1423,7 +1444,7 @@ Proposed, for the user. Each gives the recommendation first.
    that a column of contacts across a source or drain region is best
    and contacts at its corner the worst, and DFM.10 that a corner
    contact raises a matched device's drain resistance, guidelines
-   without a figure that no deck checks. *Recommended:* G20 in DMF.4's
+   without a figure that no deck checks. *Decided:* G20 in DMF.4's
    own form, the widest stretch along a gate that no contact reaches at
    a figure of Ledare's from CO.2a's contact space, which holds a corner
    contact on any region wider than a contact, and so DMF.4 and DFM.10
@@ -1456,7 +1477,7 @@ Proposed, for the user. Each gives the recommendation first.
    coordinator's call, decided with estimates.md, admits a check's
    figure on any basis, and the user's words
    ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)) prefer
-   a figure of Ledare's to none. *Recommended:* G21, rough figures of
+   a figure of Ledare's to none. *Decided:* G21, rough figures of
    Ledare's on the guidelines' own forms, the drain current and the
    \|V_DS\| of a least-length device (a), of the devices whose linear
    drive or transconductance a block states critical (b), and the
@@ -1486,7 +1507,7 @@ Proposed, for the user. Each gives the recommendation first.
    possible" with those reasons (MP.4, MP.5, MP.7, SH.3, DMF.6, the
    aging rows), and their checks hold the rules that they serve, the
    matching test's same well edges, dummies and gate direction among
-   them. *Recommended:* estimates.md's decision as it stands: a figure
+   them. *Decided:* estimates.md's decision as it stands: a figure
    with no basis at all would be one that no result could say how far
    to trust, where the checks already hold the layouts that the effects
    would punish. *Cost:* none. *Alternative:* the user widens the
@@ -1501,7 +1522,7 @@ Proposed, for the user. Each gives the recommendation first.
     "for reproducible contact resistance", which every sky130A layout
     draws at 0 ([SKY130](#sky130)). The answer is in the descriptor,
     sky130A.txtpb, as the rows read it (`IN_DESCRIPTOR`), not in the
-    sign-off file. *Recommended:* by G22, which changes the answer and
+    sign-off file. *Decided:* by G22, which changes the answer and
     its reason together; step 1 changes no answer, and the index names
     the reason wrong meanwhile. *Cost of the alternative:* an edit of
     the reason in step 1 is an edit of a value of the descriptor, which
@@ -1516,10 +1537,9 @@ Proposed, for the user. Each gives the recommendation first.
     with it. A build step that extracted each reader's part, as the user
     suggested of a file's structure, would let a reason that no drawing
     program reads rerun its readers alone; that is a change of the
-    descriptor's compile beyond this proposal, and the recommendation
-    doesn't rest on the cost: G22 changes the answer and its reason
-    together, where step 1 would change the reason of an answer that
-    stays.
+    descriptor's compile beyond this proposal, and the decision doesn't
+    rest on the cost: G22 changes the answer and its reason together,
+    where step 1 would change the reason of an answer that stays.
     *Alternative:* correct the reason in step 1, to "unchecked:
     SkyWater's criteria page asks 0.12 µm of li over mcon (TCONOVLP),
     which the rows don't draw".
