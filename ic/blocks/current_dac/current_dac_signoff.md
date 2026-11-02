@@ -24,7 +24,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M0: contact` | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | All 76 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## sky130A: 14 OK (3 against Ledare's estimates), 3 Not OK
+## sky130A: 14 OK (4 against Ledare's estimates), 3 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -40,7 +40,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Resistor currents: OK | No resistors | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life) |
 | Preferred resistor currents: OK | No resistors | SkyWater's device details, res_high_po: its preferred use, a guideline (a preference that the source states without a reason, within the range where its models are valid) |
 | High-voltage wells: OK | No `nwell` | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi` |
-| Electromigration: OK | Worst 0.051 of its limit, `outn: m2`, `outp: m2` and `xc: m2`. `contact` and `li` unchecked: no source limits them. No activity: "steered DC: nothing in it switches between code updates, and its DC states carry each code's currents", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC states full_scale_outn, full_scale_outp and midcode, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
+| Electromigration: OK, `contact` against Ledare's rough estimate | Worst 0.051 of its limit, `outn: m2`, `outp: m2` and `xc: m2`. `li` unchecked: no source limits it. No activity: "steered DC: nothing in it switches between code updates, and its DC states carry each code's currents", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC states full_scale_outn, full_scale_outp and midcode, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V; `contact` by Ledare's rough estimate, from another PDK's figure, GF180MCU's COMP contact, as SKY130's standard cells' tech LEF, the one source of its limits, gives licon none |
 | Tap contacts: OK, against Ledare's rough estimate | Worst 1.6 of at least 3 %, `substrate` | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.7, as SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |
 | Contact coverage: OK | Worst 0.11 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `outn: via1` (8) and `outn: via2` (3): two cuts' pads on its via by Q's tap can't be proven apart from the shapes beside it, and leave four of vss's vias no room either | SkyWater's periphery rules, x.18, a guideline |

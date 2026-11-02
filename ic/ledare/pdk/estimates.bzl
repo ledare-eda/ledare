@@ -3,9 +3,10 @@ estimate's name, the PDKs that have it, what it fills, the field of the
 catalogue whose answer it fills, its figures and their unit, of every
 estimate, or of those that fill one field of `PdkEstimate.fills`, or of
 those of a check's figures that a reader of them reads
-(`ESTIMATE_READERS`), so that a program that reads estimates of one kind
-carries a listing of that kind alone, and an estimate of another kind
-reruns none of it."""
+(`ESTIMATE_READERS`), or of those that the pool's planning reads
+(`plans`), so that a program that reads estimates of one kind carries a
+listing of that kind alone, and an estimate of another kind reruns none
+of it."""
 
 load("//ic/ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 
@@ -15,6 +16,7 @@ def _tuple(items):
 def _estimates_listing_python_impl(ctx):
     fills = ctx.attr.fills
     reader = ctx.attr.reader
+    plans = ctx.attr.plans
     if reader and reader not in ESTIMATE_READERS:
         fail("reader: %s is no reader of ESTIMATE_READERS in ic/ledare/listing.bzl" % reader)
     entries = [
@@ -28,9 +30,12 @@ def _estimates_listing_python_impl(ctx):
         )
         for name, estimate in sorted(ESTIMATES.items())
         if (not fills or estimate.fills == fills) and
-           (not reader or (estimate.fills == "signoff" and estimate.answers in ESTIMATE_READERS[reader]))
+           (not reader or (estimate.fills == "signoff" and estimate.answers in ESTIMATE_READERS[reader])) and
+           (not plans or estimate.plans)
     ]
-    if reader:
+    if plans:
+        which = "Each estimate that the pool's planning reads"
+    elif reader:
         which = "Each estimate of a check's figures that %s reads" % reader
     elif fills:
         which = "Each estimate that fills `%s`" % fills
@@ -48,11 +53,13 @@ ESTIMATES: dict[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]] = {
 
 # `ESTIMATES` as `<name>.py`, whose `ESTIMATES` holds every estimate, or
 # with `fills` those that fill it alone, or with `reader` those of a
-# check's figures that the reader of `ESTIMATE_READERS` reads.
+# check's figures that the reader of `ESTIMATE_READERS` reads, or with
+# `plans` those that the pool's planning reads.
 estimates_listing_python = rule(
     implementation = _estimates_listing_python_impl,
     attrs = {
         "fills": attr.string(),
+        "plans": attr.bool(),
         "reader": attr.string(),
     },
     outputs = {"out": "%{name}.py"},

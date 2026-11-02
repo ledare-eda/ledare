@@ -72,9 +72,12 @@ py_library(
         "//ic/ledare/layout/signoff:pool_measuring",
         "//ic/ledare/layout/signoff:report_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:electromigration_estimates_listed",
         "//ic/ledare/pdk:estimate_part_py_pb2",
         "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:mismatch_estimates",
+        "//ic/ledare/pdk:pool_estimates_listed",
         # The PDKs' sign-off files, whose `matching` the matching report
         # holds a variant's groups to, and whose answers the sign-off
         # checks and those that read the pool read.

@@ -192,7 +192,7 @@ and the spec test, the qualification table, which marks each such test's
 rows, a sweep's table and record, and the sign-off table's spec line say
 so (decided by the user, 2026-10-31: every result that rests on an
 estimate names it, and how far to trust it, and what the block declines or
-overrides, proposals/estimates.md, "Summary"; a qualification table's
+overrides, proposals/done/estimates.md, "Summary"; a qualification table's
 mark, its decision 3).** A statistic of Monte Carlo samples rests on what
 their netlists deal, and no report said what that was, though some of it
 is Ledare's: an estimate of a mismatch that the PDK's models don't draw
@@ -217,13 +217,13 @@ of such a test, "offset†", the sentence its note after the table; the
 sign-off table's spec line says it after its rating, "Spec: OK, with
 Ledare's estimated resistor mismatch", and in its result; and a sweep's
 record carries each variant's reports. A result that rests on one is held
-as any other (proposals/estimates.md, decision 4). An estimate that the
-block declines, or gives its own figure for (blocks.md, "A block declines
-one of Ledare's estimates ..."), is in `chosen` too, `declined` or with
-its figure, `own_percent_um`, and the tests whose samples left its cell's
-units at their nominal values, or dealt them by the block's figure, which
-the netlist's dealer keeps, so that a row that would rest on it but for
-the decline is marked too; one that nothing rests on is there with no
+as any other (proposals/done/estimates.md, decision 4). An estimate that
+the block declines, or gives its own figure for (blocks.md, "A block
+declines one of Ledare's estimates ..."), is in `chosen` too, `declined`
+or with its figure, `own_percent_um`, and the tests whose samples left its
+cell's units at their nominal values, or dealt them by the block's figure,
+which the netlist's dealer keeps, so that a row that would rest on it but
+for the decline is marked too; one that nothing rests on is there with no
 test, so that the spec test refuses it (`reading.estimate_problems`), as
 it refuses an override that is the estimate's own figure, which the BUILD
 file can't refuse when it loads, as `ESTIMATES` holds no figures. The
@@ -426,25 +426,31 @@ Two equal supplies, or one not above 0, fail the test too. Each use
 states both, each value's source in its comment; a family of blocks
 shares them through a `.bzl` constant, as `SAR_ADC` states its blocks'.
 No product here states its lifetime or its supply, so today's uses on
-gf180mcuD state 125 °C, the hottest temperature at which any block's
-spec checks that it works, at which the folded cascode's parameter file
-reckons its widths, and those on sky130A 90 °C, the only temperature
-that SKY130's source of limits covers (verification.md, "SKY130's limits
-are its standard cells' tech LEF's, ..."), a cooler life than 125 °C;
-and supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of
-0.9, 1.0 and 1.083 on sky130A, 1.95 / 1.8 at most, beyond which SKY130's
-models of its 1.8 V devices aren't valid, which the voltage test holds
-them to (decided by the user: proposals/done/signoff.md, decision 3), each with
-comments that say so; a hotter use on sky130A fails ("no source covers
-sky130A at 125 °C"), and a higher supply there fails the voltage test,
-unless the target lists it. The test, not the message, requires the field, of
-every use that it measures on any PDK, naming the target, the PDK and
-the field, so that one rule holds for every block; a target whose
-`unchecked` names `electromigration`, and `voltages` with it, states
-none. *Rejected:* a fixed
-field name (a misspelt one would turn the check off without a word); an
-attribute of `ledare_block` and `ledare_variant` (a use's requirements in
-two places, away from the files that comment each value's source); a
+gf180mcuD state 125 °C, the hottest temperature at which any block's spec
+checks that it works, at which the folded cascode's parameter file reckons
+its widths, and those on sky130A 90 °C, the temperature of SKY130's own
+limits (verification.md, "SKY130's limits are its standard cells' tech
+LEF's, ..."), a cooler life than 125 °C, but for the inverter's, which
+states 125 °C, against Ledare's rough estimate of SKY130's limits there:
+the blocks are demos of the framework, so one sky130A block exercises the
+estimate, and the buffer, which places the inverter, passes at 90 °C
+(decided by the user: proposals/done/estimates.md, decision 9); and
+supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of 0.9,
+1.0 and 1.083 on sky130A, 1.95 / 1.8 at most, beyond which SKY130's models
+of its 1.8 V devices aren't valid, which the voltage test holds them to
+(decided by the user: proposals/done/signoff.md, decision 3), each with
+comments that say so; a use hotter than every column of limits, the PDK's
+and Ledare's estimates', fails ("no source covers ..."), and a higher
+supply on sky130A fails the voltage test, unless the target lists it. The
+checks that read the pool hold the use at its temperature, and no spec's
+test reads it, so that a use's temperature moves the pool's results alone.
+The test, not the message, requires the field, of every use that it
+measures on any PDK, naming the target, the PDK and the field, so that one
+rule holds for every block; a target whose `unchecked` names
+`electromigration`, and `voltages` with it, states none. *Rejected:* a
+fixed field name (a misspelt one would turn the check off without a word);
+an attribute of `ledare_block` and `ledare_variant` (a use's requirements
+in two places, away from the files that comment each value's source); a
 fixed 125 °C in the check (every use held as if its chip ran there for
 life); `pvt`'s 0.9 to 1.1 applied by the check (a framework constant that
 no one names); the union of the supplies at which the spec tests (chosen
@@ -452,7 +458,12 @@ per test for what each measures, and no operating range); the temperature
 in `@operating_point` or in the PDK's descriptor (it is the use's); the
 message, or a block's field of it, named for the electromigration check
 (the voltage check reads the same supplies, which would come from a
-requirement named for another check: proposals/done/signoff.md, decision 2).
+requirement named for another check: proposals/done/signoff.md,
+decision 2); every sky130A use at 125 °C, where its spec checks that it
+works (five targets in three packages fell short of the estimated column,
+the buffer's, the double tail's and the resistor-load preamplifier's, as
+step 5 of proposals/done/estimates.md measured), and none (the estimate
+exercised by Ledare's fixtures alone).
 
 **A child's use runs no cooler than its parent's, and on at least its
 parent's supplies where it joins them, which the parent's children test
@@ -488,18 +499,21 @@ a child's requirements, so that a change to them rebuilds no parent's
 parameters. ic/framework_tests's `buffer_children_arguments_test` checks
 what BUILD writes of a parent whose children state lifetimes, so that
 wiring that left out a use, or exempted a parent with a check, can't
-leave `cooler` checking nothing unseen. The buffer and its stages state
-one chip's lifetime (`_SHARED` in its BUILD.bazel, the inverter's own
-files alike), so they pass. *Rejected:* no check (a parent at 125 °C
-could place a child target checked for 85 °C); the parent's temperature
-inherited by its children (a child target's requirement would no longer
-say what its own suite checks); the check in the parent's
-electromigration test (the children test already reads every child
-target, and which targets a parent may use is its question); supplies
-checked between every child and parent (a child on another domain needn't
-share its parent's range); a use without a layout required to state a
-lifetime that nothing reads, or allowed the opt-out (it opts out of no
-check).
+leave `cooler` checking nothing unseen. The buffer and its second stage
+state one chip's lifetime (`_SHARED` in its BUILD.bazel), and its first
+stage, the inverter's use, the same on gf180mcuD and a hotter 125 °C on
+sky130A (proposals/done/estimates.md, decision 9), so they pass; the
+buffer's electromigration test holds the inverter's cell, flat, at the
+buffer's 90 °C, and the inverter's own test at its 125 °C. *Rejected:* no
+check (a parent at 125 °C could place a child target checked for 85 °C);
+the parent's temperature inherited by its children (a child target's
+requirement would no longer say what its own suite checks); the check in
+the parent's electromigration test (the children test already reads every
+child target, and which targets a parent may use is its question);
+supplies checked between every child and parent (a child on another domain
+needn't share its parent's range); a use without a layout required to
+state a lifetime that nothing reads, or allowed the opt-out (it opts out
+of no check).
 
 ## Qualification tables
 
@@ -589,40 +603,41 @@ sweep's file may decline or override an estimate too, without a reason,
 for its variants, in the place of the block's of the same estimate
 (`declined_estimates`, `estimate_overrides`), to measure what an estimate
 costs the block or how it fares at another figure, and its legend and
-record say whose each is (decided by the user: proposals/estimates.md,
-decision 2): nothing that it finds reaches the block without the BUILD
-file's decline or override and its reason, which review reads, and a
-variant copied from it meets the block's own in its tests. *Rejected*
-(decision 2): a decline or an override in BUILD.bazel alone (what an
-estimate costs takes a run without it to measure); a reason in the sweep's
-file (a scratch file's reason adds little that its record doesn't say).
-Variants are textproto merged over the block's parameter file, after the
-fields that they clear, so a sweep states only what changes, and the
-result is a parameter file to copy; every variant keeps the block's
-requirements (see "What a use requires of a block is data"). A variant may
-change a parent's children's fields; it then places a cell that no target
-declares, which the sweep reports and checks all the same (schematics.md,
-"A parent names its children's targets, ..."). Each variant runs in a
-process of its own, as many at once as the CPUs and memory allow, and the
-report keeps every measurement; each process holds BLAS and OpenMP to one
-thread, as the sweep's program sets them before numpy loads
-(netlists_and_simulation.md, "Every Bazel action and test uses one CPU
-unless it declares more"). A variant's layout is held to the
-electromigration limits as the block's test holds it, at every DC state
-and over every activity's period at every condition (verification.md, "A
-layout's wires and cuts are held to the PDK's electromigration limits
-..."), and its `em` column counts the nets' layers over their limits, as
-`match` counts the rules that the matched groups fall short of: a sweep
-reads neither the block's `known_violations` nor its target's `unchecked`,
-so it counts the block's listed shortfalls too, and a spec that declares
-no DC state and no activity reads `-`; a variant of a comparator simulates
-its activities' 60 transients, about 12.5 minutes of CPU on SKY130 before
-!253, which a variant after it with the same schematic reads (next entry).
-*Rejected:* a sweep with its own conditions or figures of merit, which
-would drift from the spec; a Bazel target per variant, which builds one at
-a time and can't be generated from a grid; counting the wires and cuts
-over their limits (a net's layer that falls short would count once for
-each, where `known_violations` lists it once).
+record say whose each is (decided by the user:
+proposals/done/estimates.md, decision 2): nothing that it finds reaches
+the block without the BUILD file's decline or override and its reason,
+which review reads, and a variant copied from it meets the block's own in
+its tests. *Rejected* (decision 2): a decline or an override in
+BUILD.bazel alone (what an estimate costs takes a run without it to
+measure); a reason in the sweep's file (a scratch file's reason adds
+little that its record doesn't say). Variants are textproto merged over
+the block's parameter file, after the fields that they clear, so a sweep
+states only what changes, and the result is a parameter file to copy;
+every variant keeps the block's requirements (see "What a use requires of
+a block is data"). A variant may change a parent's children's fields; it
+then places a cell that no target declares, which the sweep reports and
+checks all the same (schematics.md, "A parent names its children's
+targets, ..."). Each variant runs in a process of its own, as many at once
+as the CPUs and memory allow, and the report keeps every measurement; each
+process holds BLAS and OpenMP to one thread, as the sweep's program sets
+them before numpy loads (netlists_and_simulation.md, "Every Bazel action
+and test uses one CPU unless it declares more"). A variant's layout is
+held to the electromigration limits as the block's test holds it, at every
+DC state and over every activity's period at every condition
+(verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."), and its `em` column counts the nets' layers
+over their limits, as `match` counts the rules that the matched groups
+fall short of: a sweep reads neither the block's `known_violations` nor
+its target's `unchecked`, so it counts the block's listed shortfalls too,
+and a spec that declares no DC state and no activity reads `-`; a variant
+of a comparator simulates its activities' 60 transients, about 12.5
+minutes of CPU on SKY130 before !253, which a variant after it with the
+same schematic reads (next entry). *Rejected:* a sweep with its own
+conditions or figures of merit, which would drift from the spec; a Bazel
+target per variant, which builds one at a time and can't be generated from
+a grid; counting the wires and cuts over their limits (a net's layer that
+falls short would count once for each, where `known_violations` lists it
+once).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`,
 the checks of a variant's cell and circuit, and `volts`, the checks that

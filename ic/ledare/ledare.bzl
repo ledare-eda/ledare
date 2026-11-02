@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_read_by", "known_arguments", "known_child_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -1503,7 +1503,7 @@ def ledare_block(
         of the block's processes has, a mismatch's in a block without a
         spec, and one that `estimate_overrides` names too; and the spec
         test fails where nothing in the block rests on it, as the reports
-        record it (proposals/estimates.md, "4. How to override or opt
+        record it (proposals/done/estimates.md, "4. How to override or opt
         out").
       estimate_overrides: Dict from PDK name to a dict from an estimate of
         Ledare's to the block's own figure in its place there, a dict of
@@ -2637,13 +2637,16 @@ def _pool_report_impl(ctx):
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
-            "--circuit=" + files[0].path,
-            "--pdk=" + pdk,
-            "--block=" + info.block,
-            "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []) + [
-            "--parameters-file=" + files[1].path,
-        ] + (["--requirements-file=" + files[2].path] if info.spec else []) + children.args + [
+                   "--circuit=" + files[0].path,
+                   "--pdk=" + pdk,
+                   "--block=" + info.block,
+                   "--generator=" + info.generator,
+               ] + (["--spec=" + info.spec] if info.spec else []) + [
+                   "--parameters-file=" + files[1].path,
+               ] + (["--requirements-file=" + files[2].path] if info.spec else []) + children.args +
+               # What the block takes of Ledare's estimates that the pool's
+               # planning reads, as the planning takes it.
+               planned_estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk) + [
             "--simulation-manifest=" + simulations.manifest.path,
         ] + [
             "--simulation-results=" + result.path
@@ -3010,9 +3013,14 @@ def _layout_checks(name, block, pdk):
                 "//ic/ledare/pdk:" + pdk,
             ] + (["//ic/ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + [
                 # Ledare's estimates of the check's figures that the PDK
-                # leaves out, which its program loads by name.
+                # leaves out, which its program loads by name, and those
+                # that the pool's planning reads, by which every check of
+                # the pool finds its use's temperature covered.
                 "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
-                for estimate in (estimates_read_by(pdk, check) if check in ESTIMATE_READERS else [])
+                for estimate in sorted({
+                    estimate: True
+                    for estimate in (estimates_read_by(pdk, check) if check in ESTIMATE_READERS else []) + estimates_planned(pdk)
+                })
             ],
             tags = ["manual"],
             visibility = private,

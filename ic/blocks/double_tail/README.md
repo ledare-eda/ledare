@@ -642,17 +642,19 @@ apart, no wire carried more than at 0.8 or in the smallest input's runs
 
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
-| The block | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm on average, at sf and 1.1 of the supply, deciding negative at half of it | 0.60: `vdd`'s `via1` where its `m2` track lands on its strap, 0.173 mA in one direction, at sf and 1.083, negative at half the supply, low resistances |
-| Next | 0.41: an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.274 mA/µm, at ff, a large input negative at 0.8 of the supply (0.39 with the smallest input alone); 0.37 `vdd`'s `via1` and `via2`, 0.066 mA | 0.57: that `m2` track, 0.14 µm, 3.45 mA/µm RMS; 0.56 `vss`'s `m1` strap, 3.42 mA/µm RMS |
+| The block | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm on average, at sf and 1.1 of the supply, deciding negative at half of it | 0.57: `vdd`'s `m2` track, 0.14 µm, 3.45 mA/µm RMS, at sf and 1.083, negative at half the supply, low resistances; 0.56 `vss`'s `m1` strap, 3.42 mA/µm RMS |
+| Next | 0.41: an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.274 mA/µm, at ff, a large input negative at 0.8 of the supply (0.39 with the smallest input alone); 0.37 `vdd`'s `via1` and `via2`, 0.066 mA | 0.39: the outputs' single `via1`s, 0.112 mA in one direction; 0.34 their `m2`, 2.05 mA/µm RMS |
 
 So the layout passes, and lists no electromigration shortfall in
 `known_violations`; its supplies' least-width wires on sky130A are the
-nearest their limits, which a `width` on `vdd` and `vss` would widen. The
-test's pool simulates 90 transients a PDK, 12.8 s of CPU each on sky130A
-before !253 and 0.44 s on gf180mcuD. The test solves every time of the six
-activities' periods: 32 s on gf180mcuD and 45 s on sky130A at a load of 7
-to 14, 37 and 50 s at a suite's load near 40, so its size is medium
-(BUILD.bazel).
+nearest their limits, which a `width` on `vdd` and `vss` would widen. On
+sky130A its contacts carry at most 0.10 of `licon`'s figure at 90 °C,
+0.28 mA, Ledare's rough estimate of it, GF180MCU's COMP contact's at
+110 °C. The test's pool simulates 90 transients a PDK, 12.8 s of CPU each
+on sky130A before !253 and 0.44 s on gf180mcuD. The test solves every time
+of the six activities' periods: 32 s on gf180mcuD and 45 s on sky130A at a
+load of 7 to 14, 37 and 50 s at a suite's load near 40, so its size is
+medium (BUILD.bazel).
 
 Over the same activities, the voltage test finds 33 items beyond their
 figures on gf180mcuD. 26 are beyond them at 1.1 of the supply alone, the

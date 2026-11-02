@@ -31,6 +31,7 @@ of the measurement (`check.measure_layout`), not an opt-out."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -64,6 +65,99 @@ class Known:
 
     at_most: float
     why: str
+
+
+def declined(firmness: str, why: str) -> str:
+    """What a layer whose estimate the target declines says of it, in the
+    words of how far to trust the estimate, as its report gives them:
+    "Ledare's rough estimate declined, as its BUILD.bazel lists: ..."."""
+    return f"{firmness[:1].upper()}{firmness[1:]} declined, as its BUILD.bazel lists: {why}"
+
+
+def columns(report: electromigration_report_pb2.ElectromigrationReport) -> set[str]:
+    """The estimates of `report` that give a whole column of limits above
+    the PDK's hottest ("125 °C"), which the pool's planning reads, so that
+    a block's decline or its own figure of one reaches the action, not
+    only the test."""
+    return {found.estimate for found in report.estimated if ": " not in found.figure}
+
+
+def _hold(wire: electromigration_report_pb2.WireCurrent, figure: float) -> None:
+    """Holds `wire` to `figure`, a block's own in place of an estimate's."""
+    wire.limit_ma = figure
+    wire.ratio = wire.value_ma / figure
+
+
+def as_taken(
+    report: electromigration_report_pb2.ElectromigrationReport, taken: listing.Taken
+) -> list[str]:
+    """`report` as the target takes Ledare's estimates of the limits that held
+    its layers (`ElectromigrationReport.estimated`), `taken`, and what is
+    wrong with what it takes. A layer whose estimate the target declines is
+    unchecked, with its reason, its limit none; one whose estimate's figure
+    it gives its own figure for, as a licon's, is held to that figure by
+    its worst value, as the action held it to the estimate's. A column above
+    the PDK's hottest, which the pool's planning reads, the action held
+    already at the block's own derating, as its planning took it, and a
+    decline of it leaves the use uncovered, so that the check measures
+    nothing and its error fails the test. A decline or an override is
+    refused where the check held nothing to the estimate, or where it gives
+    the estimate's own figure, as where the check measured nothing: a block
+    without a spec, one that declares no DC state and no activity, or a use
+    that no limits cover, as one whose block declines the column above the
+    PDK's hottest."""
+    held: dict[str, int] = {}
+    firmness: dict[str, str] = {}
+    for found in report.estimated:
+        held[found.estimate] = held.get(found.estimate, 0) + found.held
+        firmness[found.estimate] = found.firmness
+    problems = listing.stale(taken, held, CHECK, report.pdk)
+    if not report.states and not report.activities:
+        return problems
+    whole = columns(report)
+    for name in sorted(whole & set(taken.figures)):
+        figure = taken.figures[name].get("")
+        if figure is not None and math.isclose(
+            figure, report.estimated_derating, rel_tol=1e-9
+        ):
+            problems.append(
+                f"the target gives {name}'s own figure, {figure:g}, on "
+                f"{report.pdk}: a block overrides an estimate with a figure of its "
+                "own, or takes it"
+            )
+    for net in report.nets:
+        for measured in net.layers:
+            name = measured.estimate
+            if not name or name in whole:
+                continue
+            if name in taken.declined:
+                measured.declined = declined(
+                    firmness.get(name, "Ledare's estimate"), taken.declined[name]
+                )
+                for wire in (measured.worst, *measured.over):
+                    wire.limit_ma = wire.ratio = 0.0
+                del measured.over[:]
+                continue
+            figure = taken.figures.get(name, {}).get("")
+            if figure is None:
+                continue
+            if math.isclose(figure, measured.worst.limit_ma, rel_tol=1e-9):
+                problems.append(
+                    f"the target gives {name}'s own figure, {figure:g}, on "
+                    f"{report.pdk}: a block overrides an estimate with a figure of "
+                    "its own, or takes it"
+                )
+            over = [wire for wire in measured.over if wire.value_ma > figure]
+            if not over and measured.worst.value_ma > figure:
+                over = [measured.worst]
+            copies = [type(wire)() for wire in over]
+            for copy, wire in zip(copies, over):
+                copy.CopyFrom(wire)
+                _hold(copy, figure)
+            _hold(measured.worst, figure)
+            del measured.over[:]
+            measured.over.extend(copies)
+    return list(dict.fromkeys(problems))
 
 
 def item(net: str, layer: str) -> str:
@@ -169,7 +263,12 @@ def known_problems(
             continue
         measured.known = entry.why
         measured.at_most = entry.at_most
-        if not measured.worst.limit_ma:
+        if measured.declined:
+            problems.append(
+                f"known_violations lists {listed}, but the target declines "
+                f"{measured.estimate}, which alone limits {layer}"
+            )
+        elif not measured.worst.limit_ma:
             problems.append(
                 f"known_violations lists {listed}, but no source limits {layer}"
             )
@@ -260,6 +359,17 @@ def summary(report: electromigration_report_pb2.ElectromigrationReport) -> str:
         f"{', '.join(measured)}{at}"
     ]
     lines += [f"  {_split(split)}" for split in report.steered]
+    lines += [
+        f"  {found.figure}: {found.firmness} of the {found.phrase}, "
+        f"{found.estimate} ({found.basis}: {found.source}), as {found.missing}; "
+        f"it held {found.held} of the nets' layers"
+        + (
+            f", at a derating of {report.estimated_derating:g} of the PDK's hottest"
+            if ": " not in found.figure and report.estimated_derating
+            else ""
+        )
+        for found in report.estimated
+    ]
     wires = cuts = 0
     for net in report.nets:
         lines.append(f"  {net.net}: {net.amperes * 1e3:.3g} mA at most")
@@ -285,8 +395,15 @@ def summary(report: electromigration_report_pb2.ElectromigrationReport) -> str:
                 if measured.over
                 else ""
             )
+            by = (
+                f"; {measured.declined}"
+                if measured.declined
+                else f"; by {measured.estimate}"
+                if measured.estimate
+                else ""
+            )
             lines.append(
-                f"    {measured.layer}: {_describe(measured.worst, measured.layer)}{count}{known}"
+                f"    {measured.layer}: {_describe(measured.worst, measured.layer)}{count}{known}{by}"
             )
             if what == "cut":
                 cuts += many

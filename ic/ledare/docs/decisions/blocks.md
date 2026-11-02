@@ -448,10 +448,10 @@ field); the owner found by comparing modules (exact only by the label).
 why, the same on every PDK that has it, or gives its own figure in its
 place in `estimate_overrides`, by PDK, with why; each is the target's own,
 and a parent's spec follows the parent's alone, for its children's devices
-too (decided by the user: proposals/estimates.md, decisions 5 and 6).**
-`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`,
-`{"<pdk>": {"<estimate>": {"value": 2.5, "why": "..."}}}`, on
-`ledare_block` and `ledare_variant`, are no check's listings
+too (decided by the user: proposals/done/estimates.md, decisions 5 and
+6).** `declined_estimates = {"<estimate>": "why"}` and
+`estimate_overrides`, `{"<pdk>": {"<estimate>": {"value": 2.5, "why":
+"..."}}}`, on `ledare_block` and `ledare_variant`, are no check's listings
 (verification.md, "A check's accepted shortfalls are entries of
 `known_violations`, ..."), so that a writer may "make the call about how
 conservative they want to be", as the user asked. Each works as
@@ -468,24 +468,32 @@ several, as |V_GB| per class and polarity, a number for each that it
 gives, by the figure's name (`{"core: pmos": 2.0}`); a rule, as the well
 bias, takes none, and a block declines it or lists what falls short; and
 either is refused at load in a block without a layout, whose checks of a
-layout hold none. A decline has no figure, so it needn't repeat itself per
-PDK, where an override's figure is one PDK's. A variant's are its own, as
-its listings are. A parent's planning reads the parent's own alone, though
-its spec simulates its children's devices flat, so a child's decline or
-override, given for its own use, reaches its own tests and no parent's: a
-parent that takes none rests on Ledare's estimate for its children's
-devices too, the safe direction. *Rejected* (decision 5): one attribute by
-PDK for both, an entry without a value declining (a missing value would be
-the difference); the declines as keys of `unchecked`, with the opposite
-rule for those keys (a reader would have to tell the rule by a key's
-prefix); the declines by PDK too; the overrides in `known_violations`'
-`at_most` (it accepts a ratio to a figure that stays the estimate's, and a
-model's data has no shortfall to list). *Rejected* (decision 6): each
-child's following its devices into the parent's simulation, or a unit left
-at nominal if either declines (a child's reason, for its own use, would
-change a parent's results unnamed by the parent); a parent that must
-repeat its children's, which the BUILD file checks (it would force a call
-that may not apply to the parent).
+layout hold none. Of a column of the electromigration limits above the
+PDK's hottest, which the pool's planning reads, an override gives the
+block's own derating of the hottest, at most 1, and a decline can't pass
+(the coordinator's calls on !345): at a
+use's temperature that the PDK covers, as sky130A's uses' 90 °C, nothing
+rests on the column, and the test refuses the decline; at one above the
+hottest, as the inverter's 125 °C there, the use is then uncovered, and
+its checks fail (pdks_and_tools.md, "A check's figure that the PDK leaves
+out is filled from Ledare's estimate ..."). A decline has no figure, so it
+needn't repeat itself per PDK, where an override's figure is one PDK's. A
+variant's are its own, as its listings are. A parent's planning reads the
+parent's own alone, though its spec simulates its children's devices flat,
+so a child's decline or override, given for its own use, reaches its own
+tests and no parent's: a parent that takes none rests on Ledare's estimate
+for its children's devices too, the safe direction. *Rejected* (decision
+5): one attribute by PDK for both, an entry without a value declining (a
+missing value would be the difference); the declines as keys of
+`unchecked`, with the opposite rule for those keys (a reader would have to
+tell the rule by a key's prefix); the declines by PDK too; the overrides
+in `known_violations`' `at_most` (it accepts a ratio to a figure that
+stays the estimate's, and a model's data has no shortfall to list).
+*Rejected* (decision 6): each child's following its devices into the
+parent's simulation, or a unit left at nominal if either declines (a
+child's reason, for its own use, would change a parent's results unnamed
+by the parent); a parent that must repeat its children's, which the BUILD
+file checks (it would force a call that may not apply to the parent).
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
@@ -2370,7 +2378,7 @@ limit and each output's 1.04, and the one `via1` where each landed 1.45
 and 1.40 (proposals/done/electromigration.md, step 7). So each of the loads'
 terminals is left on `m2` by two vias that land on it, a cut of `via1`
 each, one each side of its label, which cost nothing over one landing
-(the same cell) and halve each cut's current: 0.71 and 0.75 of the limit
+(the same cell) and halve each cut's current: 0.39 and 0.38 of the limit
 steered. `vdd`'s run goes from strap to strap through the upper
 terminals' landings, which an overlay joins over each label (`HEADS`),
 as the voltage divider's heads on GF180MCU ("On GF180MCU, each of the
@@ -2382,8 +2390,9 @@ which the layout requires, as the folded cascode's `supply_width`:
 sky130A is the block's only PDK, and at each layer's least width
 `vdd`'s run carries 1.08 of the limit. It is 0.3 µm, the least that a
 width of `vdd` takes, as its straps are `m3`: the run carries 0.50 of
-its limit, the straps and the cell keep their widths, and the worst cut
-is the straps' `via2`, one cut at 0.88. *Rejected:* one landing on each
+its limit, the straps and the cell keep their widths, and the straps'
+`via2` is one cut at 0.45; the worst cut is `vss`'s single `via1` on the
+base tap's rail, at 0.64. *Rejected:* one landing on each
 terminal (steered, its cut carries its load's whole current, 1.40 of the
 limit, and `vdd`'s run still passes over a label, in an overlay); the
 runs on a channel above or beside the loads, clear of the labels (a
@@ -2391,13 +2400,12 @@ track of height or width each, where the heads' lines hold them); a
 width on the outputs (it would size their crossings and their tracks
 over the quad's rows too, which carry their current within their limits
 at their least width); 0.78 µm, the least at which the straps' `via2` is
-an array, four cuts at 0.22 (the block's worst would drop only from 0.88
-to 0.75, the outputs' landings, for 0.86 µm of width and 6.2 % more
-area, 38.95 µm²); 0.6 µm (the run at 0.25, the cell 0.5 µm wider, the
-`via2` still one cut); `vdd_width` optional, the least where unset, as
-the divider's (a size that the framework would pick, which fails only
-in the electromigration test, far from its cause); listing the
-shortfalls as gaps in Ledare (decision 17 of
+an array of four cuts (the block's worst, `vss`'s `via1`, would stay at
+0.64, for 0.86 µm of width and 6.2 % more area, 38.95 µm²); 0.6 µm (the
+run at 0.25, the cell 0.5 µm wider, the `via2` still one cut); `vdd_width`
+optional, the least where unset, as the divider's (a size that the
+framework would pick, which fails only in the electromigration test, far
+from its cause); listing the shortfalls as gaps in Ledare (decision 17 of
 proposals/done/electromigration.md: the block states the fix); a width that
 sizes `m1` runs, a framework change that the block doesn't need.
 
@@ -2624,9 +2632,9 @@ per net and column (above).
 **The divider's spec holds its ratio's 3-sigma spread from its units'
 mismatch, by Monte Carlo, to a limit of its requirements, on both PDKs, on
 gf180mcuD through Ledare's estimate of `poly_high`'s mismatch (decided by
-the user: proposals/estimates.md, step 2).** It takes 64 samples at the
-nominal condition, eight of each PDK's sessions. The units set the ratio,
-which `test_ratio` holds within 0.1 % over corners and temperatures
+the user: proposals/done/estimates.md, step 2).** It takes 64 samples at
+the nominal condition, eight of each PDK's sessions. The units set the
+ratio, which `test_ratio` holds within 0.1 % over corners and temperatures
 without mismatch; SKY130's models vary res_high_po, and GF's draw no
 mismatch of ppolyf_u_1k, which Ledare's estimate fills (pdks_and_tools.md,
 "Estimates"), so that on both PDKs a search that shrinks the units meets

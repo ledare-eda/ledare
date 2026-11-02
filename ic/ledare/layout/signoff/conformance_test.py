@@ -75,6 +75,8 @@ from ic.ledare.layout import (
     operating_point,
     verification_pb2,
 )
+from ic.ledare.layout.electromigration.measure import measure
+from ic.ledare.layout.electromigration.simulation import limits_of
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import (
     catalogue,
@@ -89,9 +91,12 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import (
     check_estimates,
+    electromigration_estimates_listing,
+    estimate_part_pb2,
     estimates_pb2,
     matching_estimates_listing,
     pdk_pb2,
+    pool_estimates_listing,
     signoff_estimates_listing,
     signoff_pb2,
     voltages_estimates_listing,
@@ -595,6 +600,78 @@ class ConformanceTest(unittest.TestCase):
             )
         self.assertEqual(
             problems("voltages", answer, verification_pb2.DrcReport(), signoff), []
+        )
+
+    def test_the_electromigration_check_finds_its_fixture(self) -> None:
+        """The electromigration check, as the PDK answers its hazard: by its
+        limits, and Ledare's estimates of those that it leaves out, a column
+        above its hottest and an unlimited layer's figures, the fixture's
+        current exceeding at each column a wire's or a cut's limit, and
+        every layer's that an estimate gives there, sky130A's licon at 90
+        and 125 °C; or as unchecked."""
+        answer = self.answers.electromigration
+        signoff = report.report("electromigration", self.pdk.name, self.answers)
+        if answer.WhichOneof("answer") == "limits":
+            # As the check's program fills them, with every estimate.
+            estimated = check_estimates.load(
+                self.pdk,
+                electromigration_estimates_listing.ESTIMATES,
+                estimate_part_pb2.EstimatePart,
+            )
+            planned = pool_estimates_listing.ESTIMATES
+            filled = limits_of(
+                self.pdk,
+                [e for e in estimated if e.name in planned],
+                [e for e in estimated if e.name not in planned],
+            )
+            tech = Tech(filled.pdk)
+            fixture = fixtures.electromigration_fixture(self.pdk)
+            columns = filled.pdk.descriptor.signoff.electromigration.limits.columns
+            for column in columns:
+                celsius = column.temperature.celsius
+                with self.subTest(at=celsius):
+                    measured, errors = measure(
+                        fixture.cell, fixture.package, tech, celsius, fixture.states
+                    )
+                    self.assertEqual(errors, [])
+                    over = [
+                        (net.net, layer)
+                        for net in measured.nets
+                        for layer in net.layers
+                        if layer.over
+                    ]
+                    self.assertTrue(over, "no wire or cut over its limit")
+                    figure = check_estimates.column_figure(celsius)
+                    estimated_layers = {
+                        fill.place[1]
+                        for fill in filled.filled.of(check_estimates.ELECTROMIGRATION)
+                        if fill.place[0] == figure and len(fill.place) > 1
+                    }
+                    self.assertLessEqual(
+                        estimated_layers,
+                        {layer.layer for _, layer in over},
+                        "an estimate's layer that the fixture doesn't exceed",
+                    )
+                    signoff.findings.extend(
+                        report_pb2.SignoffFinding(
+                            hazard="electromigration",
+                            item=f"{net}: {layer.layer}",
+                            value=layer.worst.value_ma,
+                            limit=layer.worst.limit_ma,
+                            ratio=layer.worst.ratio,
+                            unit="mA",
+                            condition=f"{celsius:g} °C",
+                            source=answer.source,
+                        )
+                        for net, layer in over
+                    )
+            if self.pdk.name == "sky130A":
+                # The column above 90 °C, and licon's figures in both.
+                self.assertEqual([c.temperature.celsius for c in columns], [90, 125])
+                self.assertNotIn("contact", tech.unlimited)
+        self.assertEqual(
+            problems("electromigration", answer, verification_pb2.DrcReport(), signoff),
+            [],
         )
 
     def test_the_resistor_current_check_finds_its_fixture(self) -> None:

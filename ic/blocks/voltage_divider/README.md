@@ -251,10 +251,13 @@ current ([Resistor current](#resistor-current)), it carries much less,
 resistances too (`ll`) (34.4 µA at 2 + 2), against SKY130's higher limits
 (its standard cells' tech LEF), and passes with `m1` joints at the least
 widths: at most the one `via1` where `vin`'s and `vss`'s straps land,
-0.12 of its limit (0.12 at 2 + 2), and the `m1` from each head, 0.14 µm,
-0.09 (0.09). With 5 µm units it carried 123 µA at 1.1 of the supply,
-1.98 V, which its use no longer states, the `via1` at 0.42. Its heads,
-0.35 µm wide, have no room for two landings.
+0.12 of its limit (0.06 at 2 + 2), and the `m1` from each head, 0.14 µm,
+0.09 (0.09); each head's contact, a licon on poly, 0.034 mA, 0.12 of
+`licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of it,
+GF180MCU's COMP contact's at 110 °C, the most (0.12). With 5 µm units it
+carried 123 µA at 1.1 of the supply, 1.98 V, which its use no longer
+states, the `via1` at 0.42. Its heads, 0.35 µm wide, have no room for two
+landings.
 
 ## Resistor current
 
@@ -310,7 +313,7 @@ SKY130's models of res_high_po. GF's models draw no mismatch of
 ppolyf_u_1k, so on gf180mcuD they vary the units' bodies by Ledare's
 estimate of it, 3.47 % µm a device, SKY130's res_high_po's and
 res_xhigh_po's figure
-([proposals/estimates.md](../../ledare/docs/proposals/estimates.md),
+([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
 step 2), which its results name: the [qualification
 table](qualification.md) marks the row, and the [sign-off
 table](signoff/voltage_divider.md)'s spec line reads "Spec: OK, with

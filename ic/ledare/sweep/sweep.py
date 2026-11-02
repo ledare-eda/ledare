@@ -76,8 +76,10 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration import check as electromigration
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.simulation import (
+    Limits,
     catalog,
     conditions_of,
+    limits_of,
     prepared,
     simulated,
 )
@@ -86,8 +88,17 @@ from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
 from ic.ledare.layout.signoff import report as signoff_report
 from ic.ledare.layout.signoff.pool import Given, Simulations
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import estimate_part_pb2, estimated_figure_pb2, mismatch_estimates
+from ic.ledare.pdk import (
+    check_estimates,
+    estimate_part_pb2,
+    estimated_figure_pb2,
+    mismatch_estimates,
+)
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.electromigration_estimates_listing import (
+    ESTIMATES as ELECTROMIGRATION_ESTIMATES,
+)
+from ic.ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, preparation, runner, spec_report_pb2
@@ -261,7 +272,8 @@ class Block:
     # Ledare's estimates that the block's BUILD.bazel declines, and its own
     # figures in place of others', by process, those of a mismatch that its
     # spec checks there get, which the variants' samples deal as the
-    # block's checks' do (`taken`).
+    # block's checks' do (`taken`), and those that the pool's planning
+    # reads, as its pool's actions get them (`limits`).
     declined_estimates: Mapping[str, Collection[str]] = field(default_factory=dict)
     estimate_overrides: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
 
@@ -275,7 +287,7 @@ def taken(
     of a mismatch on its PDK: those that they decline, and their own
     figures in place of others', by name: the block's BUILD.bazel's, but of
     an estimate that the sweep's file declines or overrides, the sweep's
-    (decision 2 of proposals/estimates.md). Raises SweepError for one in
+    (decision 2 of proposals/done/estimates.md). Raises SweepError for one in
     the sweep's file that isn't of `estimated`, that it both declines and
     overrides, or whose figure isn't above 0 or is the estimate's own."""
     names = {estimate.name: estimate for estimate in estimated}
@@ -301,13 +313,42 @@ def taken(
     overrides = {
         name: value
         for name, value in block.estimate_overrides.get(sweep.pdk, {}).items()
-        if name not in own
+        if name not in own and name in names
     }
     overrides.update(sweep.estimate_overrides)
     declined = {
-        name for name in block.declined_estimates.get(sweep.pdk, ()) if name not in own
+        name
+        for name in block.declined_estimates.get(sweep.pdk, ())
+        if name not in own and name in names
     }
     return frozenset(declined | set(sweep.declined_estimates)), overrides
+
+
+def limits(block: Block, pdk: pdk_lib.Pdk) -> Limits:
+    """The PDK's electromigration limits filled from Ledare's estimates of
+    them, as the block's pool's actions fill them (`limits_of`): those that
+    the pool's planning reads, a column above the PDK's hottest, as the
+    block's BUILD.bazel takes them, which a sweep's file doesn't, and the
+    check's figures alone, as a licon's, which the check holds whatever the
+    block takes of them."""
+    estimated = check_estimates.load(
+        pdk, ELECTROMIGRATION_ESTIMATES, estimate_part_pb2.EstimatePart
+    )
+    return limits_of(
+        pdk,
+        [estimate for estimate in estimated if estimate.name in PLANNED],
+        [estimate for estimate in estimated if estimate.name not in PLANNED],
+        [
+            name
+            for name in block.declined_estimates.get(pdk.name, ())
+            if name in PLANNED
+        ],
+        {
+            name: value
+            for name, value in block.estimate_overrides.get(pdk.name, {}).items()
+            if name in PLANNED
+        },
+    )
 
 
 def _import(reference: str) -> object:
@@ -464,6 +505,8 @@ def _check_variant(
     # where either gives one.
     estimated = mismatch_estimates.load(pdk)
     declined, overrides = taken(block, sweep, estimated)
+    # The limits that the pool's checks hold, as the block's do.
+    filled = limits(block, pdk)
     generator = _generator(block)
     spec_class = _spec_class(block)
     path = block.parameters_files[sweep.pdk]
@@ -521,9 +564,15 @@ def _check_variant(
         report.signoff.CopyFrom(circuit_signoff(schematic.package, pdk))
         if reading_pool(block, cells=False):
             with pool() as simulations:
-                simulations.plan(instance, Tech(pdk), block.label)
+                simulations.plan(instance, Tech(filled.pdk), block.label)
                 pool_reports(
-                    block, pdk, schematic.package, None, instance, simulations, report
+                    block,
+                    filled.pdk,
+                    schematic.package,
+                    None,
+                    instance,
+                    simulations,
+                    report,
                 )
         return
     assert block.magic and block.netgen and block.klayout
@@ -548,14 +597,16 @@ def _check_variant(
             electromigration_report(
                 cell,
                 schematic.package,
-                pdk,
+                filled,
                 instance,
                 block.label,
                 simulations.simulate,
             )
         )
         # After it, as they read what it simulated.
-        pool_reports(block, pdk, schematic.package, cell, instance, simulations, report)
+        pool_reports(
+            block, filled.pdk, schematic.package, cell, instance, simulations, report
+        )
     report.signoff.CopyFrom(signoff(cell, schematic.package, pdk))
     report.drc.CopyFrom(
         drc_check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
@@ -619,7 +670,7 @@ def _check_variant(
 def electromigration_report(
     cell: Cell,
     package: circuit_pb2.Package,
-    pdk: pdk_lib.Pdk,
+    filled: Limits,
     instance: spec_lib.Spec,
     target: str,
     simulate: Callable[
@@ -627,7 +678,8 @@ def electromigration_report(
     ] = simulated,
 ) -> verification_pb2.ElectromigrationReport:
     """The current in the wires and cuts of a variant's layout, `cell`, the
-    layout of `package`, whose spec is `instance`, at every DC state and
+    layout of `package`, whose spec is `instance`, against the PDK's limits
+    filled from Ledare's estimates (`filled`, `limits`), at every DC state and
     over every activity's period that the spec declares at every condition
     that the block's electromigration test simulates
     (`electromigration.measure_layout`), which `simulate` simulates in
@@ -642,11 +694,11 @@ def electromigration_report(
     stand."""
     try:
         report, _ = electromigration.measure_layout(
-            cell, package, Tech(pdk), instance, target, simulate
+            cell, package, Tech(filled.pdk), instance, target, simulate, limits=filled
         )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return verification_pb2.ElectromigrationReport(
-            cell=cell.name, pdk=pdk.name, error=traceback.format_exc()
+            cell=cell.name, pdk=filled.pdk.name, error=traceback.format_exc()
         )
     return report
 
@@ -1322,6 +1374,7 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
 # of a check's figure, by the field of a variant's record whose report
 # names them (`estimated`).
 _ESTIMATED_COLUMNS = (
+    ("electromigration", "em"),
     ("matching", "match"),
     ("signoff", "signoff"),
     ("voltages", "volts"),

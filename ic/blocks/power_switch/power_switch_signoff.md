@@ -24,7 +24,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Matched cuts: OK | No matched devices | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline |
 | Spec: OK | All 7 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## sky130A: 17 OK (3 against Ledare's estimates)
+## sky130A: 17 OK (4 against Ledare's estimates)
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -40,7 +40,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 | Resistor currents: OK | No resistors | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life) |
 | Preferred resistor currents: OK | No resistors | SkyWater's device details, res_high_po: its preferred use, a guideline (a preference that the source states without a reason, within the range where its models are valid) |
 | High-voltage wells: OK | No `nwell` on a net above 1.8 V | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi`; at the DC state switched_on, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V |
-| Electromigration: OK | Worst 0.25 of its limit, `vdd: via2`. `contact` and `li` unchecked: no source limits them. No activity: "a switch whose wires carry its domain's DC current, which its DC state carries: a parent turns it on for conversions, and its gate's charge, at a cycle a conversion, averages about a hundredth of that current (13 uA at 10 MS/s on gf180mcuD)", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state switched_on, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
+| Electromigration: OK, `contact` against Ledare's rough estimate | Worst 0.25 of its limit, `vdd: via2`. `li` unchecked: no source limits it. No activity: "a switch whose wires carry its domain's DC current, which its DC state carries: a parent turns it on for conversions, and its gate's charge, at a cycle a conversion, averages about a hundredth of that current (13 uA at 10 MS/s on gf180mcuD)", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state switched_on, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V; `contact` by Ledare's rough estimate, from another PDK's figure, GF180MCU's COMP contact, as SKY130's standard cells' tech LEF, the one source of its limits, gives licon none |
 | Tap contacts: OK, against Ledare's rough estimate | Worst 2.2 of at least 3 %, `n-well of MP` | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.7, as SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules") |
 | Contact coverage: OK | Worst 0.10 of 10 squares, `sleep: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline |

@@ -11,7 +11,7 @@ Usage: resistor_report_test.py [--own=<% um>] <report's rlocation> ...
 `--own` is the block's own figure in place of the estimate's, which its
 samples deal; without it, they deal Ledare's. The parent's report, whose
 child gives its own, is read without it, as the parent's samples follow
-the parent's (proposals/estimates.md, decision 6); its spread can't tell
+the parent's (proposals/done/estimates.md, decision 6); its spread can't tell
 the two figures apart over 64 samples, so the analysis tests that its
 actions get none of the child's hold that (BUILD.bazel)."""
 

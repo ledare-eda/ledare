@@ -821,7 +821,9 @@ signoff {
   # technology LEF file" (2020), which doesn't say where they come from. It
   # gives them at 90 C only, so the limits have one column, which covers a
   # use at 90 C or cooler and no hotter one: no source says how they fall
-  # with temperature. And it gives a steady current's average
+  # with temperature. Ledare's estimates add a column at 125 C and licon's
+  # figures (sky130A_estimates.txtpb), apart from these, which are the
+  # source's alone. And it gives a steady current's average
   # (DCCURRENTDENSITY) but not a reversing one's, which a LEF writes as
   # ACCURRENTDENSITY AVERAGE, as GF180MCU's standard cells' tech LEF writes
   # its manual's bi-directional figures; so no limit here has a

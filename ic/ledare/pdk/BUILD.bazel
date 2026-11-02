@@ -533,6 +533,21 @@ estimates_listing_python(
     for reader in ESTIMATE_READERS
 ]
 
+# Of a check's figures, those that the pool's planning reads (`plans` in
+# ESTIMATES): a column of the electromigration limits, by which every
+# program that plans or reads the electromigration check's pool finds
+# whether a use's temperature is covered, so that an estimate that it
+# doesn't read reruns none of its actions.
+estimates_listing_python(
+    name = "pool_estimates_listing",
+    plans = True,
+)
+
+py_library(
+    name = "pool_estimates_listed",
+    srcs = [":pool_estimates_listing"],
+)
+
 # What fills a PDK's answers from its estimates of a check's figures where
 # it leaves them out, and says whose each figure is, in the words of
 # estimated_figure.proto, which the checks' reports keep.
@@ -607,6 +622,7 @@ py_test(
         ":models_tool",
         ":pdk",
         ":pdk_py_pb2",
+        ":pool_estimates_listed",
         ":signoff",
         ":signoff_py_pb2",
         "//tools/python:protobuf",

@@ -20,6 +20,7 @@ from google.protobuf.message import Message
 from ic.ledare import parameters, parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.electromigration.simulation import limits_of
 from ic.ledare.layout.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
@@ -382,7 +383,7 @@ class ElectromigrationTest(unittest.TestCase):
             return sweep.electromigration_report(
                 without_pins(drawn.cell, without) if without else drawn.cell,
                 drawn.schematic.package,
-                pdk,
+                limits_of(pdk, ()),
                 instance,
                 "//t:inverter",
             )
@@ -426,6 +427,42 @@ class ElectromigrationTest(unittest.TestCase):
         # A line at each MOSFET corner with each passive corner and supply.
         self.assertEqual(len(pinless.error.splitlines()), 75)
         self.assertEqual(sweep._electromigration(pinless), "error")
+
+
+class LimitsTest(unittest.TestCase):
+    """sky130A's limits as a sweep takes them for a block's variants, as
+    the block's pool's actions take them: Ledare's column at 125 °C, the
+    block's own derating in its place, or none, where its BUILD.bazel
+    declines it."""
+
+    def block(
+        self,
+        declined: Sequence[str] = (),
+        overrides: Mapping[str, float] | None = None,
+    ) -> sweep.Block:
+        return sweep.Block(
+            label="//t:inverter",
+            generator=f"{__name__}:_PARENT",
+            spec=f"{__name__}:_ParentSpec",
+            layout=None,
+            parameters_files={},
+            requirements_files={},
+            magic=None,
+            netgen=None,
+            klayout=None,
+            declined_estimates={"sky130A": declined},
+            estimate_overrides={"sky130A": overrides or {}},
+        )
+
+    def test_the_column_as_the_block_takes_it(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        column = "estimated_electromigration_at_125c"
+        for overrides, share in (({}, 0.374), ({column: 0.5}, 0.5)):
+            with self.subTest(overrides=overrides):
+                tech = Tech(sweep.limits(self.block(overrides=overrides), pdk).pdk)
+                self.assertAlmostEqual(tech.current_limit("m1", 125), share * 2.8)
+        declined = sweep.limits(self.block(declined=[column]), pdk)
+        self.assertEqual(declined.declined, {column: (125.0,)})
 
 
 class UndeclaredTest(unittest.TestCase):
@@ -851,7 +888,7 @@ class PoolChecksTest(unittest.TestCase):
             electromigration = sweep.electromigration_report(
                 self.drawn.cell,
                 self.drawn.schematic.package,
-                self.pdk,
+                limits_of(self.pdk, ()),
                 self.instance,
                 self.block.label,
                 self.pool.simulate,
@@ -952,7 +989,7 @@ class PoolChecksTest(unittest.TestCase):
             electromigration = sweep.electromigration_report(
                 self.drawn.cell,
                 self.drawn.schematic.package,
-                self.pdk,
+                limits_of(self.pdk, ()),
                 self.instance,
                 self.block.label,
                 self.pool.simulate,

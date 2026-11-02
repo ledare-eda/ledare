@@ -1,4 +1,6 @@
-"""What the electromigration check simulates: the conditions of a block's
+"""What the electromigration check simulates: the limits that cover a
+use's junction temperature, the PDK's filled from Ledare's estimates that
+the pool's planning reads (`limits_of`); the conditions of a block's
 use, every MOSFET corner with every passive corner at each of its
 supplies and its junction temperature (`conditions_of`); at each, the
 devices' currents at the DC states that the block's spec declares, the
@@ -13,8 +15,10 @@ ic/ledare/layout/signoff/voltages.py)."""
 
 from __future__ import annotations
 
+import dataclasses
+import re
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -35,6 +39,8 @@ from ic.ledare.layout.electromigration.entering import (
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation_pb2 import DcTerminalsState
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import check_estimates, estimate_part_pb2, estimates, pdk_pb2
+from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec import preparation
@@ -75,6 +81,177 @@ def declared(spec_class: type[Spec[Any, Any]] | None) -> list[str]:
         *(f"the DC state {state.name}" for state in dc_states(spec_class)),
         *(f"the activity {found.name}" for found in activities(spec_class)),
     ]
+
+
+@dataclass(frozen=True)
+class Limits:
+    """A PDK with its electromigration limits filled from Ledare's estimates
+    (`limits_of`): `pdk`, whose descriptor has them, of which a `Tech` reads
+    them; `filled`, its answers to what sign-off checks with each fill, which
+    says whose each filled figure is; `deratings`, of each estimate of a
+    column above the PDK's hottest that fills one, Ledare's derating of the
+    hottest, whether or not a block's own figure replaced it; and
+    `declined`, of each such estimate that the block declines, the
+    temperatures of its columns above the hottest, which then cover no
+    use (`uncovered`)."""
+
+    pdk: Pdk
+    filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff]
+    deratings: Mapping[str, float]
+    declined: Mapping[str, tuple[float, ...]]
+
+
+def _hottest(pdk: Pdk) -> pdk_pb2.CurrentLimits:
+    """The PDK's own column of electromigration limits at its hottest
+    temperature. Raises ElectromigrationError where it gives none."""
+    columns = pdk.descriptor.signoff.electromigration.limits.columns
+    if not columns:
+        raise ElectromigrationError(
+            f"{pdk.name}'s descriptor gives no electromigration limits"
+        )
+    return max(columns, key=lambda column: column.temperature.celsius)
+
+
+def _derated_columns(
+    pdk: Pdk, estimate: estimate_part_pb2.EstimatePart
+) -> list[pdk_pb2.CurrentLimits]:
+    """The columns of `estimate` above the PDK's hottest."""
+    hottest = _hottest(pdk).temperature.celsius
+    return [
+        column
+        for column in estimate.signoff.electromigration.limits.columns
+        if column.temperature.celsius > hottest
+    ]
+
+
+def derating(pdk: Pdk, estimate: estimate_part_pb2.EstimatePart) -> float:
+    """The share of the PDK's hottest column that `estimate`'s column above
+    it takes, its one figure, the same of every figure that it gives (the
+    estimates' test holds it), to nine places. Raises ElectromigrationError
+    where it gives no such column, or a figure that the hottest doesn't."""
+    hottest = {(limit.layer, limit.below): limit for limit in _hottest(pdk).limits}
+    for column in _derated_columns(pdk, estimate):
+        for limit in column.limits:
+            own = hottest.get((limit.layer, limit.below))
+            if own is not None and own.unidirectional_ma > 0:
+                return round(limit.unidirectional_ma / own.unidirectional_ma, 9)
+    raise ElectromigrationError(
+        f"{estimate.name} gives no column of {pdk.name}'s limits above its hottest "
+        "to derate"
+    )
+
+
+def _derated(
+    pdk: Pdk, estimate: estimate_part_pb2.EstimatePart, factor: float
+) -> estimate_part_pb2.EstimatePart:
+    """`estimate` with each figure of its column above the PDK's hottest
+    `factor` times the hottest's: a block's own derating in place of
+    Ledare's."""
+    found = estimate_part_pb2.EstimatePart()
+    found.CopyFrom(estimate)
+    hottest = {(limit.layer, limit.below): limit for limit in _hottest(pdk).limits}
+    for column in _derated_columns(pdk, found):
+        for limit in column.limits:
+            own = hottest.get((limit.layer, limit.below))
+            if own is None:
+                raise ElectromigrationError(
+                    f"{estimate.name} gives {limit.layer} at "
+                    f"{column.temperature.celsius:g} °C, which {pdk.name}'s hottest "
+                    "column doesn't limit, so that no derating of it gives the "
+                    "block's own figure"
+                )
+            limit.unidirectional_ma = factor * own.unidirectional_ma
+            limit.bidirectional_ma = factor * own.bidirectional_ma
+            limit.rms_ma = factor * own.rms_ma
+    return found
+
+
+def limits_of(
+    pdk: Pdk,
+    planned: Sequence[estimate_part_pb2.EstimatePart],
+    checked: Sequence[estimate_part_pb2.EstimatePart] = (),
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> Limits:
+    """`pdk` with its electromigration limits filled from Ledare's estimates
+    (check_estimates.py): `planned`, those that the pool's planning reads,
+    a column above the PDK's hottest, by which `conditions_of` finds a use's
+    temperature covered, but each that the block declines (`declined`), as
+    a declining block's use above the PDK's hottest fails as where no source
+    covers it, and each that it gives its own figure for (`overrides`), its
+    derating of the PDK's hottest column, at that figure; and `checked`,
+    those of the check's figures alone, as a licon's, which the check holds
+    whatever the block takes of them, as its test judges that. Raises
+    ValueError (`estimates.taken`) for a decline or an override of none of
+    `planned`, and FillError for an estimate that fills what it may not."""
+    estimates.taken(planned, declined, overrides)
+    taken = [
+        _derated(pdk, estimate, overrides[estimate.name])
+        if estimate.name in overrides
+        else estimate
+        for estimate in planned
+        if estimate.name not in declined
+    ]
+    filled = check_estimates.filled(pdk.descriptor.signoff, [*taken, *checked])
+    descriptor = pdk_pb2.Pdk()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.signoff.electromigration.CopyFrom(filled.answers.electromigration)
+    return Limits(
+        dataclasses.replace(pdk, descriptor=descriptor),
+        filled,
+        {
+            estimate.name: derating(pdk, estimate)
+            for estimate in planned
+            if estimate.name not in declined
+        },
+        {
+            estimate.name: tuple(
+                column.temperature.celsius for column in _derated_columns(pdk, estimate)
+            )
+            for estimate in planned
+            if estimate.name in declined
+        },
+    )
+
+
+# A use's temperature that no column of the limits covers, as a Tech's
+# error says it (`Tech.limit_column`).
+_UNCOVERED = re.compile(r"no source covers \S+ at (-?[\d.]+) °C")
+
+
+def uncovered(error: str, limits: Limits | None) -> str:
+    """`error`, a check's, with each column above the PDK's hottest that
+    the block declines named, where the error is that no limits cover the
+    use's temperature (`Tech.limit_column`) and the declined column would
+    have covered it, so that a test that fails on it says what to remove;
+    `error` as it is otherwise."""
+    found = _UNCOVERED.search(error)
+    if limits is None or found is None:
+        return error
+    celsius = float(found.group(1))
+    names = [
+        name
+        for name, temperatures in sorted(limits.declined.items())
+        if any(celsius <= t for t in temperatures)
+    ]
+    if not names:
+        return error
+    return (
+        f"{error}; the target declines {', '.join(names)}, Ledare's estimate of "
+        "the limits above the PDK's hottest, which would cover it"
+    )
+
+
+def estimate_overrides(arguments: Sequence[str]) -> dict[str, float]:
+    """A pool action's `--estimate-override` arguments, "<estimate>|<value>"
+    (`planned_estimate_arguments` in ic/ledare/listing.bzl), by estimate."""
+    found: dict[str, float] = {}
+    for argument in arguments:
+        estimate, separator, value = argument.partition("|")
+        if not separator:
+            raise ValueError(f"--estimate-override={argument} isn't <estimate>|<value>")
+        found[estimate] = float(value)
+    return found
 
 
 def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Condition]:

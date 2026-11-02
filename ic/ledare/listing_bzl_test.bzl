@@ -2,7 +2,7 @@
 block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":listing.bzl", "CHECKS", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
 
 _WHY = "a test of the listing"
 
@@ -468,6 +468,7 @@ _unsimulated_test = unittest.make(_unsimulated_impl)
 # several figures, one of one and a rule, which states none.
 _ESTIMATES = {
     "estimated_both": struct(pdks = ["gf180mcuD", "sky130A"], fills = "mismatch", answers = "", figures = [], unit = "% um"),
+    "estimated_column": struct(pdks = ["sky130A"], fills = "signoff", answers = "electromigration", figures = [], unit = "times", plans = True),
     "estimated_fraction": struct(pdks = ["sky130A"], fills = "signoff", answers = "tap_contacts", figures = [], unit = "%"),
     "estimated_mismatch": struct(pdks = ["gf180mcuD"], fills = "mismatch", answers = "", figures = [], unit = "% um"),
     "estimated_rule": struct(pdks = ["sky130A"], fills = "signoff", answers = "voltages", figures = ["core: nmos", "core: pmos"], unit = "V"),
@@ -497,7 +498,7 @@ def _estimates_impl(ctx):
     ))
     _one(env, _taken(declined = ["estimated_mismatch"]), "declined_estimates: t's is a list, not a dict")
     _one(env, _taken(overrides = []), "estimate_overrides: t's is a list, not a dict")
-    _one(env, _taken(declined = {"estimated_none": _WHY}), "declined_estimates: t's estimated_none is no estimate of Ledare's; those are estimated_both, estimated_fraction, estimated_mismatch, estimated_rule, estimated_well")
+    _one(env, _taken(declined = {"estimated_none": _WHY}), "declined_estimates: t's estimated_none is no estimate of Ledare's; those are estimated_both, estimated_column, estimated_fraction, estimated_mismatch, estimated_rule, estimated_well")
     _one(env, _taken(declined = {"estimated_rule": _WHY}, processes = ["gf180mcuD"]), "declined_estimates: t's estimated_rule is no estimate of gf180mcuD: it is sky130A's")
     _one(env, _taken(declined = {"estimated_mismatch": _WHY}, spec = False), "is a mismatch, which only a spec's Monte Carlo samples deal, but the block has no spec")
     _one(env, _taken(declined = {"estimated_well": _WHY}, layout = False), "declined_estimates: t's estimated_well is a check's figure, which only a layout's checks hold, but the block has no layout")
@@ -585,16 +586,45 @@ def _estimates_impl(ctx):
         "--estimate-figure=sky130A|estimated_rule|core: pmos|2.0",
     ], estimate_figure_arguments(checked, ["sky130A", "gf180mcuD"], estimates = _ESTIMATES))
 
-    # A sweep gets what each process's spec checks get, after the process:
-    # no estimate of a check's figure, which no spec check reads, though it
-    # be a figure of several, nor one of another process.
+    # The pool's actions get the names and values of what its planning
+    # reads alone, of their PDK, without reasons; the electromigration
+    # test gets its reason and its figure, as of a check's.
+    asserts.equals(env, ["--declined-estimate=estimated_column"], planned_estimate_arguments(
+        {"estimated_column": _WHY, "estimated_mismatch": _WHY, "estimated_rule": "another"},
+        {},
+        "sky130A",
+        estimates = _ESTIMATES,
+    ))
+    planned = {"sky130A": {"estimated_column": _override(0.5, "its derating"), "estimated_fraction": _override(2)}}
+    asserts.equals(env, [], _taken(overrides = {"sky130A": {"estimated_column": _override(1)}}))
+    _one(env, _taken(overrides = {"sky130A": {"estimated_column": _override(1.5)}}), "estimate_overrides: t on sky130A: estimated_column has value 1.5, above 1 in times: a column above the PDK's hottest holds no wire or cut more loosely than the hottest")
+    asserts.equals(env, ["--estimate-override=estimated_column|0.5"], planned_estimate_arguments({}, planned, "sky130A", estimates = _ESTIMATES))
+    asserts.equals(env, [], planned_estimate_arguments({"estimated_column": _WHY}, planned, "gf180mcuD", estimates = _ESTIMATES))
+    asserts.equals(env, ["--estimate-figure=sky130A|estimated_column||0.5"], estimate_figure_arguments(planned, ["sky130A"], reads = ["electromigration"], estimates = _ESTIMATES))
+    asserts.equals(env, ["--estimate-override=sky130A|estimated_column|its derating"], estimate_reason_arguments({}, planned, ["sky130A"], reads = ["electromigration"], estimates = _ESTIMATES))
+
+    # Ledare's own: the column above 90 °C alone is read by the pool's
+    # planning, not licon's figure, which only the check holds.
+    asserts.equals(env, ["--declined-estimate=estimated_electromigration_at_125c"], planned_estimate_arguments(
+        {"estimated_electromigration_at_125c": _WHY, "estimated_licon_electromigration": _WHY},
+        {},
+        "sky130A",
+    ))
+    asserts.true(env, ESTIMATES["estimated_electromigration_at_125c"].plans)
+    asserts.false(env, ESTIMATES["estimated_licon_electromigration"].plans)
+
+    # A sweep gets what each process's spec checks and pool get, after the
+    # process: no estimate of a check's figure that no planning reads,
+    # though it be a figure of several, nor one of another process.
     asserts.equals(env, [
         "--declined-estimate=gf180mcuD|estimated_mismatch",
         "--estimate-override=sky130A|estimated_both|3",
+        "--estimate-override=sky130A|estimated_column|0.5",
     ], sweep_estimate_arguments(
         {"estimated_mismatch": _WHY, "estimated_rule": "another"},
         {"sky130A": {
             "estimated_both": _override(3),
+            "estimated_column": _override(0.5),
             "estimated_rule": _override(value = {"core: pmos": 0.3}),
         }},
         ["gf180mcuD", "sky130A"],

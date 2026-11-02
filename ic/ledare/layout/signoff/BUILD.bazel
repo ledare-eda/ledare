@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_read_by")
+load("//ic/ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
@@ -219,6 +219,9 @@ py_library(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:pool_estimates_listed",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
@@ -233,7 +236,13 @@ py_test(
     name = "pool_test",
     size = "small",
     srcs = ["pool_test.py"],
-    deps = [":pool"],
+    deps = [
+        ":pool",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_estimated_electromigration_at_125c",
+    ],
 )
 
 # The resistor current check's report, in a file of its own, which only the
@@ -558,6 +567,19 @@ py_library(
     ],
 )
 
+# Ledare's estimates that the pool's planning reads, a column of the
+# electromigration limits above a PDK's hottest, each from its library,
+# which every program that reads the pool loads, and so the tests that run
+# one's command line.
+py_library(
+    name = "planned",
+    deps = [
+        "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_planned(pdk)
+    ],
+)
+
 # The tap distance's check of finished cells, drawn with the rows and the
 # layout's own API on both PDKs, the sign-off checks' report of them, and
 # the sign-off test's verdict on it.
@@ -863,6 +885,7 @@ py_test(
         ":high_voltage_wells",
         ":high_voltage_wells_main",
         ":high_voltage_wells_report_py_pb2",
+        ":planned",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
@@ -908,11 +931,13 @@ py_library(
         ":resistor_currents",
         ":tap_distance_testing",
         ":voltages",
+        "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:operating_point",
         "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/layout/electromigration:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:high_voltage_well_rule_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -963,13 +988,17 @@ py_library(
             "//ic/ledare/layout:matching",
             "//ic/ledare/layout:operating_point",
             "//ic/ledare/layout:verification_py_pb2",
+            "//ic/ledare/layout/electromigration",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_signoff",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/pdk:check_estimates",
+            "//ic/ledare/pdk:electromigration_estimates_listed",
+            "//ic/ledare/pdk:estimate_part_py_pb2",
             "//ic/ledare/pdk:estimates_py_pb2",
             "//ic/ledare/pdk:matching_estimates_listed",
             "//ic/ledare/pdk:pdk_py_pb2",
+            "//ic/ledare/pdk:pool_estimates_listed",
             "//ic/ledare/pdk:signoff",
             "//ic/ledare/pdk:signoff_estimates_listed",
             "//ic/ledare/pdk:signoff_py_pb2",
@@ -1034,6 +1063,7 @@ py_library(
         "//ic/ledare/layout/electromigration:report",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:electromigration_estimates_listed",
         "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:estimates",
         "//ic/ledare/pdk:estimates_py_pb2",
@@ -1066,6 +1096,7 @@ py_test(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:electromigration_estimates_listed",
         "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:estimates",
         "//ic/ledare/pdk:estimates_py_pb2",

@@ -33,8 +33,16 @@ from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Cell, from_library
-from ic.ledare.layout.electromigration.simulation import catalog
+from ic.ledare.layout.electromigration.simulation import (
+    Limits,
+    catalog,
+    estimate_overrides,
+    limits_of,
+    uncovered,
+)
+from ic.ledare.pdk import check_estimates, estimate_part_pb2
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import preparation, preparation_pb2
 from ic.ledare.spec.conditions import Condition
@@ -68,7 +76,10 @@ class Simulations:
 @dataclass(frozen=True)
 class Given:
     """What a check that reads the pool measures from, of a block on a
-    process: its `target`, as errors name it; `pdk`; `package`, the circuit
+    process: its `target`, as errors name it; `pdk`, its electromigration
+    limits filled from Ledare's estimates that the pool's planning reads, as
+    the block takes them, by which the check finds the use's temperature
+    covered, as the pool's planning does (`limits_of`); `package`, the circuit
     that the block's layout action drew; `cell`, the cells that it drew of
     `package`, given only to a check that reads them, None to the others;
     `spec`, the block's spec, with its schematic under test and its use's
@@ -130,7 +141,8 @@ def _add_arguments(parser: argparse.ArgumentParser, reads_cells: bool) -> None:
     them (`reads_cells`), and the circuit; the block's spec, process,
     generator, parameters and requirements; the pool's manifest and
     results, without which the check simulates in process, as tests and
-    scratch code run it; and where the report goes."""
+    scratch code run it; what the block takes of Ledare's estimates that
+    the pool's planning reads; and where the report goes."""
     parser.add_argument("--block", required=True)
     if reads_cells:
         parser.add_argument("--cells", required=True)
@@ -143,7 +155,26 @@ def _add_arguments(parser: argparse.ArgumentParser, reads_cells: bool) -> None:
     parser.add_argument("--simulation-manifest")
     parser.add_argument("--simulation-results", action="append", default=[])
     parser.add_argument("--simulation-mismatch-results", action="append", default=[])
+    # What the block takes of Ledare's estimates that the pool's planning
+    # reads, without why, as the planning takes it.
+    parser.add_argument("--declined-estimate", action="append", default=[])
+    parser.add_argument(
+        "--estimate-override", action="append", default=[], help="<estimate>|<value>"
+    )
     parser.add_argument("--report", required=True)
+
+
+def planned_limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
+    """`pdk`'s electromigration limits filled from Ledare's estimates that
+    the pool's planning reads, each from its library, as the block takes
+    them, by its `report` command's arguments (`--declined-estimate`,
+    `--estimate-override`), as the planning fills them."""
+    return limits_of(
+        pdk,
+        check_estimates.load(pdk, PLANNED, estimate_part_pb2.EstimatePart),
+        declined=args.declined_estimate,
+        overrides=estimate_overrides(args.estimate_override),
+    )
 
 
 def _import(reference: str) -> object:
@@ -226,8 +257,12 @@ def main(
     loads what the check measures from, the circuit that the layout action
     drew, the block's spec and the pool, and with `reads_cells` the cells
     that the layout action drew too, from the files that the action names
-    by their paths, as Bazel's actions do, and writes the report that
-    `measure`, its program's, gives of them, binary."""
+    by their paths, as Bazel's actions do, and the PDK's limits filled from
+    Ledare's estimates that the pool's planning reads, each from its
+    library, as the planning fills them, and writes the report that
+    `measure`, its program's, gives of them, binary, its error naming the
+    column above the PDK's hottest that the block declines where that
+    leaves the use uncovered (`uncovered`)."""
     parser = argparse.ArgumentParser(description=description)
     commands = parser.add_subparsers(dest="command", required=True)
     _add_arguments(commands.add_parser("report"), reads_cells)
@@ -235,14 +270,18 @@ def main(
     pdk = pdk_lib.load(args.pdk)
     package = _circuit(args)
     spec = _spec_of(args, pdk, package)
+    covered = planned_limits(args, pdk)
     given = Given(
         target=args.block,
-        pdk=pdk,
+        pdk=covered.pdk,
         package=package,
         cell=_cells(args, package) if reads_cells else None,
         spec=spec,
         simulations=_simulations(args),
     )
     report = measure(given)
+    error = getattr(report, "error", "")
+    if error:
+        setattr(report, "error", uncovered(error, covered))
     Path(args.report).write_bytes(report.SerializeToString(deterministic=True))
     return 0

@@ -7,6 +7,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/pdk/estimated_figure.proto";
+
 // How the current in a layout's wires and cuts compares with the PDK's
 // electromigration limits, at the DC states and over the periods of the
 // activities that the block's spec declares (see
@@ -64,6 +66,18 @@ message ElectromigrationReport {
   // of a differential pair above its mirror image (`steered=`), for
   // people: informational, which nothing is held to.
   repeated SteeredSplit steered = 11;
+  // The limits at `limits_c` that are Ledare's estimates, where the PDK's
+  // source gives none (ic/ledare/pdk/check_estimates.py): a column above
+  // the PDK's hottest, "125 °C", or a layer's figure that the PDK names
+  // unlimited, "125 °C: contact", each with how many of the nets' layers it
+  // held, so that a test refuses a decline or an override of it where
+  // nothing rests on it. Empty where the PDK's own limits hold every layer.
+  repeated EstimatedFigure estimated = 16;
+  // Where an estimate's column holds the layout, the share of the PDK's
+  // hottest column that Ledare's estimate takes, its derating, 0.374 on
+  // sky130A at 125 °C, which a block's own figure replaces, the limits then
+  // the block's (`LayerCurrent.estimate`); 0 where none.
+  double estimated_derating = 17;
 }
 
 // How a differential pair splits its current at a DC state that its spec
@@ -115,6 +129,15 @@ message LayerCurrent {
   // from what the block lists: empty in the report action's.
   string known = 4;
   double at_most = 5;
+  // Where one of Ledare's estimates gives the limit that holds it
+  // (`ElectromigrationReport.estimated`), by its name, or, where the block
+  // gives its own figure in its place, the block's in that estimate's
+  // place; empty where the PDK's own limit holds it, or none does.
+  string estimate = 6;
+  // For a layer whose estimate the target declines: that it does, and
+  // why, its limit then none. The test marks it, from what the block
+  // takes: empty in the report action's.
+  string declined = 7;
 }
 
 // A wire's cross-section, or a cut, or a compact array of cuts that share

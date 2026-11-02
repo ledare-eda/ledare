@@ -958,8 +958,9 @@ The rest of the nets' wires, at the least widths, carry at most 0.41 of
 the limit (`out`'s `m1` escapes), and the bias's, tail's and first
 stage's cuts 0.34. On sky130A, whose limits are higher, the least widths
 pass as before (finding 7): one `via1` where a `vss` strap lands on the
-bottom rail, at sf and 1.083 of the supply and the low resistances, at
-0.60, the most; the parameters state no width there, and its layout is
+bottom rail, at sf and 1.083 of the supply and the low resistances,
+0.088 mA, at 0.30, the most, then `vdd`'s `m2`, 0.14 µm, 0.79 mA per µm,
+0.28; the parameters state no width there, and its layout is
 unchanged.
 
 Its inputs are a differential pair (`M1`/`M2` mirrored), so the spec says

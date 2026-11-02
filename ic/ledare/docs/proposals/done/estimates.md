@@ -1,14 +1,15 @@
 # Proposal: Ledare's estimates of what the PDKs don't publish
 
-Status: decided by the user on 2026-10-31, every decision taken
-([Decisions](#decisions)); steps 1a, the estimate and its names (!319),
-1b, declines and overrides (!322), 2, the voltage divider's Monte Carlo
-test of its ratio (!323), 3, sky130A's check figures (!337), 4,
-gf180mcuD's check figures (!341), and 6, GF's own matching for its
-unsalicided p+ poly resistor (!335), are built, and the rest isn't, so it
-stays in proposals/; each decision is recorded in decisions/ as the step
-that builds it lands. The proposal is to be implemented as a whole: its
-[Steps](#steps) are an order of merge requests, not of priority.
+Status: decided by the user on 2026-10-31, every decision taken, and
+decision 9's uses changed on 2026-11-02 ([Decisions](#decisions)), and
+built: steps 1a, the estimate and its names (!319), 1b, declines and
+overrides (!322), 2, the voltage divider's Monte Carlo test of its ratio
+(!323), 3, sky130A's check figures (!337), 4, gf180mcuD's check figures
+(!341), 5, sky130A's electromigration above 90 °C and of licon, with the
+inverter's use at 125 °C (!345), and 6, GF's own matching for its
+unsalicided p+ poly resistor (!335). Each decision is recorded in
+decisions/. Its [Steps](#steps) were an order of merge requests, not of
+priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things,
 which this proposal takes as given ([Summary](#summary)):
@@ -51,7 +52,7 @@ layout draws, the file's path and form, one binary per estimate, the
 attributes by which a block declines or overrides one, every step, and
 the coordinator's call that a check's figure needs no measured basis.
 
-It builds on [signoff.md](done/signoff.md)'s catalogue of hazards, and on
+It builds on [signoff.md](signoff.md)'s catalogue of hazards, and on
 the compile of the PDKs' files that !313 built: each descriptor and
 sign-off file compiled to a binary proto that programs load, and the
 sign-off file's messages in a proto of their own, signoff.proto, apart
@@ -77,7 +78,7 @@ figure that a PDK doesn't publish", so today each gap is unchecked:
   margin includes it. gf180mcuD's Monte Carlo samples vary no resistor:
   a statistic of resistors alone is refused, and one of MOSFETs and
   resistors together under-reports its spread without a word
-  ([framework_feedback.md](framework_feedback.md), "GF180's resistors
+  ([framework_feedback.md](../framework_feedback.md), "GF180's resistors
   have no mismatch", !191).
 
 So on gf180mcuD a matched resistor's area buys nothing in any statistic,
@@ -801,7 +802,7 @@ gf180mcuD's file, in step 1:
 # Ledare's estimates of what GF180MCU doesn't publish, which checks and
 # simulations use unless a block declines or overrides one, and which
 # every result that rests on one names
-# (ic/ledare/docs/proposals/estimates.md). They are not GF's.
+# (ic/ledare/docs/proposals/done/estimates.md). They are not GF's.
 estimates {
   name: "estimated_resistor_mismatch"
   phrase: "resistor mismatch"
@@ -1489,7 +1490,17 @@ merge requests, not of priority. Each estimate's figure is decision 9's.
    the poly resistors' voltages, which the step does first.
 5. **sky130A's electromigration**: the column above 90 °C, through the
    pool's planning, and `licon`'s figures, with the uses' temperatures
-   (decision 9).
+   (decision 9). As built (!345): every check that reads the pool loads
+   the column, as each finds its use's temperature covered by it, and a
+   block's decline or override of it reaches them, its override the
+   block's own derating, so that a decline can't pass on sky130A: at
+   90 °C nothing rests on the column, and at 125 °C the use is then
+   uncovered; `licon`'s figure holds every licon, on poly too, where
+   GF180MCU holds its contact on poly lower, 0.21 mA at 110 °C and
+   0.14 mA at 125 °C (the coordinator's call on !345); and, as decision 9
+   was decided, the inverter's use alone states 125 °C, where it carries
+   at most 0.23 of the column, and every other sky130A use stays at
+   90 °C, where no figure moved.
 6. **GF's own matching for a resistor class of the four** (decision 1),
    under the rule as it stands, which needs no estimate: ppolyf_u, the
    unsalicided p+ poly, as `poly_p` in gf180mcuD's descriptor, with
@@ -1724,12 +1735,22 @@ weighed.
 
      And whether sky130A's uses then state 125 °C, which their
      comments give no other reason to hold at 90 °C than that their
-     source covers no hotter one. Decided: yes, so that a use's life
-     is checked where its spec checks that it works. The cost isn't
-     measured: the resistor-load preamplifier's worst wire, 0.878 of its
-     limit at 90 °C in signoff.md's probe, would be about 2.35 of the
-     derived column, by arithmetic, and would be fixed, listed or
-     overridden.
+     source covers no hotter one. Decided by the user on 2026-11-02, on
+     !345, once step 5 had measured it: the inverter's use alone states
+     125 °C, and every other sky130A use stays at 90 °C, SKY130's own
+     limits. In the user's words: "Since the blocks are demos for the
+     framework, I think it would be reasonable to let only one block be
+     specified for 125 C for SKY130, and leave the rest at 90 C. The
+     inverter could be an interesting candidate, because then the
+     buffer, which uses it, should still pass at 90 C." So one block
+     exercises the column, and a parent at 90 °C places a child whose
+     own use states 125 °C. *Rejected:* every sky130A use at 125 °C, so
+     that a use's life is checked where its spec checks that it works
+     (measured on step 5: five targets in three packages fell short, the
+     buffer and its second stage, both double tails and the
+     resistor-load preamplifier, each to be fixed, listed or
+     overridden); none (the column exercised by Ledare's fixtures
+     alone).
 10. **The estimates whose reader Ledare lacks: build the reader here, or
     in a proposal of its own?** New in the second draft.
     - *Facts.* Three gaps have a basis but nothing in Ledare that would

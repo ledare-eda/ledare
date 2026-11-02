@@ -25,6 +25,7 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.pdk import (
     check_estimates,
+    electromigration_estimates_listing,
     estimated_figure_pb2,
     estimates,
     estimates_pb2,
@@ -1799,6 +1800,138 @@ class EstimatesTest(unittest.TestCase):
         )["Tap contacts"]
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn("own figure, 3 %", line.result)
+
+
+def _electromigration_reports() -> table.Reports:
+    """The toy block's reports on sky130A at a use at 125 °C, its limits
+    there Ledare's estimates: the column at 125 °C, which held its `via2`
+    at 0.84 of its limit, and licon's figure, which held its `contact` at
+    0.67 of 0.18 mA, as its check writes them."""
+    reports = _reports()
+    electromigration = reports.electromigration
+    assert electromigration is not None
+    electromigration.temperature_c = electromigration.limits_c = 125
+    electromigration.estimated_derating = 0.374
+    for net in electromigration.nets:
+        via = net.layers[1]
+        via.worst.value_ma = 0.15
+        via.worst.limit_ma = 0.17952
+        via.worst.ratio = 0.15 / 0.17952
+        via.estimate = "estimated_electromigration_at_125c"
+        contact = net.layers.add(
+            layer="contact", estimate="estimated_licon_electromigration"
+        )
+        contact.worst.value_ma, contact.worst.cuts = 0.12, 1
+        contact.worst.limit_ma, contact.worst.ratio = 0.18, 0.12 / 0.18
+    pdk = pdk_lib.load("sky130A")
+    listed = estimates.listed(electromigration_estimates_listing.ESTIMATES)
+    found = estimates.load(pdk, sorted(listed), listed, estimates_pb2.PdkEstimate)
+    filled = check_estimates.filled(signoff_lib.load(pdk), found)
+    electromigration.estimated.extend(
+        fill.words(2) for fill in filled.fills if fill.place[0] == "125 °C"
+    )
+    return reports
+
+
+class ElectromigrationEstimatesTest(unittest.TestCase):
+    """The electromigration line where Ledare's estimates give the limits
+    that sky130A's source leaves out: the column at 125 °C, and licon's."""
+
+    def _line(
+        self,
+        declined: tuple[str, ...] = (),
+        overridden: tuple[str, ...] = (),
+        figures: tuple[str, ...] = (),
+    ) -> table.Line:
+        found = table.lines(
+            _BLOCK,
+            "sky130A",
+            table.answers_of(pdk_lib.load("sky130A")),
+            _electromigration_reports(),
+            table.Listed(
+                (),
+                (),
+                _UNFINISHING,
+                taken=listing.taken(declined, overridden, figures, "sky130A"),
+            ),
+            True,
+            True,
+        )
+        return {line.check: line for line in found}["Electromigration"]
+
+    def test_each_is_rated_against_ledares_estimate(self) -> None:
+        line = self._line()
+        self.assertEqual(line.status, table.OK)
+        self.assertEqual(
+            line.resting,
+            "the 125 °C limits against Ledare's rough estimate; `contact` against "
+            "Ledare's rough estimate",
+        )
+        self.assertEqual(
+            line.result,
+            "Worst 0.84 of its limit, `outn: via2` and `outp: via2`. `li` unchecked: "
+            'no source limits it. No activity: "biased at DC", as the spec says',
+        )
+        self.assertIn(
+            "; the 125 °C limits by Ledare's rough estimate, from another PDK's "
+            "formula, GF180MCU's derating of its limits with temperature, as "
+            "SKY130's standard cells' tech LEF, the one source of its limits, gives "
+            "them at 90 C only; `contact` by Ledare's rough estimate, from another "
+            "PDK's figure, GF180MCU's COMP contact",
+            line.by,
+        )
+
+    def test_a_declined_licon_leaves_its_layer_unchecked(self) -> None:
+        line = self._line(declined=("estimated_licon_electromigration|a test's",))
+        self.assertEqual(line.status, table.UNCHECKED)
+        self.assertIn(
+            "`contact` unchecked: Ledare's rough estimate declined, as its "
+            "BUILD.bazel lists: a test's",
+            line.result,
+        )
+        self.assertEqual(
+            line.resting, "the 125 °C limits against Ledare's rough estimate"
+        )
+
+    def test_the_blocks_own_figures(self) -> None:
+        """Licon's, held by the test, stricter or looser; the column's
+        derating, which the action held, named with Ledare's."""
+        line = self._line(
+            overridden=("sky130A|estimated_licon_electromigration|a test's",),
+            figures=("sky130A|estimated_licon_electromigration||0.1",),
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("outn: contact is over its limit", line.result)
+        line = self._line(
+            overridden=("sky130A|estimated_licon_electromigration|a test's",),
+            figures=("sky130A|estimated_licon_electromigration||0.3",),
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertIn(
+            "Its BUILD.bazel gives 0.3 mA a contact in place of Ledare's rough "
+            "estimate, 0.18 mA a contact: a test's",
+            line.result,
+        )
+        self.assertIn(
+            "`contact` against the block's own figure, in place of Ledare's estimate",
+            line.resting,
+        )
+        line = self._line(
+            overridden=("sky130A|estimated_electromigration_at_125c|a test's",),
+            figures=("sky130A|estimated_electromigration_at_125c||0.5",),
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertIn(
+            "Its BUILD.bazel gives 0.5 times the 90 °C limits in place of Ledare's "
+            "rough estimate, 0.374 times the 90 °C limits: a test's",
+            line.result,
+        )
+        line = self._line(
+            overridden=("sky130A|estimated_electromigration_at_125c|a test's",),
+            figures=("sky130A|estimated_electromigration_at_125c||0.374",),
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("own figure, 0.374", line.result)
 
 
 class TwoPdksTest(unittest.TestCase):

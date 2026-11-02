@@ -42,7 +42,7 @@ ledare_block(
         # The input pair's length against Ledare's rough estimate of matched
         # sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/
         # sky130A_estimates.txtpb).
-        "matching": {"M1/M2: non-minimum size": {"why": "the input pair's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the pair is a follow-up, its cost to the bandwidth unmeasured (proposals/estimates.md, step 3)"}},
+        "matching": {"M1/M2: non-minimum size": {"why": "the input pair's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the pair is a follow-up, its cost to the bandwidth unmeasured (proposals/done/estimates.md, step 3)"}},
         "preferred_resistor_currents": {
             "R1": {
                 "at_most": 3.9,

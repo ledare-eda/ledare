@@ -44,7 +44,7 @@ message Sweep {
   // what the block's BUILD.bazel declines and overrides, of which they take
   // the place, without a reason: to measure what an estimate costs the
   // block, or how it fares at another figure, which the sweep's legend and
-  // record say of every result (proposals/estimates.md, decision 2). An
+  // record say of every result (proposals/done/estimates.md, decision 2). An
   // estimate that the PDK doesn't have, one both declined and overridden,
   // and a figure that isn't above 0, or is the estimate's own, are errors.
   repeated string declined_estimates = 6;

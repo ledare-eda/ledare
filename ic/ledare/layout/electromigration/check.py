@@ -21,12 +21,15 @@ from ic.ledare.layout.electromigration.entering import FLOOR, At, Measured, Wave
 from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (
+    Limits,
     conditions_of,
     declared,
     described,
+    uncovered,
 )
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.pdk import check_estimates
 from ic.ledare.requirements import RequirementError
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition
@@ -309,6 +312,40 @@ def declare(
         report.steering = steering_problem(spec_class, package, target) or ""
 
 
+def mark_estimates(
+    report: electromigration_report_pb2.ElectromigrationReport, limits: Limits
+) -> None:
+    """Names in `report` each of Ledare's estimates that gives a limit of
+    the column that held it, `limits_c`, of `limits`' fills: on each of
+    the nets' layers that it held (`LayerCurrent.estimate`), a figure of a
+    layer's ("125 °C: contact") before one of the whole column ("125 °C");
+    and, in its words, with how many it held (`estimated`), and, of a
+    column's, Ledare's derating (`estimated_derating`)."""
+    column = check_estimates.column_figure(report.limits_c)
+    whole: check_estimates.Fill | None = None
+    layers: dict[str, check_estimates.Fill] = {}
+    for fill in limits.filled.of(check_estimates.ELECTROMIGRATION):
+        place = fill.place
+        if place[0] != column:
+            continue
+        if len(place) == 1:
+            whole = fill
+        else:
+            layers[place[1]] = fill
+    held: dict[int, int] = {}
+    for net in report.nets:
+        for measured in net.layers:
+            fill = layers.get(measured.layer, whole)
+            if fill is None or not measured.worst.limit_ma:
+                continue
+            measured.estimate = fill.name
+            held[id(fill)] = held.get(id(fill), 0) + 1
+    for fill in [*([whole] if whole is not None else []), *layers.values()]:
+        report.estimated.append(fill.words(held.get(id(fill), 0)))
+    if whole is not None:
+        report.estimated_derating = limits.deratings.get(whole.name, 0.0)
+
+
 def measure_layout(
     cell: Cell,
     package: circuit_pb2.Package,
@@ -317,6 +354,7 @@ def measure_layout(
     target: str,
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     no_check: str = "",
+    limits: Limits | None = None,
 ) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The current in the wires and cuts of `cell`, the layout of `package`,
     by `target`, whose block's spec is `spec` (None for a block without
@@ -325,7 +363,9 @@ def measure_layout(
     a cell that places others with the cells that it places, flat (`Flat`),
     their wires carrying its currents; and what the network can't carry as
     drawn (`measure_entering`), which the report's `error` says too; and
-    what the spec declares (`declare`). Reported as unchecked: a target that
+    what the spec declares (`declare`); and, where `limits` gives the limits
+    that `tech` reads, the PDK's filled from Ledare's estimates, whose each
+    one is (`mark_estimates`). Reported as unchecked: a target that
     opts out (`no_check`), and a block without a DC state or an activity.
     Raises ValueError (ElectromigrationError, RequirementError or TechError)
     for a PDK without limits, a use that states no lifetime, or that no
@@ -361,6 +401,8 @@ def measure_layout(
     measured.steered.extend(steered_splits(type(spec), package, currents))
     measured.error = "\n".join(problems)
     declare(measured, spec_class, package, target)
+    if limits is not None:
+        mark_estimates(measured, limits)
     return measured, problems
 
 
@@ -372,6 +414,7 @@ def measure_target(
     target: str,
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     children: Sequence[Child] = (),
+    limits: Limits | None = None,
 ) -> electromigration_report_pb2.ElectromigrationReport:
     """The report that `target`'s check action writes of `cell`, the layout
     of `package`, whose block's spec is `spec` (None for a block without
@@ -379,11 +422,16 @@ def measure_target(
     the target lists, which its test reads (`judge`); what kept it from
     measuring (a PDK without limits, a use that states no lifetime, or that
     no limits cover, a layout or a circuit that it can't measure) as its
-    `error`, which fails the test; and each wire over its limit in a cell
+    `error`, which fails the test, naming the column above the PDK's
+    hottest that the block declines where that leaves the use uncovered
+    (`uncovered`); each wire over its limit in a cell
     that one of `children` draws named by the child's target
-    (`mark_children`)."""
+    (`mark_children`); and whose each limit is, where `limits` gives them
+    (`mark_estimates`)."""
     try:
-        measured, _ = measure_layout(cell, package, tech, spec, target, simulate)
+        measured, _ = measure_layout(
+            cell, package, tech, spec, target, simulate, limits=limits
+        )
     except (ElectromigrationError, FingerError, RequirementError, TechError) as error:
         # What the block's use, layout or circuit, or the PDK's descriptor,
         # gives the check that it can't take: a PDK without limits, a use
@@ -392,7 +440,7 @@ def measure_target(
         # aren't the plan's, keeps the check from running, and fails the
         # action.
         report = electromigration_report_pb2.ElectromigrationReport(
-            cell=cell.name, pdk=tech.name, error=str(error)
+            cell=cell.name, pdk=tech.name, error=uncovered(str(error), limits)
         )
         declare(report, type(spec) if spec is not None else None, package, target)
         return report

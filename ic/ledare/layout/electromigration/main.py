@@ -6,6 +6,8 @@ planner (ic/ledare/ledare.bzl):
         --pdk=gf180mcuD --block=<label> --generator=module:function
         [--spec=module:Class --parameters-file=<path>
         --requirements-file=<path>]
+        [--declined-estimate=<estimate> ...]
+        [--estimate-override=<estimate>|<value> ...]
         [--child=<field>|<target>|<module:function>|<path> ...]
         [--simulation-manifest=<path> --simulation-results=<path> ...]
         --report=<path>
@@ -16,7 +18,13 @@ the block's layout action drew, and its DC states' and activities'
 currents from its pool of simulations, which `plan` plans from the circuit
 alone (given no pool, as tests and scratch code run it, it simulates them
 itself), and writes its ElectromigrationReport, binary, whether or not the
-layout passes, without what the target lists. Its test,
+layout passes, without what the target lists. Both hold the PDK's limits
+filled from Ledare's estimates (`limits_of`), each loaded by name, and both
+take what the block takes of those that the pool's planning reads, a
+column above the PDK's hottest, as they change which temperatures the
+limits cover (`--declined-estimate`, `--estimate-override`), never their
+reasons, which its test reads with the rest of what the block takes. Its
+test,
 `:<block>_<pdk>_electromigration`, is ic/ledare/layout/reading.py's
 `electromigration`, with report.py's verdict, which this program doesn't
 contain. The action and the planner name their files by their paths, as
@@ -42,13 +50,19 @@ from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.electromigration.check import measure_target
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.simulation import (
+    Limits,
     catalog,
     conditions_of,
+    estimate_overrides,
+    limits_of,
     prepared,
     simulated,
 )
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import check_estimates, estimate_part_pb2
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.electromigration_estimates_listing import ESTIMATES
+from ic.ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import preparation, preparation_pb2
 from ic.ledare.spec.conditions import Condition
@@ -99,10 +113,29 @@ def _spec(
     return spec_class(schematic, pdk, params, requirements=requirements)
 
 
+def limits(args: argparse.Namespace, pdk: pdk_lib.Pdk, checked: bool) -> Limits:
+    """`pdk`'s electromigration limits filled from Ledare's estimates of
+    them, each from its library (`check_estimates.load`): those that the
+    pool's planning reads (`PLANNED`), as the block takes them, and, where
+    `checked`, the check's figures alone, as the action measures against
+    every one of them, whatever the block takes, which its test reads."""
+    estimated = check_estimates.load(pdk, ESTIMATES, estimate_part_pb2.EstimatePart)
+    return limits_of(
+        pdk,
+        [estimate for estimate in estimated if estimate.name in PLANNED],
+        [estimate for estimate in estimated if estimate.name not in PLANNED]
+        if checked
+        else [],
+        args.declined_estimate,
+        estimate_overrides(args.estimate_override),
+    )
+
+
 def run_report(args: argparse.Namespace) -> bool:
     """The check's action: measures the layout and writes its report."""
     pdk = pdk_lib.load(args.pdk)
-    tech = Tech(pdk)
+    filled = limits(args, pdk, checked=True)
+    tech = Tech(filled.pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
     if library.top != package.top:
@@ -137,6 +170,7 @@ def run_report(args: argparse.Namespace) -> bool:
         args.block,
         simulate,
         [child_lib.parse(argument) for argument in args.child],
+        filled,
     )
     Path(args.report).write_bytes(report.SerializeToString(deterministic=True))
     return True
@@ -151,7 +185,7 @@ def run_plan(args: argparse.Namespace) -> bool:
     if os.environ.get("LEDARE_WORKERS", "1") != "1":
         raise ValueError("electromigration planning must use one CPU")
     pdk = pdk_lib.load(args.pdk)
-    tech = Tech(pdk)
+    tech = Tech(limits(args, pdk, checked=False).pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     spec = _spec(args, pdk, package, Path) if args.spec else None
     conditions: list[Condition] = []
@@ -217,6 +251,15 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument("--simulation-results", action="append", default=[])
         command.add_argument(
             "--simulation-mismatch-results", action="append", default=[]
+        )
+        # What the block takes of Ledare's estimates that the pool's
+        # planning reads, without why.
+        command.add_argument("--declined-estimate", action="append", default=[])
+        command.add_argument(
+            "--estimate-override",
+            action="append",
+            default=[],
+            help="<estimate>|<value>",
         )
     measuring.add_argument(
         "--child",
