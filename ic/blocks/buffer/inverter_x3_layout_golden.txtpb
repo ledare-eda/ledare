@@ -2,7 +2,8 @@
 # proto-message: ledare.GoldenFile
 #
 # Golden hashes of what layout code draws, an entry per line: the
-# SHA-256 of what a layout's canonical form draws, facts about it,
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
 # and the SHA-256 of its rows' description; or why it can't be
 # drawn. Written by
 #   //ic/blocks/buffer:inverter_x3_layout_golden
@@ -11,5 +12,5 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "gf180mcuD" drawn { sha256: "c037d009ae98d93e2659f1125b9431afaae7259f4d6a4515fe073d8481c072f1" shapes: 125 pins: 4 cells: 1 bbox { x0: -1.71 y0: -0.16 x1: 2.07 y1: 14.285 } description_sha256: "ed70ddc295a32b4bc0fbe1320afce881232310e05c5cab4b6ea68682e0b12a41" completed: 1 completed_sha256: "df2d154c72c61e20743c1fd2bac1c20eab28079aee856bb6777b4b814889dbd1" } }
-entries { name: "sky130A" drawn { sha256: "72746e1b3eb902e95681cceba6ff2434264d0bbcf2d7c33dd754c5e8d0d00d3b" shapes: 207 pins: 4 cells: 1 bbox { x0: -1.36 y0: -0.125 x1: 1.56 y1: 11.685 } description_sha256: "19a635d65e59ff6de02de9ee8fe6b178b60ec20e390f42ab3c740a660e530422" completed: 1 completed_sha256: "c846edd26f1b32073f5a3f16c1c8a67857b581e43c2f0abb5f1504cdbd2a8e73" } }
+entries { name: "gf180mcuD" drawn { sha256: "c037d009ae98d93e2659f1125b9431afaae7259f4d6a4515fe073d8481c072f1" shapes: 125 pins: 4 cells: 1 bbox { x0: -1.71 y0: -0.16 x1: 2.07 y1: 14.285 } description_sha256: "69b1672688b1ab69218680956e28c6771d045745b647bb6ebb16988cae778638" completed: 1 completed_sha256: "df2d154c72c61e20743c1fd2bac1c20eab28079aee856bb6777b4b814889dbd1" pins_sha256: "cc876ea4d4f457b0c84a9f36586bfe1418b3de5d3ba761ce3362e80e4fe973fe" shapes_sha256: "99e30cc2f1666c9ed66795fe2deb8cf9e4623669c3f26a7e29b1c6a37ceacfdb" other_sha256: "d2032bb54bc4996e2c9be6a9a14fe150e83d5289c8b12b087920ef219f88281b" } }
+entries { name: "sky130A" drawn { sha256: "72746e1b3eb902e95681cceba6ff2434264d0bbcf2d7c33dd754c5e8d0d00d3b" shapes: 207 pins: 4 cells: 1 bbox { x0: -1.36 y0: -0.125 x1: 1.56 y1: 11.685 } description_sha256: "fa76e9b69286a4aa3fdcf7f8671f4570c35e27cc9eeaf8eec8892d7fd66bc75b" completed: 1 completed_sha256: "c846edd26f1b32073f5a3f16c1c8a67857b581e43c2f0abb5f1504cdbd2a8e73" pins_sha256: "cde6677f826abdbc3702e32e0ac6e325d0a7cc018dc5c5e86963b2eba97269a7" shapes_sha256: "4070d00dadcb46153228708cadf11413185bf5ee79a57448d0bea61927e7687d" other_sha256: "b024447572624cb3680d0d41016ef27c0091352bc4d849a86360b0b632cd33ea" } }

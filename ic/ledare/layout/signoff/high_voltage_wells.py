@@ -63,7 +63,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_measuring
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import high_voltage_well_rule_pb2, signoff_pb2
+from ic.ledare.pdk import figures, high_voltage_well_rule_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import Condition
@@ -355,14 +355,9 @@ def measure_target(
     report.states.extend(state.name for state in dc_states(spec_class))
     report.activities.extend(found.name for found in activities(spec_class))
     try:
-        if answer.WhichOneof("answer") != "limits":
-            # An answer by a deck, which no deck could give, or none.
-            raise HighVoltageWellsError(
-                f"{pdk.name} answers the high-voltage wells by "
-                f"{answer.WhichOneof('answer') or 'nothing'}, which the check "
-                "can't read: give the rule, or why there is none "
-                "(signoff.high_voltage_wells)"
-            )
+        figures.required(
+            answer, "high_voltage_wells", pdk=pdk.name, error=HighVoltageWellsError
+        )
         rule = answer.limits
         if rule.supply_scale <= 0:
             raise HighVoltageWellsError(

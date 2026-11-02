@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from ic.ledare import listing
 from ic.ledare.layout.signoff import holding, pool_reading, voltages_report_pb2
@@ -604,6 +605,49 @@ def cover(
     return {node: sorted(chosen[node]) for node in sorted(chosen)}
 
 
+@dataclass(frozen=True)
+class Entry:
+    """One suggested listing key and the findings it covers. A node's
+    entry has its `node` and `cause`; otherwise `key` names the item,
+    including an infinite ratio that no listing can accept."""
+
+    key: str
+    findings: tuple[voltages_report_pb2.VoltageFinding, ...]
+    node: str = ""
+    cause: str = ""
+
+
+def entries(report: voltages_report_pb2.VoltagesReport) -> list[Entry]:
+    """The entries needed for the report's shortfalls: a small cover by
+    node and cause (`cover`), then individual items that no node covers or
+    whose ratio is infinite. The latter still count as shortfalls, even
+    though no listing accepts them. Both the pasteable listing and a
+    sweep's count use this selection."""
+    covers = coverage(report)
+    over = [finding for finding in judged(report) if finding.over]
+    finite = [finding for finding in over if math.isfinite(finding.ratio)]
+    found = [
+        Entry(
+            f"{node}: {what}",
+            tuple(
+                finding
+                for finding in finite
+                if cause(finding) == what and node in _nodes(covers, finding.item)
+            ),
+            node,
+            what,
+        )
+        for node, causes in cover(report).items()
+        for what in causes
+    ]
+    found.extend(
+        Entry(finding.item, (finding,))
+        for finding in sorted(over, key=lambda finding: finding.item)
+        if not math.isfinite(finding.ratio) or not _nodes(covers, finding.item)
+    )
+    return found
+
+
 def to_list(
     report: voltages_report_pb2.VoltagesReport,
     known: Mapping[str, listing.Entry],
@@ -630,30 +674,33 @@ def to_list(
         "constant of excursions would be, a node each, with a bound for each "
         "cause:"
     ]
-    finite = [f for f in over if math.isfinite(f.ratio)]
-    for node, causes in cover(report).items():
+    suggested = entries(report)
+    nodes: dict[str, list[Entry]] = {}
+    for entry in suggested:
+        if entry.node:
+            nodes.setdefault(entry.node, []).append(entry)
+    for node, found in nodes.items():
         bounds = []
         listed = []
-        for what in causes:
-            covered = [
-                f for f in finite if cause(f) == what and node in _nodes(covers, f.item)
-            ]
-            at_most = max(entry_at_most(report, f.item) for f in covered)
-            bounds.append(f'"{what}": {at_most:g}')
-            name = f"{node}: {what}"
-            if name in known:
-                listed.append(f'{what}: "{known[name].why}"')
+        for entry in found:
+            at_most = max(entry_at_most(report, f.item) for f in entry.findings)
+            bounds.append(f'"{entry.cause}": {at_most:g}')
+            if entry.key in known:
+                listed.append(f'{entry.cause}: "{known[entry.key].why}"')
         entry = f'    "{node}": {{{", ".join(bounds)}}},'
         if listed:
             entry += f"  # listed: {'; '.join(listed)}"
         lines.append(entry)
-    for finding in sorted(over, key=lambda f: f.item):
+    for entry in suggested:
+        if entry.node:
+            continue
+        (finding,) = entry.findings
         if not math.isfinite(finding.ratio):
             lines.append(
                 f"    # {finding.item} is infinitely over its figure, which no "
                 "entry accepts"
             )
-        elif not _nodes(covers, finding.item):
+        else:
             lines.append(
                 f"    # {finding.item}, which no node puts over its figure, at most "
                 f"{entry_at_most(report, finding.item):g}: list the item in "

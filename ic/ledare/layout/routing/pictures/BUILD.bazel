@@ -6,6 +6,79 @@ load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
+# Finished fixture drawings, including their descriptions and the orders
+# draw completes, through the same updater and format as block goldens.
+py_library(
+    name = "fixture_goldens",
+    testonly = True,
+    srcs = ["fixture_goldens.py"],
+    deps = [
+        ":capacitor_cases",
+        ":crossing_cases",
+        ":dummy_cases",
+        ":frame_cases",
+        ":landing_cases",
+        ":pictures",
+        ":resistor_cases",
+        ":width_cases",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/layout/signoff:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Split by fixture family to keep each baseline reviewable. Frames and
+# widths use medium, as their drawing tests do; crossings use medium for
+# the four larger circuits on both PDKs. The other families' DRC/LVS tests
+# draw each twice within small, so their drawing-only goldens use small.
+[
+    py_test(
+        name = family + "_golden_test",
+        size = "medium" if family in [
+            "crossings",
+            "frames",
+            "widths",
+        ] else "small",
+        srcs = ["fixture_golden_test.py"],
+        args = [
+            "--family=" + family,
+            "--golden=$(rlocationpath " + family + "_golden.txtpb)",
+            "--source=ic/ledare/layout/routing/pictures/" + family + "_golden.txtpb",
+            "--target=//ic/ledare/layout/routing/pictures:" + family + "_golden_test",
+        ],
+        data = [family + "_golden.txtpb"],
+        main = "fixture_golden_test.py",
+        tags = ["layout_golden"],
+        deps = [
+            ":fixture_goldens",
+            "//ic/ledare/layout:golden",
+            "//ic/ledare/pdk:gf180mcuD",
+            "//ic/ledare/pdk:sky130A",
+        ],
+    )
+    for family in [
+        "capacitors",
+        "crossings",
+        "dummies",
+        "frames",
+        "landings",
+        "resistors",
+        "widths",
+    ]
+]
+
+py_test(
+    name = "fixture_goldens_test",
+    size = "small",
+    srcs = ["fixture_goldens_test.py"],
+    deps = [
+        ":fixture_goldens",
+        "//ic/ledare/layout:golden",
+    ],
+)
+
 py_library(
     name = "pictures",
     srcs = [

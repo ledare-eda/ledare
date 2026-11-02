@@ -2,7 +2,8 @@
 # proto-message: ledare.GoldenFile
 #
 # Golden hashes of what layout code draws, an entry per line: the
-# SHA-256 of what a layout's canonical form draws, facts about it,
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
 # and the SHA-256 of its rows' description; or why it can't be
 # drawn. Written by
 #   //ic/framework_tests:current_mirror_golden_test
@@ -11,5 +12,5 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "gf180mcuD m3" drawn { sha256: "a481ade7739215e3412510672d7d3d51d7b50e73980f0a6d109bd3a9ab5d69e4" shapes: 120 pins: 3 cells: 1 bbox { x0: -4.97 y0: -0.16 x1: 4.97 y1: 4.065 } description_sha256: "5bc4cae68a86b7db6293c938bba7bfb536786be5b2dc7a2fb5c4a9f100e21682" } }
-entries { name: "sky130A m3" drawn { sha256: "fb8cfcb2a19e69500d330c9c35e0e1f53c8ebcc62911d90a3e84a1ef94aa1111" shapes: 234 pins: 3 cells: 1 bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.785 } description_sha256: "c255515b7e2d8d1710ebcae3e704fc65d1167990a0ee0fae3c5007328708cca2" } }
+entries { name: "gf180mcuD m3" drawn { sha256: "a481ade7739215e3412510672d7d3d51d7b50e73980f0a6d109bd3a9ab5d69e4" shapes: 120 pins: 3 cells: 1 bbox { x0: -4.97 y0: -0.16 x1: 4.97 y1: 4.065 } description_sha256: "dd7fef6a0660fbb5c0db145ba8fa6d8dce47952944d2e9e67cb32718d7f7b604" pins_sha256: "626d79d5faa8fd7124ccdd79e3a6af1b9994e86975a14f77fb4b6c5e15d867a8" shapes_sha256: "9c79fb39f1e83880fde36cf01419771618ada633f9b9e96cb1b7ca7051c13ea3" other_sha256: "e8d425f3e90879bd3e6477a5412bc383cc3097f008ec93b9292ed029b9bc2e42" } }
+entries { name: "sky130A m3" drawn { sha256: "fb8cfcb2a19e69500d330c9c35e0e1f53c8ebcc62911d90a3e84a1ef94aa1111" shapes: 234 pins: 3 cells: 1 bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.785 } description_sha256: "e079a28ee220645bd73ec43f17edf4209359bb36ffb67ddb5498aab5bf591a72" pins_sha256: "14d7c211a9f8adf3d317a790e6613cfa13027dd10a973f1cb4ad5a615334ea99" shapes_sha256: "ee6b156784437f849daee2d70b01fcc5bf350c618a768539c5a4eac55093d0b6" other_sha256: "fc29c27f7d04338291c98cbfe096ef07cfca310f74e14125a61f461266b2420d" } }

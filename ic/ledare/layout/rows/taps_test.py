@@ -146,6 +146,12 @@ class DistanceTest(unittest.TestCase):
         self.assertEqual((reach.lower, reach.upper), ("below", "above"))
         self.assertIn("of tap rows below and above", reach.reason)
         self.assertGreaterEqual(reach.most, above.offset - below.offset)
+        assert n.tap_distance is not None
+        self.assertEqual(n.tap_distance.taps, ("below", "above"))
+        self.assertEqual(n.tap_distance.furthest, measured.furthest)
+        self.assertEqual(n.tap_distance.limit, limit)
+        self.assertIn(n.tap_distance.describe(), placed.description)
+        self.assertIn("held by tap rows below and above", placed.description)
 
     def test_two_tap_rows_may_move_apart_by_what_is_left_of_twice_it(self) -> None:
         """The two tap rows that hold a row together may move apart by the
@@ -185,6 +191,78 @@ class DistanceTest(unittest.TestCase):
                 self.assertLessEqual(
                     _measured(tech, wider, "n").furthest.distance, limit
                 )
+
+    def test_description_measures_both_taps_independently_of_the_limit(self) -> None:
+        """The same symmetric geometry reports the same joint distance
+        whether neither tap holds alone or each does. Its feasibility
+        holds still use the one-sided or two-sided rule respectively."""
+        rows = (
+            tap("vss", name="above"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="below"),
+        )
+        tech = testing.tech("sky130A")
+        _, cells, _ = _held(tech, rows, _devices(tech, 5000), (2000, 2000))
+        below, n, above = cells
+        lower_gap = n.active.y0 - below.active.y1
+        upper_gap = above.active.y0 - n.active.y1
+        # Compensate for the gate heads below the diffusion, so that both
+        # tap rows stand equally far from the diffusion's nearer edge.
+        gaps = (
+            2000 + max(0, lower_gap - upper_gap),
+            2000 + max(0, upper_gap - lower_gap),
+        )
+        measured: list[distance.Furthest] = []
+        for limit in (6000, 10_000):
+            with self.subTest(limit=limit):
+
+                def change(descriptor: pdk_pb2.Pdk) -> None:
+                    for rule in descriptor.signoff.tap_distance.limits.rules:
+                        for step in rule.steps:
+                            step.distance_nm = limit
+
+                varied = testing.varied("sky130A", change=change)
+                devices = _devices(varied, 5000)
+                held, cells, drawn = _held(varied, rows, devices, gaps)
+                (h,) = held
+                below, n, above = cells
+                self.assertEqual(
+                    n.active.y0 - below.active.y1,
+                    above.active.y0 - n.active.y1,
+                )
+                self.assertEqual(h.alone[0].distance, h.alone[1].distance)
+                expected = distance.Distances(drawn).furthest(n.active)
+                self.assertEqual(h.actual, expected)
+                measured.append(expected)
+                (hold,) = taps.holds(held)
+                if limit == 6000:
+                    self.assertTrue(all(f.distance > limit for f in h.alone))
+                    self.assertIs(h.actual, h.both)
+                    self.assertEqual(hold.taps, h.sides)
+                else:
+                    self.assertTrue(all(f.distance <= limit for f in h.alone))
+                    self.assertIsNone(h.both)
+                    self.assertIsNone(h.summed)
+                    self.assertLess(h.actual.distance, h.furthest.distance)
+                    self.assertEqual(hold.taps, (h.sides[0],))
+                # Two single-tap solves and exactly one joint solve, even
+                # when feasibility already needed the joint measurement.
+                with mock.patch.object(
+                    distance.Distances,
+                    "furthest",
+                    autospec=True,
+                    side_effect=distance.Distances.furthest,
+                ) as solve:
+                    placed = native.place(varied, rows, devices, gaps=gaps)
+                    self.assertEqual(solve.call_count, 3)
+                    description = placed.rows[1].tap_distance
+                    assert description is not None
+                    self.assertEqual(description.furthest, expected)
+                    self.assertEqual(description.limit, limit)
+                    self.assertEqual(description.taps, ("below", "above"))
+                    self.assertIn(description.describe(), placed.description)
+                    self.assertEqual(solve.call_count, 3)
+        self.assertEqual(measured[0], measured[1])
 
     def test_widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more(self) -> None:
         """The premise of `holds`: placed again with its gaps widened, as a
@@ -315,7 +393,7 @@ class DistanceTest(unittest.TestCase):
         rows, _ = testing.planned("MN\ntap vss", testing.inverter(tech.pdk))
         drawn: list[mos.Row] = building.upright(tech, rows)
         with self.assertRaisesRegex(
-            TechError, "answers the tap distance .* as unchecked"
+            TechError, "tap distance .* is answered as unchecked"
         ):
             taps.check_distances(tech, rows, drawn, taps.drawing(tech, drawn))
 

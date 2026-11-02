@@ -169,6 +169,7 @@ proto_library(
 
 py_proto_library(
     name = "parent_py_pb2",
+    visibility = ["//ic/ledare:__pkg__"],
     deps = [":parent_proto"],
 )
 
@@ -229,6 +230,7 @@ proto_library(
 
 py_proto_library(
     name = "transistor_py_pb2",
+    visibility = ["//ic/ledare:__pkg__"],
     deps = [":transistor_proto"],
 )
 

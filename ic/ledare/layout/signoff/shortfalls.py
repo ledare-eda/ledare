@@ -21,8 +21,6 @@ tests, so that an edit of it reruns neither."""
 
 from __future__ import annotations
 
-import math
-
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
     resistor_currents_report_pb2,
@@ -38,19 +36,7 @@ def voltages(report: voltages_report_pb2.VoltagesReport) -> list[str]:
     their figures, as `cover` chooses it, then, by its item, "M3: V_GS",
     each item that no node puts there, or that is infinitely over its
     figure, which no entry accepts."""
-    covers = voltages_reading.coverage(report)
-    found = [
-        f"{node}: {cause}"
-        for node, causes in voltages_reading.cover(report).items()
-        for cause in causes
-    ]
-    found += sorted(
-        finding.item
-        for finding in voltages_reading.judged(report)
-        if finding.over
-        and not (math.isfinite(finding.ratio) and covers.get(finding.item))
-    )
-    return found
+    return [entry.key for entry in voltages_reading.entries(report)]
 
 
 def resistor_currents(

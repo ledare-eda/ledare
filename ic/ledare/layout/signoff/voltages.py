@@ -80,6 +80,7 @@ from ic.ledare.layout.signoff import holding, items, pool_measuring, voltages_re
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import check_estimates, pdk_pb2
+from ic.ledare.pdk.figures import required
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
@@ -696,14 +697,7 @@ def measure_target(
     report.source = answer.source
     report.activities.extend(found.name for found in activities(spec_class))
     try:
-        if answer.WhichOneof("answer") != "limits":
-            # An answer by a deck, which no deck could give, or none.
-            raise VoltagesError(
-                f"{pdk.name}'s descriptor answers the voltages by "
-                f"{answer.WhichOneof('answer') or 'nothing'}, which the check "
-                "can't read: give its figures, or why it has none "
-                "(signoff.voltages)"
-            )
+        required(answer, "voltages", pdk=pdk.name, error=VoltagesError)
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         report.supply_v = max(condition.vdd for condition in conditions)

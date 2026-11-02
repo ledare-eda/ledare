@@ -1,7 +1,7 @@
 """A picture's widths (``width(nets, nm)``): what the lowering draws, the
 nets' wires that wide from m2 up, or on the metals that ``layers=`` names,
 with arrays of cuts where they meet, a rail of a stated width
-(``place_rows(..., rail_widths=...)``), wide metal's spacing; what the
+(``tap(..., rail_width=...)``), wide metal's spacing; what the
 expansion, the lowering, the layout and native placement refuse; and that
 the edit tool reads and edits a picture beside a width as before."""
 
@@ -901,9 +901,8 @@ class RailsTest(unittest.TestCase):
             layout = Layout(switch(p), p)
             native = layout.place_rows(
                 row("M0", name="switch", sd="down"),
-                tap("vss", name="vss"),
+                tap("vss", name="vss", rail_width=rail_width),
                 gaps=[0],
-                rail_widths={"vss": rail_width},
             )
             rail = native.rows[1].rail
             assert rail is not None
@@ -930,8 +929,7 @@ class RailsTest(unittest.TestCase):
                 layout = Layout(switch(p), p)
                 first = layout.place_rows(
                     row("M0", name="switch", sd="down"),
-                    tap("vss", name="vss"),
-                    rail_widths={"vss": 2400},
+                    tap("vss", name="vss", rail_width=2400),
                 )
                 expansion = expand(
                     CASES["arrays"].routing(),
@@ -945,7 +943,8 @@ class RailsTest(unittest.TestCase):
                 self.assertIsNot(again, first)
                 rails = [r.rail for r in again.rows if r.rail is not None]
                 self.assertEqual([r.shape.rect.height for r in rails], [2400])
-                self.assertEqual(dict(again.rail_widths), {"vss": 2400})
+                self.assertEqual(dict(again.rail_widths), {})
+                self.assertEqual(again.rows[-1].declaration, first.rows[-1].declaration)
                 self.assertGreater(
                     again.rows[0].envelope.y0 - again.rows[1].envelope.y1,
                     first.rows[0].envelope.y0 - first.rows[1].envelope.y1,

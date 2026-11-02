@@ -158,7 +158,6 @@ class BankPictureTest(unittest.TestCase):
                 native = layout.place_rows(
                     *(r.declaration for r in derived.rows),
                     gaps=gaps,
-                    rail_widths=derived.rail_widths,
                 )
                 expansion = expand(
                     parse(ROUTING),

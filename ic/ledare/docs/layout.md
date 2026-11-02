@@ -82,6 +82,10 @@ native = layout.place_rows(
   a PMOS row in its well. A well joins the bulks of the rows in it, so PMOS
   rows on different bulk nets need a row outside wells between them; NMOS
   rows are all on the substrate, one net. A tap row spans the rows.
+  Its optional `rail_width=nm` requests the height of its M1 rail, taken
+  from the block's PDK-specific parameters for a rail that carries current.
+  Omitted, the PDK's rules determine it; via-pad, matching and grid
+  requirements still apply (see [routing.md](routing.md#native-transistor-rows)).
 * `row("M4 M4 | M4 M4", name="mirror", sd="up", dummies=1)` puts a dummy
   finger at each end of the row's diffusion (each half's outer end, in a
   mirrored row) (see [Dummies](#dummies)).
@@ -848,6 +852,13 @@ and shows a `LayoutError` with its traceback.
   prints it, to tell which row is where. A layout that `finish` rejects
   has no GDS, so it can't be rendered either.
 
+`layout.describe()` also gives each transistor row's furthest diffusion
+point from its holding taps, its distance and PDK limit, and the holding
+tap rows' names. These are the checked measurements of the current
+placement, including widened gaps. For frames they are each frame's own
+tap checks, with points translated into the layout's coordinates. Printing
+them starts no new tap-distance solve.
+
 Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The
 DRC test prints the violations by deck and rule, and its outputs
 (`bazel-testlogs/ic/blocks/<block>/<block>_<pdk>_drc/test.outputs/`) have
@@ -885,6 +896,23 @@ bazel build //ic/blocks/strongarm:strongarm_sky130A_render
 
 See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for
 zooming in.
+
+## Profiling a layout
+
+Each block or variant with a layout has a manual profiling target:
+
+```sh
+bazel run //ic/blocks/inverter:inverter_gf180mcuD_profile -- \
+  --limit=30 --sort=cumulative --output=scratch/inverter.prof
+```
+
+It profiles a fresh drawing at the target's built parameters, including
+schematic generation, child layouts and finish checks. Imports and
+parameter parsing happen before profiling; no DRC, extraction or simulation
+runs. `--sort` accepts `cumulative`, `time` or `calls`; `--output` is
+optional and writes cProfile statistics for Python's `pstats`. Statistics
+are printed even if drawing fails. The reusable implementation is
+`ic/ledare/layout/profile.py`; each project's targets only configure it.
 
 ## Changing what layout code draws
 
@@ -925,11 +953,18 @@ it, as well as running the golden tests
 ([decisions/layout_library.md](decisions/layout_library.md), "Pinning the
 layout test cases", under Deferred).
 
+Picture fixtures also have baselines under
+`ic/ledare/layout/routing/pictures`, split into capacitor, crossing,
+dummy, frame, landing, resistor and width families. The ordinary
+`golden_update` command finds them along with the blocks and size variants.
+
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ic/ledare/layout/golden.proto`: every cell's shapes, pins, placements
 and dummies, sorted, what was drawn of each device and the bounding box;
 rows drawn on their own are one cell, with the dummies that they report),
-with its numbers of shapes, pins and cells and its bounding box beside it,
+with supplementary hashes of its pins, shapes and other data, so a change
+can say which differs, and its numbers of shapes, pins and cells and its
+bounding box beside it,
 the SHA-256 of the rows' description (`describe()`), and the number of
 orders that its routing pictures' `draw` completed from the lowering's
 proof, with their SHA-256 (`Layout.completed`, which a change of the

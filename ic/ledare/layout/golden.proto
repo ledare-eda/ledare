@@ -76,6 +76,19 @@ message Drawn {
   // completed none, as for a layout without pictures of its own.
   optional int32 completed = 7;
   string completed_sha256 = 8;
+  // Component hashes of the same canonical Drawing, for diagnosing a
+  // change; sha256 above remains the complete drawing hash. Each component
+  // keeps cell names and body kinds. Pins keeps pins and placements;
+  // shapes keeps shapes, placements and external GDS bytes and cell name;
+  // other keeps everything except pins, shapes, placements and external
+  // GDS bytes/cell name (notably devices, dummies and bbox). Placements are
+  // in both pins and shapes, including translation, rotation and mirror,
+  // so moving a child cannot look like unchanged geometry or pins.
+  // Description and completed orders remain separate from all of these.
+  // Empty only in old golden files, which must be updated.
+  string pins_sha256 = 9;
+  string shapes_sha256 = 10;
+  string other_sha256 = 11;
 }
 
 message BoxUm {

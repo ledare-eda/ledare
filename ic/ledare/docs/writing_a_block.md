@@ -921,6 +921,22 @@ as pins' net names, are too small to read unless zoomed far in. The
 descriptor's pin layers are visible even where the PDK's layer properties
 hide them.
 
+### Profiling a layout
+
+`:<block>_<pdk>_profile` draws the block at its built parameters under
+cProfile and prints its most expensive functions. It is available for
+variants too. For example:
+
+```sh
+bazel run //ic/blocks/inverter:inverter_gf180mcuD_profile -- \
+  --limit=40 --sort=cumulative --output=scratch/inverter.prof
+```
+
+Imports and parameter parsing precede profiling; the fresh drawing
+includes child layouts and finish checks, with no simulation or physical
+verification. `--output` is optional; see
+[Profiling a layout](layout.md#profiling-a-layout).
+
 ## BUILD
 
 ```python

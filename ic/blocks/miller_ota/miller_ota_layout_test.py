@@ -24,7 +24,7 @@ from ic.blocks.miller_ota.miller_ota_layout import (
     miller_ota_layout,
 )
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
-from ic.ledare.layout.layout import Layout, LayoutError, parameters_single_cuts
+from ic.ledare.layout.layout import Layout, LayoutError, Taps, parameters_single_cuts
 from ic.ledare.layout.routing.pictures import Drawn, parse
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.units import length_nm
@@ -173,8 +173,15 @@ class MillerOtaLayoutTest(unittest.TestCase):
                     for r in native.rows
                     if r.rail is not None and r.declaration.name != "rz"
                 }
+                declared = {
+                    r.declaration.name: r.declaration.rail_width
+                    for r in native.rows
+                    if isinstance(r.declaration, Taps)
+                    and r.declaration.rail_width is not None
+                }
+                self.assertEqual(dict(native.rail_widths), {})
                 if tall is None:
-                    self.assertEqual(dict(native.rail_widths), {})
+                    self.assertEqual(declared, {})
                 else:
                     loaded = {
                         name: height
@@ -201,8 +208,8 @@ class MillerOtaLayoutTest(unittest.TestCase):
                     for name, height in loaded.items():
                         with self.subTest(rail=name):
                             self.assertEqual(height, 1020 if name in grown else tall)
-                    self.assertEqual(set(native.rail_widths), set(loaded))
-                    self.assertEqual(set(native.rail_widths.values()), {tall})
+                    self.assertEqual(set(declared), set(loaded))
+                    self.assertEqual(set(declared.values()), {tall})
                     for name in UNLOADED & set(rails):
                         self.assertLess(rails[name], tall)
                     m5 = [

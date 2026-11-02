@@ -238,6 +238,17 @@ rule without one would fail the conformance suite, or a description that
 changed its wording would rename it; no hazard is answered by Magic's DRC,
 and the step that answers one gives its rules names first).
 
+**A reader that requires a hazard's figures validates its answer through
+`pdk.figures.required`.** An unset answer, a deck, an unchecked answer or
+empty figures raises the reader's error, naming the PDK and hazard.
+Readers that support unchecked answers handle them first; each reader
+still validates the particular rules that it needs. The accessor is a
+library apart from the catalogue, importing no sign-off messages or
+judging code, so layout code can use it without loading signoff.proto.
+*Rejected:* separate answer-form checks in each reader (a missing answer
+once read as unchecked); the accessor in the catalogue (layout actions
+must not contain its judging code).
+
 **A sign-off answer is in a file that only its readers load, as a report
 is, and its message in a proto that only they import: a PDK's descriptor
 holds the answers that a program which draws or simulates reads, and its

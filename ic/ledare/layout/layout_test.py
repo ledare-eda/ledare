@@ -1339,6 +1339,30 @@ class NativeRowsTest(unittest.TestCase):
         self.assertIn("Native rows", self.layout.describe())
         self.assertEqual(self.layout.describe(), native.description)
 
+    def test_describe_reports_taps_on_the_final_rows_and_frames(self) -> None:
+        for method in ("place_rows", "place_frames"):
+            with self.subTest(method=method):
+                target = Layout(inverter(units.um(1), self.pdk), self.pdk)
+                self._place(target, method)
+                first = target.native_rows
+                assert first is not None
+                before = target.describe()
+                gaps = [
+                    first.rows[i].envelope.y0 - first.rows[j].envelope.y1 + 500
+                    for i, j in first.adjacent
+                ]
+                final = target._widened(gaps, [1000] * len(first.frame_gaps))
+                self.assertNotEqual(before, target.describe())
+                self.assertEqual(target.describe(), final.description)
+                self.assertEqual(target.describe().count("tap distance "), 2)
+                for r in final.rows:
+                    if not isinstance(r.declaration, Transistors):
+                        continue
+                    assert r.tap_distance is not None
+                    self.assertIn(r.tap_distance.describe(), target.describe())
+                    self.assertIn("furthest point (", r.tap_distance.describe())
+                    self.assertIn("held by tap row ", r.tap_distance.describe())
+
     def test_native_geometry_errors_use_the_layout_error_contract(self) -> None:
         core = self.pdk.device_class("core")
         netlist = Netlist()

@@ -74,6 +74,29 @@ class ItemsTest(unittest.TestCase):
                     "fingers at each of its ends",
                 )
 
+    def test_tap_rail_width_is_part_of_its_declaration(self) -> None:
+        made, here = tap("vdd", name="top", rail_width=900), _here()
+        self.assertEqual(made.source, here)
+        self.assertEqual(made.rail_width, 900)
+        self.assertEqual(made, Taps("vdd", name="top", rail_width=900))
+        self.assertEqual(repr(made), 'tap("vdd", name="top", rail_width=900)')
+        self.assertIsNone(tap("vss").rail_width)
+        self.assertEqual(repr(tap("vss", rail_width=None)), 'tap("vss")')
+        self.assertNotEqual(made, dataclasses.replace(made, rail_width=None))
+        self.assertEqual(pickle.loads(pickle.dumps(made)), made)
+        for wrong in (0, -1, 2.0, False, True):
+            with self.subTest(width=wrong):
+                with self.assertRaises(DeclarationError) as raised:
+                    tap("vss", rail_width=cast(Any, wrong))
+                self.assertRegex(
+                    str(raised.exception), r"declarations_test\.py:\d+: tap\("
+                )
+                self.assertIn(
+                    "positive whole number of nanometres", str(raised.exception)
+                )
+                with self.assertRaises(DeclarationError):
+                    Taps("vss", rail_width=cast(Any, wrong))
+
     def test_strings_that_arent_rows_are_errors(self) -> None:
         """At once, after the line of the call of `row`."""
         cases = {

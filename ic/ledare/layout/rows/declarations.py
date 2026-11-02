@@ -156,13 +156,30 @@ class _Statement:
 @dataclass(frozen=True, repr=False)
 class Taps(_Statement):
     """A row of taps on `net`: substrate taps if it is the bulk of NMOS
-    rows, well taps if it is the bulk of PMOS rows."""
+    rows, well taps if it is the bulk of PMOS rows. `rail_width` is the
+    requested height of its metal rail in nm, or None for the PDK's least;
+    placement keeps the via enclosures and the grid that the rail needs."""
 
     net: str
     name: str = field(default="", kw_only=True)
+    rail_width: int | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.rail_width is not None and (
+            not _whole(self.rail_width) or self.rail_width == 0
+        ):
+            raise _failed(
+                self.source,
+                repr(self),
+                f"rail_width is {_code(self.rail_width)}; a rail's width is "
+                "a positive whole number of nanometres, or None for the PDK's least",
+            )
 
     def __repr__(self) -> str:
-        return _call("tap", self.net, name=self.name or None)
+        return _call(
+            "tap", self.net, name=self.name or None, rail_width=self.rail_width
+        )
 
 
 @dataclass(frozen=True, repr=False)
@@ -217,9 +234,12 @@ class Transistors(_Statement):
 CellRow = Taps | Transistors
 
 
-def tap(net: str, *, name: str = "") -> Taps:
-    """A row of taps on `net`: tap("vdd", name="top")."""
-    return Taps(net, name=name)
+def tap(net: str, *, name: str = "", rail_width: int | None = None) -> Taps:
+    """A row of taps on `net`: tap("vdd", name="top", rail_width=nm).
+    Omit `rail_width` for the PDK's least rail height; an explicit height
+    is positive integer nm that meets the via pads and grid; matched via
+    enclosures may require a taller rail."""
+    return Taps(net, name=name, rail_width=rail_width)
 
 
 def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:

@@ -102,11 +102,10 @@ class Case:
         wide = self.wide(layout.tech)
         return layout.place_rows(
             row("M0", name="switch", sd="down"),
-            tap("vss", name="vss"),
+            tap("vss", name="vss", rail_width=wide),
             # The drains' track and, beside the rail, the landing's pads,
             # a wide wire's spacing apart.
             gaps=[wide + 1000],
-            rail_widths={"vss": wide},
         )
 
     def routing(self) -> Picture:

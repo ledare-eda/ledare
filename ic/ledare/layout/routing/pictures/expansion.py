@@ -1683,6 +1683,17 @@ class _Beside:
     rows: dict[str, int] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class _Narrower:
+    """A note whose access landing or collector track may stand over its row."""
+
+    index: int
+    landings: frozenset[str]
+    band: Band
+    side: EscapeSide
+    collector: bool = False
+
+
 @dataclass
 class _Expander:
     picture: Picture
@@ -1716,10 +1727,9 @@ class _Expander:
     beside_rows: dict[tuple[tuple[int, int], _Along], _Beside] = field(
         default_factory=dict
     )
-    # The accesses on narrower fingers, by their notes' indexes, landings,
-    # rows and sides, which _mark_narrower marks where nothing keeps them
-    # beyond the row.
-    narrower: list[tuple[int, str, Band, EscapeSide]] = field(default_factory=list)
+    # Accesses and collectors whose contacts all stop short of their row's
+    # widest, marked by _mark_narrower where no order keeps them beyond it.
+    narrower: list[_Narrower] = field(default_factory=list)
     # The wire that each port label exports, by the label's start.
     port_wires: dict[Cell, str] = field(default_factory=dict)
     # What labels and annotations join besides runs and vias, and each
@@ -2439,6 +2449,21 @@ class _Expander:
                     f"{self.contacts(mine, row.name, x.label)} on {layer}, "
                     f"{side_word} them{with_other}",
                 )
+                escape = self._side(x.label)
+                if all(
+                    self._on_narrower_finger(row, contact, escape)
+                    for contact in mine.contacts
+                ):
+                    self.narrower.append(
+                        _Narrower(
+                            len(self.notes) - 1,
+                            frozenset(t.name for t in collector.taps)
+                            | {collector.spine.name},
+                            row,
+                            escape,
+                            collector=True,
+                        )
+                    )
             for cell, point in self.points.items():
                 if point is collector.spine and spine is not None:
                     where = (
@@ -2841,7 +2866,11 @@ class _Expander:
             f"{top}",
         )
         if self._on_narrower_finger(band, terminal, side):
-            self.narrower.append((len(self.notes) - 1, access.landing.name, band, side))
+            self.narrower.append(
+                _Narrower(
+                    len(self.notes) - 1, frozenset({access.landing.name}), band, side
+                )
+            )
         self.note(cell, f"• landing of {access.name}")
 
     def _on_narrower_finger(
@@ -2860,11 +2889,9 @@ class _Expander:
         return mine.shape.rect.y0 > min(r.y0 for r in rects)
 
     def _mark_narrower(self, orders: Sequence[SpatialOrder]) -> None:
-        """Ends the note of each access on a narrower finger (`narrower`)
-        whose landing nothing in ``orders`` keeps beyond its row, by line,
-        through what stands between them, nor any run from it: it, and a
-        track there, may then stand inside the row's outline, over the
-        narrower fingers, which the picture doesn't show."""
+        """Mark accesses and collectors on narrower fingers where nothing in
+        ``orders`` keeps their landing or track beyond the row, directly or
+        through other items: they may stand inside the row's outline."""
         above: dict[str, set[str]] = {}
         for order in orders:
             if order.direction == "left_to_right":
@@ -2884,10 +2911,11 @@ class _Expander:
                         todo.append(name)
             return seen
 
-        for index, landing, band, side in self.narrower:
-            ends = {landing}
+        for candidate in self.narrower:
+            band, side = candidate.band, candidate.side
+            ends = set(candidate.landings)
             for item in self.items:
-                if landing in item.ends:
+                if candidate.landings & item.ends:
                     ends |= {item.ref.name, self._against(item).name}
             row = {self.obstacles[band.name].name}
             if band.name in self.rail_obstacles:
@@ -2896,13 +2924,20 @@ class _Expander:
                 bool(reached(row) & ends) if side == "up" else bool(reached(ends) & row)
             )
             if not kept:
-                cell, text = self.notes[index]
-                self.notes[index] = (
-                    cell,
-                    f"{text}, on a finger narrower than the row's widest, and "
+                cell, text = self.notes[candidate.index]
+                mark = (
+                    "all collected contacts stop short of the row's widest, and "
+                    "nothing orders its track beyond the row: it may stand "
+                    "inside the row's outline, over the narrower fingers"
+                    if candidate.collector
+                    else "on a finger narrower than the row's widest, and "
                     "nothing orders its landing beyond the row: it, and a track "
                     "there, may stand inside the row's outline, over the narrower "
-                    "fingers",
+                    "fingers"
+                )
+                self.notes[candidate.index] = (
+                    cell,
+                    f"{text}, {mark}",
                 )
 
     def _own_contact(self, label: Label, band: Band, bundle: Bundle) -> Terminal:

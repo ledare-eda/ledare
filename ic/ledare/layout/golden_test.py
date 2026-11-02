@@ -6,6 +6,7 @@ runs, fails and writes its golden file."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import os
 import random
@@ -328,6 +329,163 @@ class CanonicalFormTest(unittest.TestCase):
         ]:
             entry = golden.golden(golden.failed("x", ValueError(text)))
             self.assertEqual(entry.error, f"ValueError: {recorded}")
+
+
+class ComponentHashesTest(unittest.TestCase):
+    def _drawing(self) -> golden_pb2.Drawing:
+        return golden.cell_drawing(_top(), DEVICES, "plan", ["a below b"])
+
+    def _hashed(self, drawing: golden_pb2.Drawing) -> golden_pb2.Golden:
+        return golden.golden(golden.drawn("x", drawing))
+
+    def _assert_components(
+        self,
+        before: golden_pb2.Drawing,
+        after: golden_pb2.Drawing,
+        changed: set[str],
+    ) -> None:
+        old, new = self._hashed(before), self._hashed(after)
+        self.assertNotEqual(old.drawn.sha256, new.drawn.sha256)
+        for part in ("pins", "shapes", "other"):
+            with self.subTest(part=part):
+                a = getattr(old.drawn, f"{part}_sha256")
+                b = getattr(new.drawn, f"{part}_sha256")
+                self.assertEqual(len(a), 64)
+                self.assertEqual(a != b, part in changed)
+
+    def test_the_complete_hash_is_preserved_byte_for_byte(self) -> None:
+        drawing = self._drawing()
+        before = golden_pb2.Drawing()
+        before.CopyFrom(drawing)
+        before.ClearField("description")
+        before.ClearField("completed")
+        self.assertEqual(
+            self._hashed(drawing).drawn.sha256,
+            hashlib.sha256(before.SerializeToString(deterministic=True)).hexdigest(),
+        )
+        self.assertEqual(drawing, self._drawing())  # Hashing mutates nothing.
+
+    def test_each_pin_field_in_child_or_parent_changes_only_pins(self) -> None:
+        before = self._drawing()
+        for cell in range(2):
+            for field, value in (("net", "other"), ("layer", "m3")):
+                after = self._drawing()
+                setattr(after.cells[cell].geometry.pins[0], field, value)
+                self._assert_components(before, after, {"pins"})
+            for field in ("x0", "y0", "x1", "y1"):
+                after = self._drawing()
+                rect = after.cells[cell].geometry.pins[0].rect
+                setattr(rect, field, getattr(rect, field) + 5)
+                self._assert_components(before, after, {"pins"})
+        self.assertEqual(
+            golden.differences([self._hashed(before)], [self._hashed(after)]),
+            ["x: only pins differ"],
+        )
+
+    def test_shape_changes_are_separate_from_pins_and_other_data(self) -> None:
+        before = self._drawing()
+        for field, value in (("layer", "m3"), ("net", "other")):
+            after = self._drawing()
+            setattr(after.cells[0].geometry.shapes[0], field, value)
+            self._assert_components(before, after, {"shapes"})
+        for field in ("x0", "y0", "x1", "y1"):
+            after = self._drawing()
+            rect = after.cells[0].geometry.shapes[0].rect
+            setattr(rect, field, getattr(rect, field) + 5)
+            self._assert_components(before, after, {"shapes"})
+        self.assertEqual(
+            golden.differences([self._hashed(before)], [self._hashed(after)]),
+            ["x: only shapes/geometry differ"],
+        )
+
+    def test_all_placement_transforms_affect_both_pins_and_shapes(self) -> None:
+        before = self._drawing()
+        for field, value in (
+            ("x", 5),
+            ("y", 5),
+            ("rotation", 90),
+            ("mirror", True),
+            ("cell", "another_child"),
+        ):
+            with self.subTest(field=field):
+                after = self._drawing()
+                setattr(after.cells[1].geometry.placements[0], field, value)
+                self._assert_components(before, after, {"pins", "shapes"})
+                self.assertEqual(
+                    golden.differences([self._hashed(before)], [self._hashed(after)]),
+                    ["x: pins and shapes/geometry differ"],
+                )
+
+    def test_external_gds_and_declared_pins_are_both_covered(self) -> None:
+        external = Cell.from_gds("child", b"GDS", [Pin(*PINS[0])])
+        before = golden.cell_drawing(_top(child=external), DEVICES, "plan")
+        for field, value in (("gds", b"other GDS"), ("cell", "other_cell")):
+            after = golden_pb2.Drawing()
+            after.CopyFrom(before)
+            setattr(after.cells[0].external_gds, field, value)
+            self._assert_components(before, after, {"shapes"})
+        after.CopyFrom(before)
+        after.cells[0].external_gds.pins[0].rect.x0 += 5
+        self._assert_components(before, after, {"pins"})
+
+    def test_device_counts_dummies_and_bbox_remain_covered_as_other_data(self) -> None:
+        before = self._drawing()
+        after = self._drawing()
+        after.devices[0].count += 1
+        self._assert_components(before, after, {"other"})
+        self.assertEqual(
+            golden.differences([self._hashed(before)], [self._hashed(after)]),
+            ["x: only other drawing data differ"],
+        )
+        after = self._drawing()
+        after.cells[0].geometry.dummies.add(name="dummy1", mosfet=circuit_pb2.Mosfet())
+        self._assert_components(before, after, {"other"})
+        after = self._drawing()
+        after.bbox.x0 -= 5
+        self._assert_components(before, after, {"other"})
+
+    def test_description_and_completed_orders_do_not_affect_components(self) -> None:
+        before = self._drawing()
+        after = self._drawing()
+        after.description = "reworded"
+        after.completed.append("c left of d")
+        a, b = self._hashed(before).drawn, self._hashed(after).drawn
+        self.assertEqual(a.sha256, b.sha256)
+        for part in ("pins", "shapes", "other"):
+            self.assertEqual(getattr(a, f"{part}_sha256"), getattr(b, f"{part}_sha256"))
+        self.assertNotEqual(a.description_sha256, b.description_sha256)
+        self.assertNotEqual(a.completed_sha256, b.completed_sha256)
+
+    def test_old_goldens_need_explicit_migration_without_claiming_drawing_changes(
+        self,
+    ) -> None:
+        new = self._hashed(self._drawing())
+        old = golden_pb2.Golden()
+        old.CopyFrom(new)
+        for field in ("pins_sha256", "shapes_sha256", "other_sha256"):
+            old.drawn.ClearField(field)
+        self.assertEqual(old.drawn.sha256, new.drawn.sha256)
+        self.assertEqual(
+            golden.differences([old], [new]),
+            ["x: component hashes missing or added: update the golden file"],
+        )
+        new.drawn.sha256 = "changed too"
+        self.assertEqual(
+            golden.differences([old], [new]),
+            [
+                "x: the drawing differs; component hashes missing or added: "
+                "update the golden file"
+            ],
+        )
+
+    def test_the_whole_hash_still_fails_if_component_hashes_are_identical(self) -> None:
+        old = self._hashed(self._drawing())
+        new = self._hashed(self._drawing())
+        new.drawn.sha256 = "changed"
+        self.assertEqual(
+            golden.differences([old], [new]),
+            ["x: the drawing differs, its facts don't"],
+        )
 
 
 def _drawn(

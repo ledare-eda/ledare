@@ -235,7 +235,7 @@ groups (`intents.matched_members`), which `Layout` gives `place_rows`,
   another via's at the layers' own enclosure (`native._rail_width`,
   `primitives.array_inset`), and no taller: 0.50 um on gf180mcuD where
   0.38 um is the least that holds a via's pad, one row, and 1.02 um where
-  a block states 0.9 um (`rail_widths`, the Miller OTA's), two rows, where
+  a block states 0.9 um (`tap(..., rail_width=...)`, the Miller OTA's), two rows, where
   a stated height that holds them already stays, as the lowering draws by
   the figure every via that the routing stands on a rail that it joins to
   a matched device's sources (authored_routing.md, "A matched device's
@@ -269,7 +269,7 @@ need two) and wider strips (another resistance, which the divider's sweep
 chose); a rail as tall only where a via that the routing joins to a
 matched device lands on it (the rows don't know where the routing lands,
 and the rails that a matched net's routing doesn't land on cost a grid
-step or two of height, which the blocks' `rail_widths` can't lower past
+step or two of height, which a tap's `rail_width` can't lower past
 the pad); sources and drains alone, sparing the heads (cheaper, but
 CO.6iii holds every contact; verification.md's entry gives its figures);
 the gate terminal's strap as wide as a matched head's pad (tried for the
@@ -291,8 +291,13 @@ the sign-off test holds the finished cell to, on the rows as placed: the
 wells that `stacking` draws, the tap rows' contacts and the NMOS rows'
 diffusion, n-type outside wells (`taps.drawing`). `taps.check_distances`
 measures a transistor row from the nearest tap row that reaches it below
-it and above it (`taps.reaching`), alone, and from both together where
-neither holds it alone: as the tap rows span the rows, a further one on
+it and above it (`taps.reaching`), alone, and for feasibility from both
+together where neither holds it alone. Separately, `Held.actual` always
+measures the nearest of both together, reusing that solve where it was
+needed for feasibility, so the reported distance and point do not depend
+on the PDK's limit. Descriptions retain this measurement without solving
+again; widening keeps the existing single-tap or joint feasibility hold.
+As the tap rows span the rows, a further one on
 one side holds no point nearer, so that is the module's measure with
 every tap row of the rows, or more. It refuses a row whose furthest point
 is beyond what `Tech.tap_distance` gives its class at its space to an

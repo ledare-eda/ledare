@@ -403,7 +403,7 @@ class MeasureTargetTest(unittest.TestCase):
         report = high_voltage_wells.measure_target(
             cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.8)
         )
-        self.assertIn("which the check can't read", report.error)
+        self.assertIn("signoff.high_voltage_wells) is answered by a deck", report.error)
 
 
 class MainTest(unittest.TestCase):

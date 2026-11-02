@@ -100,7 +100,8 @@ class Held:
     (`alone`); and where there are two and neither holds it alone, how far
     its furthest point is from both together (`both`), and, where both hold
     it, the greatest sum of a point's distances to each (`summed`); else
-    None."""
+    None. `actual` measures the nearest of all `sides` together regardless
+    of the limit, for the row's description; it does not choose its hold."""
 
     row: int
     limit: int
@@ -108,6 +109,7 @@ class Held:
     alone: tuple[distance.Furthest, ...]
     both: distance.Furthest | None
     summed: distance.Furthest | None
+    actual: distance.Furthest
 
     @property
     def furthest(self) -> distance.Furthest:
@@ -116,6 +118,15 @@ class Held:
         if self.both is not None and self.both.distance < nearest.distance:
             return self.both
         return nearest
+
+    @property
+    def holding(self) -> tuple[int, ...]:
+        """The tap rows whose contacts `furthest` measures from: the
+        nearer alone, or both together where neither holds it alone."""
+        j = min(range(len(self.alone)), key=lambda k: self.alone[k].distance)
+        if self.both is not None and self.both.distance < self.alone[j].distance:
+            return self.sides
+        return (self.sides[j],)
 
 
 def check_distances(
@@ -182,7 +193,13 @@ def check_distances(
                 summed = distance.widest_sum(
                     of((lower,)), of((upper,)), placed[i].active
                 )
-        held = Held(i, limit, sides, each, both, summed)
+        # Feasibility and widening keep their existing one-sided choice.
+        # The description needs the actual nearest-tap distance even when
+        # either tap holds alone. Reuse the joint solve where needed above.
+        actual = each[0]
+        if len(sides) == 2:
+            actual = both if both is not None else furthest(i, sides)
+        held = Held(i, limit, sides, each, both, summed, actual)
         found.append(held)
         far = held.furthest
         if far.distance > limit:
