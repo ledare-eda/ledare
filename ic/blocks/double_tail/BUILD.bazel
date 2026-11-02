@@ -66,7 +66,7 @@ _UNCHECKED = {"drops": _CLOCKED}
 # sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/sky130A_estimates.txtpb):
 # the pair's, the switches' and the latch's.
 _MP9_ESTIMATED = {
-    group + ": non-minimum size": {"why": "the pair's, the switches' and the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for them is a follow-up, which on gf180mcuD failed a decision and its energy (proposals/estimates.md, step 3)"}
+    group + ": non-minimum size": {"why": "the pair's, the switches' and the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for them is a follow-up, which on gf180mcuD failed a decision and its energy (proposals/done/estimates.md, step 3)"}
     for group in ("M1/M2", "M5/M6", "M7/M8", "M9/M10")
 }
 

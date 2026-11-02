@@ -1,7 +1,7 @@
 """Shared solver sessions with dynamic request counts and bounded stage depth."""
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_process")
-load("//ic/ledare:listing.bzl", "estimate_arguments")
+load("//ic/ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 
@@ -355,11 +355,15 @@ def _electromigration_simulations_impl(ctx):
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
-            "plan",
-            "--pdk=" + pdk,
-            "--block=" + info.block,
-            "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []),
+                   "plan",
+                   "--pdk=" + pdk,
+                   "--block=" + info.block,
+                   "--generator=" + info.generator,
+               ] + (["--spec=" + info.spec] if info.spec else []) +
+               # What the block takes of Ledare's estimates that the planning
+               # reads, a column of the limits above the PDK's hottest, which
+               # changes which temperatures they cover, without why.
+               planned_estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk),
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk] if info.spec else None,
         files = [("--circuit", layout.circuit)],

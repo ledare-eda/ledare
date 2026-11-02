@@ -13,8 +13,10 @@
 # ic/ledare/listing.bzl. It has no estimate of a mismatch, as SKY130's
 # models draw the mismatch of every class that its descriptor names; each
 # below is a check's figure, of a hazard or a figure that the PDK answers
-# unchecked, with that answer's reason as what it publishes of it
-# (proposals/estimates.md, decision 9).
+# unchecked, with that answer's reason as what it publishes of it, or of the
+# electromigration limits that its source leaves out, a column above its
+# hottest, 90 C, and a layer that it names unlimited
+# (proposals/done/estimates.md, decision 9).
 
 # Each n-well on the highest potential and the substrate on the lowest,
 # which Ledare's check holds by the roles of a block's ports, as on
@@ -135,6 +137,94 @@ estimates {
         source: "GF180MCU design manual, 10.6.2 (MP.9)"
         guideline: true
         least_multiple: 2
+      }
+    }
+  }
+}
+
+# The electromigration limits at 125 C, which the pool's planning reads
+# (`plans` in ESTIMATES), so that a use at 125 C is held where its spec
+# checks that it works: each figure of the descriptor's 90 C column, 0.374
+# of it, by GF180MCU's derating of its own limits with temperature
+# (ic/ledare/layout/electromigration).
+estimates {
+  name: "estimated_electromigration_at_125c"
+  phrase: "electromigration limits at 125 C"
+  missing: "SKY130's standard cells' tech LEF, the one source of its limits, "
+           "gives them at 90 C only"
+  basis: OTHER_PDK_FORMULA
+  firmness: ROUGH
+  source: "GF180MCU's derating of its limits with temperature"
+  citations: "GF180MCU design manual, drm_14_2: \"I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}\", "
+             "Ea \"an assumed value of 0.7eV\", n = 2, \"below 110 deg C\", T0 = "
+             "110 C"
+  citations: "sky130A.txtpb's electromigration limits at 90 C, from "
+             "sky130_fd_sc_hd__nom.tlef"
+  derivation: "the formula's ratio of a limit at 125 C to one at 90 C, exp(Ea / (n "
+              "k) (1 / 398.15 K - 1 / 363.15 K)) = 0.374, times each of the 90 C "
+              "column's figures, the steady and the RMS; beyond 110 C, below which the "
+              "manual gives the formula, and with GF180MCU's assumed constants, "
+              "not SKY130's"
+  spread: "Shine and d'Heurle's 0.6 eV for Al and Al-Cu (IBM J. Res. Dev. 15(5), "
+          "1971) gives 0.43 in the same formula, a smaller derating; IHP's limits "
+          "are at 105 C (its process spec, 2.15), a cooler life"
+  signoff {
+    electromigration {
+      limits {
+        columns {
+          temperature { celsius: 125 }
+          # 0.374 of each figure of the 90 C column, the steady and the RMS.
+          limits { layer: "m1" unidirectional_ma: 1.0472 rms_ma: 2.2814 }
+          limits { layer: "m2" unidirectional_ma: 1.0472 rms_ma: 2.2814 }
+          limits { layer: "m3" unidirectional_ma: 2.5432 rms_ma: 5.5726 }
+          limits { layer: "m4" unidirectional_ma: 2.5432 rms_ma: 5.5726 }
+          limits { layer: "m5" unidirectional_ma: 3.80358 rms_ma: 8.35516 }
+          limits { layer: "mcon" unidirectional_ma: 0.13464 }
+          limits { layer: "via1" unidirectional_ma: 0.10846 }
+          limits { layer: "via2" unidirectional_ma: 0.17952 }
+          limits { layer: "via3" unidirectional_ma: 0.17952 }
+          limits { layer: "via4" unidirectional_ma: 0.93126 }
+          limits { layer: "capm_via" unidirectional_ma: 0.17952 }
+        }
+      }
+    }
+  }
+}
+
+# The current of a licon, the contact from diffusion, a tap or poly to li,
+# which SKY130's source doesn't limit (`unlimited` in sky130A.txtpb):
+# GF180MCU's COMP contact, per contact, at its coolest column at or above
+# each of sky130A's, the descriptor's 90 C and Ledare's 125 C. The steady
+# figure alone, as sky130A gives no bidirectional one, and the check holds
+# each direction of a reversing current to the steady limit.
+estimates {
+  name: "estimated_licon_electromigration"
+  phrase: "licon current limit"
+  missing: "SKY130's standard cells' tech LEF, the one source of its limits, "
+           "gives licon none"
+  basis: OTHER_PDK_FIGURE
+  firmness: ROUGH
+  source: "GF180MCU's COMP contact"
+  citations: "GF180MCU design manual, 14.2, Table 14.4: the COMP contact, 0.28 mA "
+             "at 110 C and 0.18 mA at 125 C, as gf180mcuD.txtpb gives them"
+  derivation: "each column's figure is the COMP contact's at GF180MCU's coolest "
+              "column at or above it, 110 C's for 90 C and 125 C's for 125 C, for "
+              "every licon, on diffusion, a tap or poly"
+  spread: "GF180MCU's POLY2 contact, its contact on poly, is held lower, 0.21 and "
+          "0.14 mA; IHP's contact, 0.3 mA at 105 C (its process spec, 2.15); no "
+          "source gives SKY130's licon a figure"
+  signoff {
+    electromigration {
+      limits {
+        columns {
+          temperature { celsius: 90 }
+          # GF180MCU's 110 C.
+          limits { layer: "contact" unidirectional_ma: 0.28 }
+        }
+        columns {
+          temperature { celsius: 125 }
+          limits { layer: "contact" unidirectional_ma: 0.18 }
+        }
       }
     }
   }

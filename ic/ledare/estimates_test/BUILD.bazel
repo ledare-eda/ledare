@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
+load(":pool_estimates.bzl", "pool_estimates_tests")
 
 # What a test of a report of the resistor's, or of a block that places it,
 # reads it with (resistor_report_test.py).
@@ -50,7 +51,7 @@ py_test(
 )
 
 # Why the resistor's twin gives its own figure: a test's, 2.5 % um, the
-# proposal's example (proposals/estimates.md, "4. How to override or opt
+# proposal's example (proposals/done/estimates.md, "4. How to override or opt
 # out").
 _OWN_FIGURE = "a test of an override, with $ and | and ' in its reason"
 
@@ -174,7 +175,7 @@ py_proto_library(
 # A block that places the resistor that gives its own figure: its own
 # samples deal the resistor's units by Ledare's estimate, as it declines and
 # overrides nothing itself, and its report names Ledare's estimate
-# (proposals/estimates.md, decision 6).
+# (proposals/done/estimates.md, decision 6).
 ledare_block(
     name = "parent",
     srcs = ["parent.py"],
@@ -242,7 +243,8 @@ _NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec decl
 # figure in place of the tap contacts', 5 %, stricter than GF180MCU's 3 %,
 # which its test holds its region's contacts to, though the check's action
 # measured them against the estimate's, and its table names as the block's
-# (proposals/estimates.md, "The sign-off table"). Neither reaches an action.
+# (proposals/done/estimates.md, "The sign-off table"). Neither reaches an
+# action.
 ledare_block(
     name = "transistor",
     srcs = [
@@ -272,4 +274,44 @@ ledare_block(
         "voltages": _NOTHING_TO_READ,
     },
     deps = [":transistor_py_pb2"],
+)
+
+# What the block takes of sky130A's electromigration limits at 125 °C, a
+# column that the pool's planning reads, reaches the planning and each of
+# the five checks' report actions, as a name and a value, never as a reason,
+# which reaches the tests and tables alone: the transistor, declining the
+# column and giving its own derating in place of it
+# (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out is
+# filled from Ledare's estimate ..."). Neither has tests of its own: the
+# transistor's spec declares no DC state and no activity, so nothing in it
+# rests on the column, and its electromigration test would refuse either.
+_COLUMN_DECLINED = "a test of a decline of the column, with $ and | in its reason"
+
+_COLUMN_OVERRIDDEN = "a test of a derating of the block's own"
+
+pool_estimates_tests(
+    name = "transistor_column_declined",
+    of = "transistor",
+    absent = [
+        _COLUMN_DECLINED,
+        "a test of a decline",
+    ],
+    arguments = ["--declined-estimate=estimated_electromigration_at_125c"],
+    declined_estimates = {"estimated_electromigration_at_125c": _COLUMN_DECLINED},
+    pdk = "sky130A",
+)
+
+pool_estimates_tests(
+    name = "transistor_column_overridden",
+    of = "transistor",
+    absent = [
+        _COLUMN_OVERRIDDEN,
+        "a test of a derating",
+    ],
+    arguments = ["--estimate-override=estimated_electromigration_at_125c|0.5"],
+    estimate_overrides = {"sky130A": {"estimated_electromigration_at_125c": {
+        "value": 0.5,
+        "why": _COLUMN_OVERRIDDEN,
+    }}},
+    pdk = "sky130A",
 )

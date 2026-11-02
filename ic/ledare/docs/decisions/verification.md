@@ -82,11 +82,17 @@ the test marks `inner` where that child lists it). What a block takes of
 Ledare's estimates of a model's data, or of a figure that planning reads,
 is no check's listing (blocks.md, "A block declines one of Ledare's
 estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below): the names that it declines and the
+`unsimulated`'s kinds do (below), or, of a column of the electromigration
+limits above the PDK's hottest, which the pool's planning reads, that
+planning and the actions of the checks that read the pool, which find the
+use's temperature covered by it: the names that it declines and the
 figures that it gives in their place, as `--declined-estimate` and
-`--estimate-override` (`estimate_arguments` in ic/ledare/listing.bzl), as
-the samples must deal them so; their reasons reach the tests and tables
-alone (proposals/estimates.md, "A model's data"). What a block takes of
+`--estimate-override` (`estimate_arguments` and
+`planned_estimate_arguments` in ic/ledare/listing.bzl), as the samples
+must deal them so, or the pool's conditions and the check's limits
+follow them; their reasons reach the tests and tables alone
+(proposals/done/estimates.md, "A model's data" and "A check's
+figure"). What a block takes of
 Ledare's estimates of a check's figure is a listing as any other: the
 names, the reasons and the block's own figures reach the check's test and
 the table alone (`--declined-estimate`, `--estimate-override`,
@@ -2015,8 +2021,8 @@ moderate in `RULES`, last: each finger of each member, as drawn
 class's least; its value the smallest ratio of a finger's to its least,
 against the multiple. sky130A answers it unchecked, as SkyWater publishes
 no matched-pair size guideline, and Ledare estimates it by MP.9's 2
-(proposals/estimates.md, decision 9), which the test holds there, the rule
-naming the estimate, and the sign-off table's matching line names,
+(proposals/done/estimates.md, decision 9), which the test holds there, the
+rule naming the estimate, and the sign-off table's matching line names,
 "non-minimum size against Ledare's rough estimate", as it names
 gf180mcuD's source, a guideline, where a group is checked (decision 5).
 A group short of
@@ -2150,10 +2156,15 @@ SkyWater's device details (google/skywater-pdk,
 docs/rules/device-details/cap_mim/cap_mim-table0.rst), as its comment
 says; GF180MCU's low variants give
 every cut 0 Ω, no bound, so its cuts' low value is their typical;
-sky130A's limits are the next entry's. Every descriptor gives limits,
-which tech_test.py requires, and the test fails, naming the PDK, on one
-that gives none, rather than reporting every block on it unchecked, a
-quiet default that the strict opt-out (below) exists to avoid.
+sky130A's limits are the next entry's. Where a source leaves out a
+column above its hottest, or a layer that it names `unlimited`, Ledare's
+estimates fill them (pdks_and_tools.md, "A check's figure that the PDK
+leaves out is filled from Ledare's estimate ..."), and the report names
+each limit that is an estimate's (`estimated`, each layer's `estimate`).
+Every descriptor gives limits, which tech_test.py requires, and the test
+fails, naming the PDK, on one that gives none, rather than reporting
+every block on it unchecked, a quiet default that the strict opt-out
+(below) exists to avoid.
 tech_test.py checks every descriptor for a limit of every wire and cut
 that isn't unlimited, in every column, each column's figures given alike
 by kind of layer, and a resistance of each, and pins the sources'
@@ -2167,7 +2178,9 @@ leaving its blocks unchecked (nothing at a target would say that the
 check is off).
 
 **SKY130's limits are its standard cells' tech LEF's, read per cut, at
-90 °C only.** SkyWater publishes none, so sky130A's descriptor takes
+90 °C; above it, and of its licon, they are Ledare's rough estimates
+(decided by the user: proposals/done/estimates.md, decision 9).**
+SkyWater publishes none, so sky130A's descriptor takes
 `sky130_fd_sc_hd__nom.tlef`'s (at the commit that the pinned PDK's
 nodeinfo.json names), of undocumented origin, as its comment says: each
 metal's average current per µm and its RMS, and each cut's average per
@@ -2175,15 +2188,36 @@ cut, as the file's comments read it ("mA per via") and GF180MCU's
 standard cells' LEF writes its manual's figure per via, though the LEF
 format reads a cut's per µm² of its area, which would let a `via1` carry
 a sixtieth of what a least-width `met1` may. Its one column, 90 °C,
-covers no hotter use ("no source covers sky130A at 125 °C"); it gives no
-bidirectional figure (0); `li`, its contacts and `capm` are unlimited;
-and the MIM vias have via3's figure, as they are drawn on its layer.
-*Rejected* (proposals/done/electromigration.md, decision 3): a column
-derived to 125 °C with GF180MCU's activation energy and exponent (another
-process's assumed constants, beyond the range that its manual gives
-them); Tim Edwards' estimates (no cuts and no temperature); the cuts per
-µm² (as above); no limits until SkyWater publishes some (every block
-unchecked).
+covers no hotter use; it gives no bidirectional figure (0); `li`, its
+contacts and `capm` are unlimited; and the MIM vias have via3's figure,
+as they are drawn on its layer. sky130A's estimates
+(sky130A_estimates.txtpb) add a column at 125 °C, each figure of the 90 °C
+one times 0.374, the ratio between the two temperatures of GF180MCU's
+derating of its own limits (drm_14_2: "I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}",
+Ea "an assumed value of 0.7eV", n = 2, "below 110 deg C"), used beyond the
+range that its manual gives it (`estimated_electromigration_at_125c`),
+which the pool's planning reads; and licon's figure, GF180MCU's COMP
+contact per contact at its coolest column at or above each of sky130A's,
+0.28 mA at 90 °C and 0.18 mA at 125 °C
+(`estimated_licon_electromigration`), for every licon, on diffusion, a tap
+or poly, as decision 9 takes it; GF180MCU holds its contact on poly lower,
+0.21 mA at 110 °C and 0.14 mA at 125 °C, against which the resistor-load
+preamplifier's heads' contacts, 0.135 mA at its use's 90 °C, would be at
+0.64 (the coordinator's call on !345 records it, and takes decision 9 as
+written). Neither gives a bidirectional figure, which would loosen the
+check's reading of each direction against the steady limit. `li` and
+`capm` stay unlimited: no source found gives either a figure. The uses on
+sky130A state 90 °C, but for the inverter's, which states 125 °C, so that
+one block exercises the column (specs.md, "A use states where its chip
+runs for its lifetime, ..."). *Rejected*
+(proposals/done/electromigration.md, decision 3, and
+proposals/done/estimates.md, decision 9): IHP's limits at 105 °C (another
+process's figures, at a cooler temperature than the column's); Shine and
+d'Heurle's 0.6 eV for Al and Al-Cu in GF180MCU's formula (a derating of
+0.43, looser than GF180MCU's own assumption); Tim Edwards' estimates
+(`met1` to `met5` alone, which the LEF limits, with no cuts and no
+temperature); the cuts per µm² (as above); no limits until SkyWater
+publishes some (every block unchecked).
 
 **Each net's current is split over a mesh of its drawn metal, and a wire
 is held to its limit at its cross-sections.** The limits are an average
@@ -3392,9 +3426,9 @@ with Ledare's estimated resistor mismatch", and what the block declines or
 gives its own figure for, "without Ledare's estimated resistor mismatch",
 "with the block's own resistor mismatch, in place of Ledare's estimate";
 and in its result what each varies, by how much, from what, why and in
-which tests, and the block's reason (proposals/estimates.md, "The sign-off
-table").** It reads the spec's reports' `chosen` before and after layout
-(specs.md, "A spec check's report names the mismatches of Ledare's
+which tests, and the block's reason (proposals/done/estimates.md, "The
+sign-off table").** It reads the spec's reports' `chosen` before and after
+layout (specs.md, "A spec check's report names the mismatches of Ledare's
 choosing ..."): each of Ledare's estimates, and each mismatch that Ledare
 reads from the PDK's documented matching, "with the `mim` mismatch that
 Ledare reads from the PDK's documented matching", as the CDAC's on
@@ -3403,13 +3437,13 @@ don't carry (`--declined-estimate`, `--estimate-override`), as an
 opt-out's reason reaches its line. Each figure that the block gives is a
 clause of its own after the rating, after a semicolon, so that "in place
 of" names that one alone. Its rating is the spec's, as against the PDK's
-own figures (proposals/estimates.md, decision 4), so that a reader of one
-line sees that it isn't the foundry's sign-off, and the heading's counts
-stay the ratings'; a line that a decline or an override fails, as nothing
-rests on it, says after its rating what it would have rested on all the
-same. *Rejected:* the words in the result alone (a reader who scans the
-ratings wouldn't see them); a rating of its own (a result that rests on an
-estimate is held as any other).
+own figures (proposals/done/estimates.md, decision 4), so that a reader of
+one line sees that it isn't the foundry's sign-off, and the heading's
+counts stay the ratings'; a line that a decline or an override fails, as
+nothing rests on it, says after its rating what it would have rested on
+all the same. *Rejected:* the words in the result alone (a reader who
+scans the ratings wouldn't see them); a rating of its own (a result that
+rests on an estimate is held as any other).
 
 **A line whose check holds one of Ledare's estimates of a check's figure
 is listed and rated by its check against the estimate, "Well bias: OK,
@@ -3420,14 +3454,21 @@ it is Unchecked, with the block's reason; overridden, it is rated against
 the block's own figure, "against the block's own figure, in place of
 Ledare's estimate", with both figures and the reason; and each process's
 heading counts the lines against Ledare's estimates within OK and Not OK
-(proposals/estimates.md, "The sign-off table").** A hazard that the PDK
-answers unchecked and Ledare estimates is no longer Unlisted, as the
+(proposals/done/estimates.md, "The sign-off table").** A hazard that the
+PDK answers unchecked and Ledare estimates is no longer Unlisted, as the
 table fills the catalogue from the estimates as the checks' programs do
 (pdks_and_tools.md, "A check's figure that the PDK leaves out is filled
 from Ledare's estimate ..."), and its line reads the report's
 `estimated` and each item's `estimate`, and judges what the block takes
 of each estimate as its test does, the reasons and figures from the
-block's BUILD.bazel. A line that an estimate held nothing of, as the
+block's BUILD.bazel. The electromigration line names the part of its
+limits that each estimate gives, a column, "Electromigration: OK, the
+125 °C limits against Ledare's rough estimate", or a layer's figure,
+"`contact` against Ledare's rough estimate"; a decline of a layer's
+figure leaves that layer unchecked, the line Unchecked, and one of a
+column that the pool's planning reads leaves the use uncovered, whose
+error fails the line, as the test's does. A line that an estimate held
+nothing of, as the
 well bias of a block of capacitors alone, is rated as one with nothing
 at risk, OK, and isn't counted against the estimate. A Not OK line is
 rated and counted against an estimate only where an item that it held

@@ -19,18 +19,21 @@ Usage: estimates_test.py <pdk> ...
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 import unittest
 
 from ic.ledare.pdk import (
     check_estimates,
+    electromigration_estimates_listing,
     estimate_part_pb2,
     estimates,
     estimates_pb2,
     matching_estimates_listing,
     mismatch_estimates,
     pdk_pb2,
+    pool_estimates_listing,
     signoff_estimates_listing,
     signoff_pb2,
     voltages_estimates_listing,
@@ -53,6 +56,7 @@ _UNITS = {"mismatch": "% um"}
 # The readers of a check's figures, by the key of `ESTIMATE_READERS` in
 # ic/ledare/listing.bzl, and the listing that each carries.
 _READERS = {
+    "electromigration": electromigration_estimates_listing.ESTIMATES,
     "matching": matching_estimates_listing.ESTIMATES,
     "signoff": signoff_estimates_listing.ESTIMATES,
     "voltages": voltages_estimates_listing.ESTIMATES,
@@ -71,6 +75,21 @@ _A_DESCRIPTORS = {
     # res_high_po's.
     "estimated_poly_resistor_voltage": ("sky130A", {}, "poly_high"),
 }
+
+# The estimates of a column of electromigration limits above the PDK's
+# hottest, derated from it by GF180MCU's formula (drm_14_2): its activation
+# energy, in eV, and its exponent. The derating is the formula's ratio of a
+# limit at the column's temperature to one at the hottest's, to three
+# significant figures.
+_DERATED = {"estimated_electromigration_at_125c": (0.7, 2.0)}
+
+# Boltzmann's constant, in eV per K.
+_BOLTZMANN = 8.617333262e-5
+
+# The estimates of an unlimited layer's electromigration figures that are
+# another PDK's figures of a layer: that PDK, its layer and the conductor
+# below; at each column, its figure at its coolest column at or above it.
+_ANOTHERS_LAYER = {"estimated_licon_electromigration": ("gf180mcuD", "contact", "")}
 
 _SUBCKT = re.compile(r"^\.subckt\s+(\S+)", re.IGNORECASE)
 _ENDS = re.compile(r"^\.ends\b", re.IGNORECASE)
@@ -271,7 +290,15 @@ class EstimatesTest(unittest.TestCase):
                         self.fail(str(error))
                     self.assertTrue(filled.fills)
                     self.assertEqual({f.hazard for f in filled.fills}, {entry.answers})
-                    if entry.figures:
+                    if entry.answers == check_estimates.ELECTROMIGRATION:
+                        # By columns and layers: a column of its own, whole,
+                        # where the pool's planning reads it, or an unlimited
+                        # layer's figures in the PDK's columns.
+                        planned = estimate.name in pool_estimates_listing.ESTIMATES
+                        self.assertEqual(
+                            {len(f.place) == 1 for f in filled.fills}, {planned}
+                        )
+                    elif entry.figures:
                         self.assertEqual(
                             sorted(f.figure for f in filled.fills),
                             sorted(entry.figures),
@@ -279,7 +306,25 @@ class EstimatesTest(unittest.TestCase):
                     else:
                         self.assertEqual([f.figure for f in filled.fills], [""])
             with self.subTest(pdk=name, every=True):
-                check_estimates.filled(catalogue, found)
+                together = check_estimates.filled(catalogue, found)
+                # Each column of an estimate of the electromigration limits
+                # fills, where all fill together: an unlimited layer's
+                # figures at a temperature that no column has would hold
+                # nothing.
+                for estimate in found:
+                    for column in estimate.signoff.electromigration.limits.columns:
+                        self.assertTrue(
+                            any(
+                                f.name == estimate.name
+                                and f.place[0]
+                                == check_estimates.column_figure(
+                                    column.temperature.celsius
+                                )
+                                for f in together.fills
+                            ),
+                            f"{estimate.name}'s column at "
+                            f"{column.temperature.celsius:g} °C holds nothing",
+                        )
 
     def test_each_pdks_are_those_that_the_listing_gives_it(self) -> None:
         for name in PDKS:
@@ -374,6 +419,121 @@ class EstimatesTest(unittest.TestCase):
                         self.assertTrue(source_figure.HasField("at_most"))
                         self.assertEqual(figure.at_most, source_figure.at_most)
         self.assertEqual(seen, set(_A_DESCRIPTORS))
+
+    def test_the_listing_of_what_planning_reads_is_of_columns(self) -> None:
+        """The listing that the programs which plan or read the
+        electromigration check's pool carry is of the estimates that add a
+        column of its limits above the PDK's hottest, by which the planning
+        finds a use's temperature covered, and of no other, so that an
+        estimate that only a check holds reruns none of the four checks
+        beside the electromigration check that read the pool. The
+        electromigration check's own program, which plans the pool, carries
+        its figures too, so an edit of one, as licon's, reruns the planning,
+        which writes the same bytes (decisions/pdks_and_tools.md, "Each
+        estimate is compiled to a binary of its own, ...")."""
+        for name in PDKS:
+            catalogue = signoff_lib.load(pdk_lib.load(name))
+            for estimate in self.loaded(name):
+                if estimate.WhichOneof("fills") != "signoff":
+                    continue
+                with self.subTest(pdk=name, estimate=estimate.name):
+                    filled = check_estimates.filled(catalogue, [estimate])
+                    adds = any(len(f.place) == 1 for f in filled.fills) and all(
+                        f.hazard == check_estimates.ELECTROMIGRATION
+                        for f in filled.fills
+                    )
+                    self.assertEqual(
+                        estimate.name in pool_estimates_listing.ESTIMATES, adds
+                    )
+        self.assertLessEqual(
+            set(pool_estimates_listing.ESTIMATES),
+            set(electromigration_estimates_listing.ESTIMATES),
+        )
+
+    def test_a_derated_column_is_the_formulas(self) -> None:
+        """Each column of an estimate that derates the PDK's hottest gives
+        every figure of the hottest, each the formula's ratio, to three
+        significant figures, times the hottest's, so that an edit of the
+        descriptor's figures, or of the formula's constants, shows here."""
+        seen = set()
+        for name in PDKS:
+            hottest = max(
+                pdk_lib.load(name).descriptor.signoff.electromigration.limits.columns,
+                key=lambda column: column.temperature.celsius,
+            )
+            own = {(limit.layer, limit.below): limit for limit in hottest.limits}
+            for estimate in self.loaded(name):
+                if estimate.name not in _DERATED:
+                    continue
+                seen.add(estimate.name)
+                energy, exponent = _DERATED[estimate.name]
+                for column in estimate.signoff.electromigration.limits.columns:
+                    celsius = column.temperature.celsius
+                    with self.subTest(pdk=name, estimate=estimate.name, at=celsius):
+                        ratio = math.exp(
+                            energy
+                            / (exponent * _BOLTZMANN)
+                            * (
+                                1 / (celsius + 273.15)
+                                - 1 / (hottest.temperature.celsius + 273.15)
+                            )
+                        )
+                        derating = float(f"{ratio:.3g}")
+                        given = {(l.layer, l.below): l for l in column.limits}
+                        self.assertEqual(set(given), set(own))
+                        for key, limit in given.items():
+                            for figure in (
+                                "unidirectional_ma",
+                                "bidirectional_ma",
+                                "rms_ma",
+                            ):
+                                self.assertAlmostEqual(
+                                    getattr(limit, figure),
+                                    derating * getattr(own[key], figure),
+                                    places=9,
+                                    msg=f"{key[0]}'s {figure}",
+                                )
+        self.assertEqual(seen, set(_DERATED))
+
+    def test_another_pdks_layer_is_its_figure(self) -> None:
+        """Each estimate of an unlimited layer's figures that are another
+        PDK's gives at each column that PDK's figure of its layer at its
+        coolest column at or above it, as that PDK's descriptor gives it."""
+        seen = set()
+        for name in PDKS:
+            for estimate in self.loaded(name):
+                if estimate.name not in _ANOTHERS_LAYER:
+                    continue
+                seen.add(estimate.name)
+                source, layer, below = _ANOTHERS_LAYER[estimate.name]
+                theirs = sorted(
+                    pdk_lib.load(
+                        source
+                    ).descriptor.signoff.electromigration.limits.columns,
+                    key=lambda column: column.temperature.celsius,
+                )
+                for column in estimate.signoff.electromigration.limits.columns:
+                    celsius = column.temperature.celsius
+                    with self.subTest(pdk=name, estimate=estimate.name, at=celsius):
+                        cooler = [c for c in theirs if c.temperature.celsius >= celsius]
+                        self.assertTrue(
+                            cooler,
+                            f"{source} gives no column at {celsius:g} °C or above",
+                        )
+                        (their,) = [
+                            l
+                            for l in cooler[0].limits
+                            if l.layer == layer and l.below == below
+                        ]
+                        (given,) = column.limits
+                        self.assertEqual(
+                            given.unidirectional_ma, their.unidirectional_ma
+                        )
+                        # Nor a bidirectional figure, where the PDK gives
+                        # none, as the check holds each direction to the
+                        # steady limit there, which one would loosen.
+                        self.assertEqual(given.bidirectional_ma, 0)
+        self.assertEqual(seen, set(_ANOTHERS_LAYER))
 
     def test_ledares_estimate_only_of_a_measured_basis(self) -> None:
         """An estimate is "Ledare's estimate" only of a measured figure of a

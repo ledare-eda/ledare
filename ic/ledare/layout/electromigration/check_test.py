@@ -20,6 +20,7 @@ from ic.ledare.layout.electromigration.check import (
     declare,
     differential_inputs,
     measure_layout,
+    measure_target,
     steered_splits,
     steering_problem,
 )
@@ -31,7 +32,7 @@ from ic.ledare.layout.electromigration.report import (
     judge,
     summary,
 )
-from ic.ledare.layout.electromigration.simulation import conditions_of
+from ic.ledare.layout.electromigration.simulation import conditions_of, limits_of
 from ic.ledare.layout.electromigration.testing import (
     GF180,
     MA,
@@ -43,6 +44,8 @@ from ic.ledare.layout.electromigration.testing import (
     chain_layout,
     check_inverter,
     drawn_inverter,
+    estimated_column,
+    estimated_plate,
     inverter,
     inverter_spec,
     layer_of,
@@ -258,6 +261,81 @@ class CheckTest(unittest.TestCase):
             "are tabulated at 90 °C",
             problem,
         )
+
+    def test_whose_each_limit_is(self) -> None:
+        """At a use above gf180mcuD's hottest column, held to a column of
+        Ledare's own: each limited layer names it, the report its words,
+        with how many layers it held, and its derating; the MIM top
+        plate's figure, which the inverter has no plate to hold, held none.
+        At a use that the PDK's own columns cover, the column holds
+        nothing, and isn't named."""
+        filled = limits_of(GF180, [estimated_column()], [estimated_plate()])
+        cell, package = drawn_inverter()
+
+        def simulate(
+            spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
+        ) -> Mapping[At, Measured]:
+            return {
+                At("midway", condition.describe()): through_inverter(0.1 * MA)
+                for condition in conditions
+            }
+
+        report, problems = measure_layout(
+            cell,
+            package,
+            Tech(filled.pdk),
+            inverter_spec(celsius=150, scales=(1.0,)),
+            "//t:inverter",
+            simulate,
+            limits=filled,
+        )
+        self.assertEqual(problems, [])
+        self.assertEqual(report.limits_c, 150)
+        limited = [m for net in report.nets for m in net.layers if m.worst.limit_ma]
+        self.assertTrue(limited)
+        self.assertEqual({m.estimate for m in limited}, {"estimated_column"})
+        self.assertEqual(
+            [(e.figure, e.estimate, e.held) for e in report.estimated],
+            [
+                ("150 °C", "estimated_column", len(limited)),
+                ("150 °C: capm", "estimated_plate", 0),
+            ],
+        )
+        self.assertEqual(report.estimated_derating, 0.5)
+        report, _ = measure_layout(
+            cell,
+            package,
+            Tech(filled.pdk),
+            inverter_spec(scales=(1.0,)),
+            "//t:inverter",
+            simulate,
+            limits=filled,
+        )
+        self.assertEqual(report.limits_c, 125)
+        self.assertEqual({m.estimate for net in report.nets for m in net.layers}, {""})
+        self.assertEqual(
+            [(e.figure, e.held) for e in report.estimated], [("125 °C: capm", 0)]
+        )
+        self.assertEqual(report.estimated_derating, 0)
+        # Declined, the column leaves the use above the hottest uncovered,
+        # and the report's error names the decline.
+        declined = limits_of(
+            GF180,
+            [estimated_column()],
+            [estimated_plate()],
+            declined=["estimated_column"],
+        )
+        uncovered = measure_target(
+            cell,
+            package,
+            Tech(declined.pdk),
+            inverter_spec(celsius=150, scales=(1.0,)),
+            "//t:inverter",
+            simulate,
+            limits=declined,
+        )
+        self.assertIn("no source covers gf180mcuD at 150 °C", uncovered.error)
+        self.assertIn("the target declines estimated_column", uncovered.error)
 
     def test_current_with_no_way_out(self) -> None:
         """Current into a piece of metal that no pin leads out of, vdd's

@@ -6,7 +6,9 @@ declares an activity, its input cycling into a load, and one that refuses
 both, a use's lifetime (testing.proto), and a layout whose net's current
 has no way out; and a chain of two of them, a block of blocks, with its
 layout. And what the package's tests share: cells of wires and contacted
-diffusion of their own, the inverter's currents, and its check; and the
+diffusion of their own, the inverter's currents, and its check; estimates
+of Ledare's own of gf180mcuD's limits, a column above its hottest and the
+MIM top plate's figures (`estimated_column`, `estimated_plate`); and the
 references that the check's own computations are tested against, what
 enters each node (`injection`), each edge's current (`flows`) and each
 cross-section's of those (`through`)."""
@@ -32,6 +34,7 @@ from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Layout, layout
 from ic.ledare.layout.tech import Resistances, Tech
 from ic.ledare.parameters_pb2 import Lifetime
+from ic.ledare.pdk import estimate_part_pb2, pdk_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
@@ -48,6 +51,7 @@ from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Activity, Spec
+from ic.ledare.units_pb2 import Temperature
 
 # The period of the inverter's input in its activity, and the load that it
 # drives there.
@@ -402,4 +406,57 @@ def check_inverter(
         no_check,
         known or {},
         simulate,
+    )
+
+
+def _estimate(
+    name: str, columns: Sequence[pdk_pb2.CurrentLimits]
+) -> estimate_part_pb2.EstimatePart:
+    """An estimate of Ledare's own of gf180mcuD's electromigration limits,
+    by `columns`."""
+    found = estimate_part_pb2.EstimatePart(
+        name=name,
+        phrase="a test's limits",
+        missing="the PDK gives none",
+        basis=estimate_part_pb2.OTHER_PDK_FORMULA,
+        firmness=estimate_part_pb2.ROUGH,
+        source="a formula",
+    )
+    found.signoff.electromigration.limits.columns.extend(columns)
+    return found
+
+
+def estimated_column(
+    celsius: float = 150, share: float = 0.5
+) -> estimate_part_pb2.EstimatePart:
+    """A column at `celsius`, above gf180mcuD's hottest, 125 °C, of every
+    figure of the hottest, `share` of it, "estimated_column", as the pool's
+    planning reads one."""
+    hottest = max(
+        GF180.descriptor.signoff.electromigration.limits.columns,
+        key=lambda column: column.temperature.celsius,
+    )
+    column = pdk_pb2.CurrentLimits(temperature=Temperature(celsius=celsius))
+    for limit in hottest.limits:
+        column.limits.add(
+            layer=limit.layer,
+            below=limit.below,
+            unidirectional_ma=share * limit.unidirectional_ma,
+            bidirectional_ma=share * limit.bidirectional_ma,
+        )
+    return _estimate("estimated_column", [column])
+
+
+def estimated_plate() -> estimate_part_pb2.EstimatePart:
+    """The MIM top plate's figures, which gf180mcuD names unlimited, at its
+    three columns and at 150 °C, "estimated_plate", as a check's figure."""
+    return _estimate(
+        "estimated_plate",
+        [
+            pdk_pb2.CurrentLimits(
+                temperature=Temperature(celsius=celsius),
+                limits=[pdk_pb2.CurrentLimit(layer="capm", unidirectional_ma=ma)],
+            )
+            for celsius, ma in ((85, 1.0), (110, 0.8), (125, 0.6), (150, 0.4))
+        ],
     )

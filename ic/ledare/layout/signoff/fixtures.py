@@ -9,10 +9,14 @@ own (`voltage_fixture`): devices and their DC states' voltages, and their
 activities' periods, beyond each figure that the check holds, the
 descriptor's and Ledare's estimates of what it leaves out; and so
 has the resistor current check (`resistor_fixture`), a resistor of each
-class and its DC states' currents beyond each figure; and the high-voltage
+class and its DC states' currents beyond each figure; the high-voltage
 wells' check (`high_voltage_well`), a well that a tap ties to a net, drawn
 without the marker, and a DC state that puts the net above the rule's
-voltage.
+voltage; and the electromigration check (`electromigration_fixture`), an
+inverter of Ledare's own drawn on the PDK and a DC state whose current
+from vdd to vss, at every column of the limits, the PDK's and Ledare's
+estimates' of those that it leaves out, puts a wire or a cut over its
+limit, and each layer whose figure an estimate gives there.
 """
 
 from __future__ import annotations
@@ -23,11 +27,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, operating_point
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import At, Currents
 from ic.ledare.layout.electromigration.simulation import Voltages, VoltageWaveforms
+from ic.ledare.layout.electromigration.testing import inverter_layout, through_inverter
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import resistor_currents, voltages
@@ -743,4 +749,40 @@ def high_voltage_well(
     volts = _BEYOND * rule.above.volts + _BEYOND_V
     return HighVoltageWellFixture(
         cell, block.package, {At("w above its rule", pdk.name): {"w": volts}}
+    )
+
+
+# The electromigration fixture's current from vdd to vss: 20 mA, far beyond
+# the limits of the wires and cuts that it crosses on either PDK, the
+# coolest column's among them: gf180mcuD's 2.09 mA per um of m1 at 85 C, of
+# rails a few microns wide at most, and 0.58 mA a contact, of which its
+# MOSFETs have a few each.
+THROUGH_A = 20e-3
+
+
+@dataclass(frozen=True)
+class ElectromigrationFixture:
+    """The electromigration check's fixture on a PDK
+    (`electromigration_fixture`): an inverter's cell, its circuit, and a DC
+    state of its devices' currents, as the check's pool gives them."""
+
+    cell: Cell
+    package: circuit_pb2.Package
+    states: Mapping[At, Currents]
+
+
+def electromigration_fixture(pdk: Pdk) -> ElectromigrationFixture:
+    """The electromigration check's inverter of Ledare's own
+    (ic/ledare/layout/electromigration/testing.py), 2 um wide, drawn on
+    `pdk` from its rules, as the other fixtures are, and a DC state that
+    puts `THROUGH_A` from vdd through both MOSFETs to vss, so that at each
+    column of the limits, the PDK's and Ledare's estimates', Ledare's check
+    finds a wire or a cut over its limit, and each layer whose figure an
+    estimate gives there, as a contact's, as the conformance test holds
+    it."""
+    drawn = inverter_layout.draw(units.um(2), pdk)
+    return ElectromigrationFixture(
+        drawn.cell,
+        drawn.schematic.package,
+        {At("on", pdk.name): through_inverter(THROUGH_A)},
     )

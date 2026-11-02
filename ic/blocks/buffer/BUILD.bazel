@@ -38,14 +38,18 @@ _RATE = {
 # which the electromigration check holds their wires and cuts to the PDK's
 # limits (their requirements' `lifetime`), one chip's, so that the
 # stage states no cooler temperature than the buffer, as its children test
-# checks. Its README describes
-# no use, so it is the inverter's (ic/blocks/inverter/requirements/), as
-# no product here states its lifetime: on gf180mcuD the hottest
-# temperature at which any block's spec checks that it works, 125 C, on
-# sky130A 90 C, the only temperature that SKY130's source of limits
-# covers, and the supply's tolerance in `pvt`, 0.9 to 1.1 of the nominal,
-# on sky130A up to 1.083 of it, 1.95 / 1.8, beyond which SKY130's models of
-# its 1.8 V devices aren't valid, which the voltage check holds them to
+# checks. Its README describes no use, and no product here states its
+# lifetime: on gf180mcuD it is the inverter's
+# (ic/blocks/inverter/requirements/), the hottest temperature at which any
+# block's spec checks that it works, 125 C; on sky130A 90 C, the
+# temperature of SKY130's own limits, as of the sky130A blocks, which are
+# demos of the framework, the inverter alone states 125 C, where Ledare's
+# rough estimate of the limits holds it, and its first stage, the
+# inverter's use, runs no cooler than the buffer
+# (ic/ledare/docs/proposals/done/estimates.md, decision 9); and the
+# supply's tolerance in `pvt`, 0.9 to 1.1 of the nominal, on sky130A up to
+# 1.083 of it, 1.95 / 1.8, beyond which SKY130's models of its 1.8 V
+# devices aren't valid, which the voltage check holds them to
 # (ic/ledare/docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 _LIFETIME = {

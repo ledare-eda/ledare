@@ -271,16 +271,16 @@ N, table 1.4.4), so a statistic of resistors alone was refused and one
 of MOSFETs and resistors under-reported its spread (!191): Ledare
 estimates it (pdks_and_tools.md, "Estimates"), 3.47 % µm a device, of the
 body alone, SKY130's res_high_po's and res_xhigh_po's, as the user
-decided (proposals/estimates.md, decision 9). The estimate's form, which
-parameter varies over which area, is the estimate's, as it is Ledare's
-choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k, `r_rsh0`, its
-body's sheet resistance, over `r_l` times `r_w`, the effective area that
-GF's Xyce models vary their other poly resistors' bodies over; its heads
-are elements of a model card of their own, which the copy can't
-multiply. The copy multiplies the value by 1 + `mm_<parameter>` /
-sqrt(area n), and a sample's netlist writes `mm_<parameter>` as A, in the
-netlists' unit of length, times the unit's value
-("{3.47e-08*ledare_mm_7}"), so that the coefficient reaches only the
+decided (proposals/done/estimates.md, decision 9). The estimate's form,
+which parameter varies over which area, is the estimate's, as it is
+Ledare's choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k,
+`r_rsh0`, its body's sheet resistance, over `r_l` times `r_w`, the
+effective area that GF's Xyce models vary their other poly resistors'
+bodies over; its heads are elements of a model card of their own, which
+the copy can't multiply. The copy multiplies the value by 1 +
+`mm_<parameter>` / sqrt(area n), and a sample's netlist writes
+`mm_<parameter>` as A, in the netlists' unit of length, times the unit's
+value ("{3.47e-08*ledare_mm_7}"), so that the coefficient reaches only the
 requests of circuits that have the cell, where `added`'s is in the copy,
 on which every Monte Carlo solver action of the PDK depends. Where the
 block gives its own figure in the estimate's place, the netlist writes
@@ -312,7 +312,7 @@ Monte Carlo solver action of the PDK).
 **A cell whose models set to 0 a mismatch that the PDK's other models draw
 gets theirs back, by their own expression and the PDK's figure, which the
 copy deals as it deals an `agauss` (decided by the user, 2026-10-31:
-proposals/estimates.md, decision 1).** Such a figure is the PDK's
+proposals/done/estimates.md, decision 1).** Such a figure is the PDK's
 (pdks_and_tools.md, "A figure that a PDK's own other models and its model
 document give is the PDK's, ...", which gives GF180MCU's facts): its Xyce
 models draw ppolyf_u's body as `mis_r = agauss(0,

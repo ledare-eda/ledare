@@ -26,11 +26,11 @@ PDKs' rules rather than by Ledare's hazards, and the user asked for it.
 
 ## Summary
 
-[signoff.md](done/signoff.md) and [estimates.md](estimates.md) each start
-from what Ledare knows to check, a catalogue of hazards and the gaps in
-the PDKs' answers to it, and so neither can show a rule of a PDK that no
-hazard took. This proposal starts from the other end: **an index of every
-rule that a PDK's sources say isn't checked, and of every guideline,
+[signoff.md](done/signoff.md) and [estimates.md](done/estimates.md) each
+start from what Ledare knows to check, a catalogue of hazards and the gaps
+in the PDKs' answers to it, and so neither can show a rule of a PDK that
+no hazard took. This proposal starts from the other end: **an index of
+every rule that a PDK's sources say isn't checked, and of every guideline,
 recommendation and criterion that they give, by the PDK's rule ID, read
 from its manual**, each answered in the user's four parts, which are
 concepts.md's four things that a technique needs, read by rule

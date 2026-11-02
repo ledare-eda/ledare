@@ -13,10 +13,14 @@ hazard by its figures (`limits`) and the figure's own answer is
 `unchecked`, as each of the voltage figures' may be
 (`gate_body { unchecked { ... } }`), or a figure of the PDK's sign-off file
 beside its hazards is, as `matching.sizes`. A repeated field merges by its
-key, a device class or a layer. Anything else that an estimate gives, a
-figure that the PDK gives above all, is an error: the PDK's own figure
-always wins. No estimate fills a figure by which drawing reads, the tap
-distance's or the matched cuts', so that no layout depends on one.
+key, a device class or a layer. Of the electromigration limits, a column
+above the PDK's hottest, which gives every wire and cut that the hottest
+gives, and the figures of a layer that the PDK names `unlimited`, which it
+then limits in every column (`_fill_electromigration`). Anything else that
+an estimate gives, a figure that the PDK gives above all, is an error: the
+PDK's own figure always wins. No estimate fills a figure by which drawing
+reads, the tap distance's or the matched cuts', so that no layout depends
+on one.
 
 A program that loads a sign-off file fills its catalogue (`signoff.load`)
 from its estimates read as `PdkEstimate`s; one that doesn't, as the voltage
@@ -49,6 +53,10 @@ DRAWN = ("tap_distance", "matched_cuts")
 # The oneofs of an answer and of a figure, whose `unchecked` an estimate
 # may fill.
 _ONEOFS = ("answer", "figure")
+
+# The hazard whose limits an estimate fills by columns and layers, as
+# `_fill_electromigration` does, not by the keys of its repeated fields.
+ELECTROMIGRATION = "electromigration"
 
 
 class FillError(ValueError):
@@ -140,6 +148,7 @@ def filled(answers: _Answers, estimated: Sequence[Message]) -> Filled[_Answers]:
     found = type(answers)()
     found.CopyFrom(answers)
     fills: list[Fill] = []
+    limits: list[tuple[Message, Any]] = []
     for estimate in estimated:
         name = getattr(estimate, "name")
         if estimate.WhichOneof("fills") != "signoff":
@@ -158,8 +167,253 @@ def filled(answers: _Answers, estimated: Sequence[Message]) -> Filled[_Answers]:
             assert descriptor is not None
             if field.name not in descriptor.fields_by_name:
                 raise FillError(f"{name} gives {field.name}, which these answers lack")
+            if field.name == ELECTROMIGRATION:
+                limits.append((estimate, given))
+                continue
             _fill(found, field, given, field.name, (), estimate, fills)
+    if limits:
+        _fill_electromigration(getattr(found, ELECTROMIGRATION), limits, fills)
     return Filled(found, tuple(fills))
+
+
+def column_figure(celsius: float) -> str:
+    """A column of the electromigration limits as a fill names it, its
+    temperature: "125 °C"."""
+    return f"{celsius:g} °C"
+
+
+def _layers(column: Message) -> dict[tuple[str, str], Message]:
+    """A column's limits by layer and the conductor below it."""
+    return {
+        (getattr(limit, "layer"), getattr(limit, "below")): limit
+        for limit in getattr(column, "limits")
+    }
+
+
+def _fill_electromigration(
+    answer: Message, given: Sequence[tuple[Message, Any]], fills: list[Fill]
+) -> None:
+    """Fills `answer`, the PDK's electromigration limits, from `given`, each
+    estimate with its answer of them, as `filled` does: first each column
+    above the PDK's hottest that gives every wire and cut that the hottest
+    gives, which it adds, a fill of the whole column ("125 °C"); then each
+    figure of a layer that the PDK names `unlimited`, in a column that the
+    PDK or an estimate gives ("125 °C: contact"), which the layer must then
+    have in every column, as the check reads a layer as limited at every
+    temperature or at none, and which the merged answer takes out of
+    `unlimited`. A figure of an unlimited layer at a temperature that no
+    column has, as where a block declines the estimate of that column,
+    holds nothing.
+
+    Raises FillError where an estimate gives anything else: a column at or
+    below the PDK's hottest, where it would stand in for the PDK's coolest
+    column above a use's temperature, which holds that use more strictly; a
+    column above it with some but not every wire and cut of the hottest; a
+    figure of a layer that the PDK limits, or that another estimate fills;
+    a bidirectional figure of a layer whose figures the PDK gives without
+    one, or, of a layer that it leaves unlimited, where it gives none of
+    any layer, as sky130A's source, where the check holds each direction to
+    the steady limit, which it would loosen; a figure above the same
+    layer's in the next cooler column, or none where that one gives one, as
+    a limit falls with temperature, and a hotter column holds no wire or
+    cut more loosely than a cooler one; a source, a guideline, an unlimited
+    layer or a resistance, which are the PDK's; or an unlimited layer's
+    figures in some columns but not every one."""
+    which = answer.WhichOneof("answer")
+    if which != "limits":
+        name = getattr(given[0][0], "name")
+        raise FillError(
+            f"{name} gives the electromigration limits, which the PDK answers by "
+            f"{which or 'nothing'}: an estimate fills only what the PDK's limits "
+            "leave out"
+        )
+    rules = getattr(answer, "limits")
+    columns = getattr(rules, "columns")
+    if not columns:
+        raise FillError("the PDK's electromigration limits have no column to fill")
+    own = {column.temperature.celsius for column in columns}
+    hottest = max(columns, key=lambda column: column.temperature.celsius)
+    required = set(_layers(hottest))
+    unlimited = set(getattr(rules, "unlimited"))
+    # The layers whose figures of a current that reverses the PDK gives:
+    # where it gives none, as SKY130's source, the check holds each
+    # direction to the steady limit, which a bidirectional figure would
+    # loosen. Of a layer that it limits, its own; of one that it leaves
+    # unlimited, whether it gives any.
+    reversing = {
+        key
+        for column in columns
+        for key, limit in _layers(column).items()
+        if getattr(limit, "bidirectional_ma") > 0
+    }
+    for estimate, limits in given:
+        name = getattr(estimate, "name")
+        stray = [f.name for f, _ in limits.ListFields() if f.name != "limits"]
+        stray += [f.name for f, _ in limits.limits.ListFields() if f.name != "columns"]
+        if limits.WhichOneof("answer") != "limits" or stray:
+            raise FillError(
+                f"{name} gives the electromigration limits' "
+                f"{', '.join(stray) or limits.WhichOneof('answer') or 'nothing'}, which "
+                "are the PDK's: an estimate gives columns of limits alone"
+            )
+        for column in limits.limits.columns:
+            for key, limit in _layers(column).items():
+                if getattr(limit, "bidirectional_ma") > 0 and not (
+                    key in reversing if key in required else reversing
+                ):
+                    raise FillError(
+                        f"{name} gives {key[0]} a bidirectional figure at "
+                        f"{column.temperature.celsius:g} °C, where the PDK gives none, "
+                        "so that the check holds each direction to the steady limit: "
+                        "an estimate loosens no figure that Ledare holds"
+                    )
+    added: dict[float, Fill] = {}
+    # Each figure that an estimate gives, by its column's temperature and
+    # its layer, with the estimate's name.
+    givers: dict[tuple[float, tuple[str, str]], str] = {}
+    for estimate, limits in given:
+        name = getattr(estimate, "name")
+        for column in limits.limits.columns:
+            celsius = column.temperature.celsius
+            if celsius in own:
+                continue
+            if celsius <= hottest.temperature.celsius:
+                raise FillError(
+                    f"{name} gives a column at {celsius:g} °C, at or below the PDK's "
+                    f"hottest, {hottest.temperature.celsius:g} °C: an estimate adds a "
+                    "column above it alone, where it would otherwise stand in for the "
+                    "PDK's coolest column above a use's temperature, which holds that "
+                    "use more strictly"
+                )
+            if not required <= set(_layers(column)):
+                continue
+            if celsius in added:
+                raise FillError(
+                    f"{name} gives a column at {celsius:g} °C, which "
+                    f"{added[celsius].name} gives already: two estimates fill one figure"
+                )
+            new = columns.add()
+            new.temperature.CopyFrom(column.temperature)
+            new.limits.extend(
+                limit for key, limit in _layers(column).items() if key in required
+            )
+            added[celsius] = Fill(
+                ELECTROMIGRATION, column_figure(celsius), "", estimate
+            )
+            fills.append(added[celsius])
+            givers.update({(celsius, key): name for key in required})
+    merged = {column.temperature.celsius: column for column in columns}
+    limited: dict[str, set[float]] = {}
+    for estimate, limits in given:
+        name = getattr(estimate, "name")
+        for column in limits.limits.columns:
+            celsius = column.temperature.celsius
+            if celsius not in merged:
+                # Figures of unlimited layers at a temperature that no
+                # column has: they hold nothing.
+                if set(_layers(column)) & required:
+                    raise FillError(
+                        f"{name} gives a column at {celsius:g} °C without every wire "
+                        "and cut of the PDK's hottest"
+                    )
+                strays = sorted(
+                    key[0] for key in _layers(column) if key[0] not in unlimited
+                )
+                if strays:
+                    raise FillError(
+                        f"{name} gives {', '.join(strays)} at {celsius:g} °C, which "
+                        "the PDK neither limits nor names unlimited"
+                    )
+                continue
+            whole = added.get(celsius)
+            mine = _layers(merged[celsius])
+            for key, limit in _layers(column).items():
+                if whole is not None and whole.estimate is estimate and key in required:
+                    continue
+                layer = ": ".join(part for part in key if part)
+                where = f"{column_figure(celsius)}: {layer}"
+                if key[0] not in unlimited and key in required:
+                    raise FillError(
+                        f"{name} gives {ELECTROMIGRATION}: {where}, a layer that the "
+                        "PDK limits: an estimate fills only figures that it leaves out, "
+                        "and the PDK's own figure always wins"
+                    )
+                if key[0] not in unlimited:
+                    raise FillError(
+                        f"{name} gives {ELECTROMIGRATION}: {where}, which the PDK "
+                        "neither limits nor names unlimited"
+                    )
+                if key in mine:
+                    earlier = next(
+                        (
+                            fill.name
+                            for fill in fills
+                            if fill.hazard == ELECTROMIGRATION and fill.figure == where
+                        ),
+                        "another estimate",
+                    )
+                    raise FillError(
+                        f"{name} gives {ELECTROMIGRATION}: {where}, which {earlier} "
+                        "fills already: two estimates fill one figure"
+                    )
+                merged[celsius].limits.add().CopyFrom(limit)
+                limited.setdefault(key[0], set()).add(celsius)
+                givers[(celsius, key)] = name
+                fills.append(Fill(ELECTROMIGRATION, where, "", estimate))
+    for layer, temperatures in sorted(limited.items()):
+        missing = sorted(set(merged) - temperatures)
+        if missing:
+            raise FillError(
+                f"{ELECTROMIGRATION}: {layer}, which the PDK names unlimited, has "
+                "Ledare's figures at "
+                f"{', '.join(column_figure(t) for t in sorted(temperatures))} but not "
+                f"at {', '.join(column_figure(t) for t in missing)}: the check reads a "
+                "layer as limited at every temperature or at none"
+            )
+    _falling(merged, givers)
+    still = [layer for layer in rules.unlimited if layer not in limited]
+    del rules.unlimited[:]
+    rules.unlimited.extend(still)
+    ordered = sorted(columns, key=lambda column: column.temperature.celsius)
+    copies = [type(column)() for column in ordered]
+    for copy, column in zip(copies, ordered):
+        copy.CopyFrom(column)
+    del columns[:]
+    columns.extend(copies)
+
+
+# The figures of a limit that `_falling` holds: a steady current's, its RMS
+# and a reversing one's.
+_FIGURES = ("unidirectional_ma", "rms_ma", "bidirectional_ma")
+
+
+def _falling(
+    merged: Mapping[float, Message], givers: Mapping[tuple[float, tuple[str, str]], str]
+) -> None:
+    """Raises FillError where a figure that an estimate gives (`givers`, by
+    its column's temperature and its layer) holds its wire or cut more
+    loosely than the next cooler column of `merged`, the merged columns by
+    temperature, holds it: a figure above that column's, or none where it
+    gives one; as a limit falls with temperature, a hotter column holds
+    nothing more loosely than a cooler one. A layer that the cooler column
+    doesn't give isn't compared."""
+    ordered = sorted(merged.items())
+    for (cool, cooler), (hot, hotter) in zip(ordered, ordered[1:]):
+        before = _layers(cooler)
+        for key, limit in _layers(hotter).items():
+            name = givers.get((hot, key))
+            if name is None or key not in before:
+                continue
+            for figure in _FIGURES:
+                was, now = getattr(before[key], figure), getattr(limit, figure)
+                if was > 0 and not 0 < now <= was:
+                    layer = ": ".join(part for part in key if part)
+                    raise FillError(
+                        f"{name} gives {ELECTROMIGRATION}: {column_figure(hot)}: "
+                        f"{layer} a {figure} of {now:g}, looser than its {was:g} at "
+                        f"{cool:g} °C: a limit falls with temperature, so a hotter "
+                        "column holds no wire or cut more loosely than a cooler one"
+                    )
 
 
 def _place(figure: str, field: str) -> tuple[str, ...]:

@@ -13,14 +13,14 @@
 # in ic/ledare/listing.bzl. The first is a model's data; the others are a
 # check's figures, each of a figure that the descriptor answers unchecked,
 # with that answer's reason as what it publishes of it
-# (proposals/estimates.md, decision 9).
+# (proposals/done/estimates.md, decision 9).
 
 estimates {
   name: "estimated_resistor_mismatch"
   phrase: "resistor mismatch"
   missing: "GF's model document gives ppolyf_u_1k no local statistical model "
            "(table 1.4.4), and its models draw no mismatch of it"
-  # The user's choice among the candidates (proposals/estimates.md,
+  # The user's choice among the candidates (proposals/done/estimates.md,
   # decision 9): SKY130's two high-resistance poly resistors, at about 390
   # and 2000 Ohm a square, which bracket the 1k's 1000, share it, and IHP's
   # process spec's 3.4 % um a device agrees.

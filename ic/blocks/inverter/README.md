@@ -198,18 +198,28 @@ bench's 20 ps edges (`COPIES` of ic/blocks/drivers.py). No use gives the
 inverter a rate, so its requirements state the fastest clock of any block
 here, the SAR ADC's comparator's, at which a buffer of that clock would
 cycle: 200 MHz on gf180mcuD and 500 MHz on sky130A; and no product states
-its lifetime, so 125 °C and 90 °C, the uses' of the other blocks
-(`requirements/`). Its transient runs two periods, the first from the
-initial operating point, the input low, as at each period's end, and
-measures the second.
+its lifetime, so 125 °C on both PDKs, the hottest at which any block's
+spec checks that it works (`requirements/`). SKY130's source gives its
+limits at 90 °C alone, so on sky130A the inverter is held to Ledare's
+rough estimate of them at 125 °C, 0.374 of the 90 °C ones: as the user
+decided, it is the one sky130A block whose use states 125 °C, so that one
+block exercises that estimate, and the others, the buffer that places it
+among them, stay at 90 °C
+([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
+decision 9). Its transient runs two periods, the first from the initial
+operating point, the input low, as at each period's end, and measures
+the second.
 
 It carries little: at worst 0.075 of its limit on gf180mcuD, the sources'
 `m1` straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1
-of the supply; and 0.086 on sky130A, the same wires' RMS, 0.526 mA/µm at
-ff. Driven by the 20 ps edges themselves, as until !285, they carried as
-much at ss, where the slow corner's edges pass current through both
-transistors the longest (0.075 and 0.089), and its input's `m2` 0.058 of
-its RMS limit on sky130A, 0.046 from the copies. The
+of the supply; and 0.23 on sky130A at 125 °C, the same wires' RMS, 0.52
+mA/µm at ff (0.086 of the 90 °C limits), its contacts 0.04 of `licon`'s
+figure there, 0.18 mA, GF180MCU's COMP contact's at 125 °C. Driven by the
+20 ps edges themselves, as until !285, they carried as much at ss, where
+the slow corner's edges pass current through both transistors the longest
+(0.075 on gf180mcuD, and on sky130A 0.089 of the 90 °C limits, at which
+its use stood then), and its input's `m2` 0.058 of its RMS limit at 90 °C
+on sky130A, 0.046 from the copies. The
 output's metal between its pin and the drains carries the load's charge
 both ways, and on gf180mcuD is held to the bidirectional limit by its
 average in the direction with the higher peak; each drain's strap and

@@ -898,6 +898,7 @@ py_proto_library(
 proto_library(
     name = "electromigration_report_proto",
     srcs = ["electromigration_report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
 )
 
 py_proto_library(

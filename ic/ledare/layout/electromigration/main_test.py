@@ -19,7 +19,7 @@ from google.protobuf import text_format
 
 from ic.ledare import units
 from ic.ledare.layout import reading, verification_pb2
-from ic.ledare.layout.electromigration.main import _spec, _spec_class, main
+from ic.ledare.layout.electromigration.main import _spec, _spec_class, limits, main
 from ic.ledare.layout.electromigration.testing import (
     GF180,
     BiasedSpec,
@@ -28,6 +28,8 @@ from ic.ledare.layout.electromigration.testing import (
     lifetime,
 )
 from ic.ledare.layout.electromigration.testing_pb2 import Use
+from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import preparation_pb2
 
 _TESTING = "ic.ledare.layout.electromigration.testing"
@@ -232,6 +234,35 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(list(requests.iterdir()), [])
         with self.assertRaisesRegex(ValueError, "exceeded their allocated stages"):
             planned("BiasedSpec", "--simulation-final")
+
+
+# sky130A's column at 125 °C, Ledare's estimate, which the pool's planning
+# reads, and its m1's figure there, 0.374 of the 90 °C one, 2.8 mA per um.
+_COLUMN = "estimated_electromigration_at_125c"
+_M1_AT_90 = 2.8
+
+
+class PlannedLimitsTest(unittest.TestCase):
+    """sky130A's limits as the planning and the report take them, by the
+    command's arguments: Ledare's column at 125 °C, the block's own
+    derating in its place, or none, where the block declines it."""
+
+    def test_the_column_as_the_arguments_give_it(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        for overridden, share in (([], 0.374), ([f"{_COLUMN}|0.5"], 0.5)):
+            args = argparse.Namespace(
+                declined_estimate=[], estimate_override=overridden
+            )
+            for checked in (False, True):
+                with self.subTest(overridden=overridden, checked=checked):
+                    tech = Tech(limits(args, pdk, checked).pdk)
+                    self.assertAlmostEqual(
+                        tech.current_limit("m1", 125), share * _M1_AT_90
+                    )
+        args = argparse.Namespace(declined_estimate=[_COLUMN], estimate_override=[])
+        tech = Tech(limits(args, pdk, checked=False).pdk)
+        with self.assertRaisesRegex(TechError, "no source covers sky130A at 125 °C"):
+            tech.limit_column(125)
 
 
 if __name__ == "__main__":

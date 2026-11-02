@@ -233,7 +233,11 @@ A sweep file is a textproto of `ledare.Sweep`
   whatever the block or the file declines or overrides of it, and the
   legend names each that a column counts against: "The `signoff` column
   counts shortfalls against Ledare's rough estimate of the well bias
-  (...)". A sweep file can't decline or override one yet.
+  (...)", and so `em` against sky130A's limits at 125 °C and its licon's.
+  sky130A's column at 125 °C, which the pool's planning reads, a sweep
+  takes as the block's BUILD.bazel takes it, its decline or its own
+  derating, as the block's pool's actions do. A sweep file can't decline
+  or override one of a check's figures yet.
 
 A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
 axes:

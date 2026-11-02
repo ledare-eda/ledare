@@ -110,6 +110,7 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.pdk import (
     check_estimates,
+    electromigration_estimates_listing,
     estimated_figure_pb2,
     estimates,
     estimates_pb2,
@@ -1063,15 +1064,45 @@ def electromigration_line(
 ) -> Line:
     """The electromigration check: each net's wires and cuts against the
     limits of the PDK's source, `answer`'s, at the use's junction, at the
-    DC states and over the activities' periods that the spec declares."""
-    name = _title(electromigration.CHECK)
-    problems = electromigration.judge(
+    DC states and over the activities' periods that the spec declares, and,
+    where the source gives none, Ledare's estimates, which the report
+    names, as the block takes them (`electromigration.as_taken`): a column
+    above the PDK's hottest, "the 125 °C limits", and an unlimited layer's
+    figures, "`contact`", each rated against where the line is OK or an
+    item that it holds falls short; a declined one leaves its layer
+    unchecked, the line Unchecked, as the block leaves it out."""
+    check = electromigration.CHECK
+    name = _title(check)
+    taken = _taken(listed, electromigration_estimates_listing.ESTIMATES, report.pdk)
+    # Ledare's figure of each estimate of a layer's, before the block's own
+    # takes its place.
+    ledares = {
+        layer.estimate: layer.worst.limit_ma
+        for net in report.nets
+        for layer in net.layers
+        if layer.estimate
+    }
+    problems = electromigration.as_taken(report, taken)
+    problems += electromigration.judge(
         report,
         block,
-        listed.why_unchecked(electromigration.CHECK),
-        electromigration.known_wires(listed.known_of(electromigration.CHECK)),
+        listed.why_unchecked(check),
+        electromigration.known_wires(listed.known_of(check)),
         {},
     )
+    whole = electromigration.columns(report)
+    held_by: dict[str, estimated_figure_pb2.EstimatedFigure] = {}
+    for e in report.estimated:
+        if e.held:
+            held_by.setdefault(e.estimate, e)
+    # What each estimate holds, in words: a column, its limits, or a
+    # layer's figures, by the layer.
+    holds = {
+        estimate: f"the {e.figure} limits"
+        if estimate in whole
+        else _and([_code(part) for part in e.figure.split(": ")[1:2]])
+        for estimate, e in held_by.items()
+    }
     by = ""
     if report.states or report.activities:
         # The use's temperature is the conditions'; the limits' is said
@@ -1085,18 +1116,46 @@ def electromigration_line(
             f"{_qualified(answer.source, answer.guideline)}{column}: "
             f"{_hooks(report.states, report.activities)}, at {report.conditions}"
         )
+    held_estimates: list[tuple[str, estimated_figure_pb2.EstimatedFigure]] = []
+    given: list[str] = []
+    for estimate, e in held_by.items():
+        if estimate in taken.declined:
+            continue
+        what = f"{holds[estimate]} by {_estimate(e)}"
+        if estimate in taken.overridden:
+            what = f"{holds[estimate]} by the block's own figure, in place of {_estimate(e)}"
+            own = (
+                report.estimated_derating
+                if estimate in whole
+                else ledares.get(estimate, 0.0)
+            )
+            unit = estimates.Listed(
+                *electromigration_estimates_listing.ESTIMATES[estimate]
+            ).unit
+            given.append(_given(e, taken, {"": own}, unit))
+        held_estimates.append((holds[estimate], e))
+        by += f"; {what}"
+    layers = [(net, layer) for net in report.nets for layer in net.layers]
+    # The estimates of which an item is over its limit, as the block takes
+    # them.
+    short = {layer.estimate for _, layer in layers if layer.estimate and layer.over}
     if problems:
-        return _failing(name, by, problems)
+        return Line(
+            name,
+            by,
+            _fails(problems),
+            NOT_OK,
+            _rests_on(held_estimates, taken, NOT_OK, short),
+        )
     if report.unchecked:
-        return _opted_out(name, electromigration.CHECK, listed, report.unchecked)
+        return _opted_out(name, check, listed, report.unchecked)
     held = [
         (
             electromigration.item(net.net, layer.layer),
             layer.worst.ratio,
             bool(layer.over),
         )
-        for net in report.nets
-        for layer in net.layers
+        for net, layer in layers
         if layer.worst.limit_ma
     ]
     worst = _worst(held)
@@ -1105,13 +1164,13 @@ def electromigration_line(
         if worst
         else "No current in a wire or a cut that a source limits"
     ]
-    parts += _listing(electromigration.CHECK, listed)
+    parts += _listing(check, listed)
+    parts += given
     unlimited = sorted(
         {
             layer.layer
-            for net in report.nets
-            for layer in net.layers
-            if not layer.worst.limit_ma
+            for _, layer in layers
+            if not layer.worst.limit_ma and not layer.declined
         }
     )
     if unlimited:
@@ -1120,13 +1179,36 @@ def electromigration_line(
             f"{_and([_code(layer) for layer in unlimited])} unchecked: no source "
             f"limits {them}"
         )
+    declined: dict[str, list[str]] = {}
+    for _, layer in layers:
+        if layer.declined and _code(layer.layer) not in declined.get(
+            layer.declined, []
+        ):
+            declined.setdefault(layer.declined, []).append(_code(layer.layer))
+    parts += [f"{_and(them)} unchecked: {why}" for why, them in declined.items()]
     parts += _refusals(report.no_operating_point, report.no_activity)
     # Rated on what a limit holds: unlisted where no wire or cut that a
     # source limits carries current, but others do, as the PDK's sources
-    # limit none of them.
+    # limit none of them; Unchecked where the block declines an estimate
+    # that held some of it, as it leaves that part out.
     over = any(over for _, _, over in held)
-    status = NOT_OK if over else OK if held or not unlimited else UNLISTED
-    return Line(name, by, _join(parts), status)
+    status = (
+        NOT_OK
+        if over
+        else UNCHECKED
+        if declined
+        else OK
+        if held or not unlimited
+        else UNLISTED
+    )
+    parts += [
+        _meeting(e, holds[e.estimate], "wire and cut")
+        for _, e in held_estimates
+        if status == NOT_OK and e.estimate not in short
+    ]
+    return Line(
+        name, by, _join(parts), status, _rests_on(held_estimates, taken, status, short)
+    )
 
 
 # What a check's line says where it has no finding, by hazard, where that
@@ -1184,7 +1266,7 @@ def _rests_on(
     of a Not OK one, only those of which an item falls short, `short`, by
     their names, as a line that is Not OK for what the PDK or Ledare's own
     rules hold isn't so against an estimate whose items meet it (a reading
-    of proposals/estimates.md, "The sign-off table", the coordinator's call
+    of proposals/done/estimates.md, "The sign-off table", the coordinator's call
     on !337)."""
     return "; ".join(
         f"{what} {words}".strip()
@@ -1899,7 +1981,7 @@ _AGAINST = "against Ledare's"
 
 # What the table's introduction adds where a line is against one of
 # Ledare's estimates, or against the block's own figure in its place
-# (proposals/estimates.md, "The sign-off table").
+# (proposals/done/estimates.md, "The sign-off table").
 _ESTIMATES_INTRO = (
     "A line against Ledare's estimate, or Ledare's rough estimate, is held to "
     "a figure that the PDK doesn't publish, which Ledare chose "
@@ -2036,6 +2118,7 @@ def read(process: Process) -> Reports:
 # Every estimate of a check's figures, which the table's programs carry for
 # the block's processes: what the checks' readers read, together.
 _ESTIMATED = {
+    **electromigration_estimates_listing.ESTIMATES,
     **matching_estimates_listing.ESTIMATES,
     **signoff_estimates_listing.ESTIMATES,
     **voltages_estimates_listing.ESTIMATES,

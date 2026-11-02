@@ -289,8 +289,9 @@ simulation alone cannot establish that the circuit is the intended one.
 [Details](decisions/verification.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration
-limits** at the DC states and over the periods of the activities that its
-spec declares, at the junction temperature and each supply that its use
+limits**, and to Ledare's estimates of those that its source leaves out,
+at the DC states and over the periods of the activities that its spec
+declares, at the junction temperature and each supply that its use
 states and every MOSFET corner with every passive corner, the worst taken
 wire by wire, the current split over a mesh of each net's drawn metal, and
 a wire held to its limit at its cross-sections, a current that reverses by

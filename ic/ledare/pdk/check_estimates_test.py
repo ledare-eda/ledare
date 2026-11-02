@@ -13,7 +13,7 @@ from ic.ledare.pdk import (
     pdk_pb2,
     signoff_pb2,
 )
-from ic.ledare.units_pb2 import Voltage
+from ic.ledare.units_pb2 import Temperature, Voltage
 
 _UNCHECKED = pdk_pb2.Unchecked(reason="the PDK's reason")
 
@@ -83,6 +83,57 @@ def _gate_body(volts: float = 1.95) -> signoff_pb2.Signoff:
             )
         )
     )
+
+
+def _limits(celsius: float, *limits: pdk_pb2.CurrentLimit) -> pdk_pb2.CurrentLimits:
+    """A column of electromigration limits at `celsius`."""
+    return pdk_pb2.CurrentLimits(
+        temperature=Temperature(celsius=celsius), limits=list(limits)
+    )
+
+
+def _limit(
+    layer: str, ma: float, rms_ma: float = 0.0, bidirectional_ma: float = 0.0
+) -> pdk_pb2.CurrentLimit:
+    return pdk_pb2.CurrentLimit(
+        layer=layer,
+        unidirectional_ma=ma,
+        rms_ma=rms_ma,
+        bidirectional_ma=bidirectional_ma,
+    )
+
+
+def _electromigration() -> signoff_pb2.Signoff:
+    """A catalogue whose electromigration limits are one column, at 90 °C,
+    of `m1` and `via1`, with `contact` and `capm` unlimited, as sky130A's."""
+    return signoff_pb2.Signoff(
+        electromigration=pdk_pb2.Electromigration(
+            source="the PDK's source",
+            limits=pdk_pb2.ElectromigrationRules(
+                columns=[
+                    _limits(90, _limit("m1", 2.8, rms_ma=6.1), _limit("via1", 0.29))
+                ],
+                unlimited=["contact", "capm"],
+            ),
+        )
+    )
+
+
+def _columns(*columns: pdk_pb2.CurrentLimits) -> signoff_pb2.Signoff:
+    """An estimate's fill of the electromigration limits by `columns`."""
+    return signoff_pb2.Signoff(
+        electromigration=pdk_pb2.Electromigration(
+            limits=pdk_pb2.ElectromigrationRules(columns=list(columns))
+        )
+    )
+
+
+# A column at 125 °C of every layer that the PDK's hottest limits, and a
+# contact's figures at 90 and 125 °C.
+_COLUMN = _columns(_limits(125, _limit("m1", 1.05, rms_ma=2.28), _limit("via1", 0.108)))
+_CONTACT = _columns(
+    _limits(90, _limit("contact", 0.28)), _limits(125, _limit("contact", 0.18))
+)
 
 
 _WELL_BIAS = signoff_pb2.Signoff(
@@ -297,6 +348,209 @@ class FilledTest(unittest.TestCase):
             [(f.hazard, f.figure, f.field) for f in found.fills],
             [("voltages", "core: nmos", "gate_body")],
         )
+
+
+class ElectromigrationTest(unittest.TestCase):
+    """The electromigration limits, filled by columns and layers: a column
+    above the PDK's hottest, and an unlimited layer's figures."""
+
+    def filled(
+        self, *estimates: tuple[str, signoff_pb2.Signoff]
+    ) -> check_estimates.Filled[signoff_pb2.Signoff]:
+        return check_estimates.filled(
+            _electromigration(), [_estimate(name, given) for name, given in estimates]
+        )
+
+    def test_a_column_above_the_hottest_and_an_unlimited_layer(self) -> None:
+        """The column whole, the contact's figures in each column, the
+        contact out of `unlimited`; in either order."""
+        for order in (
+            [("estimated_column", _COLUMN), ("estimated_contact", _CONTACT)],
+            [("estimated_contact", _CONTACT), ("estimated_column", _COLUMN)],
+        ):
+            with self.subTest(first=order[0][0]):
+                found = self.filled(*order)
+                rules = found.answers.electromigration.limits
+                self.assertEqual(
+                    [c.temperature.celsius for c in rules.columns], [90, 125]
+                )
+                self.assertEqual(
+                    [
+                        [(l.layer, l.unidirectional_ma) for l in c.limits]
+                        for c in rules.columns
+                    ],
+                    [
+                        [("m1", 2.8), ("via1", 0.29), ("contact", 0.28)],
+                        [("m1", 1.05), ("via1", 0.108), ("contact", 0.18)],
+                    ],
+                )
+                self.assertEqual(list(rules.unlimited), ["capm"])
+                self.assertEqual(
+                    sorted((f.figure, f.name, f.place) for f in found.fills),
+                    [
+                        ("125 °C", "estimated_column", ("125 °C",)),
+                        ("125 °C: contact", "estimated_contact", ("125 °C", "contact")),
+                        ("90 °C: contact", "estimated_contact", ("90 °C", "contact")),
+                    ],
+                )
+                self.assertEqual(
+                    found.answers.electromigration.source, "the PDK's source"
+                )
+
+    def test_an_unlimited_layers_figure_without_its_column_holds_nothing(
+        self,
+    ) -> None:
+        """Without the column at 125 °C, as where a block declines it, the
+        contact's figure there holds nothing, and its figure at 90 °C
+        limits it."""
+        found = self.filled(("estimated_contact", _CONTACT))
+        rules = found.answers.electromigration.limits
+        self.assertEqual([c.temperature.celsius for c in rules.columns], [90])
+        self.assertEqual([f.figure for f in found.fills], ["90 °C: contact"])
+        self.assertEqual(list(rules.unlimited), ["capm"])
+
+    def test_it_refuses_what_the_pdk_gives_or_would_loosen(self) -> None:
+        """A column at or below the PDK's hottest; one above it of some of
+        its layers alone; a figure of a layer that the PDK limits; an
+        unlimited layer in some columns alone; a bidirectional figure where
+        the PDK gives none; and what is the PDK's beside its columns."""
+        for given, words in (
+            (_columns(_limits(90, _limit("m1", 1.0))), "a layer that the PDK limits"),
+            (
+                _columns(_limits(85, _limit("m1", 3.0), _limit("via1", 0.3))),
+                "at or below the PDK's hottest",
+            ),
+            (_columns(_limits(125, _limit("m1", 1.0))), "without every wire and cut"),
+            (
+                _columns(
+                    _limits(
+                        125, _limit("m1", 1.0), _limit("via1", 0.1), _limit("li", 1)
+                    )
+                ),
+                "neither limits nor names unlimited",
+            ),
+            (
+                _columns(_limits(90, _limit("contact", 0.28, bidirectional_ma=0.42))),
+                "bidirectional figure",
+            ),
+            (
+                signoff_pb2.Signoff(
+                    electromigration=pdk_pb2.Electromigration(
+                        limits=pdk_pb2.ElectromigrationRules(unlimited=["li"])
+                    )
+                ),
+                "an estimate gives columns of limits alone",
+            ),
+            (
+                signoff_pb2.Signoff(
+                    electromigration=pdk_pb2.Electromigration(
+                        source="Ledare's", limits=_COLUMN.electromigration.limits
+                    )
+                ),
+                "an estimate gives columns of limits alone",
+            ),
+        ):
+            with self.subTest(words=words):
+                with self.assertRaisesRegex(check_estimates.FillError, words):
+                    self.filled(("estimated_wrong", given))
+        with self.assertRaisesRegex(check_estimates.FillError, "but not at 125 °C"):
+            self.filled(
+                ("estimated_column", _COLUMN),
+                ("estimated_contact", _columns(_limits(90, _limit("contact", 0.28)))),
+            )
+
+    def test_a_hotter_figure_holds_no_more_loosely(self) -> None:
+        """A column above the hottest with a figure above the hottest's, or
+        without one that the hottest gives, as a block's derating above 1
+        would give it; and an unlimited layer's figure that rises with
+        temperature: a limit falls with temperature."""
+        for given, words in (
+            (
+                _columns(
+                    _limits(125, _limit("m1", 3.0, rms_ma=2.28), _limit("via1", 0.108))
+                ),
+                "125 °C: m1 a unidirectional_ma of 3, looser than its 2.8 at 90 °C",
+            ),
+            (
+                _columns(_limits(125, _limit("m1", 1.05), _limit("via1", 0.108))),
+                "125 °C: m1 a rms_ma of 0, looser than its 6.1 at 90 °C",
+            ),
+        ):
+            with self.subTest(words=words):
+                with self.assertRaisesRegex(check_estimates.FillError, words):
+                    self.filled(("estimated_column", given))
+        with self.assertRaisesRegex(
+            check_estimates.FillError,
+            "estimated_contact gives electromigration: 125 °C: contact a "
+            "unidirectional_ma of 0.5, looser than its 0.28 at 90 °C",
+        ):
+            self.filled(
+                ("estimated_column", _COLUMN),
+                (
+                    "estimated_contact",
+                    _columns(
+                        _limits(90, _limit("contact", 0.28)),
+                        _limits(125, _limit("contact", 0.5)),
+                    ),
+                ),
+            )
+
+    def test_a_bidirectional_figure_where_the_pdk_gives_one(self) -> None:
+        """Of a layer that the PDK limits, where it gives that layer one;
+        of one that it leaves unlimited, where it gives any layer one."""
+        answers = _electromigration()
+        hottest = answers.electromigration.limits.columns[0]
+        hottest.limits[0].bidirectional_ma = 4.0
+        column = _columns(
+            _limits(
+                125,
+                _limit("m1", 1.05, rms_ma=2.28, bidirectional_ma=1.5),
+                _limit("via1", 0.108),
+            )
+        )
+        contact = _columns(
+            _limits(90, _limit("contact", 0.28, bidirectional_ma=0.4)),
+            _limits(125, _limit("contact", 0.18, bidirectional_ma=0.25)),
+        )
+        found = check_estimates.filled(
+            answers,
+            [
+                _estimate("estimated_column", column),
+                _estimate("estimated_contact", contact),
+            ],
+        )
+        self.assertEqual(
+            [
+                c.temperature.celsius
+                for c in found.answers.electromigration.limits.columns
+            ],
+            [90, 125],
+        )
+        cut = _columns(
+            _limits(
+                125,
+                _limit("m1", 1.05, rms_ma=2.28, bidirectional_ma=1.5),
+                _limit("via1", 0.108, bidirectional_ma=0.1),
+            )
+        )
+        with self.assertRaisesRegex(
+            check_estimates.FillError, "gives via1 a bidirectional figure at 125 °C"
+        ):
+            check_estimates.filled(answers, [_estimate("estimated_column", cut)])
+
+    def test_two_estimates_of_one_figure_are_refused(self) -> None:
+        for second, words in (
+            (_COLUMN, "which estimated_column gives already"),
+            (_CONTACT, "which estimated_contact fills already"),
+        ):
+            first = "estimated_column" if second is _COLUMN else "estimated_contact"
+            with self.subTest(first=first):
+                with self.assertRaisesRegex(check_estimates.FillError, words):
+                    self.filled(
+                        ("estimated_column", _COLUMN),
+                        ("estimated_contact", _CONTACT),
+                        ("estimated_again", second),
+                    )
 
 
 if __name__ == "__main__":

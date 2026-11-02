@@ -629,33 +629,72 @@ def unsimulated_words(unsimulated):
 #   rule, which states none;
 # - `unit`: the unit of its figures, `% um` of a mismatch's coefficient, ""
 #   of a rule's, which a block declines or lists what falls short of but
-#   gives no figure in place of.
+#   gives no figure in place of;
+# - `plans`: whether the pool's planning reads it, a column of the
+#   electromigration limits above the PDK's hottest, by which the planning
+#   finds that a use's temperature is covered (`conditions_of`), so that
+#   every program that plans or reads the pool loads it, and a block's
+#   decline or override of it reaches them (`planned_estimate_arguments`),
+#   as a mismatch's reaches the spec checks' planning. Its one figure, the
+#   share of the hottest column that it takes, a block's own of which
+#   replaces Ledare's, is at most 1: a block may loosen Ledare's estimate,
+#   but not past the PDK's own figures at a cooler temperature, as a limit
+#   falls with temperature.
 # The estimates' test (ic/ledare/pdk/estimates_test.py) holds each file to
 # them, and the loaders read them through listings that a build step
 # extracts, of every estimate, of each kind and of each reader of a check's
 # figures (ic/ledare/pdk/estimates.bzl), so that a program carries the
 # listing of what it reads alone.
 ESTIMATES = {
+    # SKY130's electromigration limits above 90 °C, the one temperature of
+    # its source: a column at 125 °C, 0.374 of the 90 °C one, by GF180MCU's
+    # derating formula (proposals/done/estimates.md, decision 9), which the
+    # pool's planning reads. Its one figure is that derating, which a
+    # block's own figure replaces, its column then that times the 90 °C
+    # one.
+    "estimated_electromigration_at_125c": struct(
+        pdks = ["sky130A"],
+        fills = "signoff",
+        answers = "electromigration",
+        figures = [],
+        unit = "times the 90 °C limits",
+        plans = True,
+    ),
     # GF180MCU's junctions' forward bias, which its design manual doesn't
-    # give: SKY130's V_BS ranges, class for class (proposals/estimates.md,
-    # decision 9).
+    # give: SKY130's V_BS ranges, class for class
+    # (proposals/done/estimates.md, decision 9).
     "estimated_forward_bias": struct(
         pdks = ["gf180mcuD"],
         fills = "signoff",
         answers = "voltages",
         figures = ["core: nmos", "core: pmos", "thick_oxide: nmos", "thick_oxide: pmos"],
         unit = "V",
+        plans = False,
     ),
     # SKY130's |V_GB|, which its ranges don't give: each class's V_GS
     # figure, as GF180MCU's design manual holds the gate's DC maximum "to
     # any other node of the FET" and IHP's models hold VGB_MAX as VGS_MAX
-    # (proposals/estimates.md, decision 9).
+    # (proposals/done/estimates.md, decision 9).
     "estimated_gate_body_voltage": struct(
         pdks = ["sky130A"],
         fills = "signoff",
         answers = "voltages",
         figures = ["core: nmos", "core: pmos", "thick_oxide: nmos", "thick_oxide: pmos"],
         unit = "V",
+        plans = False,
+    ),
+    # SKY130's licon, which its source doesn't limit: GF180MCU's COMP
+    # contact, per contact, at its coolest column at or above each of
+    # sky130A's, 0.28 mA at 90 °C and 0.18 mA at 125 °C
+    # (proposals/done/estimates.md, decision 9). Its figure is the one at
+    # the use's temperature, which a block's own figure replaces.
+    "estimated_licon_electromigration": struct(
+        pdks = ["sky130A"],
+        fills = "signoff",
+        answers = "electromigration",
+        figures = [],
+        unit = "mA a contact",
+        plans = False,
     ),
     # SKY130's matched sizes, which it publishes no guideline of: GF180MCU's
     # MP.9, twice each class's least L and W.
@@ -665,6 +704,7 @@ ESTIMATES = {
         answers = "matching",
         figures = [],
         unit = "times the least",
+        plans = False,
     ),
     # GF180MCU's poly resistors' voltage, which its electrical
     # specifications don't give: SKY130's res_high_po's, 5.0 V across its
@@ -675,6 +715,7 @@ ESTIMATES = {
         answers = "voltages",
         figures = ["poly_high", "poly_p"],
         unit = "V",
+        plans = False,
     ),
     "estimated_resistor_mismatch": struct(
         pdks = ["gf180mcuD"],
@@ -682,6 +723,7 @@ ESTIMATES = {
         answers = "",
         figures = [],
         unit = "% um",
+        plans = False,
     ),
     # SKY130's tap contacts, under NDA: GF180MCU's LU.7, more than 3 % of
     # the channels' area in each region.
@@ -691,6 +733,7 @@ ESTIMATES = {
         answers = "tap_contacts",
         figures = [],
         unit = "%",
+        plans = False,
     ),
     # SKY130's well bias, under NDA: GF180MCU's LU.9 and LU.10, a rule.
     "estimated_well_bias": struct(
@@ -699,15 +742,19 @@ ESTIMATES = {
         answers = "well_bias",
         figures = [],
         unit = "",
+        plans = False,
     ),
 }
 
 # The programs that read a check's figures, each by the fields of the
 # catalogue (`Signoff`) whose answers it reads, of which an estimate that
 # answers one reaches it, and its test and the sign-off table: the sign-off
-# checks' action (ic/ledare/layout/signoff/main.py), the voltage check's
-# and the matching check's.
+# checks' action (ic/ledare/layout/signoff/main.py), the voltage check's,
+# the matching check's and the electromigration check's, which holds a
+# layout's wires and cuts to the electromigration limits, those that the
+# pool's planning reads among them (`plans`).
 ESTIMATE_READERS = {
+    "electromigration": ["electromigration"],
     "matching": ["matching"],
     "signoff": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts"],
     "voltages": ["voltages"],
@@ -730,6 +777,19 @@ def estimates_read_by(pdk, reader):
         name
         for name, estimate in ESTIMATES.items()
         if pdk in estimate.pdks and estimate.fills == "signoff" and estimate.answers in ESTIMATE_READERS[reader]
+    ])
+
+def estimates_planned(pdk):
+    """The names of `pdk`'s estimates that the pool's planning reads, in order.
+
+    Those of `ESTIMATES` whose `plans` is set: every program that plans or
+    reads the electromigration check's pool loads them, as it finds by them
+    whether a use's temperature is covered.
+    """
+    return sorted([
+        name
+        for name, estimate in ESTIMATES.items()
+        if pdk in estimate.pdks and estimate.plans
     ])
 
 def _reads(listed, reads):
@@ -771,7 +831,10 @@ def _value_problem(estimate, listed, value):
     of those that the block gives its own figure for to a number each, and
     a rule, which states no figure, none; a figure is of a magnitude, as a
     mismatch's coefficient or a voltage, so it is above 0, and a block that
-    wants none declines the estimate.
+    wants none declines the estimate. A column's that the pool's planning
+    reads (`plans`), the share of the PDK's hottest column that it takes,
+    is at most 1, as a hotter column holds nothing more loosely than a
+    cooler one.
     """
     if not listed.unit:
         return "is a rule, which states no figure to give in its place: a block declines it, or lists what falls short of it"
@@ -788,6 +851,8 @@ def _value_problem(estimate, listed, value):
         return "names %s, but %s has one figure, named by the estimate alone: give value as a number in %s" % (", ".join(sorted(value)) or "no figure", estimate, listed.unit)
     if type(value) not in ("int", "float") or value <= 0:
         return "has value %r, not a number above 0 in %s, the estimate's unit; a block that wants none declines the estimate" % (value, listed.unit)
+    if getattr(listed, "plans", False) and value > 1:
+        return "has value %r, above 1 in %s: a column above the PDK's hottest holds no wire or cut more loosely than the hottest, as a limit falls with temperature" % (value, listed.unit)
     return None
 
 def estimate_problems(name, processes, declined_estimates, estimate_overrides, spec = True, layout = True, estimates = ESTIMATES):
@@ -917,15 +982,49 @@ def estimate_arguments(declined_estimates, estimate_overrides, pdk, fills, estim
         if estimate in read
     ]
 
+def planned_estimate_arguments(declined_estimates, estimate_overrides, pdk, estimates = ESTIMATES):
+    """An action's arguments of what the block takes of `pdk`'s planned estimates.
+
+    Of the estimates that the pool's planning reads (`plans`), as
+    `estimate_arguments` writes those of a kind: `--declined-estimate` for
+    each that the block declines and `--estimate-override` for each that it
+    gives its own figure for, without their reasons, which the planning and
+    the actions of the checks that read the pool take, as they change which
+    temperatures the limits cover and what the electromigration check holds
+    a layout to; and only where the block takes one, so that no other
+    block's command line changes.
+
+    Args:
+      declined_estimates: A LedareBlockInfo's `declined_estimates`.
+      estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
+      pdk: The process.
+      estimates: `ESTIMATES`, which a test of this replaces with its own.
+
+    Returns:
+      A list of arguments, which the pool's programs read.
+    """
+    read = [
+        estimate
+        for estimate, listed in estimates.items()
+        if pdk in listed.pdks and getattr(listed, "plans", False)
+    ]
+    overrides = estimate_overrides.get(pdk, {})
+    return ["--declined-estimate=" + estimate for estimate in sorted(declined_estimates) if estimate in read] + [
+        "--estimate-override=%s|%s" % (estimate, _value(entry["value"]))
+        for estimate, entry in sorted(overrides.items())
+        if estimate in read
+    ]
+
 def sweep_estimate_arguments(declined_estimates, estimate_overrides, pdks, estimates = ESTIMATES):
     """A sweep's arguments of what the block takes of Ledare's estimates.
 
     What each of `pdks`' spec checks get (`estimate_arguments`, of a
-    mismatch, which a sweep's variants deal), each after its process:
-    `--declined-estimate=<pdk>|<estimate>` and
+    mismatch, which a sweep's variants deal), and its pool's actions
+    (`planned_estimate_arguments`, of what the pool's planning reads), each
+    after its process: `--declined-estimate=<pdk>|<estimate>` and
     `--estimate-override=<pdk>|<estimate>|<value>`, so that a sweep on a
-    process takes what the block's checks there take, and nothing that
-    none of them reads, as an estimate of a check's figure.
+    process takes what the block's actions there take, and nothing that
+    none of them reads, as an estimate of a check's figure alone.
 
     Args:
       declined_estimates: A LedareBlockInfo's `declined_estimates`.
@@ -939,7 +1038,8 @@ def sweep_estimate_arguments(declined_estimates, estimate_overrides, pdks, estim
     return [
         argument.replace("=", "=%s|" % pdk, 1)
         for pdk in pdks
-        for argument in estimate_arguments(declined_estimates, estimate_overrides, pdk, "mismatch", estimates = estimates)
+        for argument in estimate_arguments(declined_estimates, estimate_overrides, pdk, "mismatch", estimates = estimates) +
+                        planned_estimate_arguments(declined_estimates, estimate_overrides, pdk, estimates = estimates)
     ]
 
 def estimate_reason_arguments(declined_estimates, estimate_overrides, pdks, reads = None, estimates = ESTIMATES):

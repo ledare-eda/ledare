@@ -164,7 +164,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
 | Matching and symmetry | The matching and symmetry tests, from intents, with G.MIM's and G.MIMTM's no MIM over a matched group's gates since step 8b-1 | MP.3, MP.7 and MP.8 held to tolerances of Ledare's own, as they state none; MP.6 and MP.10 in part; MP.9, non-minimum size, from moderate up, at twice the least since step 8b-4 (decision 20) | Non-minimum size unchecked: SkyWater publishes no matched-pair size guideline |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
-| Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
+| Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C; at 125 °C and of licon, Ledare's rough estimates since [estimates.md](estimates.md)'s step 5 |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
 | Voltages across devices, at DC | `:<block>_<pdk>_voltages`, since step 6a: the use's highest supply against each class, then the DC states, from the electromigration test's pool | The design manual's 14.1, for a device's life | Its models' validity ranges |
 | Voltages in transients | `:<block>_<pdk>_voltages`, since step 7a: every time of the activities' periods, from the same pool, judged since step 7b, the switching blocks listing their excursions | As at DC | As at DC |
@@ -1353,7 +1353,7 @@ proposals/done/signoff.md's ...").
 | Hot carriers, BTI, TDDB lifetime, aging | GF180MCU gives qualitative advice and cites R-QR-MI-008, which isn't published. SKY130 gives nothing. Neither PDK's models age | `aging`, a hazard, unchecked |
 | SKY130's limits for a device's life | Only the models' validity ranges, and the high-voltage devices' failure points | The voltages' kind, `MODEL_VALIDITY` (step 6) |
 | A gate's voltage to the body on SKY130 | Its ranges give V_GS, V_DS and V_BS, and nothing for V_GB | sky130A's \|V_GB\| figure, unchecked with that reason (step 6) |
-| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it | gf180mcuD's junction figures, unchecked with that reason (step 6), its forward bias held since proposals/estimates.md's step 4 against Ledare's rough estimate, SKY130's ranges, class for class; the well-to-substrate junction, the well bias's, whose check keeps it reverse-biased at DC (step 8; on SKY130 by Ledare's rough estimate since estimates.md's step 3) |
+| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it | gf180mcuD's junction figures, unchecked with that reason (step 6), its forward bias held since proposals/done/estimates.md's step 4 against Ledare's rough estimate, SKY130's ranges, class for class; the well-to-substrate junction, the well bias's, whose check keeps it reverse-biased at DC (step 8; on SKY130 by Ledare's rough estimate since estimates.md's step 3) |
 | SKY130's latch-up rules beyond the tap distance | Under NDA: "Latchup and soft design rules" (known_issues) | sky130A's well bias's and tap contacts' reason |
 | Breakdown of drains and junctions | GF180MCU's BVDSS, BVox and n-well-to-substrate figures (≥ 10 V) are characterisation minimums, not limits, and lie far above any supply | The voltages, whose figures lie below them; the descriptors' comments say so |
 | Transient current in resistors | Neither source says whether its figure is an average, an RMS or a peak | The resistor current's, which reports a transient's as unchecked (step 6) |
@@ -1384,8 +1384,8 @@ asks that a diffusion that can be forward-biased be marked and ringed
 (IO.1 to IO.4), which Ledare can't draw (layout_coverage.md, "Guard
 rings"). The manual gives no figure for forward bias, so no check
 bounded it in a transient until Ledare's rough estimate of it, SKY130's
-ranges (proposals/estimates.md, step 4); the well bias check keeps every
-body on an extreme supply, which rules it out at DC.
+ranges (proposals/done/estimates.md, step 4); the well bias check keeps
+every body on an extreme supply, which rules it out at DC.
 
 ## What it would find today
 

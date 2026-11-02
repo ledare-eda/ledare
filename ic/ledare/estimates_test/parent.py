@@ -2,7 +2,7 @@
 Ledare's estimate of its mismatch (`resistor_overridden` in BUILD.bazel),
 whose own Monte Carlo samples deal the resistor's units by Ledare's
 estimate all the same: a parent's spec follows its own declines and
-overrides, never its children's (proposals/estimates.md, decision 6)."""
+overrides, never its children's (proposals/done/estimates.md, decision 6)."""
 
 from __future__ import annotations
 

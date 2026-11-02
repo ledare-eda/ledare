@@ -618,7 +618,8 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
     """The electromigration test: the report that its action wrote, by the
     target's opt-out and the shortfalls that it and its children's list."""
     report = read_report(verification_pb2.ElectromigrationReport, args.report)
-    problems = electromigration.judge(
+    taking = electromigration.as_taken(report, _taken(args, report.pdk))
+    problems = taking + electromigration.judge(
         report,
         args.block,
         pool_reading.opted_out(args.unchecked, electromigration.CHECK),
@@ -743,7 +744,7 @@ def main(argv: Sequence[str]) -> int:
         "--known", action="append", default=[], help="matching|<group>: <rule>||<why>"
     )
     # What the target takes of Ledare's estimates of the check's figures.
-    for taking in (matching, voltages):
+    for taking in (matching, voltages, electromigration_):
         taking.add_argument(
             "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
         )

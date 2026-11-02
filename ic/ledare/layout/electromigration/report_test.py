@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare import units
+from ic.ledare import listing, units
 from ic.ledare.child import Child
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.electromigration.check import mark_children
@@ -16,6 +16,8 @@ from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.report import (
     Known,
     _describe,
+    as_taken,
+    judge,
     known_children,
     known_problems,
     known_wires,
@@ -178,6 +180,197 @@ class ReportTest(unittest.TestCase):
                 },
                 "//t:buffer": {("y", "m2"): Known(3, "its own")},
             },
+        )
+
+
+def _estimated(
+    report: verification_pb2.ElectromigrationReport,
+    name: str,
+    figure: str,
+    held: int,
+) -> None:
+    """Names in `report` an estimate of Ledare's that held `held` layers at
+    `figure`, a column ("125 °C") or a layer's ("125 °C: contact")."""
+    report.estimated.add(
+        hazard="electromigration",
+        figure=figure,
+        estimate=name,
+        phrase="a test's",
+        firmness="Ledare's rough estimate",
+        estimated="Ledare's roughly estimated",
+        basis="another PDK's figure",
+        source="another PDK's",
+        missing="the PDK gives none",
+        held=held,
+    )
+
+
+def _estimated_report() -> verification_pb2.ElectromigrationReport:
+    """A report at 125 °C whose `vdd` `m1` the column at 125 °C held at
+    0.9 of its limit, Ledare's derating 0.374, and whose `vdd` `contact`
+    the contact's figure held at 0.12 of 0.18 mA, one cut over a stricter
+    figure of 0.1 mA."""
+    report = verification_pb2.ElectromigrationReport(
+        cell="c",
+        pdk="sky130A",
+        temperature_c=125,
+        limits_c=125,
+        activities=["cycling"],
+        declared=["the activity cycling"],
+        estimated_derating=0.374,
+    )
+    net = report.nets.add(net="vdd")
+    metal = net.layers.add(layer="m1", estimate="estimated_column")
+    metal.worst.CopyFrom(_wire(value_ma=0.9, limit_ma=1.0, ratio=0.9))
+    contact = net.layers.add(layer="contact", estimate="estimated_contact")
+    contact.worst.CopyFrom(
+        _wire(value_ma=0.12, limit_ma=0.18, ratio=0.12 / 0.18, cuts=1)
+    )
+    _estimated(report, "estimated_column", "125 °C", 1)
+    _estimated(report, "estimated_contact", "125 °C: contact", 1)
+    return report
+
+
+def _taken(
+    declined: dict[str, str] | None = None,
+    figures: dict[str, float] | None = None,
+) -> listing.Taken:
+    """What a block takes of the estimates: `declined`, and its own
+    `figures`, each with a reason."""
+    return listing.Taken(
+        declined or {},
+        {name: "its own" for name in figures or {}},
+        {name: {"": value} for name, value in (figures or {}).items()},
+    )
+
+
+class TakenTest(unittest.TestCase):
+    """A report as the target takes Ledare's estimates of the limits."""
+
+    def test_as_ledares(self) -> None:
+        report = _estimated_report()
+        self.assertEqual(as_taken(report, _taken()), [])
+        self.assertEqual(judge(report, "//t:c", "", {}), [])
+
+    def test_a_layers_figure_declined_leaves_it_unchecked(self) -> None:
+        """Its limit none, with the reason; a listing of it refused."""
+        report = _estimated_report()
+        self.assertEqual(as_taken(report, _taken({"estimated_contact": "why"})), [])
+        contact = report.nets[0].layers[1]
+        self.assertEqual(
+            contact.declined,
+            "Ledare's rough estimate declined, as its BUILD.bazel lists: why",
+        )
+        self.assertEqual((contact.worst.limit_ma, contact.worst.ratio), (0, 0))
+        self.assertEqual(
+            known_problems(report, {("vdd", "contact"): Known(2, "why")}),
+            [
+                "known_violations lists vdd: contact, but the target declines "
+                "estimated_contact, which alone limits contact"
+            ],
+        )
+        self.assertIn("declined, as its BUILD.bazel lists: why", summary(report))
+
+    def test_a_layers_own_figure_holds_it(self) -> None:
+        """A stricter figure puts its worst cut over, which fails unless
+        listed; a looser one, under."""
+        report = _estimated_report()
+        self.assertEqual(
+            as_taken(report, _taken(figures={"estimated_contact": 0.1})), []
+        )
+        contact = report.nets[0].layers[1]
+        self.assertEqual(contact.worst.limit_ma, 0.1)
+        self.assertAlmostEqual(contact.worst.ratio, 1.2)
+        self.assertEqual(len(contact.over), 1)
+        self.assertEqual(
+            judge(report, "//t:c", "", {}),
+            [
+                "vdd: contact is over its limit, which known_violations doesn't "
+                f"list on sky130A: {_describe(contact.worst, 'contact')}"
+            ],
+        )
+        self.assertEqual(
+            judge(report, "//t:c", "", {("vdd", "contact"): Known(1.3, "why")}), []
+        )
+        looser = _estimated_report()
+        looser.nets[0].layers[1].over.add().CopyFrom(_wire(value_ma=0.2, cuts=1))
+        as_taken(looser, _taken(figures={"estimated_contact": 0.3}))
+        self.assertFalse(looser.nets[0].layers[1].over)
+        self.assertAlmostEqual(looser.nets[0].layers[1].worst.ratio, 0.4)
+
+    def test_a_columns_figure_was_the_actions(self) -> None:
+        """The column's derating, which the pool's actions took, holds the
+        report as it is; its own figure, Ledare's, is refused."""
+        report = _estimated_report()
+        self.assertEqual(
+            as_taken(report, _taken(figures={"estimated_column": 0.5})), []
+        )
+        self.assertEqual(report.nets[0].layers[0].worst.ratio, 0.9)
+        self.assertEqual(
+            as_taken(_estimated_report(), _taken(figures={"estimated_column": 0.374})),
+            [
+                "the target gives estimated_column's own figure, 0.374, on sky130A: "
+                "a block overrides an estimate with a figure of its own, or takes it"
+            ],
+        )
+        self.assertEqual(
+            as_taken(_estimated_report(), _taken(figures={"estimated_contact": 0.18})),
+            [
+                "the target gives estimated_contact's own figure, 0.18, on sky130A: "
+                "a block overrides an estimate with a figure of its own, or takes it"
+            ],
+        )
+
+    def test_what_nothing_rests_on_is_refused(self) -> None:
+        """A decline or an override of an estimate that held nothing, or
+        that the report doesn't name, as where nothing was measured: a
+        block whose spec declares no DC state and no activity, or a use
+        that a declined column leaves uncovered."""
+        report = _estimated_report()
+        report.estimated[1].held = 0
+        self.assertEqual(
+            as_taken(
+                report, _taken({"estimated_contact": "why", "estimated_none": "why"})
+            ),
+            [
+                "the target declines estimated_contact on sky130A, but the "
+                "electromigration check held nothing in the block to it: remove it",
+                "the target declines estimated_none on sky130A, which the "
+                "electromigration check didn't hold: remove it",
+            ],
+        )
+        uncovered = verification_pb2.ElectromigrationReport(
+            cell="c",
+            pdk="sky130A",
+            declared=["the activity cycling"],
+            error="no source covers sky130A at 125 °C",
+        )
+        self.assertEqual(
+            as_taken(uncovered, _taken({"estimated_column": "why"})),
+            [
+                "the target declines estimated_column on sky130A, which the "
+                "electromigration check didn't hold: remove it"
+            ],
+        )
+        self.assertEqual(
+            judge(uncovered, "//t:c", "", {}), ["no source covers sky130A at 125 °C"]
+        )
+        unchecked = verification_pb2.ElectromigrationReport(
+            cell="c",
+            pdk="sky130A",
+            unchecked="its spec declares no DC state and no activity: why; why",
+        )
+        self.assertEqual(
+            as_taken(
+                unchecked,
+                _taken({"estimated_column": "why"}, figures={"estimated_contact": 0.2}),
+            ),
+            [
+                "the target declines estimated_column on sky130A, which the "
+                "electromigration check didn't hold: remove it",
+                "the target overrides estimated_contact on sky130A, which the "
+                "electromigration check didn't hold: remove it",
+            ],
         )
 
 

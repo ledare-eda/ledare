@@ -391,8 +391,9 @@ joined, isn't a pair). They are the
 typical state's testbench with its inputs' DC values moved
 (`PreampBench.testbench(held=...)`), so they share its simulator
 sessions: 50 for the three states, where a testbench of their own took
-25 more. Balanced, the outputs' landings carry 0.39 of their limit, their
-runs 0.29 and `vdd`'s landings 0.38; steered, 0.75, 0.56 and 0.71, below.
+25 more. The steered states put the most through the outputs' wires and
+`vdd`'s landings, the state with the inputs equal through `vss`'s and
+`vdd`'s run and straps (below).
 The tail's current, eight times the bias current, is
 0.422 mA at most, at ss with the loads' low resistances (passives `ll`)
 and 0.9 of the supply, 1.1 % more than the typical corners' 0.417 mA,
@@ -417,30 +418,34 @@ over the three states, against SKY130's limits at 90 °C:
 | | The `m1` runs, 0.14 µm, two strips a load | Now | Limit |
 |---|---:|---:|---:|
 | `vdd`'s run | 3.01 mA per µm, 1.08 | 1.40 mA per µm, 0.50: `m2`, 0.3 µm | 2.8 mA per µm |
-| `vdd`'s `via1` | 0.422 mA, 1.45: one cut at a strap | 0.207 mA, 0.71: two cuts a terminal | 0.29 mA a cut |
-| `vdd`'s `via2` at a strap | 0.422 mA, 0.88 | 0.421 mA, 0.88 | 0.48 mA a cut |
-| Each output's run | 2.90 mA per µm, 1.04 | 1.57 mA per µm, 0.56: two `m2` runs | 2.8 mA per µm |
-| Each output's `via1` | 0.406 mA, 1.40: one cut at its column | 0.219 mA, 0.76: two cuts a terminal | 0.29 mA a cut |
-| Each output's `via2` at its column | 0.406 mA, 0.85 | 0.219 mA, 0.46: one a run | 0.48 mA a cut |
+| `vdd`'s `via1` | 0.422 mA, 1.45: one cut at a strap | 0.113 mA, 0.39: two cuts a terminal | 0.29 mA a cut |
+| `vdd`'s `via2` at a strap | 0.422 mA, 0.88 | 0.218 mA, 0.45 | 0.48 mA a cut |
+| Each output's run | 2.90 mA per µm, 1.04 | 1.56 mA per µm, 0.56: two `m2` runs | 2.8 mA per µm |
+| Each output's `via1` | 0.406 mA, 1.40: one cut at its column | 0.109 mA, 0.38: two cuts a terminal | 0.29 mA a cut |
+| Each output's `via2` at its column | 0.406 mA, 0.85 | 0.119 mA, 0.25: one a run | 0.48 mA a cut |
+| `vss`'s `via1` on the base tap's rail | | 0.186 mA, 0.64: one cut | 0.29 mA a cut |
 | The terminals' `m1` | | 0.362 mA per µm, 0.13 | 2.8 mA per µm |
+| The resistors' heads' contacts, `licon` | | 0.135 mA, 0.48 | 0.28 mA a contact, Ledare's rough estimate |
 
-The worst wire or cut is the straps' `via2`, one cut, at 0.88: the run
-and the straps at 0.3 µm, the least that a width of `vdd` takes, as its
-straps are `m3`, hold one, and the cell keeps its width. At 0.78 µm, the
-least that holds an array of four, it would carry 0.22 of its limit, but
-the block's worst would then be the outputs' landings at 0.75, and the
-cell 0.86 µm wider, 664.93 µm², with two strips a load
+The worst wire or cut is `vss`'s single `via1` on the base tap's rail,
+at 0.64, then the outputs' runs at 0.56, steered (`vss` keeps single
+cuts, as two cuts on its vias make M1/M2's compactness 5.26 against 5;
+`single_cuts` in parameters/sky130A.txtpb). `vdd`'s straps' `via2` is one
+cut at 0.45: 0.78 µm, the least width that holds an array of four, made
+the cell 0.86 µm wider, 664.93 µm², with two strips a load
 (decisions/blocks.md, "The resistor-load preamplifier's loads are left
-on `m2` by two landings on each terminal, ..."). Then come the outputs'
-landings at 0.76, `vdd`'s at 0.71, `vss`'s landings on the base tap's
-rail at 0.64 and the outputs' runs at 0.56, steered. `li` and the
-contacts, which the LEF doesn't limit, are reported with their worst
-values, the resistors' heads' contacts 0.135 mA a cut, steered, where
-two strips a load put 0.203 mA through each. With two strips a load,
-after layout, against the `m1` runs, the bandwidth was the same, 792.1
-MHz, the gain 13.67 dB rather than 13.68, the outputs' common mode
-0.706–0.780 of the supply rather than 0.704–0.778, and the supply
-current 465.11 µA rather than 464.95 ("Verification"); the outputs
+on `m2` by two landings on each terminal, ..."). `li`, which the LEF
+doesn't limit, is reported with its worst values. The resistors' heads'
+contacts, licons on poly, carry 0.135 mA a cut, steered, 0.48 of `licon`'s
+figure at 90 °C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's COMP
+contact's at 110 °C, its coolest column at or above 90 °C
+(ic/ledare/pdk/sky130A_estimates.txtpb), where two strips a load put
+0.203 mA through each; GF180MCU holds its contact on poly lower, 0.21 mA
+at 110 °C, against which they would be at 0.64. With
+two strips a load, after layout, against the `m1` runs, the bandwidth was
+the same, 792.1 MHz, the gain 13.67 dB rather than 13.68, the outputs'
+common mode 0.706–0.780 of the supply rather than 0.704–0.778, and the
+supply current 465.11 µA rather than 464.95 ("Verification"); the outputs
 coupled 0.94 fF to `vdd` rather than 0.88, 1.76 fF to each other rather
 than 1.65, where their second runs meet the axis, and 3.36 fF to `vss`
 rather than 3.51.
@@ -526,8 +531,10 @@ with the rows engine's layout's in brackets:
 
 The picture costs each length about 6 MHz of bandwidth and 0.06 dB of
 gain, and gains it about 0.2 mV of recovery. Each length's wires and
-cuts are within their electromigration limits in the spec's three DC
-states, the worst the straps' `via2` at 0.88.
+cuts were within their electromigration limits in the spec's three DC
+states, the worst the straps' `via2` at 0.88 then; the check now reports
+it at 0.45 for the selected length, whose worst is `vss`'s `via1` at
+0.64 ("Electromigration").
 
 The selected length balances upper common-mode margin against bandwidth
 and recovery. This is geometry sensitivity with typical passive-process

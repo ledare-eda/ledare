@@ -232,24 +232,31 @@ its limit, and each worst at the highest supply:
 | | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
 | Worst | 0.56: the second stage's sources' `m1` straps to `vdd`'s and `vss`'s rails, 0.23 µm, 0.375 mA/µm on average, at ff | 0.43: the second stage's `vdd` `m1`, 0.14 µm, 2.62 mA/µm RMS, at ff |
-| The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.23: the one `via3` where `vdd` lands, 0.111 mA in one direction, at ss; 0.07 its `m4` supply wires |
+| The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.12: the `via3` where `vdd` lands, 0.058 mA a cut in one direction, at ss; 0.10 its `m4` wires, `y`'s, 0.33 µm, 1.43 mA/µm RMS |
 | The second stage alone (`inverter_x3`'s test, from four copies of itself) | 0.55: the same straps, 0.370 mA/µm, at ff | 0.45: the same `m1`, 2.715 mA/µm RMS, at ff |
 
 So nothing falls short, and the buffer's `known_violations` lists no
-electromigration shortfall. In the buffer, the second stage's wires carry
-the most, as alone, its input driven by the first stage rather than by
-copies of itself: a little more on gf180mcuD (0.375 against 0.370 mA/µm)
-and a little less RMS on sky130A (2.62 against 2.715 mA/µm). Driven by the
-20 ps edges themselves, as until !285, the buffer's figures were the same
-within 0.001 of its limits, and the stage's alone 0.555 at ss and 0.449 at
-ff. No layer's worst wire is the first stage's, and `mid`, between them,
-carries at most 0.09 of its limit on gf180mcuD (a `via1`, 0.016 mA) and
-0.09 on sky130A (`m2`, RMS). Over the same activity the voltage test
-reports 16 items over their figures on gf180mcuD, at 1.1 of the supply
-alone, and 17 on sky130A, 4 of them at 1.8 V too, the first stage's gates
-kicked furthest, to 3.77 V and 2.12 V, the copies' output and the first
-stage's own kick back, and the second stage's to 3.73 V and 2.06 V, which
-the first stage's output gives it
+electromigration shortfall. On sky130A its contacts carry at most 0.06
+of `licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of it,
+GF180MCU's COMP contact's at 110 °C
+(ic/ledare/pdk/sky130A_estimates.txtpb). Its first stage, the inverter,
+states 125 °C in its own use there, at which its own test holds it to
+Ledare's rough estimate of SKY130's limits; placed in the buffer, its
+wires are held at the buffer's 90 °C (decisions/specs.md, "A child's use
+runs no cooler than its parent's, ..."). In the buffer, the second
+stage's wires carry the most, as alone, its input driven by the first
+stage rather than by copies of itself: a little more on gf180mcuD (0.375
+against 0.370 mA/µm) and a little less RMS on sky130A (2.62 against 2.715
+mA/µm). Driven by the 20 ps edges themselves, as until !285, the buffer's
+figures were the same within 0.001 of its limits, and the stage's alone
+0.555 at ss and 0.449 at ff. No layer's worst wire is the first stage's,
+and `mid`, between them, carries at most 0.09 of its limit on gf180mcuD (a
+`via1`, 0.016 mA) and 0.09 on sky130A (`m2`, RMS). Over the same activity
+the voltage test reports 16 items over their figures on gf180mcuD, at 1.1
+of the supply alone, and 17 on sky130A, 4 of them at 1.8 V too, the first
+stage's gates kicked furthest, to 3.77 V and 2.12 V, the copies' output
+and the first stage's own kick back, and the second stage's to 3.73 V and
+2.06 V, which the first stage's output gives it
 ([inverter](../inverter#electromigration); proposals/done/signoff.md, step 7).
 `known_violations` lists the three nodes that put them there on each PDK,
 each with a bound for each cause of its items, a forward bias or an

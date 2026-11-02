@@ -161,7 +161,8 @@ max_area { square_meters: 30.5e-12 }
   MOSFET corner with every passive corner, and the voltage test the
   block's devices to the PDK's voltage figures there; each finds the
   field by its type. Every use states it (125 °C on gf180mcuD and 90 °C
-  on sky130A, the only temperature that SKY130's limits cover, at
+  on sky130A, the temperature of SKY130's own limits, but for the
+  inverter's 125 °C, against Ledare's rough estimate of them there, at
   supplies of 0.9, 1.0 and 1.1 on gf180mcuD and of 0.9, 1.0 and 1.083 on
   sky130A, whose models of its 1.8 V devices hold to 1.95 V, each value's
   source in its comment, as `SAR_ADC` states the SAR ADC's blocks'), or
@@ -1042,7 +1043,12 @@ held by its average to the steady limit, and as the PDK's source holds a
 current that reverses: on gf180mcuD, by its average in the direction
 with the higher peak to the bidirectional limit; on sky130A, which gives
 none, by each direction's average to the steady limit, and by its RMS to
-the RMS limit on the metals.
+the RMS limit on the metals. Where the PDK's source leaves a limit out,
+Ledare's estimate holds it, and the test and the sign-off table say so:
+on sky130A, whose source gives its limits at 90 °C alone, a column at
+125 °C, 0.374 of the 90 °C one, and `licon`'s figure, 0.28 mA a contact at
+90 °C and 0.18 at 125 °C; its `li` and both PDKs' MIM top plates stay
+unchecked, as no source gives them a figure.
 It passes if the wires over their limits are exactly on the nets and
 layers that `known_violations` lists for `electromigration` (below), by
 PDK, each named as the test's failure names it, a net and a layer, with
@@ -1226,8 +1232,10 @@ with why.
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ic/ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
 mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched
-sizes, which GF180MCU's rules give, and gf180mcuD's junctions' forward
-bias and poly resistors' voltage, which SKY130's ranges give. Every check
+sizes, which GF180MCU's rules give, sky130A's electromigration limits at
+125 °C and of `licon`, which GF180MCU's derating and its contact give,
+and gf180mcuD's junctions' forward bias and poly resistors' voltage,
+which SKY130's ranges give. Every check
 and simulation that reads one uses it, and every result that rests on
 one says so, and how far to trust it: "Spec: OK, with Ledare's estimated
 resistor mismatch"; "Well bias: OK, against Ledare's rough estimate". A
@@ -1276,7 +1284,17 @@ and a test fails on a decline or an override of an estimate that nothing
 in the block rests on, and on an override that gives the estimate's own
 figure. A decline or an override of a check's figure reaches its test and
 the sign-off table alone: the check's action measured against Ledare's
-estimate, and reruns for neither. A variant's are its own, and a parent's
+estimate, and reruns for neither. But sky130A's electromigration limits
+at 125 °C (`estimated_electromigration_at_125c`) are a column that the
+pool's planning reads, by which every check of the pool finds the use's
+temperature covered, so a decline or an override of it reaches the
+planning and those checks' actions: an override gives your own derating
+of the 90 °C limits in place of its 0.374, at most 1, which the check
+then holds the layout to. A decline can't pass: at a use's 90 °C, as most
+sky130A uses state, nothing rests on the column, and the test refuses the
+decline; at 125 °C, as the inverter's use states, the use is then covered
+by no limits, which fails the checks. So if you judge the column wrong for
+a block at 125 °C, override it. A variant's are its own, and a parent's
 spec follows the parent's alone, also for its children's devices.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout

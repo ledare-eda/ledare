@@ -582,8 +582,37 @@ history.
   tables though no measurement moved, and a block of `poly_high` alone
   now cites PRES.8. The voltage answer's source is one string too.
   *Proposal:* a source per figure, which a block's line cites for the
-  classes that it has, with or after step 3 of proposals/estimates.md,
-  whose provenance says whose each figure is.
+  classes that it has, with or after step 3 of
+  proposals/done/estimates.md, whose provenance says whose each figure is.
+
+- **A figure that the pool's planning reads reaches every check of the
+  pool** (!345). Each of the five checks that read the electromigration
+  check's pool finds its conditions again, `conditions_of`, to bind the
+  pool, so sky130A's column at 125 °C, which covers a use there, as
+  the inverter's, is loaded by all five programs, and a block's decline or
+  override of it reaches the planning and the five report actions alike;
+  an edit of the column's figures reruns the four readers' reports, which
+  write the same bytes. *Proposal:* the pool's plan records the conditions
+  that it planned, which its readers bind, and whether the use's
+  temperature was covered, so that the planning and the electromigration
+  check alone read the limits. decisions/pdks_and_tools.md rejected
+  reading coverage from the plan as it is, where a pool that plans
+  nothing, as a spec that declares no DC state or activity, reads as one
+  that no limits cover; a plan that says which it is, with the uncovered
+  use's error, answers that.
+- **A use's lifetime reruns its spec checks' planning, which doesn't read
+  it** (!345). The lifetime is a field of a use's requirements, which the
+  spec checks' planning and reports, and the symmetry check's, read
+  whole, so moving the inverter's sky130A use to 125 °C reran its spec
+  checks' planning, four actions, and their two reports, which simulated
+  nothing, and its symmetry check's planning and report, which wrote the
+  same bytes; moving all of sky130A's uses, as a first draft of !345 did,
+  reran 424 planning actions, about 1060 s of their logged time, and 50
+  report actions, about 140 s. *Proposal:* a build step extracts the
+  requirements that a spec reads, without its `ledare.Lifetime`, for the
+  actions that don't read it, as an estimate's part is extracted
+  (decisions/pdks_and_tools.md, "A program reads the part of a PDK's file
+  that it needs, ..."), so that only the pool's checks rerun.
 
 ## Footguns
 
@@ -1090,6 +1119,19 @@ history.
   coverage="none")` now keeps metal off a matched group's gates.
   *Remaining proposal:* explain lists the free columns that actually
   stand over a matched row's gates, beside their bounds.
+- **A README's table of a check's figures goes stale without a word**
+  (!345). The buffer's, the double tail's and the resistor-load
+  preamplifier's tables of their electromigration figures on sky130A at
+  90 °C didn't match their reports at main: the buffer's `via3` read 0.23
+  of its limit where the report gave 0.12, the preamplifier's `vdd`
+  `via2` 0.88 where it gave 0.45, and the double tail's worst was `vdd`'s
+  `via1` at 0.60 where the report's is its `m2` at 0.57. Nothing holds a
+  README's figures to the reports that they quote, so a change that moves
+  them leaves them as they were: the buffer's worst `via3` carries
+  0.058 mA, about half of the 0.111 mA that its README gave its one cut.
+  *Proposal:* a block's README quotes its check figures from a generated
+  table, as the sign-off table is, or a test holds each quoted ratio to
+  its report within its rounding.
 
 ## Usability and ergonomics
 
