@@ -14,6 +14,11 @@ capacitor.
   schematic on SKY130 (8.10 MHz) and 2 % lower on GF180MCU (18.3 MHz), mostly
   from the capacitance Magic extracts between the top plate's metal and the
   bottom plate.
+  On SKY130, `route` takes the ground connection from the resistor's tap
+  below the capacitor's top plate: no met1 edge lies under it
+  (capm.10 by the decks' reading one metal up, with no spacing margin).
+  The layout is 27.35 × 25.43 µm (696 µm²), from 27.35 × 25.29 µm before
+  that detour; a layer-spacing margin had made it 27.35 × 25.66 µm.
 * `rc_lowpass_spec.py`: the cutoff frequency is within 15 % of the target the
   dimensions were chosen for, over corners and temperatures, and the passband
   gain is 0 dB. Corners vary only the transistors, so the spread is that of

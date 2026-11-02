@@ -236,8 +236,8 @@ class ExpandTest(unittest.TestCase):
 
 class DrawTest(unittest.TestCase):
     def test_the_bottom_plate_keeps_its_space(self) -> None:
-        # Every other shape on the bottom plate's layer stands the capacitor
-        # rules' space from it, the vias beside the row at exactly that:
+        # Other nets' shapes on the bottom plate's layer stand the capacitor
+        # rules' space from it:
         # the row's own space (NativeRows.object_spaces), which the orders
         # against its bound keep, holds them there.
         for pdk in _PDKS:
@@ -255,27 +255,34 @@ class DrawTest(unittest.TestCase):
                     others = [
                         s.rect
                         for s in layout.cell.shapes
-                        if s.layer == rules.bottom and s is not plate
+                        if s.layer == rules.bottom and s.net != plate.net
                     ]
                     self.assertTrue(others)
                     nearest = min(_apart(r, plate.rect) for r in others)
-                    self.assertEqual(nearest, rules.space_nm)
+                    self.assertGreaterEqual(nearest, rules.space_nm)
 
-    def test_without_its_space_the_proof_refuses(self) -> None:
-        # Lowered without the row's own space, the orders keep out's via
-        # beside it only the rules' space from its bound: the proof, which
-        # keeps the plate's space from the drawn plate, whatever the net,
-        # lacks it (the via and the plate are both out's).
+    def test_without_its_space_the_proof_refuses_unrelated_metal(self) -> None:
+        # Without the row's own space, SKY130's unrelated m3 column is
+        # too close. GF's nearest via is on the plate's own net and may join.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 layout, native = _placed("over", pdk)
                 expansion = expand(CASES["over"].routing(pdk), native, name="over")
-                with self.assertRaisesRegex(
-                    Unproven,
-                    r"via.O.cc\+1 \((m3|m4), out\) and row.cc \(\1, out\) lack a "
-                    "proven separation of 1.2 um from a MIM capacitor's bottom "
-                    "plate, which nothing joins",
-                ):
+                if pdk == "sky130A":
+                    with self.assertRaisesRegex(
+                        Unproven,
+                        r"wire.X.top-rz\+1 \(m3, x\) and row.cc \(m3, out\) lack a "
+                        "proven separation of 1.2 um from a MIM capacitor's bottom "
+                        "plate on another net",
+                    ):
+                        lower(
+                            layout,
+                            expansion.graph,
+                            native.pins,
+                            native.objects,
+                            native.object_layers,
+                        )
+                else:
                     lower(
                         layout,
                         expansion.graph,
@@ -307,29 +314,25 @@ class DrawTest(unittest.TestCase):
         ]
         self.assertEqual(min(_apart(r, plate.rect) for r in others), 1200)
 
-    def test_nothing_joins_the_plate(self) -> None:
-        # A via from the plate's layer to terminal b, on the plate's net,
-        # would join the plate there: the proof keeps it the plate's space
-        # whatever its net.
+    def test_its_own_net_may_join_the_bottom_plate(self) -> None:
         layout, native = _placed("over", "sky130A")
         design = Design("joined")
         pin = design.pin("b", source="cc.CC.b")
         design.via("down", bottom="m3", top="m4", at=pin)
-        with self.assertRaises(Unproven) as caught:
-            lower(
-                layout,
-                design.finish().graph(),
-                native.pins,
-                native.objects,
-                native.object_layers,
-                native.object_spaces,
+        drawn = lower(
+            layout,
+            design.finish().graph(),
+            native.pins,
+            native.objects,
+            native.object_layers,
+            native.object_spaces,
+        )
+        plate = _plate(layout)
+        self.assertTrue(
+            any(
+                s.layer == "m3" and s.net == plate.net and s.rect.overlaps(plate.rect)
+                for _, s in drawn.shapes
             )
-        self.assertIn(
-            ("down", "m3", "row.cc", "m3"),
-            [
-                (lack.first, lack.first_layer, lack.second, lack.second_layer)
-                for lack in caught.exception.lacks
-            ],
         )
 
     def test_an_objects_own_space_is_on_a_metal_that_it_stands_for(self) -> None:
@@ -339,11 +342,11 @@ class DrawTest(unittest.TestCase):
             ({"row.none": {"m3": 1200}}, "row.none: spaces need an object"),
             ({"row.cc": {}}, "row.cc: spaces need an object, and at least one"),
             (
-                {"row.cc": {"m2": 1200}},
-                "on a metal that it stands for, in positive nm, not 1200 on m2",
+                {"row.cc": {"m5": 1200}},
+                "on a layer that it stands for, in nonnegative nm.*not 1200 on m5",
             ),
             ({"row.cc": {"capm": 1200}}, "not 1200 on capm"),
-            ({"row.cc": {"m3": 0}}, "not 0 on m3"),
+            ({"row.cc": {"m3": -1}}, "not -1 on m3"),
         ):
             with self.subTest(spaces=spaces):
                 with self.assertRaisesRegex(LayoutError, message):

@@ -662,6 +662,17 @@ layout {
     # capm.11: unrelated met3 1.34 um from the top plate, which met3
     # encloses by 0.14.
     space_nm: 1200
+    # capm.10: sky130A.lydrc codes capm.and(X).edges.not(capm.edges):
+    # no edge of these layers under capm; enclosure and abutment are fine.
+    # By the decks' reading one metal up, including met2 below met3,
+    # accepted by the user on 2026-11-02; not SkyWater's N/A figure.
+    no_straddle: "nwell"
+    no_straddle: "diff"
+    no_straddle: "tap"
+    no_straddle: "poly"
+    no_straddle: "li"
+    no_straddle: "m1"
+    no_straddle: "m2"
   }
 }
 

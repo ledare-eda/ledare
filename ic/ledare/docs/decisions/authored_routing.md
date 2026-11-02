@@ -289,8 +289,8 @@ devices' terminals, ..."; so no via lands on terminal b, which `expand`
 refuses, and a picture runs from it on its metal).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's
-layer the plate's space, and the proof keeps that space from the plate
-whatever the metal's net.** The capacitor rules' space between the bottom
+layer the plate's space, and the proof keeps unrelated metal that far
+from the plate.** The capacitor rules' space between the bottom
 plate and other metal of its layer, 1.2 µm on both PDKs, is no rule between
 layers: an order against the row's bound, which stands for its layers ("A
 native row's bound stands for the row's own layers"), kept a column or a
@@ -301,11 +301,11 @@ bound a space of its own on the plate's layer, which
 `object_layers`, and pictures pass: an order keeps an item's shapes on that
 layer at least that far from the bound. The proof keeps it too, from the
 plate drawn before the routing, as `spacing.obstacles_of` gives it to
-`side_by_side`, whatever the other shape's net, as metal that touched the
-plate would be part of it (layout_library.md, "Capacitor arrays place their
-units one at a time"); so a lowering given no spaces fails with the proof's
-lack rather than drawing what DRC refuses; `capacitor_terminals_test`
-checks both. *Rejected:* inferring the bound's space in the lowering from
+`side_by_side`, for another net; its own net may join the plate
+(layout_library.md, "Capacitor arrays place their units one at a time").
+A lowering given no spaces fails where the proof lacks the space to
+another net; `capacitor_terminals_test` checks both. *Rejected:* inferring
+the bound's space in the lowering from
 the shapes inside it (objects are names for bounds, as the entry on a row's
 layers says of its layers); the spaces as part of `object_layers`' values
 (every reader of a row's layers would change); a space between two layers
@@ -314,6 +314,21 @@ plate alone); the bound grown by the space, or a keep-out object around it
 (it would keep every layer, and the terminals' own runs, that far, or stand
 for nothing that is drawn, its growth depending on each item's layer's
 space).
+
+**A capacitor row's bound also stands for the layers its top plate
+must not straddle, with no spacing margin on those projections.**
+`NativeRows.object_layers` includes those layers, and `object_spaces`
+gives them zero: an order may put a shape against the bound, without
+adding its layer's spacing to a projection. Positive spaces still keep
+at least their layer's rule. The proof checks the top plates themselves,
+requiring disjoint shapes or proven enclosure of the whole plate, on the
+capacitor's own nets too. A wire wholly inside a plate is refused.
+This is sky130A.lydrc's `capm.and(X).edges.not(capm.edges)` reading one
+metal up, accepted by the user on 2026-11-02; see layout_library.md,
+"A MIM top plate must not straddle the layers its descriptor names ...".
+*Rejected:* allowing a wire inside a plate (the inverse rule); treating
+the projection as metal that needs the layer's space (the deck permits
+abutment); silently detouring an authored wire (its path is stated).
 
 **Frames of rows stand side by side, each placed as one frame's rows,
 aligned at their top or bottom rows or at named rows' rails, each as near
@@ -960,7 +975,9 @@ rules' space between the two layers, else by a grid, so that the item stays
 on its side. An object without layers stands for every layer, and keeps every
 shape the graph's largest space from it. `NativeRows.object_layers` gives each
 row's bound the layers that its shapes conduct on or join (not its wells and
-implants), and pictures and authored code pass them: on every layer, a column
+implants), plus a capacitor's restricted layers ("A capacitor row's bound
+also stands for its no-straddle layers"), and pictures and authored code
+pass them: on every layer, a column
 beside a row kept `m3`'s space from diffusion that `m3` never meets, which made
 pictures infeasible and cost channels height (proposals/routing_pictures.md,
 gap 5, and !140 measure it). Where a row's spacing kept two routes apart by

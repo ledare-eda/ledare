@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech, TechError
 
 
@@ -36,37 +37,82 @@ def _layer_space(tech: Tech, a: str, b: str) -> int:
 @dataclass(frozen=True)
 class Obstacle:
     """A shape, and the space other shapes on its layer must keep from it.
-    Shapes of its net may join it instead, if it `joins` them."""
+    Shapes of its net may join it instead, if it `joins` them. A projected
+    top plate (`plate`) allows only disjoint or enclosing shapes."""
 
     shape: Shape
     space: int
     joins: bool
+    # A top plate's projection, not a conductor: no edge of the other
+    # shape may lie under it, whatever the net. Coincident edges are fine.
+    plate: bool = False
+
+    def clears(self, rect: Rect, space: int = 0) -> bool:
+        """Whether `rect` respects this keep-out. A projection needs no gap."""
+        if self.plate:
+            return not rect.overlaps(self.shape.rect) or rect.contains(self.shape.rect)
+        return rect.distance(self.shape.rect) >= max(space, self.space)
+
+
+def plate_obstacles(tech: Tech, shapes: Sequence[Shape]) -> list[Obstacle]:
+    """A capacitor's top plate as a keep-out on each no-straddle layer.
+    These are constraints, never shapes to draw or connect."""
+    if not any(c.no_straddle for c in tech.rules.capacitors):
+        return []
+    return [
+        Obstacle(Shape(layer, shape.rect, shape.net), 0, False, True)
+        for rules in tech.rules.capacitors
+        for shape in shapes
+        if shape.layer == rules.plate
+        for layer in rules.no_straddle
+    ]
+
+
+def plate_problems(tech: Tech, shapes: Sequence[Shape]) -> list[str]:
+    """Shapes whose edges lie under a top plate, including its own nets."""
+    problems = []
+    for obstacle in plate_obstacles(tech, shapes):
+        for shape in shapes:
+            if shape.layer == obstacle.shape.layer and not obstacle.clears(shape.rect):
+                problems.append(
+                    f"{shape.layer} {shape.rect} ({shape.net}) has an edge under "
+                    f"a MIM top plate at {obstacle.shape.rect}; "
+                    "keep it outside, or enclosing the whole plate"
+                )
+    return problems
+
+
+def capacitor_spaces(tech: Tech, shapes: Sequence[Shape]) -> dict[Shape, int]:
+    """Bottom plates' spacing to unrelated metal on their layer."""
+    spaces: dict[Shape, int] = {}
+    for rules in tech.rules.capacitors:
+        plates = [s.rect for s in shapes if s.layer == rules.plate]
+        if not plates:
+            continue
+        for shape in shapes:
+            if shape.layer == rules.bottom and any(
+                shape.rect.overlaps(plate) for plate in plates
+            ):
+                spaces[shape] = max(spaces.get(shape, 0), rules.space_nm)
+    return spaces
 
 
 def obstacles_of(tech: Tech, shapes: Sequence[Shape]) -> list[Obstacle]:
     """`shapes`, with the space other shapes on their layers keep from them,
     of whatever net: the layer's; more from wide metal, on PDKs with a rule
     for it; and the capacitor rules' from a MIM capacitor's bottom plate (a
-    shape on its metal under a top plate), which nothing else may join, as
-    it would then be part of the plate."""
-    plates = {
-        rules.plate: [s.rect for s in shapes if s.layer == rules.plate]
-        for rules in tech.rules.capacitors
-    }
+    shape on its metal under a top plate), which its own net may join.
+    Also its top plates' projections onto the no-straddle layers
+    (`plate_obstacles`), with no margin, which allow enclosing shapes."""
+    bottom = capacitor_spaces(tech, shapes)
     obstacles = []
     for shape in shapes:
         space = layer_space(tech, shape.layer, shape.layer)
         if not tech.is_cut(shape.layer):
             width = min(shape.rect.width, shape.rect.height)
             space = max(space, tech.wide_space(shape.layer, width))
-        joins = True
-        for rules in tech.rules.capacitors:
-            if shape.layer == rules.bottom and any(
-                shape.rect.overlaps(plate) for plate in plates[rules.plate]
-            ):
-                space, joins = max(space, rules.space_nm), False
-        obstacles.append(Obstacle(shape, space, joins))
-    return obstacles
+        obstacles.append(Obstacle(shape, max(space, bottom.get(shape, 0)), True))
+    return obstacles + plate_obstacles(tech, shapes)
 
 
 def clearance(tech: Tech, left: list[Shape], right: list[Shape]) -> int:
@@ -85,6 +131,13 @@ def clearance(tech: Tech, left: list[Shape], right: list[Shape]) -> int:
             if not between and not same:
                 continue
             for other in obstacles:
+                if o.plate or other.plate:
+                    if not same or (o.plate and other.plate):
+                        continue
+                    projection, metal = (o, other) if o.plate else (other, o)
+                    if not projection.clears(metal.shape.rect):
+                        need = max(need, a.x1 - other.shape.rect.x0)
+                    continue
                 space = max(between, o.space, other.space) if same else between
                 if not space:
                     continue

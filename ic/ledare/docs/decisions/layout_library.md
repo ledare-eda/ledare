@@ -220,6 +220,32 @@ Via4s inside CAP_MK over Metal4, which would leave the bottom plate
 unconnected (the PDK's KLayout generator draws it over the whole bottom
 plate). A multiplier's top plates share one bottom plate.
 
+**A MIM top plate must not straddle the layers its descriptor names,
+whatever their net: their shapes are disjoint from it, or enclose it.**
+`CapacitorLayout.no_straddle` names sky130A's nwell, diff, tap, poly, li,
+m1 and m2. This is capm.10 by the decks' reading one metal up, accepted
+by the user on 2026-11-02: `libs.tech/klayout/drc/sky130A.lydrc` codes
+`capm.and(X).edges.not(capm.edges)`. No edge of X may lie under capm;
+coincident edges and abutment are allowed, with no margin. A shape wholly
+inside the plate violates the rule. This is the decks' reading, including
+met2 below the met3 bottom plate, not SkyWater's N/A figure. GF180MCU's
+option-B manual has no counterpart; its MIMTM.10 concerns vias from below,
+so its list stays empty.
+
+`spacing.plate_obstacles` projects each top plate onto those layers as
+keep-outs, without drawing metal or joining nets. `route` checks its
+straight path and doglegs, including vias, against the projections and
+other nets' shapes at their layer spacing; it fails if none fits. Only
+the projections apply on every net: a bottom plate's `space_nm` keeps
+unrelated metal away, and its own net may join it. `connect` respects
+these obstacles too. The authored lowering proves separation or enclosure
+of the whole plate. `finish` checks explicit drawing and placed children.
+PDKs without restricted layers skip this added work.
+*Rejected:* treating X wholly inside capm as allowed (inverts the deck's
+rule); a capm.10 spacing margin (the edge expression permits abutment);
+a fix in rc_lowpass alone (other routes could run under plates); detours
+chosen by the authored lowering (its topology is the author's).
+
 **MIM capacitors keep the foundry's fill out from under them.** GF180MCU's
 DCF.1a asks for diffusion (the dummy COMP of fill) in every 20 µm square of
 a cell larger than 40 µm, except under NDMY. A capacitor has no diffusion

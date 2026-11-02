@@ -141,6 +141,8 @@ from ic.ledare.layout.rows.native import (
 from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
+from ic.ledare.layout.spacing import plate_obstacles as _plate_obstacles
+from ic.ledare.layout.spacing import plate_problems as _plate_problems
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
     Cleared,
@@ -1840,8 +1842,7 @@ class Layout:
                 return geometry.joined(rect, b.shape.rect, [rect, *metal])
 
             return all(
-                rect.distance(b.shape.rect) >= max(a.space, b.space)
-                or (polygon.get(id(b)) in joined and filled(b))
+                b.clears(rect, a.space) or (polygon.get(id(b)) in joined and filled(b))
                 for b in obstacles
             )
 
@@ -1852,8 +1853,17 @@ class Layout:
         for a in mine:
             for b in others[a.shape.layer]:
                 candidates.add(
-                    b.shape.rect.y1 + max(a.space, b.space) - a.shape.rect.y0
+                    b.shape.rect.y1
+                    + (0 if b.plate else max(a.space, b.space))
+                    - a.shape.rect.y0
                 )
+                if b.plate:
+                    candidates.update(
+                        (
+                            b.shape.rect.y0 - a.shape.rect.y0,
+                            b.shape.rect.y1 - a.shape.rect.y1,
+                        )
+                    )
                 if (
                     id(b) in polygon
                     and a.shape.rect.x0 <= b.shape.rect.x1
@@ -1984,17 +1994,139 @@ class Layout:
         """Joins `start`, a shape of `net` (e.g. a device's terminal), to a
         column of `net` at x on `layer`: a wire on the shape's layer from its
         centre straight across to x, and vias there to `layer`, each cut
-        `cuts` cuts in a row along `along` (`via`)."""
+        `cuts` cuts in a row along `along` (`via`). Where the descriptor's
+        restricted layers keep a capacitor's top plate from straddling
+        them, it tries a dogleg below or above instead. The wires and vias
+        keep other nets' layer spacing too, or LayoutError says none fits."""
         axis = _cut_axis(cuts, along)
         if start.net != net:
             raise LayoutError(f"{start.layer} {start.rect} is {start.net}, not {net}")
+        if layer == start.layer and start.rect.x0 <= x <= start.rect.x1:
+            return
         y = self.tech.snap_down(start.rect.cy)
-        if not start.rect.x0 <= x <= start.rect.x1:
-            self.wire(net, start.layer, (self.tech.snap_down(start.rect.cx), y), (x, y))
+        original_y = y
+        start_x = self.tech.snap_down(start.rect.cx)
+        if any(c.no_straddle for c in self.tech.rules.capacitors):
+            drawn = self._drawn_shapes()
+            if _plate_obstacles(self.tech, drawn):
+                keepouts = [
+                    o
+                    for o in _obstacles(self.tech, drawn)
+                    if o.plate or o.shape.net != net
+                ]
+                y = self._route_y(net, start, x, layer, cuts, axis, keepouts)
+        if y != original_y:
+            self.wire(net, start.layer, (start_x, original_y), (start_x, y))
+        if y != original_y or not start.rect.x0 <= x <= start.rect.x1:
+            self.wire(net, start.layer, (start_x, y), (x, y))
         conductors = self.tech.conductors
         low, high = sorted((start.layer, layer), key=conductors.index)
         if low != high:
             self.via(net, x, y, low, high, cuts=cuts, along=axis if cuts > 1 else None)
+
+    def _route_y(
+        self,
+        net: str,
+        start: Shape,
+        x: int,
+        layer: str,
+        cuts: int,
+        axis: str,
+        keepouts: Sequence[_Obstacle],
+    ) -> int:
+        """The nearest height where the wire and vias respect the plate
+        projections and other nets' spacing. Try straight across first,
+        then the obstacles' edges above and below; fail if none fits."""
+        tech = self.tech
+        sx, sy = tech.snap_down(start.rect.cx), tech.snap_down(start.rect.cy)
+        half = -(-tech.width(start.layer) // (2 * tech.grid)) * tech.grid
+        low, high = sorted((start.layer, layer), key=tech.conductors.index)
+        pads = (
+            primitives.via(
+                tech,
+                low,
+                high,
+                x,
+                0,
+                net,
+                regions=primitives.row_regions(tech, low, high, cuts, axis),
+            )
+            if low != high
+            else []
+        )
+        moving = list(pads)
+        moving.append(
+            Shape(
+                start.layer,
+                Rect(min(sx, x) - half, -half, max(sx, x) + half, half),
+                net,
+            )
+        )
+        space = tech.space(start.layer)
+        candidates = {
+            sy,
+            tech.snap_down(start.rect.y0 - space - half),
+            tech.snap_up(start.rect.y1 + space + half),
+        }
+        for obstacle in keepouts:
+            for shape in moving:
+                if shape.layer == obstacle.shape.layer:
+                    candidates.update(
+                        (
+                            tech.snap_down(
+                                obstacle.shape.rect.y0 - obstacle.space - shape.rect.y1
+                            ),
+                            tech.snap_up(
+                                obstacle.shape.rect.y1 + obstacle.space - shape.rect.y0
+                            ),
+                        )
+                    )
+        blocked: tuple[Shape, _Obstacle] | None = None
+        for y in sorted(candidates, key=lambda y: (abs(y - sy), y)):
+            # A narrow dogleg must not leave a sub-spacing notch along
+            # the rest of a wider terminal's facing edge.
+            if (
+                0 < start.rect.y0 - y - half < space
+                or 0 < y - half - start.rect.y1 < space
+            ):
+                continue
+            shapes = [Shape(s.layer, s.rect.moved(0, y), net) for s in moving]
+            if y != sy:
+                shapes.append(
+                    Shape(
+                        start.layer,
+                        Rect(
+                            sx - half, min(sy, y) - half, sx + half, max(sy, y) + half
+                        ),
+                        net,
+                    )
+                )
+            trial = _obstacles(tech, shapes)
+            blocked = next(
+                (
+                    (a.shape, o)
+                    for o in keepouts
+                    for a in trial
+                    if o.shape.layer == a.shape.layer
+                    and not o.clears(a.shape.rect, a.space)
+                ),
+                None,
+            )
+            if blocked is None:
+                return y
+        assert blocked is not None
+        shape, obstacle = blocked
+        why = (
+            "an edge under a MIM top plate"
+            if obstacle.plate
+            else f"{obstacle.shape.net}'s {obstacle.shape.layer} {obstacle.shape.rect} "
+            f"within {obstacle.space / 1000:g} um"
+        )
+        raise LayoutError(
+            f"no route of {net} from {start.layer} {start.rect} to {layer} "
+            f"at x = {x / 1000:g} um: {shape.layer} {shape.rect} has {why}; "
+            "change the path or layer"
+        )
 
     def via(
         self,
@@ -2136,6 +2268,10 @@ class Layout:
                     "its net"
                 )
         problems += self._off_grid()
+        if any(c.no_straddle for c in self.tech.rules.capacitors):
+            problems += _plate_problems(
+                self.tech, list(_flat(self.cell, self.schematic, "", {}))
+            )
         problems += self._unfound_vias()
         problems += pinning.unreached(
             self.cell.pins, self.cell.bbox, self.schematic.edges
