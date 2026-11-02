@@ -1,0 +1,30 @@
+# npc.5: "Max enclosure of poly overlapping slotted_licon by npcm
+# (merge between adjacent short edges of the slotted_licons if space
+# < min)", 0.095 um (p032-npc_dotdash.csv). Neither running deck checks
+# this maximum. NPC is the drawn mask called npcm by the manual.
+slot_poly = poly.interacting(slots)
+# A short-side merge bridges a poly-end gap < 2 * 0.095 + npc.2 (0.270).
+# Select poly edges at the slot ends, separately for both orientations.
+horizontal_slots = slots.with_bbox_width(2.000)
+vertical_slots = slots.with_bbox_height(2.000)
+poly_ends = (slot_poly.edges.with_angle(90).interacting(horizontal_slots.sized(0.080)) +
+             slot_poly.edges.with_angle(0).interacting(vertical_slots.sized(0.080)))
+end_merges = poly_ends.space(0.460, projection).polygons.sized(0.095)
+(npc.interacting(slots).not(slot_poly.sized(0.095) | end_merges)).output(
+  "npc.5", "npc.5, the package's coding: NPC enclosure of slotted-licon poly > 0.095 um except short-end merges")
+
+# poly.9: "Poly resistor spacing to poly or spacing (no overlap) to
+# diff/tap", 0.480 um (p028-poly_dotdash.csv; errors.csv r528-r530).
+# Magic checks other poly and active at 0.480 um, but two precision
+# resistor strips only at 0.210 um (poly.2). Fill that interval alone,
+# including neighbouring strips. Generic resistor-to-resistor gaps are
+# also missing; Magic reads POLYRES outside RPM/URPM as mrp1. A precision
+# resistor to a generic one is already held at 0.400 um by rpm.7 + rpm.3.
+resistor_poly = poly.interacting(poly_rs)
+precision_poly = resistor_poly.interacting(rpm | urpm)
+generic_poly = resistor_poly.not_interacting(rpm | urpm)
+resistor_gaps = resistor_poly.space(0.480, euclidian)
+covered_gaps = resistor_poly.space(0.210, euclidian).polygons(0.001) |
+  precision_poly.separation(generic_poly, 0.400, euclidian).polygons(0.001)
+resistor_gaps.not_interacting(covered_gaps).output(
+  "poly.9", "poly.9, the package's coding: poly resistor strip to another strip < 0.480 um (manual's words)")

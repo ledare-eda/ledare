@@ -47,10 +47,12 @@ what is not checked.
 **Each rule relied on is tested with a fixture that breaks it and one
 that meets it.**
 
-Tests draw their GDS with gdstk. For an own-deck rule, its failing
-fixture must be reported under that rule's ID by that deck and missed
-by the PDK's decks; its passing fixture must pass every deck. Rules
-checked by a PDK's deck have the same pairs. A family fixture alone
+Tests draw their GDS with gdstk. Cases are chosen per rule: boundaries,
+orientations, corners, topology, hierarchy and applicability where its
+coding can fail. There is no fixed fixture count. For an own-deck rule,
+its failing fixture must be reported under that rule's ID by that deck
+and missed by the PDK's decks; its passing fixture must pass every deck.
+Rules checked by a PDK's deck have the same pairs. A family fixture alone
 does not establish that each rule works, and trusting a declared rule
 alone can miss a check that can never fire.
 
@@ -109,3 +111,27 @@ duplicate IDs would discard distinct words, figures and coverage. The
 temporary unread list uses these keys and requires an entry without a
 verdict for each, rather than silently inferring unread rules from the
 absence of coverage.
+
+**The own deck fills only the cases the running PDK decks miss.**
+
+The PDK decks run unchanged; the own deck excludes their covered cases.
+This keeps one finding from being reported again by the package. The
+SKY130 sections document the source expressions behind each exclusion,
+with covered-case fixtures. Repeating a full rule would inflate counts
+and hide which engine establishes each part of its coverage.
+
+**Huge-metal attached features follow the manual beyond the PDK halo.**
+
+The manual spaces the first stated length of an attached feature to
+metal, not only to another feature inside the huge-metal halo. The PDK
+checks leave that corner case. The gap check uses the manual's scope;
+limiting it to errors.csv's narrower description would keep the gap.
+The assumptions' HugeM minimum W and L of 3 um is read as inclusive;
+the own check includes exactly 3.000 um, which both PDK decks lose.
+A 1 nm working database unit retains every legal 5 nm vertex and keeps
+that boundary independent of the GDS database unit; a source-sized DBU
+adjustment can wrongly include 2.995 um when the source unit is 5 nm.
+Direct spacing from an exact-threshold huge shape remains a separate
+ledger case; coding the attached-feature rule does not complete it.
+The device-library findings and their places are in
+[the SKY130 rule notes](../sky130A/own_rules.md#physical-libraries).

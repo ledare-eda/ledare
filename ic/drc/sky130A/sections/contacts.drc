@@ -1,0 +1,24 @@
+# licon.9: "Spacing, no overlap, between poly_licon and psdm", 0.110 um,
+# outside RPM in this flow (p034-licon_dotdash.csv; errors.csv r746/747).
+# Magic already checks 0.235 um to P+ active (licon.9 + psdm.5a).
+# Exclude only error markers at those places, not entire contacts.
+poly_contacts = licon.interacting(poly).not(rpm)
+p_active = active & psdm
+covered_contact_places =
+  poly_contacts.separation(p_active, 0.235, euclidian).polygons(0.001) |
+  p_active
+poly_contacts.separation(psdm, 0.110, euclidian).not_interacting(covered_contact_places).output(
+  "licon.9", "licon.9, the package's coding: poly licon outside RPM to PSDM < 0.110 um")
+(poly_contacts & psdm).not_interacting(covered_contact_places).output(
+  "licon.9", "licon.9, the package's coding: poly licon outside RPM under PSDM")
+
+# licon.2c: "Min spacing between two slotted_licon (except for rule
+# licon.2b)", 0.510 um (p034-licon_dotdash.csv). Slots have the fixed
+# 0.190 by 2.000 um dimensions of licon.1b/c. Short-to-short parallel
+# edges belong to licon.2b, not this rule. Neither running deck checks it.
+slots = licon.rectangles.with_bbox_min(0.190).with_bbox_max(2.000)
+slot_short = slots.edges.with_length(0.190)
+slot_long = slots.edges.with_length(2.000)
+(slot_long.space(0.510, euclidian) +
+ slot_long.separation(slot_short, 0.510, euclidian)).output(
+  "licon.2c", "licon.2c, the package's coding: slotted licons < 0.510 um except short-to-short edges")

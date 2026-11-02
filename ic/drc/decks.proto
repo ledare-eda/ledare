@@ -37,8 +37,12 @@ message MagicAntenna {
 }
 
 message KlayoutDrc {
-  // Relative to the pinned PDK root.
-  string deck = 1;
+  oneof source {
+    // Relative to the pinned PDK root.
+    string deck = 1;
+    // Relative to this package's root, supplied in runfiles.
+    string package_deck = 3;
+  }
   // input, report, topcell and threads belong to the runner.
   repeated Variable variables = 2;
 }

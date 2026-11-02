@@ -1,0 +1,39 @@
+# m1.3a/m2.3a (0.280 um), m3.3c/m4.5a (0.400 um):
+# "Min. spacing of features attached to or extending from huge_metN
+# for a distance of up to [figure] to metalN (rule not checked over
+# non-huge metN features)" (periphery metal tables).
+# The assumptions/07-other.csv HugeM definition says min W and L 3 um.
+# Include exactly 3.000 um on the 5 nm grid. A strict 1.500 um opening
+# (both PDK decks) loses that boundary; one DBU less survives 3.000 um
+# but still removes the next smaller legal width, 2.995 um.
+#
+# KLayout checks the huge boundary, not the attached edges. Magic checks
+# attached features against one another inside its square huge halo.
+# Check only an attached edge in that halo against metal outside it.
+# This is the manual's wider scope, not errors.csv's halo-only reading.
+def huge_attached_gaps(metal, reach, plain)
+  pdk_huge = metal.sized(-1.500).sized(1.500) & metal
+  radius = 1.500 - 1.dbu
+  huge = metal.sized(-radius).sized(radius) & metal
+  halo = huge.sized(reach)
+  pdk_halo = pdk_huge.sized(reach)
+  attached = metal.not(huge).interacting(huge)
+  feature_edges = metal.edges.and(attached.edges)
+  attached_edges = (feature_edges.inside_part(halo) + feature_edges.and(halo.edges)).not(huge.edges)
+  other_edges = metal.edges.outside_part(pdk_halo).not(pdk_halo.edges)
+  missed = attached_edges.separation(other_edges, reach, euclidian, without_touching_edges)
+  # Avoid repeating the ordinary spacing check or KLayout's huge-boundary
+  # check where a longer edge also extends into one of those cases.
+  covered = metal.space(plain, euclidian).polygons(0.001) |
+    pdk_huge.edges.and(metal.edges).separation(metal.edges, reach, euclidian).polygons(0.001)
+  missed.not_interacting(covered)
+end
+
+huge_attached_gaps(m1, 0.280, 0.140).output(
+  "m1.3a", "m1.3a, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.280 um")
+huge_attached_gaps(m2, 0.280, 0.140).output(
+  "m2.3a", "m2.3a, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.280 um")
+huge_attached_gaps(m3, 0.400, 0.300).output(
+  "m3.3c", "m3.3c, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.400 um")
+huge_attached_gaps(m4, 0.400, 0.300).output(
+  "m4.5a", "m4.5a, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.400 um")

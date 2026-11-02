@@ -1,3 +1,6 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -6,7 +9,16 @@ exports_files([
     "decks.txtpb",
     "rules.txtpb",
     "not_yet_read.txtpb",
+    "own.drc",
 ])
+
+filegroup(
+    name = "own",
+    srcs = glob([
+        "*.drc",
+        "sections/*.drc",
+    ]),
+)
 
 filegroup(
     name = "package_files",
@@ -21,6 +33,7 @@ py_test(
     args = ["sky130A"],
     data = [
         "coverage.md",
+        "own_test.py",
         "//ic/drc:upstream_bugs.txtpb",
     ],
     main = "//ic/drc:rules_test.py",
@@ -35,3 +48,63 @@ py_test(
         "@pypi//gdstk",
     ],
 )
+
+py_library(
+    name = "fixtures",
+    testonly = True,
+    srcs = ["fixtures.py"],
+    deps = ["@pypi//gdstk"],
+)
+
+py_test(
+    name = "own_test",
+    # Rule cases run all four decks, including Magic, sequentially.
+    size = "large",
+    srcs = ["own_test.py"],
+    deps = [
+        ":fixtures",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+proto_library(
+    name = "library_findings_proto",
+    srcs = ["library_findings.proto"],
+)
+
+py_proto_library(
+    name = "library_findings_py_pb2",
+    deps = [":library_findings_proto"],
+)
+
+[
+    py_test(
+        name = library + "_test",
+        # Each physical top is checked independently, on one thread.
+        size = "large",
+        srcs = ["library_test.py"],
+        args = [
+            library,
+            "$(rlocationpath %s_findings.txtpb)" % library,
+        ],
+        data = [library + "_findings.txtpb"],
+        main = "library_test.py",
+        # The HD archive at the same ciel revision is not pinned yet.
+        # Remove manual when integration adds it to the PDK archives.
+        tags = ["manual"] if library == "sky130_fd_sc_hd" else [],
+        deps = [
+            ":library_findings_py_pb2",
+            "//ic/drc:resources",
+            "//ic/drc:runner",
+            "//tools/python:protobuf",
+            "@pypi//klayout",
+        ],
+    )
+    for library in [
+        "sky130_fd_pr",
+        "sky130_fd_sc_hd",
+    ]
+]

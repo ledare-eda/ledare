@@ -1,0 +1,34 @@
+# The package's gap checks. The PDK decks run separately, unchanged.
+source($input, $topcell)
+# Retain every legal 5 nm vertex and make the inclusive HugeM threshold
+# independent of the source GDS database unit.
+dbu(0.001)
+report("sky130A: the package's coding", $report)
+threads(1)
+
+nwell = input(64, 20)
+diff = input(65, 20)
+tap = input(65, 44)
+poly = input(66, 20)
+poly_rs = input(66, 13)
+licon = input(66, 44)
+li = input(67, 20)
+m1 = input(68, 20)
+m2 = input(69, 20)
+m3 = input(70, 20)
+m4 = input(71, 20)
+capm = input(89, 44)
+nsdm = input(93, 44)
+psdm = input(94, 20)
+npc = input(95, 20)
+rpm = input(86, 20)
+urpm = input(79, 20)
+active = diff | tap
+
+# Includes share the layer vocabulary above. Adding a rule family only
+# needs a new section and an include here; all are runfile inputs.
+deck_binding = binding
+%w[contacts resistors capacitors huge_metal implants].each do |section|
+  path = File.join(File.dirname(__FILE__), "sections", section + ".drc")
+  eval(File.read(path), deck_binding, path)
+end

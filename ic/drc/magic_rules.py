@@ -38,7 +38,7 @@ def section(tech: Path, name: str, style: str = "") -> Iterator[str]:
         raise ValueError(f"no {name} section in {tech}")
 
 
-def drc_rules(tech: Path, style: str) -> list[str]:
+def drc_rules(tech: Path, style: str, grid_um: float | None = None) -> list[str]:
     """Descriptions, including Magic's five built-in hierarchy checks.
 
     The pinned SKY130 declarations use nm and nm squared. Distances in
@@ -78,6 +78,16 @@ def drc_rules(tech: Path, style: str) -> list[str]:
         # Magic also accepts an unterminated quote up to the line's end.
         message = message.split('"', 1)[0]
         numbers = [int(w) for w in before.split()[1:] if re.fullmatch(r"\d+", w)]
+        if (
+            "%d" in message
+            and command == "spacing"
+            and "touching_illegal" in before
+            and grid_um is not None
+        ):
+            # DRCtech.c's multiplane spacing check also inserts a one-unit
+            # overlap cookie. Its %d expands to the internal grid, not the
+            # declared spacing. The running tool supplies that grid.
+            found.add(message.replace("%d", f"{round(grid_um, 9):g}um"))
         if "%d" in message:
             distance = numbers[1] if command == "widespacing" else numbers[0]
             message = message.replace("%d", f"{distance / 1000:g}um")

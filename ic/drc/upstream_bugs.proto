@@ -25,6 +25,8 @@ message UpstreamBug {
     confirmed_by_source = 1;
     interpretation = 2;
     reproduced = 3;
+    // A reading difference with moderate confidence, not a proven bug.
+    medium = 4;
   }
   Confidence confidence = 9;
   // Optional package-relative fixture path or target, once one exists.

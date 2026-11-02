@@ -34,7 +34,10 @@ def validate(config: decks_pb2.Decks) -> None:
         if kind is None:
             raise ValueError(f"{deck.id} has no runner")
         if kind == "klayout_drc":
-            paths = [deck.klayout_drc.deck]
+            source = deck.klayout_drc.WhichOneof("source")
+            if source is None:
+                raise ValueError(f"{deck.id} has no deck source")
+            paths = [getattr(deck.klayout_drc, source)]
             variables: set[str] = set()
             for variable in deck.klayout_drc.variables:
                 if (
@@ -77,6 +80,7 @@ class Resources:
     pdk_root: Path
     magic: Path
     klayout: Path
+    package_root: Path | None = None
 
     @classmethod
     def for_pdk(cls, pdk: str) -> Resources:
@@ -85,7 +89,15 @@ class Resources:
             locate(PATHS[pdk + "_root"]).parent,
             locate(PATHS["magic"]),
             locate(PATHS["klayout"]),
+            locate(PATHS["sky130A_own"]).parent.parent,
         )
+
+    def deck_path(self, config: decks_pb2.KlayoutDrc) -> Path:
+        if config.WhichOneof("source") == "package_deck":
+            if self.package_root is None:
+                raise ValueError("package deck needs a package root")
+            return self.package_root / config.package_deck
+        return self.pdk_root / config.deck
 
     def environment(self, work: Path) -> dict[str, str]:
         # The launchers need bash, and supply their own Tcl and Ruby paths.

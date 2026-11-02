@@ -1,0 +1,17 @@
+// Reviewed findings in the pinned device-cell GDS, not waivers of a rule.
+syntax = "proto3";
+
+package drc.sky130;
+
+message LibraryFindings {
+  string gds_sha256 = 1;
+  uint32 top_cells = 2;
+  repeated LibraryFinding findings = 3;
+}
+
+message LibraryFinding {
+  string cell = 1;
+  string rule = 2;
+  string explanation = 3;
+  repeated string markers = 4;
+}

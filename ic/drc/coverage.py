@@ -64,7 +64,11 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
         + pb.Reading.Confidence.Name(rule.reading.confidence)
         + " confidence; "
         + ("followed up." if rule.reading.followed_up else "not followed up.")
-        + " No rule fixtures confirm this verdict."
+        + (
+            " Rule fixtures are referenced below."
+            if rule.fixtures
+            else " No rule fixtures confirm this verdict."
+        )
     )
     if rule.reading.confidence_because:
         out += _paragraph("Confidence: " + rule.reading.confidence_because)
@@ -141,7 +145,8 @@ def render(data: pb.RuleLedger) -> str:
     out += _paragraph(
         "These verdicts come from reading sources. Resolving an output name "
         "does not prove that its code detects a violation or checks a whole "
-        "rule. No rule fixtures have confirmed these readings. Followed up "
+        "rule. Entries with fixtures name them; those fixtures are tested "
+        "separately. Followed up "
         "distinguishes readings investigated further; scopes left unconfirmed "
         "during review await follow-up. It is not fixture evidence. "
         "Feature inventories describe "

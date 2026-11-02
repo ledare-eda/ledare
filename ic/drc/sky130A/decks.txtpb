@@ -32,3 +32,7 @@ decks {
     style: "ngspice()"
   }
 }
+decks {
+  id: "own"
+  klayout_drc { package_deck: "sky130A/own.drc" }
+}

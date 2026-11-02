@@ -27,7 +27,8 @@ data and runfiles. No host installation or host PDK path is needed.
 `sky130A/decks.txtpb` selects Magic's `drc(full)` with the PDK's magicrc,
 the RPM mask hint and Euclidean measurements; `sky130A_mr.drc` with
 `feol`, `beol` and `offgrid` true, `seal` false and `thr=1`; and Magic's
-antenna check with extraction style `ngspice()`.
+antenna check with extraction style `ngspice()`; and `sky130A/own.drc`,
+the package's KLayout gap checks.
 
 `gf180mcuD/decks.txtpb` selects `gf180mcu.drc` with `variant=D` and
 `decks=all,-density`. KLayout runs on one thread.
@@ -46,9 +47,14 @@ The deck-file hashes in `upstream_bugs.txtpb` identify files as pinned,
 with the repository's patch applied where there is one. Manual defects
 cite the manual's repository, commit and file instead of a deck file.
 
-The package's own decks and their rule fixtures come later. The ledger
-records source readings. GF's pinned design-manual tables and rule-bearing
-prose have been inventoried; SKY's inventory remains in progress.
+The own SKY130 deck adds 13 gap checks: licon.9, licon.2c, npc.5,
+poly.9, capm.10, capm.6, m1.3a, m2.3a, m3.3c, m4.5a, n/psd.7,
+n/psd.8 and rpm.6. [Its rule notes](sky130A/own_rules.md) describe their
+scope, figures, per-rule fixtures and physical-library findings. Own
+outputs name the PDK rule and say they are the package's coding.
+The ledger records source readings. GF's pinned design-manual tables
+and rule-bearing prose have been inventoried; SKY's inventory remains
+in progress.
 Passing these decks does not establish that every published PDK rule
 has been checked. The findings in `upstream_bugs.txtpb` include known
 gaps, source readings that need confirmation, and harmless message bugs.
@@ -80,8 +86,8 @@ containing the PDK subdirectories; the default is this package in the
 Bazel workspace. Each PDK's `rules_test` checks the generated document
 against the checked-in file.
 
-The inventory has 601 SKY130 periphery-table entries: 119 full,
-28 partial, 114 none, 68 not applicable (59 copper-only, nine N/A), and
+The inventory has 601 SKY130 periphery-table entries: 128 full,
+24 partial, 109 none, 68 not applicable (59 copper-only, nine N/A), and
 272 not yet read. GF has 1,175 entries from 85 manual CSV tables and
 rule-bearing prose: 320 full, 245 partial, 556 none and 54 not applicable.
 All GF entries have been read and followed up; its unread list is empty.
@@ -98,9 +104,9 @@ Geometry checks read selected GDS purposes; their cases name omitted
 layers and datatypes.
 
 Of the read entries, 159 SKY130 and all 1,175 GF readings are marked
-followed up. This distinction is independent of coverage. No rule
-fixtures yet confirm these readings; even a full verdict is a source
-interpretation.
+followed up. This distinction is independent of coverage. The thirteen
+own-deck SKY130 rules have breaking, meeting and context fixtures.
+Other verdicts remain source interpretations, including full ones.
 An output name resolving in a running deck proves no more than that the
 output exists. KLayout DBU, for example, declares its category only on
 a GDS with the wrong database unit, which the inventory test also runs.
@@ -171,10 +177,11 @@ timeout -k 60 -s INT 3600 bazel test //ic/drc/...
 
 Small GDS fixtures are drawn by hand with gdstk in the tests. They check
 each runner on passing and failing inputs, report contents, configuration
-parsing and bug-file hashes. These tests cover the skeleton's runners;
-they are not yet fixtures of every rule. Fake tools check failure paths,
-configured commands and the isolated run environment. Real Magic checks
-the declaration list's area and fractional-distance message expansions.
+parsing and bug-file hashes. These include per-rule fixtures of all own
+checks; the PDK decks do not yet have fixtures of every rule. Fake tools
+check failure paths, configured commands and the isolated run environment.
+Real Magic checks the declaration list's area and fractional-distance
+message expansions.
 
 The ledger tests also reproduce selected scope gaps: GF's dummy and
 slotted metal purposes escape grid and angle checks, SKY's capm purpose

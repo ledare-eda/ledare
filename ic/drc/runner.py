@@ -140,10 +140,15 @@ foreach {{why boxes}} [drc listall why] {{
 """
     )
     _, lines = _magic(resources, config.setup, script, work)
+    if "BAD_STYLE" in lines:
+        raise ToolError(f"Magic has no DRC style {config.style!r}")
+    scales = [float(line[6:]) for line in lines if line.startswith("SCALE ")]
+    if len(scales) != 1 or not math.isfinite(scales[0]) or scales[0] <= 0:
+        raise ToolError("Magic did not finish DRC with one positive scale")
     rules = {
         why: report_pb2.Rule(description=why)
         for why in magic_rules.drc_rules(
-            resources.pdk_root / config.setup.tech, config.style
+            resources.pdk_root / config.setup.tech, config.style, scales[0]
         )
     }
     current: report_pb2.Rule | None = None
@@ -302,7 +307,7 @@ def _klayout(
     command = [str(resources.klayout)]
     for name, value in variables.items():
         command += ["-v", f"{name}={value}"]
-    deck = resources.pdk_root / config.deck
+    deck = resources.deck_path(config)
     command.append(str(deck))
     result = subprocess.run(
         command,
@@ -320,7 +325,8 @@ def _klayout(
         )
     # Native reports remain useful without paths specific to this run.
     content = report.read_text()
-    for path, portable in ((gds, gds.name), (deck, config.deck)):
+    portable_deck = config.package_deck or config.deck
+    for path, portable in ((gds, gds.name), (deck, portable_deck)):
         for absolute in sorted({str(path), str(path.resolve())}, key=len, reverse=True):
             content = content.replace(absolute, portable)
     report.write_text(content)

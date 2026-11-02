@@ -1,0 +1,29 @@
+# n/psd.7: "Spacing of NSDM/PSDM to opposite implant diff or tap (for
+# non-abutting diff/tap edges)", 0.130 um (p032-n_psd_dotdash.csv).
+# Neither running deck checks the drawn implant's spacing. Merging
+# diff and tap first removes their shared (abutting) edges.
+n_active_edges = (active & nsdm).edges.and(active.edges)
+p_active_edges = (active & psdm).edges.and(active.edges)
+(nsdm.edges.separation(p_active_edges, 0.130, euclidian) +
+ psdm.edges.separation(n_active_edges, 0.130, euclidian)).output(
+  "n/psd.7", "n/psd.7, the package's coding: implant to opposite active's non-abutting edge < 0.130 um")
+
+# n/psd.8: "Nsdm and psdm cannot overlap diff/tap regions of opposite
+# doping" (p032-n_psd_dotdash.csv). KLayout checks overlap on diff;
+# Magic discards the NSDM where PSDM is also over a P+ tap. It does
+# report the reverse case in N-well as diff/tap.11, and a singly wrong
+# implant as diff/tap.10/11. Fill only the double-implant P+ tap gap.
+(tap & nsdm & psdm).not(nwell | diff).output(
+  "n/psd.8", "n/psd.8, the package's coding: NSDM overlaps P+ tap also covered by PSDM outside N-well")
+
+# rpm.6: "Min spacing, no overlap, of rpm and nsdm", 0.200 um
+# (p029-rpm_dotdash.csv). Magic checks RPM against N+ active at
+# 0.325 um, not against drawn NSDM. Leave those error places to Magic,
+# retaining independent pairs on another side of the same RPM shape.
+rpm_covered_places =
+  rpm.separation(active & nsdm, 0.325, euclidian).polygons(0.001) |
+  (active & nsdm)
+rpm.separation(nsdm, 0.200, euclidian).not_interacting(rpm_covered_places).output(
+  "rpm.6", "rpm.6, the package's coding: RPM to drawn NSDM < 0.200 um")
+(rpm & nsdm).not_interacting(rpm_covered_places).output(
+  "rpm.6", "rpm.6, the package's coding: RPM overlaps drawn NSDM")
