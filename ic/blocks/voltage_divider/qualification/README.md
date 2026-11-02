@@ -42,35 +42,50 @@ bazelisk:
 
 ```sh
 for pdk in gf180mcuD sky130A; do
-  timeout 1800s bazelisk run //ic/blocks/voltage_divider:voltage_divider_sweep -- \
+  timeout -k 60 -s INT 1800 bazel run //ic/blocks/voltage_divider:voltage_divider_sweep -- \
     ic/blocks/voltage_divider/qualification/$pdk.txtpb \
     --out scratch/divider_qualification/$pdk
 done
 ```
 
-It takes about 10 s on GF180 and 45 s on SKY130 (on 2026-11-01, with the
-spread's test). Each directory contains `report.txtpb`
+The 2026-11-02 refresh used `--jobs=2 --workers=4`. Each directory
+contains `report.txtpb`
 (`ledare.SweepReport`), each variant's complete parameters, GDS, extracted
 SPICE and verification logs. The sweeps run the complete spec (ratio and
 current over corners and temperatures, the ratio's spread over Monte Carlo
 samples, total resistance and area) before and after extraction, with DRC,
 LVS and the electromigration check.
 
-The authored construction's SKY130 figures beside the pictures', in
-"Nominal measurements" below and the README's "Layout", come from the
-same sweep of `sky130A_authored.txtpb`, the two qualified variants,
-given its layout, which draws every variant of a run:
+The authored construction's figures beside the pictures', in "Nominal
+measurements" below and the README's "Layout", come from the same sweeps
+of `<pdk>_authored.txtpb`, the two qualified variants on each PDK,
+using its variant's sweep target:
 
 ```sh
-timeout 1800s bazelisk run //ic/blocks/voltage_divider:voltage_divider_sweep -- \
-  ic/blocks/voltage_divider/qualification/sky130A_authored.txtpb \
-  --layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout \
-  --out scratch/divider_qualification/sky130A_authored
+for pdk in gf180mcuD sky130A; do
+  timeout -k 60 -s INT 1800 bazel run //ic/blocks/voltage_divider:voltage_divider_authored_sweep -- \
+    ic/blocks/voltage_divider/qualification/${pdk}_authored.txtpb \
+    --out scratch/divider_qualification/${pdk}_authored
+done
 ```
 
-(The authored construction was then a layout generator of its own; since
-!316 its variants' parameters choose it, `routing: AUTHORED`, which a
-sweep's variants set.)
+The variant's parameters select `routing: AUTHORED`. The 2026-11-02
+refresh ran all five spec tests, including the 64-sample spread, and the
+physical checks on both constructions and both PDKs. It also regenerated
+the spec and sign-off tables with `:voltage_divider_qualification_table`
+(`-- --update`) and `//ic/blocks:signoff_tables`, and read the shape counts
+from the committed goldens. Render each sweep point's datasheet with the
+tool in writing_a_block.md, "Qualification tables", for example:
+
+```sh
+timeout -k 60 -s INT 1800 bazel run //ic/ledare/spec:datasheet -- \
+  --sweep-variant base --output scratch/divider_qualification/base.md \
+  scratch/divider_qualification/{gf180mcuD,sky130A}/report.txtpb
+```
+
+Use `units2_2` for the other chain, and the `_authored` reports for the
+authored construction. To refresh area alone after a change that can move
+no other measurement, append `--tests=test_area` to the sweep command.
 
 ## Construction and interface
 
@@ -111,51 +126,41 @@ These are discrete tested points, not a claim about every combination. Base is
 two top units, one bottom unit, 6 um long on GF180 and 19 um on SKY130, and
 2 + 2's units are 14 um long on SKY130, as its target's; each row changes
 only the named fields. Every point passes DRC and LVS on both PDKs.
-Measured on 2026-10-29 on GF180 and 2026-10-30 on SKY130 with the
-repository's pinned PDKs, extractor and simulator: the worst post-layout
-ratio error relative to the target, over corners and temperatures (the
-limit is 0.1 %), the area, the worst current from `vin` after layout,
-and the worst wire or cut of the layout against its electromigration
-limit, at the use's temperature and supplies with every MOSFET and
-passive corner (over 1 fails). The base's and 2 + 2's GF180 ratio errors
-are their own targets' of 2026-10-31, after step 8c's metal around the
-matched contacts (proposals/done/signoff.md), which moved them by
-0.0001 %, and after !317's metal around the first vias on their heads,
-which moved the base's by 0.0001 % more; the other points' GF180 figures
-are the sweep's, before both, until the sweep runs again. 2 + 2's SKY130
-ratio error is its target's of 2026-11-02, since `out`'s vias hold two
-cuts, which moved it by 0.0001 %. The spread is of 2026-11-01, a sweep of
-the test that measures it alone (`--tests=test_ratio_spread`), which came
-after the sweep's figures and the GF180 targets': the 95 % upper
-bound of the ratio's 3-sigma spread from the units' mismatch after
-layout, of 64 Monte Carlo samples (the limit is 5.21 % on GF180 and
-4.78 % on SKY130; on GF180 the samples vary the units by Ledare's
-estimate of their mismatch, as GF's models draw none, README.md,
-"Matching"):
+Measured on 2026-11-02 on both PDKs with the repository's pinned PDKs,
+extractor and simulator: the worst post-layout ratio error relative to
+the target, over corners and temperatures (the limit is 0.1 %), the 95 %
+upper bound of the ratio's 3-sigma spread from 64 Monte Carlo samples
+(the limit is 5.21 % on GF180 and 4.78 % on SKY130), area, worst current
+from `vin`, and worst wire or cut against its electromigration limit at
+the use's conditions (over 1 fails). GF180's spread rests on Ledare's
+estimate of its resistors' mismatch (README.md, "Matching"). SKY130's
+strips stand 0.48 um apart (licon.2c, npc.5 and poly.9); its shared area
+limit is the 93 um² that the user set on 2026-11-02:
 
 | Variant | Ratio error GF180 / SKY130 | Spread GF180 / SKY130 | Area GF180 / SKY130 (um²) | Current GF180 / SKY130 (uA) | Electromigration GF180 / SKY130 |
 |---|---:|---:|---:|---:|---:|
-| Base (2 + 1) | +0.0124 / +0.0122 % | 4.17 / 3.39 % | 48.9 / 79.6 | 187 / 28.5 | 0.92 / 0.12 |
-| 2 + 2 | +0.0007 / +0.0004 % | 2.92 / 2.37 % | 61.3 / 73.9 | 140 / 28.6 | 0.69 / 0.12 |
-| 2 um units | +0.0379 / **+0.1001** % | **6.83** / **9.42** % | 26.8 / 23.5 | **540** / **210** | **2.62** / 0.94 |
-| 20 um units | +0.0030 / +0.0115 % | 2.33 / 3.31 % | **126** / **82.9** | 57.0 / 27.1 | 0.28 / 0.11 |
+| Base (2 + 1) | +0.0140 / +0.0202 % | 4.17 / 3.39 % | 48.9 / 92.7 | 187 / 28.5 | 0.92 / 0.12 |
+| 2 + 2 | +0.0005 / +0.0005 % | 2.92 / 2.37 % | 61.3 / 90.1 | 140 / 28.6 | 0.69 / 0.12 |
+| 2 um units | +0.0405 / **+0.1489** % | **6.83** / **9.42** % | 26.8 / 27.4 | **540** / **210** | **2.62** / 0.97 |
+| 20 um units | +0.0043 / +0.0192 % | 2.33 / 3.31 % | **126** / **96.5** | 57.0 / 27.1 | 0.28 / 0.12 |
 
-Bold values fail the unchanged spec, or the electromigration limits. Base and
+Bold values fail the spec, or the electromigration limits. Base and
 2 + 2 are the qualified variants, declared targets that `bazel test //...`
 runs through the whole suite, and pass it. The other points are boundary
-probes, and no limit is relaxed: 2 um units draw more than the current budget
-of 280 uA on GF180 and 124.5 uA on SKY130, before layout as after, and on
+probes, whose other limits are unchanged: 2 um units draw more than the
+current budget of 280 uA on GF180 and 124.5 uA on SKY130, before layout as
+after, and on
 GF180 their 540 uA puts the heads' contacts at 2.62 of their limit, which
 no width reaches, the `m2` and `m3` at 2.38 and the landings' cuts at 2.06;
 on SKY130
-their ratio after layout is past its 0.1 % limit, at 5 conditions, as the
+their ratio after layout is past its 0.1 % limit, at all 15 conditions, as the
 vias between the chain and the `vin` and `vss` straps are a larger part of
 units of about 2.2 kOhm, which on GF180, two stacks in parallel at each end,
 they no longer are (+0.153 % with one stack, before step 7 of
 `proposals/done/electromigration.md`); and on both their ratio spreads
 past its limit, as a unit's mismatch goes as one over the square root of
 its area. 20 um units exceed the area limit on both PDKs, 67 um² on
-GF180 and 80 um² on SKY130, which bounds SKY130's units at 19 um.
+GF180 and 93 um² on SKY130, which bounds SKY130's units at 19 um.
 
 ### The authored construction, when it was the layout
 
@@ -180,20 +185,16 @@ exceeded GF180's area limit.
 
 ## Nominal measurements
 
-At the parameter files' sizes, from the same sweep, with the authored
-construction's beside them, of 2026-10-29 on GF180 (6 um units) and
-2026-10-30 on SKY130 (19 um units; the authored construction's by
-`sky130A_authored.txtpb`, "Reproduce" above), but the picture's GF180
-ratio error, its target's of 2026-10-31, after step 8c's metal around the
-matched contacts and !317's around the first vias; the authored
-construction's GF180 figures are before both:
+At the parameter files' sizes, from the 2026-11-02 sweeps, with the
+authored construction's beside the picture's, GF180's units 6 um and
+SKY130's 19 um:
 
 | Metric | GF180 | SKY130 |
 |---|---:|---:|
-| Width × height (um), picture / authored | 5.53 / 4.92 × 8.84 | 3.30 / 2.64 × 24.135 |
-| Area (um²), picture / authored | 48.9 / 43.5 | 79.6 / 63.7 |
-| Worst post-layout ratio error, picture / authored | +0.0124 / +0.0034 % | +0.0122 / +0.0003 % |
-| Post-layout total resistance vs schematic, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % |
+| Width × height (um), picture / authored | 5.53 / 4.92 × 8.84 | 3.84 / 3.18 × 24.135 |
+| Area (um²), picture / authored | 48.9 / 43.5 | 92.7 / 76.7 |
+| Worst post-layout ratio error, picture / authored | +0.0140 / +0.0128 % | +0.0202 / −0.0007 % |
+| Post-layout total resistance vs schematic, picture / authored | +0.100 / +0.062 % | +0.084 / +0.065 % |
 | Worst current from `vin`, before / after layout (uA) | 187.4 / 187.2 | 28.5 / 28.5 |
 
 The cell's wiring is the short joints between the units, M1 on SKY130 and M2
@@ -201,14 +202,36 @@ from two landings on each head on GF180, and the vias and straps of the
 `vin` and `vss` pins, which stand in series with the chain. A
 parent's wiring to them is outside the cell, in series with the chain too,
 and these figures don't include it; the output is unloaded in the bench, so
-wiring on `out` doesn't move the ratio.
+the exported output column carries no DC current.
 
 Render the layout through the normal block targets:
 
 ```sh
-timeout 180s bazelisk build \
+timeout -k 60 -s INT 180 bazel build \
   //ic/blocks/voltage_divider:voltage_divider_gf180mcuD_render \
   //ic/blocks/voltage_divider:voltage_divider_sky130A_render
 ```
 
 The PNGs are in `bazel-bin/ic/blocks/voltage_divider/`.
+
+## What the strip spacing changed
+
+For comparison, the ratio, current and resistance tests were rerun with
+main's (`29c9802b`) 0.21 um descriptor and lowering on 2026-11-02. The base's GDS was
+byte for byte the pre-change GDS. Its ratio error was already +0.0202268 %,
+against +0.0201582 % at 0.48 um, so the earlier +0.0122 % in this record
+was stale on main. The authored base moved from −0.0002984 % to
+−0.0006739 %, and the even picture from +0.0003727 % to +0.0005128 %.
+The picture's nominal total resistance over the schematic's moved from
++0.083496 % to +0.084071 % at 2 + 1 and from +0.099075 % to +0.100028 %
+at 2 + 2. Electromigration's worst ratios did not change at the precision
+shown above.
+
+The 2 um boundary point already failed the ratio at all 15 conditions on
+main, at +0.149445 %, against +0.148932 % now; the older +0.1001 % at five
+conditions was of an earlier layout. Its current and spread still fail,
+and 20 um units still exceed the area limit. Neither is a qualified
+variant. A separate area probe of four 19 um units gives
+4.67 × 24.29 um, 113.4343 um², over 93 um²; four 14 um units' 56 um of
+resistor body keeps nearly the same current as three 19 um units' 57 um,
+within both budgets.

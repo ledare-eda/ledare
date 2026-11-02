@@ -57,9 +57,10 @@ written as code: the chains follow from the parameters.
   units, GF180MCU's draw 187 µA, and with 19 µm units SKY130's 28.5 µA.
   Its area may be at most a quarter more than the cell's when the limit
   was set on GF180MCU, with M3 port columns beside the row,
-  6.84 × 7.84 µm, and 80 µm² on SKY130, for units long enough to hold
-  SKY130's preferred current ([Resistor current](#resistor-current)); the
-  cell is now 5.53 × 8.84 µm and 3.30 × 24.135 µm, with M3 pins beside the
+  6.84 × 7.84 µm, and 93 µm² on SKY130, today's cell rounded up, with
+  units long enough to hold SKY130's preferred current
+  ([Resistor current](#resistor-current)); the cell is now 5.53 × 8.84 µm
+  and 3.84 × 24.135 µm, with M3 pins beside the
   row. As the divider of a reference, such as the one that
   `ota_low_offset` buffers, it would draw several times the buffer's 30 µA
   on GF180MCU, and about as much on SKY130: such a divider needs longer
@@ -169,49 +170,57 @@ for a port with an edge that they don't reach.
 `voltage_divider_layout_test` joins every pin from a parent with
 `connect`, on both PDKs at both chains.
 
-Measured with the repository's pinned PDKs, extractor and simulator, the
-worst over corners and temperatures, with GF180MCU's 6 µm units and
-SKY130's 19 µm (14 µm at 2 + 2), GF180MCU's on 2026-10-29 and SKY130's on
-2026-10-30, SKY130's authored construction's by its sweep given its
-layout (`qualification/sky130A_authored.txtpb`; the record's
-"Reproduce"):
+Measured with the repository's pinned PDKs, extractor and simulator, with
+GF180MCU's 6 µm units and
+SKY130's 19 µm (14 µm at 2 + 2), on 2026-11-02. Both constructions and
+both chains ran the whole spec and the physical checks, through the
+sweeps in the [qualification record](qualification/README.md#reproduce).
+Ratio and current are the worst over their spec conditions; resistance is
+at the nominal condition. Dimensions and shape counts are from the current goldens:
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 |---|---:|---:|---:|---:|
-| Cell, picture (µm) | 5.53 × 8.84 | 3.30 × 24.135 | 6.93 × 8.84 | 3.86 × 19.29 |
-| Cell, authored construction (µm) | 4.92 × 8.84 | 2.64 × 24.135 | 6.32 × 8.84 | 3.20 × 19.135 |
-| Area, picture / authored (µm²) | 48.89 / 43.49 | 79.65 / 63.72 | 61.26 / 55.87 | 74.46 / 61.23 |
-| Ratio error after layout, picture | +0.0123 % | +0.0122 % | +0.0006 % | +0.0004 % |
-| Ratio error after layout, authored construction | +0.0034 % | +0.0003 % | +0.0021 % | +0.0003 % |
-| Total resistance over the schematic's, picture / authored | +0.099 / +0.007 % | +0.091 / +0.065 % | +0.092 / +0.008 % | +0.099 / +0.087 % |
-| Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.4 | 28.5 / 28.5 | 140.4 / 140.6 | 28.6 / 28.6 |
+| Cell, picture (µm) | 5.53 × 8.84 | 3.84 × 24.135 | 6.93 × 8.84 | 4.67 × 19.29 |
+| Cell, authored construction (µm) | 4.92 × 8.84 | 3.18 × 24.135 | 6.32 × 8.84 | 4.01 × 19.135 |
+| Area, picture / authored (µm²) | 48.89 / 43.49 | 92.68 / 76.75 | 61.26 / 55.87 | 90.08 / 76.73 |
+| Ratio error after layout, picture | +0.0140 % | +0.0202 % | +0.0005 % | +0.0005 % |
+| Ratio error after layout, authored construction | +0.0128 % | −0.0007 % | +0.0099 % | +0.0001 % |
+| Total resistance over the schematic's, picture / authored | +0.100 / +0.062 % | +0.084 / +0.065 % | +0.093 / +0.065 % | +0.100 / +0.087 % |
+| Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.3 | 28.5 / 28.5 | 140.4 / 140.5 | 28.6 / 28.6 |
 | Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.84; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.84; 0.46 × 1.63 | 0.30 × 19.29; 0.30 × 1.185 |
-| Shapes, picture / authored | 123 / 49 | 122 / 89 | 152 / 62 | 160 / 116 |
+| Shapes, picture / authored | 125 / 91 | 132 / 95 | 154 / 120 | 167 / 123 |
 
-SKY130's figures at 2 + 2 for the picture are of 2026-11-02, for its
-layout with two cuts on `out`'s vias, which moved the ratio error by
-0.0001 % and added 2 shapes; the other columns' figures and the authored
-construction's are older, of the dates above, and some of their layouts
-have changed since.
+The cell dimensions and areas include SKY130's 0.48 µm strip spacing
+(poly.9, licon.2c and npc.5), measured on 2026-11-02. The picture layouts
+fit their shared 93 µm² area limit: 92.6784 µm² at 2 + 1 and 90.0843 µm²
+at 2 + 2. The user set the limit on 2026-11-02, the 2 + 1 cell's area
+rounded up. The previous 80 µm² came from strips 0.21 µm apart, which
+broke those rules. Any change that grows the cell fails `test_area`, and
+its limit goes back to the user. The electrical measurements above include
+that spacing and today's cut choices. Rerunning main's (`29c9802b`) 0.21 µm drawing
+rules reproduced its GDS byte for byte: the base's ratio error was already
++0.0202268 %, against +0.0201582 % now. The older +0.0122 % figure
+was already stale on main; its difference from today's figure is not the
+strip spacing's effect (qualification/README.md).
 
 The limit on the ratio's error is 0.1 %. At 2 + 1 the vias between the
 chain and the `vin` and `vss` pins move the ratio: `vss`'s in the lower
 leg raise it, `vin`'s in the upper lower it by half as much, as the upper
-leg is twice the lower. On SKY130, two cuts each, from `m1` to `m3`, in
-series with 19 µm units, they move it by +0.012 % (+0.046 % with 5 µm
-units); on GF180MCU, each end head's two stacks of `via1` and
-`via2` in parallel, in series with 6 µm units, by +0.012 % (+0.057 % with
-one stack, about 11 Ω, and 5 µm units). At 2 + 2, where the legs are
+leg is twice the lower. The SKY130 base states `vss`'s single cuts;
+the even chain states none. With 19 µm units the complete picture's error
+is +0.0202 %;
+on GF180MCU, with each end head's two stacks of `via1` and `via2` in
+parallel and 6 µm units, +0.0140 %. At 2 + 2, where the legs are
 alike, they balance. With `m2` pins, one cut each, it moved by +0.033 %
 and +0.022 % (a draft with 5 µm units, not kept: the supplies' straps are
 `m3`, which an abutting neighbour's continue). The authored construction's
-ratio, where the pins are the units' own `m1`, has none of those vias; the
-joint's 0.55 Ω on GF180MCU, which its `out` port met at one end, was in its
-lower leg. Where the picture is worse: it draws the targets' two chains
+ratio on SKY130, where the pins are the units' own `m1`, has none of those
+vias; on GF180MCU it uses head pins without the picture's `m3` straps.
+Where the picture is worse: it draws the targets' two chains
 only; the cell is 0.61 µm (GF180MCU) and 0.66 µm (SKY130) wider, for the
-straps beside the row; the ratio is 3.6 times (GF180MCU) and 39 times
-(SKY130) further from its target at 2 + 1, and on SKY130 2 µm units, a
-sweep point, fail it (qualification/README.md); and it joins the last unit
+straps beside the row; the ratio is further from its target at 2 + 1, and
+on SKY130 2 µm units, a sweep point, fail it (qualification/README.md);
+and it joins the last unit
 to the rail through vias and `m2`, where the authored construction draws
 one straight `m1` wire. With the rail as the ground's pin, as a draft with
 `m1` pins had it, the rail's two vias, 9.6 Ω on GF180MCU, stood in the
@@ -247,21 +256,23 @@ current to 256 µA (192 µA at 2 + 2). The electromigration test
 with every passive corner, then finds every wire and cut within its
 limit: at worst each head's contacts, 0.92 (0.69 at 2 + 2), the landings'
 `via1` and `via2`, 0.72 (0.54), and the `m2` joints and `m3` straps,
-0.56 mA per µm, 0.83 (0.62); nothing is listed. The authored construction,
-which no target checks, keeps its least `m1` wires: 1.66 of the limit at
-2 + 1 with 6 µm units (1.25 at 2 + 2).
+0.56 mA per µm, 0.83 (0.62); nothing is listed. The authored variants also
+run the chain on `m2` from two landings on each head and pass: their worst
+is the heads' contacts too, 0.92 (0.69 at 2 + 2). These figures were
+refreshed with both constructions on 2026-11-02.
 
 On sky130A, whose units are long enough to hold SKY130's preferred
 current ([Resistor current](#resistor-current)), it carries much less,
 34.2 µA at its use's 90 °C and 1.083 of the supply, at its low
 resistances too (`ll`) (34.4 µA at 2 + 2), against SKY130's higher limits
 (its standard cells' tech LEF), and passes with `m1` joints at the least
-widths: at most the one `via1` where `vin`'s and `vss`'s straps land,
+widths: at most the `via1` connections from the heads to the straps,
 0.12 of its limit (0.06 at 2 + 2), and the `m1` from each head, 0.14 µm,
 0.09 (0.09); each head's contact, a licon on poly, 0.034 mA, 0.12 of
 `licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of it,
-GF180MCU's COMP contact's at 110 °C, the most (0.12). With 5 µm units it
-carried 123 µA at 1.1 of the supply, 1.98 V, which its use no longer
+GF180MCU's COMP contact's at 110 °C, the most (0.12). The 2026-11-02
+refresh gives the same worst ratio for the authored variants. With 5 µm
+units it carried 123 µA at 1.1 of the supply, 1.98 V, which its use no longer
 states, the `via1` at 0.42. Its heads, 0.35 µm wide, have no room for two
 landings.
 
@@ -282,12 +293,15 @@ decided
 decision 16; `decisions/blocks.md`, "The divider's units are 19 µm on sky130A,
 ..."): they carry 97.7 µA per µm, 34.2 µA in the strip's 0.35 µm, at 1.083 of
 the supply, 90 °C and `ll` (98.3 µA per µm at 2 + 2), 0.98 of the guideline and
-0.20 of the figure. Their cells, 79.65 and 73.86 µm², are beyond the 68.4 µm²
-that the use first allowed, so its sky130A requirements allow 80 µm², which
-bounds the units at 19 µm: 20 µm units take 82.9 µm² (qualification/README.md).
-The odd chain at 14 µm would carry about 130 µA per µm, and the even one at 19
-µm take about 93 µm², so each chain states its own length, the variant's in
-`BUILD.bazel`.
+0.20 of the figure. Their cells are now 92.68 and 90.08 µm², with the strips
+0.48 µm apart. The user set the shared sky130A area limit to 93 µm² on
+2026-11-02, the 2 + 1 cell rounded up; 20 µm units take 96.52 µm²
+(qualification/README.md). The previous 80 µm² was measured with the strips
+0.21 µm apart, which broke licon.2c, npc.5 and poly.9. The odd chain at 14 µm
+would carry about 130 µA per µm, above the preferred 100. Four 14 µm
+units provide 56 µm of resistor body, close to three 19 µm units' 57 µm;
+four 19 µm units instead take 113.43 µm², over the 93 µm² limit. Each
+chain therefore states its own length, the variant's in `BUILD.bazel`.
 
 ## Matching
 

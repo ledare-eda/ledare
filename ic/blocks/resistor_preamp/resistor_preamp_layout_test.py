@@ -124,13 +124,14 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # each load's terminals are left on m2 by two landings, which share
         # their current (README.md, "Electromigration"), and the loads'
         # nets have no m1 but their terminals' and the landings' pads. Each
-        # landing is two cuts of via1, as the lowering draws them by
-        # default.
+        # landing has at least two cuts of via1. At these sizes the two
+        # vdd heads hold ten cuts in total, and each output's head four;
+        # this test pins those totals, including the wider pads' extra cuts.
         drawn = _default_layout()
         native = drawn.native_rows
         assert native is not None
         (loads,) = [r.envelope for r in native.rows if r.declaration.name == "loads"]
-        for net, count in (("vdd", 8), ("outn", 4), ("outp", 4)):
+        for net, count in (("vdd", 10), ("outn", 4), ("outp", 4)):
             with self.subTest(net=net):
                 terminals = Rect.bounding(
                     s.rect

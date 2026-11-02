@@ -189,10 +189,14 @@ narrow for its own DRC); recipes in code per PDK (the rules would be in
 Python rather than the descriptor, and every new PDK would need code).
 
 **Resistors are drawn in rows with a substrate tap.** Resistors placed
-together are matched ones, so they are drawn side by side at the space
-where their markers merge (between 0.4 and 1.2 um apart, GF180MCU's would
-fail PP.2, SB.2 or HRES.1), with the markers that reach past the gaps as
-one shape. Each multiplier is a strip, and a device's strips are joined at
+together are matched ones, so they are drawn side by side at the
+descriptor's strip space. Markers that touch or overlap merge; otherwise
+they merge only across a gap narrower than their layer's minimum space.
+Without merging, GF180MCU's strips 0.4 to 1.2 um apart would fail PP.2,
+SB.2 or HRES.1. On SKY130,
+0.48 um between strips keeps NPC separate, meeting npc.5's maximum
+enclosure and npc.2's space, while RPM and PSDM merge. Each multiplier
+is a strip, and a device's strips are joined at
 their ends, so it has one shape per terminal. The body terminal is the
 substrate under the resistors, which Magic names `VSUBS` unless a tap ties
 it to a net, so a p-tap below the heads ties it to the resistors' body net,

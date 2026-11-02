@@ -2823,6 +2823,7 @@ def _room(
     *,
     hold: bool = False,
     alike: Sequence[Sequence[int]] = (),
+    rank: Callable[[str], tuple[object, ...]] | None = None,
 ) -> Room | None:
     """What room between the ``placed`` rows ``constraints`` need, which
     can't hold as the rows are placed, for its ``conflict``: none to report
@@ -2847,12 +2848,15 @@ def _room(
     ``given`` of the relations that ``constraints`` were given come before
     the accesses' ``bounds``, which are made again with the rows free. With
     ``hold``, the gaps that the layout pins (``NativeRows.free``, and
-    between frames ``NativeRows.frames_free``) stay as they are."""
+    between frames ``NativeRows.frames_free``) stay as they are. ``rank``
+    orders a conflict that prevents any room, for second-cut recovery."""
     if placed is None or conflict is None or len(placed.rows) < 2:
         return None
     if not across_rows(conflict, bool(placed.frames)):
         return None
-    return _lowest_room(constraints, given, bounds, placed, hold=hold, alike=alike)
+    return _lowest_room(
+        constraints, given, bounds, placed, hold=hold, alike=alike, rank=rank
+    )
 
 
 def across_rows(conflict: Conflict, framed: bool) -> bool:
@@ -2880,12 +2884,15 @@ def _lowest_room(
     *,
     hold: bool = False,
     alike: Sequence[Sequence[int]] = (),
+    rank: Callable[[str], tuple[object, ...]] | None = None,
 ) -> Room | None:
     """The least gaps at which ``constraints`` hold, as ``_room`` finds
     them, whether or not they hold as the rows are placed, and each set of
     ``alike`` equal (``_held_alike``)."""
     if placed.frames:
-        return _frames_room(constraints, given, bounds, placed, hold=hold, alike=alike)
+        return _frames_room(
+            constraints, given, bounds, placed, hold=hold, alike=alike, rank=rank
+        )
     if len(placed.rows) < 2:
         return None
     rows = placed.rows
@@ -2913,7 +2920,8 @@ def _lowest_room(
             freed.add(*edge)
         lowest = freed.lowest(names[-2::-1], narrow=True)
     except ConstraintError as error:
-        return Room(None, conflict=error.conflict)
+        conflict = _room_conflict(freed, rank, error.conflict)
+        return Room(None, conflict=conflict)
     except UnspecifiedGeometry:
         return Room(None)
     except LayoutError:
@@ -2980,6 +2988,7 @@ def _frames_room(
     *,
     hold: bool = False,
     alike: Sequence[Sequence[int]] = (),
+    rank: Callable[[str], tuple[object, ...]] | None = None,
 ) -> Room | None:
     """``_lowest_room`` where frames stand side by side: each frame's rows'
     offsets freed but its aligned row's, its top row for frames aligned at
@@ -3084,7 +3093,8 @@ def _frames_room(
             freed.add(*edge)
         values = freed.least(span, {"$width": 1}, ties)
     except ConstraintError as error:
-        return Room(None, conflict=error.conflict, framed=True)
+        conflict = _room_conflict(freed, rank, error.conflict)
+        return Room(None, conflict=conflict, framed=True)
     except UnspecifiedGeometry:
         return Room(None, framed=True)
     except LayoutError:
@@ -4514,7 +4524,8 @@ def _lower_doubled(
     at the vias that it names (`_stated_vias`), whose cuts it records for
     `Layout.finish` (`_drew`); each such via's two cuts stand along the
     axis that leaves the most room around it as that solve placed it, the
-    vias that are mirror images of each other alike (`_mirror_groups`);
+    vias that are mirror images of each other alike (`_mirror_groups`),
+    a crossing's vias and its overlapping lifts alike (`_coupled_groups`);
     and it is solved again with them. Where that fails, the vias that the
     failure names, with their mirror images, are turned the other way, and
     it is solved again; where that fails too, a failure that rows placed
@@ -4569,8 +4580,9 @@ def _lower_doubled(
             for c in graph.correspondences
         ),
     )
+    groups = _coupled_groups(imaged, nodes, groups)
     axes, stuck, unfit = _axes(tech, first, nodes, graph, targets, groups)
-    rank = _graph_rank(graph, first, objects)
+    rank = _graph_rank(graph, first, objects, layout.native_rows)
     # What this lowering turned ("flip") or kept at one cut ("one"), by
     # group, and why it kept each: afresh each time, so that rows that
     # ``draw`` placed wider draw what they draw stated.
@@ -4591,6 +4603,7 @@ def _lower_doubled(
         }
         made.clear()
         widens = False
+        forced: set[str] = set()
         try:
             drawn = _lower(
                 layout,
@@ -4605,11 +4618,19 @@ def _lower_doubled(
             layout._cuts_kept.update(kept)
             return _drew(layout, drawn, stated)
         except ConstraintError as error:
-            widens = _widens(layout, made, error, alike)
+            fit = _second_cut_room(layout, made, error, rank, alike)
+            widens = fit is not None and fit.widens and fit.gaps is not None
+            if fit is not None and fit.conflict is not None:
+                # A freed conflict on one axis, with only one group that
+                # can shrink along it, forces that group's turn. A placed
+                # vertical conflict may instead name cuts that fit once
+                # this fixed horizontal obstruction is removed.
+                forced = _forced_turn(fit.conflict, graph, nodes, plan, groups)
+                forced -= stuck | overrides.keys()
             failure: LayoutError = error
         except LayoutError as error:
             failure = error
-        named = {
+        named = forced or {
             groups[v]
             for v in _named_vias(
                 failure, graph, nodes, plan, _ordered_conflict(failure, made, rank)
@@ -4664,14 +4685,34 @@ def _lower_doubled(
     return _drew(layout, drawn, stated)
 
 
+def _room_conflict(
+    freed: Constraints,
+    rank: Callable[[str], tuple[object, ...]] | None,
+    conflict: Conflict | None,
+) -> Conflict | None:
+    """Order a freed conflict where the diagnostic solve can; otherwise
+    keep the conflict that the room's solve already found."""
+    if rank is not None:
+        try:
+            return freed.ordered_conflict(rank) or conflict
+        except LayoutError:
+            pass
+    return conflict
+
+
 def _graph_rank(
-    graph: Graph, first: _FirstPass, objects: Mapping[str, Rect] | None
+    graph: Graph,
+    first: _FirstPass,
+    objects: Mapping[str, Rect] | None,
+    native: NativeRows | None,
 ) -> Callable[[str], tuple[object, ...]]:
     """An order of a lowering's coordinates that their names don't change:
     by where the first solve placed what they are coordinates of, lowest
     first, then leftmost, each by its axis: a node at its point, a segment
     between its ends', an access at its landing's, a placed object at its
-    box; then the rest, the origin and the like, by name."""
+    box; a native row's or frame's offset by its envelope, for conflicts
+    with the gaps freed, a coincident object before a row before a frame;
+    then the rest, the origin and the like, by name."""
     order: dict[str, tuple[int, ...]] = {}
     for name, (x, y) in first.points.items():
         order[name] = (0, y, x, y, x)
@@ -4685,9 +4726,18 @@ def _graph_rank(
             x, y = first.points[access.landing]
             order.setdefault(access.name, (2, y, x, y, x))
     for name, r in (objects or {}).items():
-        order.setdefault(name, (3, r.y0, r.x0, r.y1, r.x1))
+        order.setdefault(name, (3, r.y0, r.x0, r.y1, r.x1, 0))
+    if native is not None:
+        for row in native.rows:
+            r = row.envelope
+            order["$row." + row.declaration.name] = (3, r.y0, r.x0, r.y1, r.x1, 1)
+        for frame in native.frames:
+            r = frame.envelope
+            order["$frame." + frame.name] = (3, r.y0, r.x0, r.y1, r.x1, 2)
 
     def rank(variable: str) -> tuple[object, ...]:
+        if variable in order:
+            return (*order[variable], "", "")
         owner, _, axis = variable.rpartition(".")
         if owner in order:
             return (*order[owner], axis, "")
@@ -4744,15 +4794,34 @@ def _turned(axis: str) -> str:
     return "y" if axis == "x" else "x"
 
 
-def _widens(
+def _forced_turn(
+    conflict: Conflict,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    plan: Mapping[str, Mapping[str, str]],
+    groups: Mapping[str, str],
+) -> set[str]:
+    """The sole group whose pads can shrink along a conflict's one axis,
+    if there is one. Turning the other groups cannot shrink them along
+    that axis, so cannot mend it; a mixed-axis conflict makes no such
+    choice."""
+    axes = {n.rpartition(".")[2] for r in conflict.rows for n, _ in r.terms}
+    if len(axes) != 1 or not axes <= {"x", "y"}:
+        return set()
+    named = _named_vias(ConstraintError.of(conflict), graph, nodes, plan, conflict)
+    shrink = {groups[v] for v in named if axes.intersection(plan[v].values())}
+    return shrink if len(shrink) == 1 else set()
+
+
+def _second_cut_room(
     layout: Layout,
     made: Sequence[_Made],
     error: ConstraintError,
+    rank: Callable[[str], tuple[object, ...]],
     alike: Sequence[Sequence[int]] = (),
-) -> bool:
-    """Whether placing the native rows wider, as far as the layout lets
-    them widen, each set of ``alike``'s gaps held equal, mends ``error``,
-    as ``lower`` and ``draw`` place them so."""
+) -> Room | None:
+    """The room that second cuts need, or the conflict that no permitted
+    gaps mend, ordered by ``rank`` so recovery doesn't depend on names."""
     native = layout.native_rows
     conflict = error.conflict
     if (
@@ -4762,9 +4831,8 @@ def _widens(
         or native is None
         or not native.any_free
     ):
-        return False
-    fit = _room(*made[0], native, conflict, hold=True, alike=alike)
-    return fit is not None and fit.widens and fit.gaps is not None
+        return None
+    return _room(*made[0], native, conflict, hold=True, alike=alike, rank=rank)
 
 
 def _targets(
@@ -4969,6 +5037,82 @@ def _mirror_groups(
     return {v: find(v) for v in targets}, extra
 
 
+def _coupled_groups(
+    graph: Graph, nodes: Mapping[str, Node], groups: Mapping[str, str]
+) -> dict[str, str]:
+    """Mirror groups with a crossing's cut choices held together too.
+    Turning only one end's lifts can change their overlap with the
+    crossing's pads differently on the two nets, even though each lift
+    still mirrors its image."""
+    parent = {g: g for g in groups.values()}
+
+    def find(g: str) -> str:
+        while parent[g] != g:
+            parent[g] = parent[parent[g]]
+            g = parent[g]
+        return g
+
+    for together in _crossing_groups(graph, nodes):
+        members = [groups[v] for v in together if v in groups]
+        for a, b in pairwise(members):
+            ra, rb = find(a), find(b)
+            parent[max(ra, rb)] = min(ra, rb)
+    return {v: find(g) for v, g in groups.items()}
+
+
+def _crossing_groups(graph: Graph, nodes: Mapping[str, Node]) -> list[list[str]]:
+    """Vias whose cut choices a crossing takes together: its two vias at
+    opposite ends of mirrored segments, and the lifts on their shared
+    metal at all four ends, grouped by their bottom and top layers.
+    These are choices of cuts, not new correspondences of coordinates."""
+
+    def point(name: str) -> str:
+        node = nodes[name]
+        while isinstance(node, Via) and node.at is not None:
+            node = nodes[node.at]
+        return node.name
+
+    at: dict[str, dict[tuple[str, str], list[str]]] = {}
+    for node in graph.nodes:
+        if not isinstance(node, Via):
+            continue
+        at.setdefault(point(node.name), {}).setdefault(
+            (node.bottom, node.top), []
+        ).append(node.name)
+    segments = {
+        (s.layer, frozenset((point(s.start), point(s.end)))): s for s in graph.segments
+    }
+    together: list[list[str]] = []
+    seen: set[frozenset[str]] = set()
+    for c in graph.correspondences:
+        pairs = [(point(a), point(b)) for a, b in c.pairs]
+        images = dict((*pairs, *((b, a) for a, b in pairs)))
+        for s in graph.segments:
+            start, end = point(s.start), point(s.end)
+            if start not in images or end not in images:
+                continue
+            ends = (start, end, images[start], images[end])
+            if len(set(ends)) != 4:
+                continue
+            mate = segments.get((s.layer, frozenset(ends[2:])))
+            if mate is None or frozenset((s.name, mate.name)) in seen:
+                continue
+            seen.add(frozenset((s.name, mate.name)))
+            pads = [at.get(end, {}) for end in ends]
+            kinds = {kind for p in pads for kind in p if s.layer in kind}
+            crossing = False
+            for kind in kinds:
+                present = tuple(bool(p.get(kind)) for p in pads)
+                if present in ((True, False, False, True), (False, True, True, False)):
+                    together.append([v for p in pads for v in p.get(kind, ())])
+                    crossing = True
+            if crossing:
+                for kind in kinds:
+                    if all(p.get(kind) for p in pads):
+                        together.append([v for p in pads for v in p[kind]])
+    return together
+
+
 def _reflected(transform: str, cx: int, cy: int) -> tuple[str, int | None, int | None]:
     """A centre by the coordinates that ``transform`` reflects about it."""
     if transform == "mirror_x":
@@ -4989,7 +5133,7 @@ def _axes(
     """The axis along which each of ``targets``' cuts stand two side by
     side; the groups that can't stand the other way, a pad on a pin wider
     than the pin's window; and those that fit neither way, which keep one
-    cut, each with why. For each group of mirror images (``groups``), the
+    cut, each with why. For each group of coupled choices (``groups``), the
     axis along which their pads, about their points as the first solve
     placed them, come the least short of their layers' space from other
     nets' shapes there, and reach the least past the box of what that

@@ -55,8 +55,9 @@ class Resistors:
     if the row isn't mirrored), each resistor named once; and ``flipped``,
     the resistors drawn with terminal b at the top rather than a. They are
     drawn as matched resistors are (`passives.resistors`): of one size,
-    side by side, upright, each multiplier a strip, where their markers
-    merge, with a substrate tap below them whose "m1" rail is their body
+    side by side at the descriptor's strip space, upright, each multiplier
+    a strip, merging each marker where its layer's minimum space requires
+    it, with a substrate tap below them whose "m1" rail is their body
     terminal. The resistors at a mirrored row's mirrored places are mirror
     images, of as many strips each; which way round each is turned, the
     schematic's nets decide, which `Layout.place_rows` checks against its

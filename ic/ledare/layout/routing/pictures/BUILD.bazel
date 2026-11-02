@@ -755,6 +755,7 @@ py_test(
         ":pictures",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:segment_cases",
         "//ic/ledare/layout/signoff",
         "//ic/ledare/layout/signoff:taps",
         "//ic/ledare/pdk",

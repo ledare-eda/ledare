@@ -71,8 +71,9 @@ ledare_variant(
         "sky130A": {
             "bottom_units": 2,
             # None, in place of the block's, whose second cut on the
-            # body's landing takes the block past 80 um^2 but not this
-            # chain, 74.46 um^2 with it. out's vias hold two cuts too:
+            # body's landing takes the block to 93.27 um^2, past its
+            # 93 um^2 limit, but this chain fits (90.08 um^2). out's vias
+            # hold two cuts too:
             # since !342 a parent's connect joins out with them, as with
             # one cut, where it joins out before vin, as
             # voltage_divider_layout_test does.

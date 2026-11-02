@@ -3,8 +3,8 @@
 # The authored construction (voltage_divider_authored_layout.py) at the
 # qualified variants' sky130A sizes, for the comparison with the pictures
 # in README.md's "Nominal measurements" and ../README.md's "Layout": run
-# with --layout (README.md, "Reproduce"), which draws every variant of the
-# run with it.
+# with voltage_divider_authored_sweep (README.md, "Reproduce"), whose
+# parameters select this construction for every variant of the run.
 pdk: "sky130A"
 variants { name: "base" }
 variants {

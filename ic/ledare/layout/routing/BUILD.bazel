@@ -71,6 +71,8 @@ py_library(
         "capacitor_edges",
         "conflict",
         "constraints",
+        "crossing_cuts",
+        "forced_turn",
         "matched_vias",
         "native_access",
         "orders",

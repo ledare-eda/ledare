@@ -641,8 +641,8 @@ layout {
     markers { layer: "rpm" part: STRIP sides_nm: 200 ends_nm: 200 }
     markers { layer: "pplus" part: STRIP sides_nm: 110 ends_nm: 110 }
     markers { layer: "npc" part: STRIP sides_nm: 95 ends_nm: 95 }
-    # poly.2, with the markers merged.
-    space_nm: 210
+    # poly.9, licon.2c and npc.5 (with npc.2).
+    space_nm: 480
     # poly.9.
     tap_space_nm: 480
   }

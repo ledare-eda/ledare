@@ -263,18 +263,24 @@ below the preamplifier and the comparator above it
 port with `Layout.connect` (`resistor_preamp_layout_test.py`).
 
 The rows' gaps are `auto`: the lowering derives each from the room that
-the picture needs, its vias two cuts each but ground's (its parameters
-state why): 4.21 µm between the loads and the top tap, for the
-crossings' eight tracks; 2.76 µm above each quad row, for its outputs'
-two tracks and its sources' between them, and 1.195 and 1.0 µm below
+the picture needs. Its vias have two cuts each but ground's (its
+parameters state why): 4.21 µm between the loads and the top tap, for the
+crossings' eight tracks; 2.36 and 2.76 µm above the quad rows, for their
+outputs' two tracks and their sources' between them, and 0.85 and 1.0 µm below
 them, for their inputs' two; 0.14 and 1.16 µm above and below the
 replica, for its gates' track and the three tracks of its drains, its
-sources and the reference's sources; and 0.86 to 0.9 µm each below the
-reference, for one track or one access. With every via one cut they
-were 3.41, 1.76, 0.69, 0.27, 1.00 and 0.5 µm. Its framework test pins
-them (`:resistor_preamp_picture_test` in ic/framework_tests).
+sources and the reference's sources; and, below the reference, 0.9, 0.86,
+0.9, 0.9 and 0.66 µm, for one track or one access. Its framework test pins
+the current gaps (`:resistor_preamp_picture_test` in ic/framework_tests).
 
-The cell is 16.22 × 53.18 µm (862.58 µm²), and passes DRC and LVS. With
+The cell is 16.22 × 52.235 µm (847.25 µm²), with SKY130's resistor strips
+0.48 µm apart (poly.9, licon.2c and npc.5). Before that spacing change it
+was 16.22 × 53.18 µm (862.58 µm²). The lowering turns the obstructing
+supply straps' vias upright before widening the rows: a horizontal pair
+conflicts with a fixed pin window, which the solve with free row gaps
+identifies. Using the placed rows' vertical conflict instead left 27
+connections with one cut, in a 17.02 × 49.285 µm drawing. The corrected
+recovery keeps those connections two cuts, and passes DRC and LVS. With
 two strips of 3.4 µm a load, before step 6c widened them ("Resistor
 current"), it was 13.82 × 45.30 µm (625.98 µm²): 1.53 µm wider than the
 rows engine's layout, 12.29 × 47.73 µm (586.60 µm²), whose inputs' and
@@ -283,6 +289,12 @@ it, and 2.43 µm shorter, as the lowering derives each gap's least and
 the loads are one row: 6.7 % larger. Its bandwidth after layout was
 0.7 % lower then, 792.1 against 797.9 MHz at its worst condition
 ("Verification").
+
+The `bias length*2` size variant remains 17.24 × 53.18 µm, with its top
+edge at 53.055 µm. Its wider rows choose upright supply vias in the first
+axis selection, so no forced turn is needed: disabling that recovery gives
+the same box and keeps no unstated single cuts. The nominal cell's height
+reduction therefore does not apply to that variant.
 
 The picture is drawn for the parameter file's tail ratio, eight, and
 finger counts: sixteen of each input transistor, two of the reference's

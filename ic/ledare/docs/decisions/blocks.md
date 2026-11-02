@@ -2592,28 +2592,32 @@ Ledare (the block states the length).
 
 **The divider's units are 19 µm on sky130A, and the even chain's
 (`voltage_divider_units2_2`) 14 µm, for SKY130's preferred 100 µA per µm
-of `res_high_po`; its use's area there is 80 µm² (decided by the user,
-proposals/done/signoff.md, decision 16).** With 5 µm units the chains carried
-345 and 258 µA per µm at the use's highest supply and low resistances,
+of `res_high_po`; its use's area there is 93 µm² (lengths decided by the
+user, proposals/done/signoff.md, decision 16; area, 2026-11-02).** With
+5 µm units the chains carried 345 and 258 µA per µm at the use's highest
+supply and low resistances,
 3.5 and 2.6 of what SKY130 prefers, a guideline that the guideline's check
 holds (verification.md, "The current that a PDK prefers in a resistor is
 a hazard of its own, ..."). At 19 and 14 µm they carry 97.7 and 98.3 µA
 per µm, 0.98 of it, at 1.083 of the supply, 90 °C and `ll`, and draw
 28.5 and 28.6 µA where they drew 99.6 and 74.2 µA, every expectation met,
-the ratio after layout +0.0122 % and +0.0003 % from its target. Their
-cells, 79.65 and 73.86 µm², are beyond the 68.4 µm² that the use
-allowed, so its `max_area` on sky130A is 80 µm², the user's figure, the
-probe's 79.6 µm² rounded up, which bounds the parameter files' chain at
-19 µm: 20 µm units take 82.9 µm². It is 0.35 µm² (0.4 %) above the
-2 + 1 chain's cell, so any change that grows that cell fails `test_area`,
-and the limit goes back to the user.
+the ratio after layout +0.0202 % and +0.0005 % from its target in the
+2026-11-02 refresh. Their former cells, 79.65 and 73.86 µm², used
+0.21 µm strip spacing, which broke
+licon.2c, npc.5 and poly.9. At 0.48 µm spacing the cells take 92.68 and
+90.08 µm². The user set their shared `max_area` to 93 µm² on 2026-11-02,
+the 2 + 1 cell rounded up, on the same basis as the previous 80 µm².
+Any change that grows that cell fails `test_area`, and the limit goes
+back to the user; 20 µm units take 96.52 µm².
 Each chain states its own length, as it carries its own current: the
 variant states 14 µm on sky130A beside its units. *Rejected:* listing
 them (decided by the user); wider strips (the class's width is the PDK's
 least, and a wider strip at the same current per µm is as much longer,
 so the area grows as the width's square); one length for both chains
-(the even chain at 19 µm takes about 93 µm², and the odd one at 14 µm
-carries about 130 µA per µm).
+(four 19 µm units take 113.43 µm² with 0.48 µm strip spacing, above the
+93 µm² limit, while three 14 µm units carry about 130 µA per µm, above
+the preferred 100; four 14 µm units have 56 µm of resistor body, close
+to three 19 µm units' 57 µm).
 
 **The divider's parameters state its chain's width from `m2` up
 (`wire_width`), 0.46 µm on GF180MCU, where its wires are no nearer their
