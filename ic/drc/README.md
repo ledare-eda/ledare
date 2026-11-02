@@ -46,8 +46,8 @@ The deck-file hashes in `upstream_bugs.txtpb` identify files as pinned,
 with the repository's patch applied where there is one. Manual defects
 cite the manual's repository, commit and file instead of a deck file.
 
-This is a skeleton. The package's own decks and their rule fixtures,
-the complete rule ledger and the per-PDK coverage documents come later.
+The package's own decks and their rule fixtures come later. The ledger
+records source readings; its inventory is not yet complete.
 Passing these decks does not establish that every published PDK rule
 has been checked. The findings in `upstream_bugs.txtpb` include known
 gaps, source readings that need confirmation, and harmless message bugs.
@@ -55,6 +55,74 @@ gaps, source readings that need confirmation, and harmless message bugs.
 Density is disabled on GF180MCU. No LVS, simulation, current-density
 check or per-net voltage annotation is provided. The package does not
 decide whether another check or an exception completes a user's coverage.
+
+## Rule ledger and coverage
+
+`rules.proto` defines `RuleLedger`. Each PDK's `rules.txtpb` records the
+manual's words, ID, source place, figure, unit and flags; coverage by
+the configured decks together and by each deck; exact output names and
+source lines; named unchecked cases with reasons; and the relevant PDK
+layers with GDS pairs, areas and device classes. It also records reading
+confidence, follow-up, upstream findings and future fixture references.
+Repeated table IDs keep separate source-place keys. A prose rule can
+use its source and place without an invented table ID.
+
+Read [sky130A coverage](sky130A/coverage.md) and
+[gf180mcuD coverage](gf180mcuD/coverage.md). Regenerate both with:
+
+```sh
+timeout -k 60 -s INT 3600 bazel run //ic/drc:coverage
+```
+
+Use `-- --pdk=sky130A` to write one. `--output-dir` selects a directory
+containing the PDK subdirectories; the default is this package in the
+Bazel workspace. Each PDK's `rules_test` checks the generated document
+against the checked-in file.
+
+The inventory has 601 SKY130 periphery-table entries: 119 full,
+28 partial, 114 none, 68 not applicable (59 copper-only, nine N/A), and
+272 not yet read. GF has 216 read entries: 153 full, 44 partial and 19
+none. Its remaining table IDs have not been inventoried yet. Other
+manuals and prose rules remain to be read in both PDKs. Unread entries
+have no coverage and are listed explicitly in `not_yet_read.txtpb`.
+That file is a temporary test allowance, not an exception for any user.
+
+The review changed two SKY130 angle entries from full to partial and
+identified a core-only check of licon.18, formerly none. On GF, three
+grid/angle entries and twelve voltage-column entries changed from full
+to partial. Thirteen voltage-column entries, including one already
+partial, leave special-process MV exclusions unconfirmed. Their named
+cases identify what the next reading must settle. Geometry checks read
+selected GDS purposes; their cases name omitted layers and datatypes.
+
+Of the read entries, 159 SKY130 and 151 GF readings are marked followed
+up. Unconfirmed scopes found during review await follow-up even if part
+of the entry was investigated before. This distinction is independent
+of coverage. No rule fixtures yet confirm these readings; even a full
+verdict is a source interpretation.
+An output name resolving in a running deck proves no more than that the
+output exists. KLayout DBU, for example, declares its category only on
+a GDS with the wrong database unit, which the inventory test also runs.
+
+Each PDK's test checks required fields, named cases and reasons, the
+unread list, configured switches, SHA-256 of the exact decks and Ruby
+helpers read, active Magic messages in `drc(full)` and KLayout categories
+from running the configured deck. Every read entry must name layers,
+areas or device classes in its needs, or explicitly explain why it has
+no particular feature prerequisite. **Checking every ID against the
+manuals comes later**: the manuals need pinned Bazel repositories outside
+this package. The tests therefore do not claim a complete manual index.
+
+An entry's feature inventory describes scope, with the rule's words
+stating alternatives and exceptions. It is not an applicability program.
+Only a rule no GDS of this PDK variant can break is `not_applicable`;
+a rule needing another device or area is still read on its own terms.
+Unchecked cases each have one reason: `not_geometric`,
+`needs_annotations`, `whole_chip`, `flagged`, `other_check`, `no_figure`
+or `not_coded`. A rule with cases of several reasons appears under each
+reason in the coverage document. Users record exceptions by rule in
+their own data and decide whether their checks complete their coverage.
+The package presents evidence and supplies no completeness policy.
 
 ## Reports and library
 
@@ -105,3 +173,9 @@ parsing and bug-file hashes. These tests cover the skeleton's runners;
 they are not yet fixtures of every rule. Fake tools check failure paths,
 configured commands and the isolated run environment. Real Magic checks
 the declaration list's area and fractional-distance message expansions.
+
+The ledger tests also reproduce selected scope gaps: GF's dummy and
+slotted metal purposes escape grid and angle checks, SKY's capm purpose
+escapes grid checks, and SKY's nwell angle check selects sharp corners
+rather than every non-45-degree edge. These cases test specific limits;
+they do not confirm the whole verdict of the affected rules.

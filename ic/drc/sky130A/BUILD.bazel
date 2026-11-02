@@ -1,8 +1,37 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["decks.txtpb"])
+exports_files([
+    "decks.txtpb",
+    "rules.txtpb",
+    "not_yet_read.txtpb",
+])
 
 filegroup(
     name = "package_files",
     srcs = glob(["**"]),
+)
+
+py_test(
+    name = "rules_test",
+    # Runs the configured decks; GF also needs a wrong-DBU inventory fixture.
+    size = "medium",
+    srcs = ["//ic/drc:rules_test.py"],
+    args = ["sky130A"],
+    data = [
+        "coverage.md",
+        "//ic/drc:upstream_bugs.txtpb",
+    ],
+    main = "//ic/drc:rules_test.py",
+    deps = [
+        "//ic/drc:coverage_lib",
+        "//ic/drc:ledger",
+        "//ic/drc:resources",
+        "//ic/drc:rules_py_pb2",
+        "//ic/drc:runner",
+        "//ic/drc:upstream_bugs_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//gdstk",
+    ],
 )

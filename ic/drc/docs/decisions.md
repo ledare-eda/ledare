@@ -84,7 +84,28 @@ is no proof that its implementation works; each rule needs its fixtures.
 **The rule ledger is no input of the check.**
 
 The report names rules as their decks output them. A reader looks up
-those names in the later ledger. Editing the ledger therefore reruns
+those names in the ledger. Editing the ledger therefore reruns
 its readers and tests, not a layout's check. Putting ledger IDs into
 the runner's output would make every ledger edit invalidate otherwise
 unchanged checks. Deck configuration and deck code remain check inputs.
+
+**The ledger states evidence and leaves completeness policy to its
+users, who answer exceptions by rule.**
+
+Coverage describes the configured decks together; each deck's reading
+and exact outputs preserve the evidence for that verdict. A missing
+layer in a particular layout does not make a rule inapplicable to the
+PDK variant. Feature inventories describe scope without implementing a
+Boolean applicability test. Users record exceptions by rule in their
+own policy; the package supplies no automatic exemptions.
+This keeps an exception from silently covering a newly relevant rule.
+
+**A source-place key distinguishes table rows that share a rule ID.**
+
+The published ID remains unchanged and is not made artificially unique.
+The key identifies a CSV record within its manual file; prose entries
+can use their source and place without inventing a manual ID. Merging
+duplicate IDs would discard distinct words, figures and coverage. The
+temporary unread list uses these keys and requires an entry without a
+verdict for each, rather than silently inferring unread rules from the
+absence of coverage.
