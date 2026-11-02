@@ -826,8 +826,15 @@ is the cycle that Bellman-Ford's predecessors lead to, which a simple positive
 cycle makes irreducible at no cost. The predecessors are those that all its
 passes, one per variable, would leave, as `draw` turns the orders that a
 conflict names and another cycle could draw another layout: the check stops
-once its passes repeat, where the rest would change no predecessor
-(`constraints._positive_cycle`). The metric solve's comes from a deletion
+once its passes repeat, with a period of up to 32 passes, where the rest
+would change no predecessor (`constraints._positive_cycle`). A period
+whose passes repeat but some margin of which changes its sign by the
+last pass is taken only once none does, and isn't tried again, nor its
+multiples, before the pass at which the first does, which the margins'
+growth gives: a fault in that pass could only mistime the trying. With
+periods of up to 4, the check ran every pass of the folded cascode's
+contradictions whose period is longer, over a third of its draw
+(!344). The metric solve's comes from a deletion
 filter (drop rows, a chunk at a time, keeping each drop where the rest still
 can't hold), from the smallest group of rows sharing variables that can't hold,
 then the rows that an elastic relaxation's duals single out: on the linear
@@ -851,7 +858,13 @@ irreducible in integers); a deletion filter one row at a time over the whole
 solve (a solve per row, of thousands); the duals' floating multipliers as the
 sum (rounding could print a sum that doesn't hold); one line per order list
 (`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
-pair contradicts is the point).
+pair contradicts is the point); a period of up to 4 (above); up to 32,
+each tried in every pass (on the mirror bank, whose slow cycle a fast one
+overtakes late, its checks took eleven times as long, nearly a third of
+its draw); each pass only over the edges whose start moved since they were
+last relaxed (the passes stay as many, and in most of the checks that ran
+all of them on the folded cascode's draw, 79 % of the variables or more
+moved in every pass).
 
 **A lowering that can't hold on native rows says what room between them it
 needs.** Where its conflict relates coordinates across the rows, the error

@@ -1417,36 +1417,63 @@ history.
 
 ## Tooling and iteration time
 
-- **The pictures' layout tests take two to three times as long since two
-  cuts by default** (!325, !334). !324's suite (2026-11-01, at a load of
-  0.3) ran the low-offset OTA's layout test in 7.3 s, the double tail's
-  authored construction's in 9.0 s, the current DAC's test in 52 s and
-  the Miller OTA's layout test in 57 s. At !325's code, its suite found
-  17.7 s, 21.4 s, 150 s and 113 s in the cache, from runs at loads not
-  recorded, and since !325, !326 and !327 merged they have taken
-  16 to 37 s, 15 to 30 s, 86 to 142 s and 130 to 194 s at a low load. In
-  a full run that started at a load average of 30, ten tests timed out,
-  and !334 moved 27 tests a size up (decisions/netlists_and_simulation.md,
-  "A test's size is the least whose timeout ..."). Where the extra time
-  goes isn't measured. *Proposal:* profile one draw, the Miller OTA's on
-  gf180mcuD, at !325's parent and at main (cProfile, and the count of
-  lowerings that the draw runs), and find which passes take the time
-  before more tests are sized for it.
+- **The Miller OTA's draw lowers its graph 17 times since two cuts by
+  default, against 10** (!325, !334, !344). The pictures' layout tests
+  took two to three times as long after !325: the low-offset OTA's layout
+  test 16 to 37 s against 7.3 s, the double tail's authored construction's
+  15 to 30 s against 9.0 s, the current DAC's test 86 to 142 s against
+  52 s and the Miller OTA's layout test 130 to 194 s against 57 s, at a
+  low load, and !334 moved 27 tests a size up
+  (decisions/netlists_and_simulation.md, "A test's size is the least whose
+  timeout ..."). Profiled on gf180mcuD (!344): at !325's parent the Miller
+  OTA's draw lowered its graph 7 times with every via one cut and 3 times
+  for the room between its rows, and placed the rows again 3 times; since,
+  9 times with one cut, 4 with second cuts and 4 for the room, and 4 times
+  again, as the second cuts' first tries contradict the rows' gaps, which
+  widen once more. On each placement but the first, draw lowers again from
+  scratch and first finds again the order that it added on the nearer
+  rows, 4 of the 17. A lowering costs about what it did, so the draw takes
+  5.8 to 6.2 s against 3.5 to 3.9 s (where scipy's HiGHS 1.8.0 took more
+  than one thread, 5.0 s of CPU). HiGHS's own time is 21 % of it, the rest
+  Python: the separation proof 18 %, and the frames' placement 13 %, of
+  which `spacing.clearance`, which compares every pair of two frames'
+  shapes, 8 %. *Proposal:* the proof's pairs with each footprint drawn and
+  each path of differences found once, which !344 tried, 5 % off the
+  Miller OTA's draw, and the frames' clearance by an index of their
+  shapes, together: each is below the 10 % that !344 kept a speed-up for.
 - **Second cuts at a net's vias cost the folded cascode's draw 1.64 times
-  the solves** (!332). The folded cascode states the vias that keep one
-  cut by name (`single_cuts`'s `at`), where it stated `f1`, `f2`, `p1`,
-  `p2`, `pb` and `tail` whole, and the lowering makes room for a second
-  cut at every other via of those nets: 221 solves against 135, the rows
-  placed again 9 times against 6, 256 to 279 s in one process over three
-  draws against 158 to 173 s, as draws spread about 5 % run to run. With
-  `f1` and `f2` alone stated by their vias, 261 solves; with `p1`/`p2` on
-  top, 295, and with `tail`, 311: a via that ends at one cut costs the
-  lowering a try, a turn and a failed solve before it keeps one, and which
-  vias fail depends on what else takes two, so naming them all took the
-  fewest. *Proposal:* the lowering keeps one cut at once where the first
-  solve shows that a second can't fit, between native pins that the rows
-  fix as well as in a pin's window, which `_axes` finds already, and draws
-  the block in fewer solves.
+  the solves** (!332, !344). The folded cascode states the vias that keep
+  one cut by name (`single_cuts`'s `at`), where it stated `f1`, `f2`,
+  `p1`, `p2`, `pb` and `tail` whole, and the lowering makes room for a
+  second cut at every other via of those nets: 221 solves against 135, the
+  rows placed again 9 times against 6, 256 to 279 s in one process over
+  three draws against 158 to 173 s, as draws spread about 5 % run to run.
+  With `f1` and `f2` alone stated by their vias, 261 solves; with
+  `p1`/`p2` on top, 295, and with `tail`, 311: a via that ends at one cut
+  costs the lowering a try, a turn and a failed solve before it keeps one,
+  and which vias fail depends on what else takes two, so naming them all
+  took the fewest. Over a third of that time was the cycle check's, which
+  ran all its passes where their period was 5 or more; since !344 stops
+  them there, the draw takes 182 to 198 s against 266 to 295 s, its solves
+  as many. Of that, HiGHS's own time is 30 %, the cycle check's 4.5 %, the
+  separation proof 17 %, the statements of the same metal 10 %, half of it
+  the fingers of their gates, which each of the 221 solves recognises
+  again, and the room between the rows that each failure with second cuts
+  finds before it turns a via, 4 %. !344 tried the proof's pairs with each
+  footprint drawn and each path found once (1 to 8 % off, in pairs of
+  draws under load), an index of each channel's neighbours for its finger
+  (5 %), the room found only where no via turns (2.5 %) and a cycle kept
+  for the checks that ask again (about 1 %): each below the 10 % that it
+  kept a speed-up for. In the last placement every one of the 233 vias
+  that the first solve finds making a connection by one cut takes two; of
+  its 13 tries with second cuts, 5 turn vias for contradictions and 7 are
+  a chain of two collect tracks' vias that the proof lacks apart, `pcas`'s
+  `x` and `p1`, each turn bringing the next pair. *Proposal:* the lowering
+  keeps one cut at once where the first solve shows that a second can't
+  fit, between native pins that the rows fix as well as in a pin's window,
+  which `_axes` finds already, and draws the block in fewer solves: it
+  changes which failure widens the rows, so whether it draws the same
+  cells only a draw of every block shows.
 - **A cut's edges multiply the electromigration mesh's cells, by up to
   13.6 times** (!330). A cut's edges are grid lines across its whole
   piece, and `MESH_ASPECT` splits the slivers between them and the metal's

@@ -775,8 +775,16 @@ def _longest(start: str, edges: Mapping[str, Mapping[str, int]]) -> dict[str, in
     return found
 
 
-# The longest period of the passes that the cycle check recognises.
-_PERIOD = 4
+# The longest period of the passes that the cycle check recognises. The
+# blocks' contradictions repeat with a period of up to 15 passes; with a
+# bound of 4, the check ran all the passes of the folded cascode's whose
+# period is 5 or more, over a third of its draw (!344). The bound costs the
+# history of 3 x 32 passes, and in every pass a comparison of the values
+# for each period whose relaxed edges match: on a chain of 1,200 variables
+# listed against its direction, fed by a cycle that gains 2 a pass, whose
+# growth spreads a hop a pass, the check took 1.75 s against 0.30 s with
+# a bound of 4.
+_PERIOD = 32
 
 
 def _positive_cycle(
@@ -814,6 +822,10 @@ def _positive_cycle(
     # edge's margin there: by how much it raised its end, or failed to.
     history: list[tuple[list[int], list[int], list[int]]] = []
     settled = -1
+    # The periods whose passes repeat but some margin of which changes its
+    # sign before the last pass, each with the pass at which the first
+    # does (`_period`).
+    waiting: dict[int, int] = {}
     for p in range(passes):
         start = list(values)
         relaxed: list[int] = []
@@ -833,7 +845,7 @@ def _positive_cycle(
         history.append((start, relaxed, margins))
         del history[: -3 * _PERIOD]
         if settled < 0:
-            period = _period(history, passes, p)
+            period = _period(history, passes, p, waiting)
             if period:
                 settled = p + (passes - 1 - p) % period
                 if settled == p:
@@ -842,17 +854,35 @@ def _positive_cycle(
 
 
 def _period(
-    history: Sequence[tuple[list[int], list[int], list[int]]], passes: int, p: int
+    history: Sequence[tuple[list[int], list[int], list[int]]],
+    passes: int,
+    p: int,
+    waiting: dict[int, int] | None = None,
 ) -> int:
     """The period with which the last passes of ``history`` repeat, the
     last of them pass ``p`` of ``passes``, as _positive_cycle takes it: the
     same edges relaxed in each of three periods, the values at each pass's
     start grown by as much in the second as in the first, and no margin of
     the third's that would change its sign by the last pass of its phase;
-    or 0."""
+    or 0.
+
+    A period whose passes repeat but some margin of which would change its
+    sign goes in ``waiting``, with the pass at which the first does, before
+    which neither it nor its multiples are tried again: their passes
+    repeat until then, so the check would compare their values and
+    margins in every pass, and a slow cycle that a fast one overtakes, as
+    on the mirror bank, may hold out for most of the passes. Skipping a
+    period can only stop the passes later, at the same predecessors; and a
+    period is taken only where no margin changes its sign, whatever pass
+    the waiting gives, so that a fault there could only mistime the
+    skipping."""
+    if waiting is None:
+        waiting = {}
     for period in range(1, _PERIOD + 1):
         if len(history) < 3 * period:
             return 0
+        if any(period % k == 0 and p < until for k, until in waiting.items()):
+            continue
         h = history[-3 * period :]
         if any(
             h[i][1] != h[i + period][1] or h[i][1] != h[i + 2 * period][1]
@@ -867,12 +897,25 @@ def _period(
             for i in range(period)
         ):
             continue
+        # Whether a margin changes its sign by the last pass of its phase,
+        # and the first pass at which one does.
+        changes = False
+        first = passes
         for i in range(period):
-            # The passes left of this one's phase after the last of its own.
-            left = (passes - 1 - (p - period + 1 + i)) // period
+            # This pass, the last of its phase in the history, and the
+            # passes left of its phase after it.
+            q = p - period + 1 + i
+            left = (passes - 1 - q) // period
             now, then = h[i + 2 * period][2], h[i + period][2]
-            if any((m > 0) != (m + left * (m - n) > 0) for m, n in zip(now, then)):
-                break
-        else:
+            for m, n in zip(now, then):
+                if (m > 0) != (m + left * (m - n) > 0):
+                    changes = True
+                    # The periods after which it does: m - n is negative
+                    # where m is positive, and positive where it isn't.
+                    grows = m - n
+                    after = -(m // grows) if m > 0 else -m // grows + 1
+                    first = min(first, q + after * period)
+        if not changes:
             return period
+        waiting[period] = first
     return 0
