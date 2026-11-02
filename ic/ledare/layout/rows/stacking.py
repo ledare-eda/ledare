@@ -19,6 +19,8 @@ close above the one below as all of these allow:
   poly as the other implant must keep off it, and its well as far as it
   encloses the diffusion; two rows of different implants, or one in a
   well and one not, keep their diffusion far enough apart for both;
+  where p+ implant keeps off poly contacts, every row's heads also keep
+  that clearance from its neighbours' enclosed p-diffusion or p-taps;
 * a new well keeps the space of wells from the last one below, as if they
   were on different nets.
 
@@ -42,7 +44,10 @@ diffusion is "tap" and transistors' "diff", and PMOS rows and well taps
 are in an n-well (`planning.in_well`). `implants_and_wells` draws each
 run of rows of one implant under one implant shape, meeting the runs below
 and above halfway, and each run of rows in a well in one n-well, both
-across all the rows' diffusion and past it by their enclosure.
+across all the rows' diffusion and past it by their enclosure. Where the
+PDK keeps p+ implant off poly contacts, that implant is split into bands
+that keep clear of every row's gate contacts, dropping bands without
+diffusion. The bands span the rows, so no notch is cut into the implant.
 """
 
 from __future__ import annotations
@@ -269,7 +274,28 @@ def _active_gap(tech: Tech, a: mos.Row, b: mos.Row) -> int:
         need = max(
             need, tech.enclosure("nwell", inside).sides + tech.space("nwell", outside)
         )
+    clearance = tech.rules.mos.poly_contact_to_pplus_nm
+    if clearance:
+        for row, other, above in ((a, b, True), (b, a, False)):
+            if _implant(other.kind) != "pplus":
+                continue
+            enclosure = tech.enclosure("pplus", _active_layer(other.kind)).sides
+            for contact in _poly_contacts(row):
+                reach = (
+                    contact.y1 - row.active.y1 if above else row.active.y0 - contact.y0
+                )
+                need = max(need, reach + clearance + enclosure)
     return need
+
+
+def _poly_contacts(row: mos.Row) -> list[Rect]:
+    """A row's contacts on poly: the gate heads, dummies too."""
+    poly = [s.rect for s in row.shapes if s.layer == "poly"]
+    return [
+        s.rect
+        for s in row.shapes
+        if s.layer == "contact" and any(p.overlaps(s.rect) for p in poly)
+    ]
 
 
 def implants_and_wells(tech: Tech, placed: Sequence[Stacked]) -> list[Shape]:
@@ -305,7 +331,7 @@ def _implants(
     tech: Tech, placed: Sequence[mos.Row], left: int, right: int
 ) -> list[Shape]:
     """Implants over each run of `placed`'s rows of one implant, from
-    `left` to `right`, meeting halfway."""
+    `left` to `right`, meeting halfway except at poly contact clearances."""
     shapes: list[Shape] = []
 
     def runs(key: object) -> list[list[int]]:
@@ -334,10 +360,61 @@ def _implants(
         if run[-1] < len(placed) - 1:
             above = placed[run[-1] + 1]
             top = _boundary(tech, placed[run[-1]], above)
-        shapes.append(
-            Shape(layer, Rect(left - enclosure, bottom, right + enclosure, top))
+        spans = [(bottom, top)]
+        if layer == "pplus" and tech.rules.mos.poly_contact_to_pplus_nm:
+            spans = _pplus_spans(tech, placed, run, bottom, top)
+        shapes.extend(
+            Shape(layer, Rect(left - enclosure, lo, right + enclosure, hi))
+            for lo, hi in spans
         )
     return shapes
+
+
+def _pplus_spans(
+    tech: Tech, placed: Sequence[mos.Row], run: Sequence[int], bottom: int, top: int
+) -> list[tuple[int, int]]:
+    """Split a p+ run across its full width around all rows' gate contacts.
+    Each cut is a contact and two clearances tall (on SKY130,
+    0.39 um, wider than psdm.2's 0.38 um). Keep only bands with diffusion:
+    isolated scraps at a run's ends need no implant and may be too narrow.
+    """
+    clearance = tech.rules.mos.poly_contact_to_pplus_nm
+    cut = tech.cut("contact").size_nm + 2 * clearance
+    space = tech.space("pplus")
+    if cut < space:
+        raise TechError(
+            f"{tech.name}'s poly_contact_to_pplus_nm of {clearance} nm leaves "
+            f"a cut {cut} nm tall, below p+ implant's {space} nm space"
+        )
+    blocked = sorted(
+        (c.y0 - clearance, c.y1 + clearance)
+        for row in placed
+        for c in _poly_contacts(row)
+    )
+    spans: list[tuple[int, int]] = []
+    for lo, hi in blocked:
+        if lo >= top:
+            break
+        if lo > bottom:
+            spans.append((bottom, lo))
+        bottom = max(bottom, hi)
+    if bottom < top:
+        spans.append((bottom, top))
+    kept = [
+        (lo, hi)
+        for lo, hi in spans
+        if any(lo <= placed[i].active.y0 and placed[i].active.y1 <= hi for i in run)
+    ]
+    for i in run:
+        row = placed[i]
+        enclosure = tech.enclosure("pplus", _active_layer(row.kind)).sides
+        assert any(
+            lo <= row.active.y0 - enclosure and row.active.y1 + enclosure <= hi
+            for lo, hi in kept
+        ), (
+            f"p+ implant does not enclose {row.kind} diffusion {row.active} by {enclosure} nm"
+        )
+    return kept
 
 
 def _well_reach(tech: Tech, row: mos.Row) -> int:

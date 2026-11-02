@@ -615,9 +615,11 @@ layout {
   mos {
     # licon.11.
     contact_to_gate_nm: 55
-    # licon.14 is 0.19, but licon.9 with psdm.5a keeps contacts on poly
-    # 0.235 from p-diffusion.
+    # licon.14 is 0.19, but licon.9's 0.11 plus psdm.5a's 0.125 keeps
+    # contacts on poly 0.235 from p-diffusion.
     poly_contact_to_diff_nm: 235
+    # licon.9: spacing, no overlap, between poly_licon outside RPM and PSDM.
+    poly_contact_to_pplus_nm: 110
   }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
 

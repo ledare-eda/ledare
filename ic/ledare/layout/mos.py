@@ -721,7 +721,8 @@ def _head_contact_top(
     tech: Tech, d: Dimensions, widths: set[int], matched: Dimensions | None = None
 ) -> int:
     """The top of the heads' contacts, below the diffusion: far enough from
-    it for the rules between poly contacts and diffusion, and from the
+    it for the rules between poly contacts and diffusion, including the
+    clearance from p+ implant enclosing the diffusion, and from the
     lowest contacts and straps of source and drain regions `widths` tall,
     which a head reaches under where it spans several gates. Narrow fingers
     have them close to the diffusion's edge (on GF180MCU, fingers 0.36 um
@@ -735,6 +736,8 @@ def _head_contact_top(
         tech.rules.mos.poly_contact_to_diff_nm,
         tech.space("poly", "diff") + poly_contact.sides,
     )
+    if clearance := tech.rules.mos.poly_contact_to_pplus_nm:
+        below = max(below, clearance + tech.enclosure("pplus", "diff").sides)
     # The head's shapes with its contacts' top at y = 0, of one row of
     # contacts and of two (`_head`), whose pads reach up past their top
     # contacts by as much as their straps ask, which differs, and the
