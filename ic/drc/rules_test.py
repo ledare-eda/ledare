@@ -2,13 +2,14 @@
 
 Checking every ID against the manuals comes later: those manuals need
 pinned Bazel repositories outside this package. The explicit unread list
-currently covers 272 SKY130 table records; other sources are not inventoried.
+has no pending SKY130 periphery-table records; other sources are indexed separately.
 Runtime categories prove name resolution, not geometric rule coverage.
 """
 
 from __future__ import annotations
 
 import datetime
+import hashlib
 import sys
 import tempfile
 import unittest
@@ -136,6 +137,8 @@ class RulesTest(unittest.TestCase):
                 "licon.9": {"licon1": (66, 44), "poly": (66, 20), "psdm": (94, 20)},
                 "m1.1": {"met1": (68, 20)},
                 "via.2": {"via": (68, 44)},
+                "rdl.1": {"rdl": (74, 20)},
+                "mf.1": {"met4.fuse": (71, 17)},
                 "m3.-": {"cmm3:waffle_drop": (107, 24)},
             }
             if PDK == "sky130A"
@@ -182,11 +185,19 @@ class RulesTest(unittest.TestCase):
     def test_entries_and_unread_list(self) -> None:
         data = coverage.ledger(PDK)
         ledger.validate_entries(data, configuration(PDK), coverage.unread(PDK))
-        self.assertEqual(len(data.rules), 601 if PDK == "sky130A" else 1175)
-        self.assertEqual(len(coverage.unread(PDK).keys), 272 if PDK == "sky130A" else 0)
+        self.assertEqual(
+            sum(
+                rule.source.file.startswith("docs/rules/periphery/")
+                for rule in data.rules
+            )
+            if PDK == "sky130A"
+            else len(data.rules),
+            601 if PDK == "sky130A" else 1175,
+        )
+        self.assertEqual(len(coverage.unread(PDK).keys), 0)
         self.assertEqual(
             sum(rule.reading.followed_up for rule in data.rules),
-            159 if PDK == "sky130A" else len(data.rules),
+            len(data.rules),
         )
         bugs = text_format.Parse(
             locate("_main/ic/drc/upstream_bugs.txtpb").read_text(),
@@ -357,6 +368,53 @@ class RulesTest(unittest.TestCase):
             39,
         )
 
+    @unittest.skipUnless(PDK == "sky130A", "SKY source inventory")
+    def test_additional_source_inventory(self) -> None:
+        """Check the ledger's own names; this cannot detect manual drift.
+
+        Comparison with the pinned errors.csv and prose files comes later,
+        when their sources are pinned as Bazel repositories.
+        """
+        data = coverage.ledger(PDK)
+        splits = [
+            rule for rule in data.rules if rule.source.file == "docs/rules/errors.csv"
+        ]
+        names = sorted(rule.id for rule in splits)
+        # Snapshot of names transcribed from revision 7198cf64, before spelling
+        # normalization. This test does not load that manual revision.
+        self.assertEqual(len(names), 266)
+        self.assertEqual(
+            hashlib.sha256("\n".join(names).encode()).hexdigest(),
+            "e53beae5afa0904031beac4ef2fca52c7a0b8ec88ec41ea20f154fdd9509f5df",
+        )
+        self.assertEqual(sum(not rule.id for rule in data.rules), 482)
+        keys = {rule.key for rule in data.rules}
+        for rule in splits:
+            if rule.interpretation.startswith("Form of ledger entry "):
+                target = rule.interpretation.removeprefix("Form of ledger entry ")
+                self.assertIn(target.split(" (", 1)[0], keys)
+            self.assertTrue(rule.source.place.startswith("CSV records "))
+        by_id = {rule.id: rule for rule in data.rules if rule.id}
+        for rule_id, output in (("nsm.1", "nsm.2"), ("nsm.2", "nsm.1")):
+            self.assertEqual(
+                [o.name for d in by_id[rule_id].decks for o in d.outputs], [output]
+            )
+        for rule_id in ("metblk.1", "metblk.7", "chipint.1", "chipint.2"):
+            self.assertEqual(by_id[rule_id].coverage, pb.none)
+            self.assertEqual(by_id[rule_id].cases[0].reason, pb.UncheckedCase.not_coded)
+        aspect = next(rule for rule in data.rules if "MiM_AR" in rule.words)
+        self.assertEqual(aspect.coverage, pb.partial)
+        self.assertEqual(aspect.cases[0].reason, pb.UncheckedCase.not_coded)
+        poly_spacing = next(rule for rule in data.rules if "POLYRSPC" in rule.words)
+        self.assertEqual(poly_spacing.coverage, pb.full)
+        for rule in data.rules:
+            if rule.source.file.startswith("docs/rules/antenna/table-"):
+                # A declared antenna parameter does not prove the EGAR equation
+                # or a check of poly on the gate's own plane.
+                self.assertNotEqual(rule.coverage, pb.full)
+                if "Poly (poly perimeter" in rule.words:
+                    self.assertEqual(rule.coverage, pb.none)
+
     def test_deck_hashes_configuration_and_outputs(self) -> None:
         data, config = coverage.ledger(PDK), configuration(PDK)
         resources = Resources.for_pdk(PDK)
@@ -431,7 +489,7 @@ class RulesTest(unittest.TestCase):
             if candidate is not None:
                 candidate.outputs[0].name = "nonexistent_rule_output"
                 with self.assertRaisesRegex(
-                    ValueError, "absent category|inactive message"
+                    ValueError, "absent category|inactive message|absent output"
                 ):
                     ledger.validate_outputs(
                         changed,
@@ -488,11 +546,11 @@ class RulesTest(unittest.TestCase):
             ledger.validate_entries(data, config, pending)
         rule.needs.ClearField("layers")
         rule.needs.none_required_because = "   "
-        with self.assertRaisesRegex(ValueError, "needs must name features"):
+        with self.assertRaisesRegex(ValueError, "leading or trailing whitespace"):
             ledger.validate_entries(data, config, pending)
         rule.needs.Clear()
         rule.needs.areas.append(" ")
-        with self.assertRaisesRegex(ValueError, "empty feature name"):
+        with self.assertRaisesRegex(ValueError, "leading or trailing whitespace"):
             ledger.validate_entries(data, config, pending)
         rule.needs.Clear()
         rule.needs.device_classes.append("")
@@ -511,6 +569,44 @@ class RulesTest(unittest.TestCase):
                 ValueError, "unread list and unset coverage differ"
             ):
                 ledger.validate_entries(data, config, pending)
+
+    def test_padded_strings_fail(self) -> None:
+        original, config, pending = (
+            coverage.ledger(PDK),
+            configuration(PDK),
+            coverage.unread(PDK),
+        )
+        for whitespace in (" ", "\t", "\n", "\u00a0"):
+            for trailing in (False, True):
+                padded = "value" + whitespace if trailing else whitespace + "value"
+                for location in (
+                    "manual",
+                    "rules[0].interpretation",
+                    "rules[0].source.place",
+                    "rules[0].needs.areas[0]",
+                    "decks[0].files[0].path",
+                ):
+                    with self.subTest(
+                        whitespace=repr(whitespace), trailing=trailing, field=location
+                    ):
+                        data = pb.RuleLedger()
+                        data.CopyFrom(original)
+                        if location == "manual":
+                            data.manual = padded
+                        elif location.endswith("interpretation"):
+                            data.rules[0].interpretation = padded
+                        elif location.endswith("source.place"):
+                            data.rules[0].source.place = padded
+                        elif location.endswith("areas[0]"):
+                            data.rules[0].needs.ClearField("areas")
+                            data.rules[0].needs.areas.append(padded)
+                        else:
+                            data.decks[0].files[0].path = padded
+                        with self.assertRaisesRegex(
+                            ValueError, "leading or trailing whitespace"
+                        ) as raised:
+                            ledger.validate_entries(data, config, pending)
+                        self.assertIn(location, str(raised.exception))
 
     def test_coverage_document(self) -> None:
         self.assertEqual(

@@ -1574,3 +1574,133 @@ bugs {
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a (width=3.000 um case in huge_cases)"
   status: not_reported
 }
+
+bugs {
+  id: "sky-klayout-dnwell-vhvi"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "dnwell.3"
+  rule_text: "Min spacing between deep nwells. Rule exempt inside UHVI."
+  finding: "DNWELL spacing excludes VHVI as well as UHVI, whereas the manual exempts only UHVI. Spacings below 6.3 um inside VHVI escape the raw-layer check."
+  code_location: "306-310: dnwell.not(uhvi.or(vhvi)).space(6.3)"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "dnwell.2"
+}
+bugs {
+  id: "sky-klayout-hvnwell-marker-union"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "hvnwell.9"
+  rule_text: "(Nwell overlapping hvi) must be enclosed by hvi"
+  finding: "hvmarker is HVI OR RDL OR UHVI OR VHVI. RDL or another marker can cover the part of an HVI-interacting NWELL that lies outside HVI, so the output is not the stated HVI enclosure test."
+  code_location: "328-332: hvmarker and nwell.9"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "nwell.9"
+}
+bugs {
+  id: "sky-klayout-nsm-names"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "nsm.1; nsm.2"
+  rule_text: "Min. width of nsm Min. spacing of nsm to nsm"
+  finding: "The nsm.1 output checks 4 um spacing (manual nsm.2); nsm.2 checks 3 um width (manual nsm.1). The geometric figures are correct but the rule names are transposed."
+  code_location: "797-798: nsm.space and nsm.width"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "nsm.1"
+  deck_outputs: "nsm.2"
+}
+bugs {
+  id: "sky-magic-varactor-hvt-scope"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "varac.5; varac.7"
+  rule_text: "Min enclosure of poly overlapping Var_channel by nwell Nwell overlapping Var_channel must not overlap P+ diff"
+  finding: "The var_poly_no_nwell and pdiff_in_varactor_well temporary layers start from varactor,mvvaractor and omit the distinct varactorhvt tile. The HVT-varactor cases of the nwell/poly surround and P-diffusion exclusion rules are not reached."
+  code_location: "1506-1509 and 1726-1728: CIF DRC temporary layers"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "N-well overlap of varactor poly < 0.15um (varac.5)"
+  deck_outputs: "Varactor N-well must not contain P+ diffusion (varac.7)"
+}
+bugs {
+  id: "sky-magic-photo-width-maximum"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "photo.2"
+  rule_text: "Min/Max width of photoDiode"
+  finding: "The manual requires both minimum and maximum photodiode width of 3 um. The deck has only width photo 3000; it never limits maximum width."
+  code_location: "4186: width photo 3000"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "Photodiode width < %d (photo.2)"
+}
+bugs {
+  id: "sky-magic-tunm-core-boundary"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "tunm.8"
+  rule_text: "tunm must be enclosed by :drc_tag:`areaid.ce`"
+  finding: "The message cites the TUNM-in-areaid.ce rule, but bbox_missing subtracts a cell abutment boundary from nsonos. It does not test containment of raw TUNM in areaid.ce."
+  code_location: "1501-1503 and 4862-4863: bbox_missing"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "SONOS transistor must be in cell with abutment box (tunm.8)"
+}
+bugs {
+  id: "sky-magic-hvdifftap15b-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "hvdifftap.15b"
+  rule_text: "Min space of n+diff to non-abutting p+tap inside Hvi"
+  finding: "The 0.37 um spacing operation compares MV N-diffusion types to MV P-tap, as the manual requires. Its message instead says P-diffusion to N-tap."
+  code_location: "4236-4238: spacing of MV N-active to MV P-tap"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MV P-Diffusion to MV N-tap spacing < %d (diff/tap.15b)"
+}
+bugs {
+  id: "sky-magic-poly-antenna-plane"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "antenna.rst: Poly EGAR"
+  rule_text: "Poly perimeter area divided by electrically connected gate area must not exceed MAX_EGAR=50."
+  finding: "The extraction style declares a poly antenna ratio of 50, but poly and transistor gates occupy the active plane. The checker starts above the transistor plane, so no poly-plane ratio is evaluated or reported. The published Poly perimeter-area requirement is not implemented."
+  code_location: "5077: antenna poly; checker plane order above active"
+  confidence: confirmed_by_source
+  status: not_reported
+}
