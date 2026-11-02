@@ -115,10 +115,13 @@ highest:
 
 The extracted bandwidth and recovery minima occur at sf, 125 °C, and
 0.9 supply. Systematic offset, DC and transient bias compliance, and MOS
-gradients also pass. DRC, LVS, electrical symmetry and matching pass, and
-the layout golden covers the selected cell. The loads' current density is
-the resistor current check's ("Resistor current"); the resistors'
-matching, which the framework doesn't check yet, is below.
+gradients also pass. DRC, LVS and electrical symmetry pass. Matching
+passes but for the input pair's non-minimum size: its L, 0.15 µm, is
+sky130A's least, and Ledare's rough estimate, by GF180MCU's MP.9, asks
+twice it; the block lists it. The layout golden covers the selected cell.
+The loads' current density is the resistor current check's ("Resistor
+current"); the resistors' matching, which the framework doesn't check yet,
+is below.
 
 After layout, the symmetry test (`:resistor_preamp_sky130A_symmetry`)
 compares the pairs' parasitics, and the input pair's members by the
@@ -217,13 +220,14 @@ four `m2` tracks, as the rows engine crossed them and the preamplifier
 crosses its own, the outputs above the inputs. So no metal of a net that isn't the quad's own
 stands over it, which the picture states (`clear("quad1", "mid",
 "quad2")`) and `finish` checks in the drawn cell, and the input pair
-meets its precise matching ("Matching"); only `vss`'s and the tail's
-columns stand over it. An input's column stands between the two outputs'
-columns on each side, and the tail's track between their tracks, as the
-outputs' coupling to each other counts twice in their difference: drawn
-side by side, they coupled 3.51 fF to each other, against 1.65 fF then and
-2.36 fF in the rows engine's layout, and the bandwidth after layout was
-775.4 MHz rather than 792.1 MHz.
+meets its precise matching ("Matching") but the non-minimum size of
+Ledare's rough estimate, which the block lists; only `vss`'s and the
+tail's columns stand over it. An input's column stands between the two
+outputs' columns on each side, and the tail's track between their tracks,
+as the outputs' coupling to each other counts twice in their difference:
+drawn side by side, they coupled 3.51 fF to each other, against 1.65 fF
+then and 2.36 fF in the rows engine's layout, and the bandwidth after
+layout was 775.4 MHz rather than 792.1 MHz.
 
 Each of the loads' terminals is left on `m2` by two vias that land on
 it, a cut of `via1` each, one each side of its label, so that each cut

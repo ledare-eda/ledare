@@ -86,9 +86,8 @@ from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
 from ic.ledare.layout.signoff import report as signoff_report
 from ic.ledare.layout.signoff.pool import Given, Simulations
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import estimates_pb2, mismatch_estimates
+from ic.ledare.pdk import estimate_part_pb2, estimated_figure_pb2, mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, preparation, runner, spec_report_pb2
@@ -268,7 +267,9 @@ class Block:
 
 
 def taken(
-    block: Block, sweep: sweep_pb2.Sweep, estimated: Sequence[estimates_pb2.PdkEstimate]
+    block: Block,
+    sweep: sweep_pb2.Sweep,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
 ) -> tuple[frozenset[str], dict[str, float]]:
     """What the variants of `sweep` take of `estimated`, Ledare's estimates
     of a mismatch on its PDK: those that they decline, and their own
@@ -536,12 +537,10 @@ def _check_variant(
     # that a variant places all count, and a variant that places a child at
     # other sizes, which no test of its own checks, is reported, not refused
     # (its instances in `undeclared`, above).
+    sizes, sized_by = matching.checked_sizes(pdk)
     report.matching.CopyFrom(
         matching.report(
-            cell,
-            schematic.package,
-            pdk.name,
-            sizes=matching.Sizes.of(pdk, signoff_lib.load(pdk).matching.sizes),
+            cell, schematic.package, pdk.name, sizes=sizes, estimated=sized_by
         )
     )
     with pool() as simulations:
@@ -755,7 +754,8 @@ def circuit_signoff(
     unchecked. What keeps it from measuring at all is an error of its own,
     not the variant's, as `signoff`'s is."""
     try:
-        answers = signoff_lib.load(pdk)
+        filled = signoff_main.checked_answers(pdk)
+        answers = filled.answers
         found = signoff_report.report(package.top, pdk.name, answers)
         try:
             found.findings.extend(well_bias.findings(package, answers.well_bias))
@@ -764,6 +764,9 @@ def circuit_signoff(
         else:
             if answers.well_bias.WhichOneof("answer") == "limits":
                 found.checked.append(well_bias.HAZARD)
+                signoff_main.record_estimated(
+                    found, filled, {well_bias.HAZARD: well_bias.held(package)}
+                )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return report_pb2.SignoffReport(
             cell=package.top,
@@ -1287,6 +1290,7 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
         for spec_report in (variant.schematic, variant.extracted)
         for sentence in describe_chosen(spec_report, swept=swept)
     )
+    estimated = estimated_columns(report)
     instances = (
         [
             "",
@@ -1308,9 +1312,49 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
             legend,
             *(line for found in capped for line in ("", found)),
             *(line for found in chosen for line in ("", found)),
+            *(line for found in estimated for line in ("", found)),
             *instances,
         ]
     )
+
+
+# The columns that count shortfalls of checks that hold Ledare's estimates
+# of a check's figure, by the field of a variant's record whose report
+# names them (`estimated`).
+_ESTIMATED_COLUMNS = (
+    ("matching", "match"),
+    ("signoff", "signoff"),
+    ("voltages", "volts"),
+)
+
+
+def estimated_columns(report: sweep_pb2.SweepReport) -> list[str]:
+    """What the variants' check columns rest on that the PDK doesn't
+    publish, a sentence each, once: each of Ledare's estimates of a check's
+    figure that a variant's check held an item to, as its report names it,
+    with the columns that count against it, "The `signoff` column counts
+    shortfalls against Ledare's rough estimate of the well bias (another
+    PDK's rule: GF180MCU's LU.9 and LU.10), as SkyWater's latch-up rules are
+    under NDA", so that a reader of a column knows what it rests on, as a
+    sweep file can't decline or override one."""
+    found: dict[str, tuple[estimated_figure_pb2.EstimatedFigure, list[str]]] = {}
+    for variant in report.variants:
+        for name, column in _ESTIMATED_COLUMNS:
+            if not variant.HasField(name):
+                continue
+            for held in getattr(variant, name).estimated:
+                if not held.held:
+                    continue
+                columns = found.setdefault(held.estimate, (held, []))[1]
+                if column not in columns:
+                    columns.append(column)
+    return [
+        f"The {' and '.join(f'`{c}`' for c in columns)} "
+        f"column{'s count' if len(columns) > 1 else ' counts'} shortfalls against "
+        f"{held.firmness} of the {held.phrase} ({held.basis}: {held.source}), as "
+        f"{held.missing}."
+        for held, columns in found.values()
+    ]
 
 
 # Memory, in GB, of a variant's worker process (with the layout libraries)

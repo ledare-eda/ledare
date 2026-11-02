@@ -121,6 +121,11 @@ _LOW_OFFSET_PARAMETERS_FILES = {
     "sky130A": "parameters/ota_low_offset/sky130A.txtpb",
 }
 
+# Why the low-offset OTA's regions' tap contacts fall short of Ledare's
+# rough estimate on sky130A: its wide, long devices' channels outgrow its
+# tap rows' contacts.
+_LOW_OFFSET_TAPS = "%s taps hold 747 contacts of 21.59 um^2 against %s um^2 of channels, " + "%s %%, against the more than 3 %% of Ledare's rough estimate, GF180MCU's LU.7, a guideline, as SkyWater's latch-up rules are under NDA; listed as estimates' step 3 measured it, which changes no design: %s more contacts of sky130A's 0.17 um would reach it, a follow-up (proposals/estimates.md, step 3)"
+
 # The same OTA, sized for a low offset from mismatch: its own spec,
 # parameters, requirements and layout (the input pair and the load as
 # cross-coupled quads), with the base's schematic and bench.
@@ -139,10 +144,26 @@ ledare_block(
                 "M3/M4: dummies": {"why": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
             },
         },
-        "sky130A": {"matching": {
-            "M1/M2: dummies": {"why": _PAIR_DUMMIES},
-            "M3/M4: dummies": {"why": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3848 rather than 3424 um^2, as the load's rows set its width, 43 % of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
-        }},
+        "sky130A": {
+            "matching": {
+                "M1/M2: dummies": {"why": _PAIR_DUMMIES},
+                "M3/M4: dummies": {"why": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3848 rather than 3424 um^2, as the load's rows set its width, 43 % of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
+            },
+            # Each region's tap contacts against Ledare's rough estimate,
+            # GF180MCU's LU.7 (ic/ledare/pdk/sky130A_estimates.txtpb), with
+            # the worst ratio of the figure to its value, rounded up to a
+            # hundredth.
+            "tap_contacts": {
+                "n-well of M3": {
+                    "at_most": 1.39,
+                    "why": _LOW_OFFSET_TAPS % ("the n-well's", "1000", "2.16", "292"),
+                },
+                "substrate": {
+                    "at_most": 1.36,
+                    "why": _LOW_OFFSET_TAPS % ("the substrate's", "972", "2.22", "262"),
+                },
+            },
+        },
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",

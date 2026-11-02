@@ -17,6 +17,9 @@ verdicts read the PDK's sign-off answers have a program of their own,
     answers_reading signoff --report=<rlocation>
         [--known=tap_distance|<device>|<at_most>|<why> ...]
         [--known=well_bias|<device>||<why> ...]
+        [--declined-estimate=<estimate>|<why> ...]
+        [--estimate-override=<pdk>|<estimate>|<why> ...]
+        [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
 `drc` reads the report of DRC (ic/ledare/layout/drc_check.py's
 `drc-report`), and each test judges its report by what the target lists,
@@ -32,7 +35,11 @@ judges the report of the sign-off checks' action
 hazard that they answer, by a device, "XC:M3" for one of the block placed
 as XC: `tap_distance` with the worst ratio to the PDK's figure that it
 accepts, `well_bias`, a rule that states none, without
-(`signoff_problems`). Each prints what its report says, and writes it as
+(`signoff_problems`), and what the target takes of Ledare's estimates
+that the checks held where the PDK gives no figure, which the report names
+(`SignoffReport.estimated`): a decline leaves its hazard unjudged, an
+override holds each of its items to the target's own figure, and either is
+refused where the check held nothing to the estimate (`as_taken`). Each prints what its report says, and writes it as
 textproto to Bazel's undeclared outputs, with KLayout's DRC report, and
 fails if the layout doesn't pass.
 
@@ -43,6 +50,7 @@ The tests name their files and get their arguments as reading.py's do
 from __future__ import annotations
 
 import argparse
+import math
 import shutil
 import sys
 from collections.abc import Collection, Mapping, Sequence
@@ -58,8 +66,8 @@ from ic.ledare.layout.report_files import (
     write_report,
 )
 from ic.ledare.layout.signoff import catalogue, report_pb2
+from ic.ledare.pdk import estimated_figure_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk import signoff as signoff_lib
 
 
@@ -410,6 +418,58 @@ def signoff_problems(
     return problems
 
 
+def as_taken(report: report_pb2.SignoffReport, taken: listing.Taken) -> list[str]:
+    """`report` as the target takes Ledare's estimates that its checks held,
+    `taken`, and what is wrong with what it takes: a hazard whose estimate
+    it declines has its findings dropped, as nothing judges them; one whose
+    estimate it gives its own figure for has each finding held to that
+    figure, its ratio to it, as the action held it to the estimate's; and a
+    decline or an override is refused where the check held nothing to the
+    estimate, where it gives the estimate's own figure, or where no check of
+    the report held the estimate at all."""
+    held = {e.estimate: e.held for e in report.estimated}
+    problems = listing.stale(taken, held, "sign-off", report.pdk)
+    kept = []
+    for finding in report.findings:
+        if finding.estimate in taken.declined:
+            continue
+        figure = taken.figures.get(finding.estimate, {}).get("")
+        if figure is not None:
+            if math.isclose(figure, finding.limit, rel_tol=1e-9):
+                problems.append(
+                    f"the target gives {finding.estimate}'s own figure, {figure:g} "
+                    f"{finding.unit}, on {report.pdk}: a block overrides an estimate "
+                    "with a figure of its own, or takes it"
+                )
+            finding.limit = figure
+            if finding.at_least:
+                finding.ratio = figure / finding.value if finding.value else math.inf
+            else:
+                finding.ratio = finding.value / figure
+        kept.append(finding)
+    del report.findings[:]
+    report.findings.extend(kept)
+    return list(dict.fromkeys(problems))
+
+
+def _estimated(
+    found: estimated_figure_pb2.EstimatedFigure, taken: listing.Taken, unit: str
+) -> str:
+    """A figure that the check held by Ledare's estimate, for people, with
+    what the target takes of it, its own figure in `unit`."""
+    text = (
+        f"  {found.hazard}: against {found.firmness} ({found.basis}: "
+        f"{found.source}), as {found.missing}; {found.held} held"
+    )
+    if found.estimate in taken.declined:
+        text += f"; declined: {taken.declined[found.estimate]}"
+    elif found.estimate in taken.overridden:
+        figure = taken.figures.get(found.estimate, {}).get("")
+        own = f"{figure:g} {unit}".strip() if figure is not None else "none"
+        text += f"; its own figure, {own}: {taken.overridden[found.estimate]}"
+    return text
+
+
 def _source(source: str, guideline: bool) -> str:
     """The line under a hazard's finding that names its figure's source."""
     return f"    ({source}{', a guideline' if guideline else ''})"
@@ -419,12 +479,15 @@ def signoff_summary(
     report: report_pb2.SignoffReport,
     known: Mapping[str, Mapping[str, listing.Entry]],
     answers: signoff_pb2.Signoff,
+    declined: Collection[str] = (),
 ) -> str:
     """What the sign-off report says: by hazard, in the catalogue's order,
     each finding, with what the target lists of it, or, of a check that ran
     and found nothing, that none falls short, with the source of its answer
-    in `answers`, the report's PDK's whole catalogue (`signoff.load`); then
-    each hazard that the PDK answers as unchecked, with its reason."""
+    in `answers`, the report's PDK's whole catalogue (`signoff.load`), or,
+    of a hazard of `declined`, whose estimate the target declines, that it
+    is; then each hazard that the PDK answers as unchecked, with its
+    reason."""
     lines = [f"Sign-off of {report.cell} on {report.pdk}:"]
     for error in report.errors:
         lines.append(f"  {error.hazard}: couldn't measure the cell: {error.reason}")
@@ -442,7 +505,11 @@ def signoff_summary(
             if f.source:
                 lines.append(_source(f.source, f.guideline))
         if not found and hazard in report.checked:
-            lines.append(f"  {hazard}: none falls short")
+            lines.append(
+                f"  {hazard}: declined"
+                if hazard in declined
+                else f"  {hazard}: none falls short"
+            )
             if answer is not None and answer.source:
                 lines.append(_source(answer.source, answer.guideline))
     for u in report.unchecked:
@@ -457,6 +524,9 @@ def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
     descriptor's and its sign-off file's, which it loads itself
     (`signoff.load`)."""
     report = read_report(report_pb2.SignoffReport, args.report)
+    taken = listing.taken(
+        args.declined_estimate, args.estimate_override, args.estimate_figure, report.pdk
+    )
     answers = signoff_lib.load(pdk_lib.load(report.pdk))
     known = {
         hazard: items
@@ -466,8 +536,13 @@ def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
         if items
     }
     write_report(report, outputs / "signoff_report.txtpb")
-    print(signoff_summary(report, known, answers))
-    problems = signoff_problems(report, known)
+    units = {f.estimate: f.unit for f in report.findings if f.estimate}
+    taking = as_taken(report, taken)
+    declined = {e.hazard for e in report.estimated if e.estimate in taken.declined}
+    print(signoff_summary(report, known, answers, declined))
+    for found in report.estimated:
+        print(_estimated(found, taken, units.get(found.estimate, "")))
+    problems = taking + signoff_problems(report, known)
     if problems:
         print("\nThe sign-off check fails:")
         for problem in problems:
@@ -502,6 +577,21 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help="<hazard>|<item>|<at_most>|<why>: tap_distance|<device>|<at_most>|<why> "
         "or well_bias|<device>||<why>",
+    )
+    signoff.add_argument(
+        "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
+    )
+    signoff.add_argument(
+        "--estimate-override",
+        action="append",
+        default=[],
+        help="<pdk>|<estimate>|<why>",
+    )
+    signoff.add_argument(
+        "--estimate-figure",
+        action="append",
+        default=[],
+        help="<pdk>|<estimate>|<figure>|<value>",
     )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)

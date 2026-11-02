@@ -82,6 +82,11 @@ _UNCHECKED = {"drops": _CLOCKED}
 # layout (proposals/done/signoff.md, step 8b-4).
 _MP9 = "the comparator's decisions, energy and area: the pair 0.5 um long and the latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept it resolved no decision in the bench's threshold scan, and with W/L kept its energy (1.94 against 1.89 pJ) and area (323 against 321 um^2) exceeded their budgets, its decision taking 905 ps rather than 526, within its 1.5 ns, before layout (proposals/done/signoff.md, step 8b-4)"
 
+# The latch's length against Ledare's rough estimate of matched sizes on
+# sky130A, GF180MCU's MP.9 (ic/ledare/pdk/sky130A_estimates.txtpb), which
+# the pair, 0.30 um, meets.
+_MP9_ESTIMATED = "the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the latch is a follow-up, which on gf180mcuD failed its decisions, energy and area (proposals/estimates.md, step 3)"
+
 # The matched groups' shortfalls, alike in both pictures, the three levels'
 # and the four tracks' (strongarm_four_tracks): below the crossing the two
 # pictures are the same. See README.md, "Matching".
@@ -108,8 +113,10 @@ _MATCHING = {
         "M3/M4: current direction": {"why": _MIRRORED},
         "M3/M4: dummies": {"why": _NMOS_LATCH_DUMMIES},
         "M3/M4: interdigitation": {"why": _APART},
+        "M3/M4: non-minimum size": {"why": _MP9_ESTIMATED},
         "M5/M6: current direction": {"why": _MIRRORED},
         "M5/M6: interdigitation": {"why": _APART},
+        "M5/M6: non-minimum size": {"why": _MP9_ESTIMATED},
     },
 }
 

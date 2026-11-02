@@ -201,8 +201,9 @@ A sweep file is a textproto of `ledare.Sweep`
   measures the layout (`Spec.layout_size`) still draws it, so its area
   limit is checked. Of the sign-off checks, it runs those that need no
   layout: in `signoff` the well bias, which reads the circuit (on sky130A,
-  which answers it unchecked, `signoff` is always `-`), and in `volts` all
-  but the high-voltage wells, which read the drawn marker. So a screening
+  which answers it unchecked, `signoff` counts shortfalls against Ledare's
+  rough estimate of it, which the legend names), and in `volts` all but
+  the high-voltage wells, which read the drawn marker. So a screening
   sweep of sizes and bias meets the voltage figures before any layout, but
   it simulates for them what `em` would, the DC states and activities at
   every MOSFET corner with every passive corner and each supply of the
@@ -226,7 +227,13 @@ A sweep file is a textproto of `ledare.Sweep`
   every result, and whose call it is; a variant that you adopt meets the
   block's own in its tests. An estimate that the PDK doesn't have, one
   both declined and overridden, and a figure that isn't above 0 or is the
-  estimate's own are the sweep's errors.
+  estimate's own are the sweep's errors. These are the estimates of a
+  model's data. One of a check's figure, as sky130A's well bias, a
+  sweep's checks hold as the block's actions do, against the estimate,
+  whatever the block or the file declines or overrides of it, and the
+  legend names each that a column counts against: "The `signoff` column
+  counts shortfalls against Ledare's rough estimate of the well bias
+  (...)". A sweep file can't decline or override one yet.
 
 A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
 axes:

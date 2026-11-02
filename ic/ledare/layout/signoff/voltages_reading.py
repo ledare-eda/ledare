@@ -22,7 +22,7 @@ import math
 from collections.abc import Mapping, Sequence
 
 from ic.ledare import listing
-from ic.ledare.layout.signoff import pool_reading, voltages_report_pb2
+from ic.ledare.layout.signoff import holding, pool_reading, voltages_report_pb2
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
@@ -96,6 +96,76 @@ def judged(
 # well, or any other quantity, a node kicked past a rail, as
 # ic/blocks/voltages.bzl gives their reasons.
 CAUSES = ("forward bias", "overshoot")
+
+
+def figure_of(finding: voltages_report_pb2.VoltageFinding) -> str:
+    """The key of the figure that holds `finding` within its estimate, as an
+    override names it: its class and polarity, "core: pmos", or a passive's
+    class, "poly_high"."""
+    if finding.kind in ("nmos", "pmos"):
+        return f"{finding.device_class}: {finding.kind}"
+    return finding.device_class
+
+
+def declined(firmness: str, why: str) -> str:
+    """What a finding whose estimate the target declines says of it, in the
+    words of how far to trust the estimate, as its report gives them:
+    "Ledare's rough estimate declined, as its BUILD.bazel lists: ..."."""
+    return f"{firmness[:1].upper()}{firmness[1:]} declined, as its BUILD.bazel lists: {why}"
+
+
+def as_taken(
+    report: voltages_report_pb2.VoltagesReport, taken: listing.Taken
+) -> list[str]:
+    """`report` as the target takes Ledare's estimates that held its devices
+    (`VoltagesReport.estimated`), `taken`, and what is wrong with what it
+    takes: an item whose estimate it declines is unchecked, with its
+    reason; one whose estimate's figure it gives its own figure for is held
+    to that figure, as the action held it to the estimate's, by its value
+    beyond its tolerance (`beyond_v`); and a decline or an override is
+    refused where the check held nothing to the estimate, where it gives
+    the estimate's own figure, or a figure that held no item."""
+    held: dict[str, int] = {}
+    firmness: dict[str, str] = {}
+    for found in report.estimated:
+        held[found.estimate] = held.get(found.estimate, 0) + found.held
+        firmness[found.estimate] = found.firmness
+    problems = listing.stale(taken, held, CHECK, report.pdk)
+    figures = {(e.estimate, e.figure) for e in report.estimated if e.held}
+    for name, given in sorted(taken.figures.items()):
+        for figure in sorted(given):
+            if name in held and (name, figure) not in figures:
+                problems.append(
+                    f"the target gives its own figure of {name}'s {figure!r} on "
+                    f"{report.pdk}, which held no item: remove it"
+                )
+    for finding in [*report.terminals, *report.transients]:
+        if not finding.estimate:
+            continue
+        if finding.estimate in taken.declined:
+            finding.unchecked = declined(
+                firmness.get(finding.estimate, "Ledare's estimate"),
+                taken.declined[finding.estimate],
+            )
+            finding.limit_v = finding.ratio = 0.0
+            finding.over = False
+            continue
+        figure = taken.figures.get(finding.estimate, {}).get(figure_of(finding))
+        if figure is None:
+            continue
+        if math.isclose(figure, finding.limit_v, rel_tol=1e-9):
+            problems.append(
+                f"the target gives {finding.estimate}'s own figure of "
+                f"{figure_of(finding)!r}, {_volts(figure)}, on {report.pdk}: a "
+                "block overrides an estimate with a figure of its own, or takes it"
+            )
+        holds = holding.held(finding.volts, figure, finding.beyond_v)
+        finding.limit_v, finding.ratio, finding.over = (
+            holds.limit,
+            holds.ratio,
+            holds.over,
+        )
+    return list(dict.fromkeys(problems))
 
 
 def cause(finding: voltages_report_pb2.VoltageFinding) -> str:

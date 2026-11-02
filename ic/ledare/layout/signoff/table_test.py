@@ -14,7 +14,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ic.ledare import units_pb2
+from ic.ledare import listing, units_pb2
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
@@ -23,7 +23,18 @@ from ic.ledare.layout.signoff import (
     table,
     voltages_report_pb2,
 )
-from ic.ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2, signoff_pb2
+from ic.ledare.pdk import (
+    check_estimates,
+    estimated_figure_pb2,
+    estimates,
+    estimates_pb2,
+    high_voltage_well_rule_pb2,
+    matching_estimates_listing,
+    pdk_pb2,
+    signoff_estimates_listing,
+    signoff_pb2,
+    voltages_estimates_listing,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec import measurement_pb2, spec_report_pb2
@@ -260,6 +271,93 @@ def _reports() -> table.Reports:
         spec=[_spec(spec_report_pb2.SpecReport.SCHEMATIC)],
         postlayout=[_spec(spec_report_pb2.SpecReport.EXTRACTED)],
     )
+
+
+def _words(name: str, held: int) -> list[estimated_figure_pb2.EstimatedFigure]:
+    """What a report says of sky130A's estimate `name` that its check held,
+    a figure each, with how many items: its words, from its library."""
+    pdk = pdk_lib.load("sky130A")
+    listed = estimates.listed(
+        {
+            **matching_estimates_listing.ESTIMATES,
+            **signoff_estimates_listing.ESTIMATES,
+            **voltages_estimates_listing.ESTIMATES,
+        }
+    )
+    (estimate,) = estimates.load(pdk, [name], listed, estimates_pb2.PdkEstimate)
+    filled = check_estimates.filled(signoff_lib.load(pdk), [estimate])
+    return [fill.words(held) for fill in filled.fills]
+
+
+def _estimated_reports() -> table.Reports:
+    """The toy block's reports on sky130A as its checks write them where
+    Ledare's estimates fill what sky130A leaves out: its bodies on its
+    rails, its regions' tap contacts and its NMOS's |V_GB| against them,
+    all within."""
+    reports = _reports()
+    signoff = reports.signoff
+    assert signoff is not None
+    signoff.findings.extend(
+        report_pb2.SignoffFinding(
+            hazard="tap_contacts",
+            item=item,
+            value=value,
+            limit=3,
+            ratio=3 / value,
+            unit="%",
+            at_least=True,
+            source="GF180MCU design manual, 14.3.1 (LU.7)",
+            guideline=True,
+            estimate="estimated_tap_contacts",
+        )
+        for item, value in (("n-well of M2", 9.6), ("substrate", 19.3))
+    )
+    del signoff.checked[:]
+    signoff.checked.extend(
+        [
+            "tap_distance",
+            "well_bias",
+            "tap_contacts",
+            "contact_coverage",
+            "redundant_cuts",
+            "matched_cuts",
+        ]
+    )
+    signoff.estimated.extend(
+        _words("estimated_well_bias", 4) + _words("estimated_tap_contacts", 2)
+    )
+    voltages = reports.voltages
+    assert voltages is not None
+    (gate_body,) = [f for f in voltages.terminals if f.quantity == "V_GB"]
+    gate_body.ClearField("unchecked")
+    gate_body.device_class, gate_body.kind = "core", "nmos"
+    gate_body.limit_v, gate_body.ratio = 1.95, 1.4 / 1.95
+    gate_body.beyond_v = 1.4
+    gate_body.estimate = "estimated_gate_body_voltage"
+    voltages.estimated.extend(
+        e if e.figure == "core: nmos" else _held(e, 0)
+        for e in _words("estimated_gate_body_voltage", 1)
+    )
+    matching = reports.matching
+    assert matching is not None
+    matching.groups[0].rules.add(
+        rule="non-minimum size",
+        value=3.33,
+        limit=2,
+        passed=True,
+        estimate="estimated_matched_sizes",
+    )
+    matching.estimated.extend(_words("estimated_matched_sizes", 1))
+    return reports
+
+
+def _held(
+    found: estimated_figure_pb2.EstimatedFigure, held: int
+) -> estimated_figure_pb2.EstimatedFigure:
+    copy = estimated_figure_pb2.EstimatedFigure()
+    copy.CopyFrom(found)
+    copy.held = held
+    return copy
 
 
 def _results(
@@ -1426,10 +1524,283 @@ class ParseTest(unittest.TestCase):
                 table.parse(argv)
 
 
+class EstimatesTest(unittest.TestCase):
+    """The lines of checks that hold Ledare's estimates of what sky130A
+    leaves out, on the toy block's reports as its checks write them with
+    the estimates, against the catalogue that they fill (`answers_of`)."""
+
+    def _lines(
+        self,
+        declined: tuple[str, ...] = (),
+        overridden: tuple[str, ...] = (),
+        figures: tuple[str, ...] = (),
+        reports: table.Reports | None = None,
+    ) -> dict[str, table.Line]:
+        found = table.lines(
+            _BLOCK,
+            "sky130A",
+            table.answers_of(pdk_lib.load("sky130A")),
+            reports or _estimated_reports(),
+            table.Listed(
+                (),
+                (),
+                _UNFINISHING,
+                taken=listing.taken(declined, overridden, figures, "sky130A"),
+            ),
+            True,
+            True,
+        )
+        return {line.check: line for line in found}
+
+    def test_each_is_rated_against_ledares_estimate(self) -> None:
+        """A hazard that sky130A answers unchecked and Ledare estimates is
+        listed and rated by its check, against the estimate, which checked
+        it, with why the PDK has none; a figure of a line, in its part."""
+        found = self._lines()
+        self.assertEqual(
+            found["Well bias"],
+            table.Line(
+                "Well bias",
+                "Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 "
+                "and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, "
+                '"Latchup and soft design rules")',
+                "None falls short",
+                table.OK,
+                "against Ledare's rough estimate",
+            ),
+        )
+        self.assertEqual(
+            found["Tap contacts"].result, "Worst 3.2 of at least 3 %, `n-well of M2`"
+        )
+        self.assertEqual(
+            found["Tap contacts"].resting, "against Ledare's rough estimate"
+        )
+        self.assertEqual(
+            found["Voltages"].resting, "V_GB against Ledare's rough estimate"
+        )
+        self.assertNotIn("unchecked", found["Voltages"].result)
+        self.assertIn(
+            "; `V_GB` by Ledare's rough estimate, from another PDK's rule, GF180MCU's "
+            "gate maximum to any node, and IHP's VGB_MAX, as SkyWater's ranges give none",
+            found["Voltages"].by,
+        )
+        self.assertEqual(
+            found["Matching"].resting,
+            "non-minimum size against Ledare's rough estimate",
+        )
+        self.assertIn(
+            "Non-minimum size holds 2 times each class's least L and W, by Ledare's "
+            "rough estimate, from another PDK's rule, GF180MCU's MP.9",
+            found["Matching"].result,
+        )
+        self.assertEqual(
+            table.heading("sky130A", list(found.values())),
+            "## sky130A: 17 OK (4 against Ledare's estimates)",
+        )
+
+    def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:
+        """Declined, the line is Unchecked, with the block's reason, and
+        what checked it the estimate that it declines."""
+        found = self._lines(declined=("estimated_well_bias|a test's",))
+        self.assertEqual(
+            found["Well bias"],
+            table.Line(
+                "Well bias",
+                found["Well bias"].by,
+                "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+                table.UNCHECKED,
+            ),
+        )
+        self.assertTrue(
+            found["Well bias"].by.startswith("Ledare's rough estimate, from")
+        )
+        found = self._lines(declined=("estimated_gate_body_voltage|a test's",))
+        self.assertEqual(found["Voltages"].status, table.UNCHECKED)
+        self.assertIn(
+            "`V_GB` unchecked: Ledare's rough estimate declined, as its BUILD.bazel "
+            "lists: a test's",
+            found["Voltages"].result,
+        )
+
+    def test_an_overridden_estimate_is_the_blocks_own_figure(self) -> None:
+        """Overridden, the line is rated against the block's figure, which
+        it gives with the estimate's and the reason."""
+        found = self._lines(
+            overridden=("sky130A|estimated_tap_contacts|a test's",),
+            figures=("sky130A|estimated_tap_contacts||5",),
+        )
+        line = found["Tap contacts"]
+        self.assertEqual(
+            line.resting,
+            "against the block's own figure, in place of Ledare's estimate",
+        )
+        self.assertEqual(
+            line.result,
+            "Worst 1.9 of at least 5 %, `n-well of M2`. Its BUILD.bazel gives 5 % in "
+            "place of Ledare's rough estimate, 3 %: a test's",
+        )
+        self.assertTrue(line.by.startswith("The block's own figure, in place of"))
+        found = self._lines(
+            overridden=("sky130A|estimated_gate_body_voltage|a test's",),
+            figures=("sky130A|estimated_gate_body_voltage|core: nmos|1.2",),
+        )
+        self.assertEqual(found["Voltages"].status, table.NOT_OK)
+        self.assertIn("doesn't list", found["Voltages"].result)
+
+    def test_an_errored_check_names_its_estimate(self) -> None:
+        """A check that couldn't measure the cell fails its line, which
+        names the estimate that it would have held, not the source of the
+        estimate's basis."""
+        reports = _estimated_reports()
+        signoff = reports.signoff
+        assert signoff is not None
+        kept = [f for f in signoff.findings if f.hazard != "tap_contacts"]
+        del signoff.findings[:]
+        signoff.findings.extend(kept)
+        signoff.checked.remove("tap_contacts")
+        signoff.errors.add(hazard="tap_contacts", reason="a test's fingers")
+        for found in signoff.estimated:
+            if found.hazard == "tap_contacts":
+                found.held = 0
+        line = self._lines(reports=reports)["Tap contacts"]
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("a test's fingers", line.result)
+        self.assertTrue(line.by.startswith("Ledare's rough estimate, from"), line.by)
+
+    def test_a_decline_of_what_nothing_rests_on_fails(self) -> None:
+        """A decline of an estimate that the check held nothing to, or an
+        override of its own figure, fails the line."""
+        reports = _estimated_reports()
+        assert reports.signoff is not None
+        for found in reports.signoff.estimated:
+            if found.hazard == "well_bias":
+                found.held = 0
+        line = self._lines(declined=("estimated_well_bias|why",), reports=reports)[
+            "Well bias"
+        ]
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("held nothing in the block to it", line.result)
+        line = self._lines(
+            overridden=("sky130A|estimated_tap_contacts|why",),
+            figures=("sky130A|estimated_tap_contacts||3",),
+        )["Tap contacts"]
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("own figure, 3 %", line.result)
+
+
+class TwoPdksTest(unittest.TestCase):
+    """A block on both PDKs that declines sky130A's estimates, whose
+    declines hold on each PDK that has the estimate: they reach none of
+    gf180mcuD's lines, which its own figures and rules hold."""
+
+    def test_a_decline_of_another_pdks_estimate_reaches_no_line(self) -> None:
+        gf180 = pdk_lib.load("gf180mcuD")
+        answers = table.answers_of(gf180)
+        declined = tuple(
+            f"{name}|a test's"
+            for name in (
+                "estimated_gate_body_voltage",
+                "estimated_matched_sizes",
+                "estimated_tap_contacts",
+                "estimated_well_bias",
+            )
+        )
+        listed = table.Listed(
+            (),
+            (),
+            _UNFINISHING,
+            taken=listing.taken(declined, (), (), "sky130A"),
+        )
+        signoff = report_pb2.SignoffReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            checked=["well_bias", "tap_contacts"],
+            findings=[
+                report_pb2.SignoffFinding(
+                    hazard="tap_contacts",
+                    item="substrate",
+                    value=9.6,
+                    limit=3,
+                    ratio=3 / 9.6,
+                    unit="%",
+                    at_least=True,
+                    source="GF180MCU design manual, 14.3.1 (LU.7)",
+                )
+            ],
+        )
+        for hazard in ("well_bias", "tap_contacts"):
+            with self.subTest(hazard=hazard):
+                line = table.signoff_line(
+                    hazard, getattr(answers, hazard), signoff, listed
+                )
+                self.assertEqual((line.status, line.resting), (table.OK, ""), line)
+        reports = _reports()
+        assert reports.voltages is not None and reports.matching is not None
+        reports.voltages.pdk = reports.matching.pdk = "gf180mcuD"
+        voltages = table.voltages_line(reports.voltages, _BLOCK, listed)
+        self.assertNotIn("Fails", voltages.result)
+        matching = table.matching_line(reports.matching, listed)
+        self.assertEqual(matching.status, table.OK, matching)
+
+    def test_a_not_ok_line_is_against_an_estimate_where_its_items_fall_short(
+        self,
+    ) -> None:
+        """A matching line Not OK for a rule of Ledare's own, the estimate's
+        groups meeting it, is rated plainly and says, in the size's own
+        sentence, which names the estimate, that they meet it; Not OK where
+        a group falls short of the estimate, against it."""
+        reports = _estimated_reports()
+        matching = reports.matching
+        assert matching is not None
+        (group,) = [g for g in matching.groups if g.name == "M1/M2"]
+        (dummies,) = [r for r in group.rules if r.rule == "dummies"]
+        dummies.passed = False
+        known = ("matching|M1/M2: dummies||a test's",)
+        found = table.lines(
+            _BLOCK,
+            "sky130A",
+            table.answers_of(pdk_lib.load("sky130A")),
+            reports,
+            table.Listed(known, (), _UNFINISHING),
+            True,
+            True,
+        )
+        line = {line.check: line for line in found}["Matching"]
+        self.assertEqual((line.status, line.resting), (table.NOT_OK, ""))
+        self.assertIn(
+            "by Ledare's rough estimate, from another PDK's rule, GF180MCU's "
+            "MP.9, as SkyWater publishes no matched-pair size guideline; every "
+            "group that it holds meets it",
+            line.result,
+        )
+        self.assertEqual(line.result.count("Ledare's rough estimate"), 1, line)
+        self.assertNotIn("Not OK (", table.heading("sky130A", found))
+        (size,) = [r for r in group.rules if r.rule == "non-minimum size"]
+        size.passed = False
+        known += ("matching|M1/M2: non-minimum size||a test's",)
+        found = table.lines(
+            _BLOCK,
+            "sky130A",
+            table.answers_of(pdk_lib.load("sky130A")),
+            reports,
+            table.Listed(known, (), _UNFINISHING),
+            True,
+            True,
+        )
+        line = {line.check: line for line in found}["Matching"]
+        self.assertEqual(
+            (line.status, line.resting),
+            (table.NOT_OK, "non-minimum size against Ledare's rough estimate"),
+        )
+        self.assertIn(
+            "1 Not OK (1 against Ledare's estimate)", table.heading("sky130A", found)
+        )
+
+
 class MainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
-        reports = _reports()
+        reports = _estimated_reports()
         self.arguments = [
             "--source=ic/blocks/toy/toy_signoff.md",
             f"--target={_TARGET}",
@@ -1489,7 +1860,7 @@ class MainTest(unittest.TestCase):
         )
         self.assertRegex(
             text,
-            r"## sky130A: \d+ OK\n\n"
+            r"## sky130A: \d+ OK \(\d against Ledare's estimates\)\n\n"
             r"\| Check \| Result \| What checked it \|\n\|---\|---\|---\|\n",
         )
         self.assertIn("| Tap distance: OK | Worst 0.32 of 15 µm, `M3` | ", text)

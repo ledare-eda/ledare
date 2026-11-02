@@ -438,27 +438,35 @@ too (decided by the user: proposals/estimates.md, decisions 5 and 6).**
 conservative they want to be", as the user asked. Each works as
 `unchecked` does, a name and a reason, strict both ways, under its own
 rule: it is refused where nothing in the block rests on the estimate, as
-its reports record it, which each PDK's spec test judges of its own, until
-an estimate of two PDKs comes (then the sign-off table, which reads every
-PDK's reports, could judge a decline, which holds on each). A decline has
-no figure, so it needn't repeat itself per PDK, where an override's figure
-is one PDK's. A variant's are its own, as its listings are. A parent's
-planning reads the parent's own alone, though its spec simulates its
-children's devices flat, so a child's decline or override, given for its
-own use, reaches its own tests and no parent's: a parent that takes none
-rests on Ledare's estimate for its children's devices too, the safe
-direction. *Rejected* (decision 5): one attribute by PDK for both, an
-entry without a value declining (a missing value would be the difference);
-the declines as keys of `unchecked`, with the opposite rule for those keys
-(a reader would have to tell the rule by a key's prefix); the declines by
-PDK too; the overrides in `known_violations`' `at_most` (it accepts a
-ratio to a figure that stays the estimate's, and a model's data has no
-shortfall to list). *Rejected* (decision 6): each child's following its
-devices into the parent's simulation, or a unit left at nominal if either
-declines (a child's reason, for its own use, would change a parent's
-results unnamed by the parent); a parent that must repeat its children's,
-which the BUILD file checks (it would force a call that may not apply to
-the parent).
+its reports record it, which each PDK's spec test judges of its own, and
+of a check's figure the check's test, by how many items its report says
+that the check held to the estimate, until an estimate of two PDKs comes
+(then the sign-off table, which reads every PDK's reports, could judge a
+decline, which holds on each). A decline of a check's figure leaves the
+check's line Unchecked, with the reason; an override gives, in the
+estimate's unit, a number of an estimate of one figure, and of one of
+several, as |V_GB| per class and polarity, a number for each that it
+gives, by the figure's name (`{"core: pmos": 2.0}`); a rule, as the well
+bias, takes none, and a block declines it or lists what falls short; and
+either is refused at load in a block without a layout, whose checks of a
+layout hold none. A decline has no figure, so it needn't repeat itself per
+PDK, where an override's figure is one PDK's. A variant's are its own, as
+its listings are. A parent's planning reads the parent's own alone, though
+its spec simulates its children's devices flat, so a child's decline or
+override, given for its own use, reaches its own tests and no parent's: a
+parent that takes none rests on Ledare's estimate for its children's
+devices too, the safe direction. *Rejected* (decision 5): one attribute by
+PDK for both, an entry without a value declining (a missing value would be
+the difference); the declines as keys of `unchecked`, with the opposite
+rule for those keys (a reader would have to tell the rule by a key's
+prefix); the declines by PDK too; the overrides in `known_violations`'
+`at_most` (it accepts a ratio to a figure that stays the estimate's, and a
+model's data has no shortfall to list). *Rejected* (decision 6): each
+child's following its devices into the parent's simulation, or a unit left
+at nominal if either declines (a child's reason, for its own use, would
+change a parent's results unnamed by the parent); a parent that must
+repeat its children's, which the BUILD file checks (it would force a call
+that may not apply to the parent).
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose

@@ -13,6 +13,7 @@ test's command line is ic/ledare/layout/reading.py's `matching`.
 
 from __future__ import annotations
 
+import math
 import re
 import textwrap
 from collections import defaultdict
@@ -23,6 +24,7 @@ from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.matching_rules import (
     RULES,
     in_words,
+    meets,
     normal_name,
     three_digits,
 )
@@ -102,6 +104,60 @@ def mark_known(
                 out.unknown.append(f"{listed}, with no reason")
             else:
                 next(r for r in entry.rules if r.rule == rule).known = why
+
+
+# The rules whose figure an estimate may give, each a least that a group's
+# value must reach: the non-minimum size's multiple of the least L and W.
+_LEAST = ("non-minimum size",)
+
+
+def as_taken(
+    report: verification_pb2.MatchingReport, taken: listing.Taken
+) -> list[str]:
+    """`report` as the target takes Ledare's estimates of the PDK's figures
+    that held its groups (`MatchingReport.estimated`), `taken`, and what is
+    wrong with what it takes: a rule whose estimate it declines is dropped,
+    as nothing judges it; one whose estimate it gives its own figure for is
+    held to that figure, which its value must reach, its detail saying so;
+    the group's level met is recomputed by what is left; and a decline or an
+    override is refused where the check held no group to the estimate, or
+    where it gives the estimate's own figure."""
+    held = {e.estimate: e.held for e in report.estimated}
+    problems = listing.stale(taken, held, CHECK, report.pdk)
+    for group in report.groups:
+        kept = []
+        dropped: list[str] = []
+        changed = False
+        for rule in group.rules:
+            if rule.estimate in taken.declined:
+                dropped.append(rule.rule)
+                continue
+            figure = taken.figures.get(rule.estimate, {}).get("")
+            if figure is not None and rule.rule in _LEAST:
+                if math.isclose(figure, rule.limit, rel_tol=1e-9):
+                    problems.append(
+                        f"the target gives {rule.estimate}'s own figure, {figure:g}, "
+                        f"on {report.pdk}: a block overrides an estimate with a "
+                        "figure of its own, or takes it"
+                    )
+                rule.detail = (
+                    f"{rule.detail}; held to {three_digits(figure)} times, the "
+                    f"block's own figure, in place of {rule.estimate}'s "
+                    f"{three_digits(rule.limit)}"
+                )
+                rule.limit = figure
+                rule.passed = rule.value >= figure
+                changed = True
+            kept.append(rule)
+        del group.rules[:]
+        group.rules.extend(kept)
+        if (dropped or changed) and group.meets:
+            group.meets = meets(
+                {r.rule: r.passed for r in group.rules},
+                group.level,
+                dropped,
+            )
+    return list(dict.fromkeys(problems))
 
 
 def shortfalls(

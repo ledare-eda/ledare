@@ -701,10 +701,10 @@ authored construction, which place the same rows, each at its own gaps):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.96 / 3.92 µm apart, 0.69 / 0.75 of the group's extent), dummies, compactness; on gf180mcuD non-minimum size (L 0.5 µm, 1.79 times its least) |
-| M5, M6 | moderate | minimal | interdigitation; dummies on sky130A; non-minimum size on gf180mcuD (L 0.28 µm, its least) |
-| M7, M8 | moderate | minimal | current direction, interdigitation, dummies; non-minimum size on gf180mcuD (L 0.28 µm) |
-| M9, M10 | moderate | minimal | interdigitation; non-minimum size on gf180mcuD (L 0.28 µm) |
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.96 / 3.92 µm apart, 0.69 / 0.75 of the group's extent), dummies, compactness; non-minimum size, on gf180mcuD by MP.9 (L 0.5 µm, 1.79 times its least) and on sky130A by Ledare's rough estimate of it (L 0.15 µm, its least) |
+| M5, M6 | moderate | minimal | interdigitation; dummies on sky130A; non-minimum size on gf180mcuD (L 0.28 µm, its least) and on sky130A by Ledare's rough estimate (L 0.15 µm, its least) |
+| M7, M8 | moderate | minimal | current direction, interdigitation, dummies; non-minimum size on gf180mcuD (L 0.28 µm) and on sky130A by Ledare's rough estimate (L 0.15 µm) |
+| M9, M10 | moderate | minimal | interdigitation; non-minimum size on gf180mcuD (L 0.28 µm) and on sky130A by Ledare's rough estimate (L 0.15 µm) |
 | M3, M4 | minimal | minimal | |
 
 The pair is a plain mirrored pair (see [Plain pair or quad](#plain-pair-or-quad)).

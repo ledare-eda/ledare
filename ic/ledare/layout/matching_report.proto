@@ -7,6 +7,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/pdk/estimated_figure.proto";
+
 // Whether a layout does what the geometric intents of its matched groups
 // ask of it: each rule's value, limit and verdict, group by group, measured
 // from the drawn cell's transistor fingers (see
@@ -38,6 +40,12 @@ message MatchingReport {
   // None for a report that isn't told whose code the modules are, as a
   // sweep's.
   repeated string untested = 6;
+  // The figures of the PDK's that the check held its groups to where the
+  // PDK gives none, each one of Ledare's estimates, as the non-minimum
+  // size's multiple on sky130A, with how many groups it held: so that the
+  // report says whose each figure is, and the test holds what the block
+  // declines or overrides of them.
+  repeated EstimatedFigure estimated = 7;
 }
 
 // A matched group, and its rules as measured.
@@ -89,4 +97,8 @@ message MatchingRule {
   // known_violations for `matching`, "M1/M2: dummies"; empty if they don't
   // list it. The test marks it: empty in the report action's.
   string known = 8;
+  // The estimate whose figure holds it, where it is one of Ledare's
+  // (`MatchingReport.estimated`), by its name, "estimated_matched_sizes";
+  // empty where the PDK's or the matching test's own.
+  string estimate = 9;
 }

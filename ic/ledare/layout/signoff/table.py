@@ -78,7 +78,7 @@ import math
 import os
 import re
 import sys
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
@@ -108,8 +108,18 @@ from ic.ledare.layout.signoff import (
     voltages_reading,
     voltages_report_pb2,
 )
+from ic.ledare.pdk import (
+    check_estimates,
+    estimated_figure_pb2,
+    estimates,
+    estimates_pb2,
+    matching_estimates_listing,
+    pdk_pb2,
+    signoff_estimates_listing,
+    signoff_pb2,
+    voltages_estimates_listing,
+)
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec import reading as spec_reading
 from ic.ledare.spec import spec_report_pb2
@@ -180,6 +190,7 @@ class Block:
     unsimulated: list[str] = field(default_factory=list)
     declined: list[str] = field(default_factory=list)
     overridden: list[str] = field(default_factory=list)
+    figures: list[str] = field(default_factory=list)
     processes: list[Process] = field(default_factory=list)
 
 
@@ -219,6 +230,8 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
             block.declined.append(value)
         elif name == "--estimate-override":
             block.overridden.append(value)
+        elif name == "--estimate-figure":
+            block.figures.append(value)
         elif name == "--process":
             process = Process(value)
             block.processes.append(process)
@@ -251,6 +264,9 @@ class Listed:
     unfinishing: frozenset[str] = frozenset()
     unsimulated: Sequence[str] = ()
     estimates: Mapping[str, str] = field(default_factory=dict)
+    # What the block takes of Ledare's estimates of a check's figures on the
+    # process, with its own figures (`--estimate-figure`).
+    taken: listing.Taken = field(default_factory=lambda: listing.Taken({}, {}, {}))
 
     def known_of(self, *checks: str) -> list[str]:
         """The `--known` lines of `checks`, as a test that reads them gets
@@ -630,13 +646,18 @@ def left_out(omissions: Iterable[signoff_pb2.Omission]) -> list[str]:
     return [f"{o.what} {o.reason}" for o in omissions]
 
 
-def matching_left_out(answers: signoff_pb2.Signoff) -> list[signoff_pb2.Omission]:
+def matching_left_out(
+    answers: signoff_pb2.Signoff,
+    estimated: Sequence[estimated_figure_pb2.EstimatedFigure] = (),
+) -> list[signoff_pb2.Omission]:
     """What the matching line says of a PDK's sources beside its rules,
     where they held a group: what they leave out (`left_out.matching`), and
     the non-minimum size by the PDK's answer (`matching.sizes`): the
     source that it holds, and whether its source states it as a guideline
     (decision 5), or why it isn't checked, where the PDK answers it
-    unchecked and the test doesn't measure it."""
+    unchecked and the test doesn't measure it; or, where `answers` are
+    filled from Ledare's estimate, which the matching report names
+    (`estimated`), the estimate that it holds."""
     omissions = list(answers.left_out.matching)
     sizes = answers.matching.sizes
     kind = sizes.WhichOneof("answer")
@@ -648,13 +669,14 @@ def matching_left_out(answers: signoff_pb2.Signoff) -> list[signoff_pb2.Omission
             )
         )
     elif kind == "least_multiple":
+        by = next(
+            (f"by {_estimate(e)}" for e in estimated if e.field == "sizes"),
+            f"from {_qualified(sizes.source, sizes.guideline)}",
+        )
         omissions.append(
             signoff_pb2.Omission(
                 what="Non-minimum size",
-                reason=(
-                    f"holds {sizes.least_multiple:g} times each class's least L "
-                    f"and W, from {_qualified(sizes.source, sizes.guideline)}"
-                ),
+                reason=f"holds {sizes.least_multiple:g} times each class's least L and W, {by}",
             )
         )
     return omissions
@@ -742,12 +764,50 @@ def matching_line(
     level, as the drawn cell meets them, with what its rules leave out of
     the PDK's guidelines, `omissions` (`LeftOut.matching`), where they held
     a group."""
-    left = left_out(omissions)
+    estimated = {e.estimate: e for e in report.estimated}
+    limits = {
+        rule.estimate: rule.limit
+        for group in report.groups
+        for rule in group.rules
+        if rule.estimate
+    }
+    taken = _taken(listed, matching_estimates_listing.ESTIMATES, report.pdk)
+    taking: list[str] = []
     if not report.error:
+        taking = matching_reading.as_taken(report, taken)
         matching_reading.mark_known(
             report, matching_reading.known_rules(listed.known_of(_MATCHING))
         )
-    problems = matching_reading.problems(report)
+    problems = taking + matching_reading.problems(report)
+    # The estimates of which a group's rule falls short, as the block takes
+    # them.
+    short = {
+        rule.estimate
+        for group in report.groups
+        for rule in group.rules
+        if rule.estimate and not rule.passed
+    }
+    held = [("non-minimum size", e) for e in estimated.values()]
+    given = [
+        _given(e, taken, {"": limits.get(name, 0.0)}, "times the least")
+        for name, e in estimated.items()
+        if name in taken.overridden and e.held
+    ]
+    declined = [
+        _declined(e, taken)
+        for name, e in estimated.items()
+        if name in taken.declined and e.held
+    ]
+    if declined:
+        # The non-minimum size by Ledare's estimate, which the block
+        # declines: unchecked, with its reason.
+        omissions = [o for o in omissions if o.what != "Non-minimum size"] + [
+            signoff_pb2.Omission(
+                what="Non-minimum size", reason=f"isn't checked: {why}"
+            )
+            for why in declined
+        ]
+    left = left_out(omissions)
     groups = [f"{_code(group.name)} ({group.level})" for group in report.groups]
     by = (
         f"The geometric intents of {_and(groups)}"
@@ -755,7 +815,13 @@ def matching_line(
         else "The matched groups' geometric intents"
     )
     if problems:
-        return _failing("Matching", by, problems)
+        return Line(
+            "Matching",
+            by,
+            _fails(problems),
+            NOT_OK,
+            _rests_on(held, taken, NOT_OK, short),
+        )
     if not report.groups:
         return Line("Matching", by, "No matched group", OK)
     entries = listed.entries(_MATCHING)
@@ -783,13 +849,34 @@ def matching_line(
     # Unsupported only where nothing was found: a shortfall, the block's own
     # or a placed block's, is an issue whatever else is unchecked. A group
     # is unchecked as its members are capacitors, resistors or instances,
-    # which Ledare has no rules for yet (`matching._unchecked`).
+    # which Ledare has no rules for yet (`matching._unchecked`). Unchecked
+    # where the block declines an estimate that held a group, as it leaves
+    # that rule out.
     if not (entries or inner) and all(group.unchecked for group in report.groups):
         status, lead = UNSUPPORTED, "No group checked"
         # What the rules leave out of the source's guidelines is said where
         # they held a group.
         left = []
-    return Line("Matching", by, _join([lead, *parts, *left]), status)
+    elif status == OK and declined:
+        status = UNCHECKED
+    meeting = [
+        _meeting(e, "Non-minimum size", "group")
+        for name, e in estimated.items()
+        if status == NOT_OK and e.held and name not in short | set(taken.declined)
+    ]
+    sizes = [i for i, words in enumerate(left) if words.startswith("Non-minimum size")]
+    if meeting and sizes:
+        # The size's own sentence names the estimate: it says that every
+        # group meets it, in place of a sentence of its own.
+        left[sizes[0]] += "; every group that it holds meets it"
+        meeting = []
+    return Line(
+        "Matching",
+        by,
+        _join([lead, *parts, *given, *left, *meeting]),
+        status,
+        _rests_on(held, taken, status, short),
+    )
 
 
 def _drops(group: verification_pb2.GroupParasitics) -> bool:
@@ -997,6 +1084,113 @@ def electromigration_line(
 
 # What a check's line says where it has no finding, by hazard, where that
 # means that it holds nothing rather than that nothing falls short: the
+def _estimate(found: estimated_figure_pb2.EstimatedFigure) -> str:
+    """What checked a line by Ledare's estimate: "Ledare's rough estimate,
+    from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's
+    latch-up rules are under NDA"."""
+    return f"{found.firmness}, from {found.basis}, {found.source}, as {found.missing}"
+
+
+def _taken(
+    listed: Listed,
+    entries: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+    pdk: str,
+    hazard: str = "",
+) -> listing.Taken:
+    """What the block takes of the estimates of `entries`, a reader's
+    listing, that `pdk` has, of `hazard`'s answer alone where it is given,
+    as the test of the check on `pdk` gets it: a block's decline holds on
+    every PDK that has the estimate, so that one of another PDK's estimate
+    reaches none of this PDK's lines."""
+    return listed.taken.of(
+        [
+            name
+            for name, entry in entries.items()
+            if pdk in estimates.Listed(*entry).pdks
+            and (not hazard or estimates.Listed(*entry).answers == hazard)
+        ]
+    )
+
+
+def _against(found: estimated_figure_pb2.EstimatedFigure, taken: listing.Taken) -> str:
+    """What a line's rating rests on of an estimate that its check held,
+    which follows the rating: "against Ledare's rough estimate", or, where
+    the block gives its own figure, "against the block's own figure, in
+    place of Ledare's estimate"; "" where the block declines it, whose line
+    says so in its result, or where the check held nothing to it."""
+    if found.estimate in taken.declined or not found.held:
+        return ""
+    if found.estimate in taken.overridden:
+        return "against the block's own figure, in place of Ledare's estimate"
+    return f"against {found.firmness}"
+
+
+def _rests_on(
+    held: Iterable[tuple[str, estimated_figure_pb2.EstimatedFigure]],
+    taken: listing.Taken,
+    status: str,
+    short: Collection[str],
+) -> str:
+    """What a line rated `status` rests on of the estimates that its check
+    held, `held`, each after what it holds ("V_GB", or "" where it holds the
+    whole line), "; " between them: of an OK line, each that held an item;
+    of a Not OK one, only those of which an item falls short, `short`, by
+    their names, as a line that is Not OK for what the PDK or Ledare's own
+    rules hold isn't so against an estimate whose items meet it (a reading
+    of proposals/estimates.md, "The sign-off table", the coordinator's call
+    on !337)."""
+    return "; ".join(
+        f"{what} {words}".strip()
+        for what, found in held
+        if (words := _against(found, taken))
+        and (status != NOT_OK or found.estimate in short)
+    )
+
+
+def _meeting(
+    found: estimated_figure_pb2.EstimatedFigure, what: str, items: str = "item"
+) -> str:
+    """What an estimate held on a line that is Not OK for something else,
+    every one of its `items` meeting it: "`V_GB` by Ledare's rough
+    estimate, which every item that it holds meets"."""
+    return f"{what} by {found.firmness}, which every {items} that it holds meets"
+
+
+def _declined(found: estimated_figure_pb2.EstimatedFigure, taken: listing.Taken) -> str:
+    """That the block declines the estimate, with its reason."""
+    why = taken.declined[found.estimate]
+    return (
+        f"{found.firmness[0].upper()}{found.firmness[1:]} declined, as its "
+        f"BUILD.bazel lists: {why}"
+    )
+
+
+def _given(
+    found: estimated_figure_pb2.EstimatedFigure,
+    taken: listing.Taken,
+    estimated: Mapping[str, float],
+    unit: str,
+) -> str:
+    """The block's own figures in place of the estimate's, `estimated`, by
+    the figure's name, "" of an estimate of one, against them, with why:
+    "Its BUILD.bazel gives 2 % in place of Ledare's rough estimate, 3 %:
+    <why>"."""
+    figures = _and(
+        [
+            f"{value:g} {unit}".strip() + (f" for {figure}" if figure else "")
+            for figure, value in sorted(taken.figures[found.estimate].items())
+        ]
+    )
+    estimate = _and(
+        [
+            f"{value:g} {unit}".strip() + (f" for {figure}" if figure else "")
+            for figure, value in sorted(estimated.items())
+        ]
+    )
+    why = taken.overridden[found.estimate]
+    return f"Its BUILD.bazel gives {figures} in place of {found.firmness}, {estimate}: {why}"
+
+
 # matched cuts' check finds the nearest item where none falls short, so it
 # has none where the cell has no matched device.
 _NONE_HELD = {"matched_cuts": "No matched devices"}
@@ -1008,24 +1202,53 @@ def signoff_line(
     """A hazard that a check of the sign-off checks' action answers by the
     PDK's figures or rules (`answer`), from the cell and the circuit: its
     worst item against its figure, or what breaks its rule, as the sign-off
-    test holds them (`answers_reading.signoff_problems`)."""
+    test holds them (`answers_reading.signoff_problems`). Where the figure
+    or the rule is Ledare's estimate, which the report names, the rating is
+    against it, what checked the block is the estimate, and the block's
+    decline or its own figure is as its test takes it
+    (`answers_reading.as_taken`): declined, the line is Unchecked."""
     name = _title(hazard)
     by = _qualified(answer.source, answer.guideline)
     findings = [f for f in report.findings if f.hazard == hazard]
+    estimated = [e for e in report.estimated if e.hazard == hazard]
     entries = listed.entries(hazard)
     one = report_pb2.SignoffReport(
         cell=report.cell,
         pdk=report.pdk,
         findings=findings,
         errors=[error for error in report.errors if error.hazard == hazard],
+        estimated=estimated,
     )
-    problems = answers_reading.signoff_problems(
+    limits = {f.estimate: f.limit for f in findings if f.estimate}
+    # What the block takes of the estimates of this hazard alone, on this
+    # PDK, as its test takes it of the sign-off checks' every hazard.
+    taken = _taken(listed, signoff_estimates_listing.ESTIMATES, report.pdk, hazard)
+    problems = answers_reading.as_taken(one, taken)
+    findings = list(one.findings)
+    given = ""
+    for found in estimated:
+        by = _estimate(found)
+        if found.estimate in taken.overridden and found.held:
+            by = f"The block's own figure, in place of {by}"
+            unit = _unit(next((f.unit for f in findings), ""))
+            given = _given(found, taken, {"": limits.get(found.estimate, 0.0)}, unit)
+    held = [("", found) for found in estimated]
+    # The estimates of which an item falls short, as the block takes them.
+    short = {
+        f.estimate for f in findings if f.estimate and answers_reading.falls_short(f)
+    }
+    problems += answers_reading.signoff_problems(
         one, {hazard: entries} if entries else {}
     )
     if problems:
-        return _failing(name, by, problems)
+        return Line(
+            name, by, _fails(problems), NOT_OK, _rests_on(held, taken, NOT_OK, short)
+        )
     if hazard not in report.checked:
         return _failing(name, by, [f"the report says that {hazard} didn't run"])
+    declined = [e for e in estimated if e.estimate in taken.declined]
+    if declined:
+        return Line(name, by, _declined(declined[0], taken), UNCHECKED)
     stated = _stated(report) if hazard == "redundant_cuts" else []
     if not findings:
         if stated:
@@ -1033,30 +1256,39 @@ def signoff_line(
             # block accepts with its reason: Not OK, as an accepted
             # shortfall is.
             parts = ["Every other connection holds two cuts", *stated]
-            return Line(name, by, _join(parts), NOT_OK)
-        return Line(name, by, _NONE_HELD.get(hazard, "None falls short"), OK)
+            return Line(
+                name, by, _join(parts), NOT_OK, _rests_on(held, taken, NOT_OK, short)
+            )
+        lead = _NONE_HELD.get(hazard, "None falls short")
+        return Line(
+            name, by, _join([lead, given]), OK, _rests_on(held, taken, OK, short)
+        )
     parts = []
-    held = [f for f in findings if f.limit]
-    worst = _worst((f.item, f.ratio, answers_reading.falls_short(f)) for f in held)
-    least = [f for f in held if f.at_least]
+    measured = [f for f in findings if f.limit]
+    worst = _worst((f.item, f.ratio, answers_reading.falls_short(f)) for f in measured)
+    least = [f for f in measured if f.at_least]
     if least:
         # A least, the value's ratio to it, the worst the lowest.
         top = ratio(min(f.value / f.limit for f in least))
         at = [f for f in least if ratio(f.value / f.limit) == top]
         worst = top, sorted({f.item for f in at}, key=_natural)
     if worst:
-        limits = {(f.limit, f.unit, f.at_least) for f in held if f.item in worst[1]}
-        limit, unit, at_least = next(iter(limits))
+        limits_at = {
+            (f.limit, f.unit, f.at_least) for f in measured if f.item in worst[1]
+        }
+        limit, unit, at_least = next(iter(limits_at))
         of = (
             f"{'at least ' if at_least else ''}{limit:g} {_unit(unit)}"
-            if len(limits) == 1
+            if len(limits_at) == 1
             else "their figures"
         )
         parts.append(_at_worst(worst, of))
     parts += _listing(hazard, listed, least=bool(least))
     parts += stated
-    short = any(answers_reading.falls_short(f) for f in findings)
-    return Line(name, by, _join(parts), NOT_OK if short or stated else OK)
+    parts.append(given)
+    falling = any(answers_reading.falls_short(f) for f in findings)
+    status = NOT_OK if falling or stated else OK
+    return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
 
 
 def _stated(report: report_pb2.SignoffReport) -> list[str]:
@@ -1079,10 +1311,22 @@ def voltages_line(
 ) -> Line:
     """The voltage check: the use's highest supply against each class, and
     each device's terminals at the DC states and over the activities'
-    periods, against the PDK's figures, of their kind."""
+    periods, against the PDK's figures, of their kind, and where it gives
+    none, Ledare's estimates, which the report names, as the block takes
+    them (`voltages_reading.as_taken`): what each holds is rated against it,
+    "V_GB against Ledare's rough estimate", where the line is OK or an item
+    that it holds falls short, and a declined one leaves its quantities
+    unchecked, the line Unchecked, as the block leaves them out."""
     check = voltages_reading.CHECK
     name = _title(check)
-    problems = voltages_reading.judge(
+    estimated = {
+        (f.estimate, voltages_reading.figure_of(f)): f.limit_v
+        for f in [*report.terminals, *report.transients]
+        if f.estimate and not f.unchecked
+    }
+    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, report.pdk)
+    problems = voltages_reading.as_taken(report, taken)
+    problems += voltages_reading.judge(
         report,
         block,
         listed.why_unchecked(check),
@@ -1096,12 +1340,49 @@ def voltages_line(
             f"the use's highest supply, {report.supply_v:.4g} V, against each class"
             + (f", and each device at {hooks}, at {report.conditions}" if hooks else "")
         )
+    found = [*report.terminals, *report.transients]
+    held_estimates: list[tuple[str, estimated_figure_pb2.EstimatedFigure]] = []
+    coded: dict[str, str] = {}
+    given: list[str] = []
+    held_by: dict[str, estimated_figure_pb2.EstimatedFigure] = {}
+    for e in report.estimated:
+        if e.held:
+            held_by.setdefault(e.estimate, e)
+    # The estimates of which an item is over its figure, as the block takes
+    # them.
+    short = {f.estimate for f in found if f.estimate and f.over}
+    for estimate, e in held_by.items():
+        quantities = list(
+            dict.fromkeys(f.quantity for f in found if f.estimate == estimate)
+        )
+        coded[estimate] = _and([_code(q) for q in quantities])
+        what = f"{coded[estimate]} by {_estimate(e)}"
+        if estimate in taken.overridden:
+            what = (
+                f"{_and([_code(q) for q in quantities])} by the block's own "
+                f"figure, in place of {_estimate(e)}"
+            )
+            figures = {
+                figure: limit
+                for (name_of, figure), limit in sorted(estimated.items())
+                if name_of == estimate and figure in taken.figures.get(estimate, {})
+            }
+            given.append(_given(e, taken, figures, "V"))
+        if estimate not in taken.declined:
+            held_estimates.append((_and(quantities), e))
+            by += f"; {what}"
     if problems:
-        return _failing(name, by, problems)
+        return Line(
+            name,
+            by,
+            _fails(problems),
+            NOT_OK,
+            _rests_on(held_estimates, taken, NOT_OK, short),
+        )
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
-    found = voltages_reading.judged(report)
-    held = [f for f in found if not f.unchecked and f.limit_v]
+    judged = voltages_reading.judged(report)
+    held = [f for f in judged if not f.unchecked and f.limit_v]
     worst = _worst((f.item, f.ratio, f.over) for f in held)
     parts = []
     if worst:
@@ -1109,8 +1390,9 @@ def voltages_line(
         of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their figures"
         parts.append(_at_worst(worst, of))
     parts += _listing(check, listed)
+    parts += given
     unchecked: dict[str, list[str]] = {}
-    for finding in found:
+    for finding in judged:
         if finding.unchecked and _code(finding.quantity) not in unchecked.get(
             finding.unchecked, []
         ):
@@ -1120,9 +1402,26 @@ def voltages_line(
     ]
     parts += _refusals(report.no_operating_point, report.no_activity)
     # Rated on what a figure holds: unlisted where none does, as the PDK
-    # gives none.
-    status = NOT_OK if any(f.over for f in held) else OK if held else UNLISTED
-    return Line(name, by, _join(parts), status)
+    # gives none; Unchecked where the block declines an estimate that held
+    # some of it, as it leaves that part out.
+    declined = any(e in taken.declined for e in held_by)
+    status = (
+        NOT_OK
+        if any(f.over for f in held)
+        else UNCHECKED
+        if declined
+        else OK
+        if held
+        else UNLISTED
+    )
+    parts += [
+        _meeting(e, coded[e.estimate])
+        for _, e in held_estimates
+        if status == NOT_OK and e.estimate not in short
+    ]
+    return Line(
+        name, by, _join(parts), status, _rests_on(held_estimates, taken, status, short)
+    )
 
 
 def resistor_currents_line(
@@ -1462,7 +1761,11 @@ def lines(
             drc_line(drc, answers, listed, verdict),
             lvs_line(need(reports.lvs, "lvs")),
             matching_line(
-                need(reports.matching, "matching"), listed, matching_left_out(answers)
+                need(reports.matching, "matching"),
+                listed,
+                matching_left_out(
+                    answers, need(reports.matching, "matching").estimated
+                ),
             ),
             *symmetry_lines(need(reports.symmetry, "symmetry"), listed),
         ]
@@ -1541,17 +1844,57 @@ def lines(
     return [line for line in found if line.status != UNLISTED]
 
 
+# What a line's rating rests on where it is against one of Ledare's
+# estimates of a check's figure (`_against`).
+_AGAINST = "against Ledare's"
+
+# What the table's introduction adds where a line is against one of
+# Ledare's estimates, or against the block's own figure in its place
+# (proposals/estimates.md, "The sign-off table").
+_ESTIMATES_INTRO = (
+    "A line against Ledare's estimate, or Ledare's rough estimate, is held to "
+    "a figure that the PDK doesn't publish, which Ledare chose "
+    "(ic/ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; "
+    "one against the block's own figure is held to the figure that its "
+    "BUILD.bazel gives in the estimate's place; and a process's heading "
+    "counts the lines against Ledare's estimates within OK and Not OK."
+)
+
+
+def _rests(line: Line) -> bool:
+    """Whether `line`'s rating is against one of Ledare's estimates of a
+    check's figure, or the block's own figure in its place."""
+    return _AGAINST in line.resting or "against the block's own figure" in line.resting
+
+
 def heading(pdk: str, found: Sequence[Line]) -> str:
     """A process's section's heading, with how many of its lines, `found` as
     `lines` gives them, are of each of the block's ratings, in the user's
     order, then, after a semicolon, how many are Unsupported, each only
     where it has a line: "gf180mcuD: 13 OK, 1 Not OK", "sky130A: 12 OK; 3
     Unsupported". Without a count of 0, as the user asked (2026-10-30), and
-    of Unlisted, which the table doesn't list (`OK`)."""
+    of Unlisted, which the table doesn't list (`OK`). Within OK and Not OK,
+    how many are against Ledare's estimates of a check's figures: "sky130A:
+    13 OK (2 against Ledare's estimates), 1 Not OK"."""
 
     def counted(statuses: Sequence[str]) -> str:
-        counts = [(sum(line.status == s for line in found), s) for s in statuses]
-        return ", ".join(f"{count} {status}" for count, status in counts if count)
+        parts = []
+        for status in statuses:
+            count = sum(line.status == status for line in found)
+            if not count:
+                continue
+            against = sum(
+                line.status == status and _AGAINST in line.resting for line in found
+            )
+            parts.append(
+                f"{count} {status}"
+                + (
+                    f" ({against} against Ledare's estimate{'s' if against > 1 else ''})"
+                    if against and status in (OK, NOT_OK)
+                    else ""
+                )
+            )
+        return ", ".join(parts)
 
     return f"## {pdk}: " + "; ".join(
         part
@@ -1641,22 +1984,34 @@ def read(process: Process) -> Reports:
     )
 
 
+# Every estimate of a check's figures, which the table's programs carry for
+# the block's processes: what the checks' readers read, together.
+_ESTIMATED = {
+    **matching_estimates_listing.ESTIMATES,
+    **signoff_estimates_listing.ESTIMATES,
+    **voltages_estimates_listing.ESTIMATES,
+}
+
+
+def answers_of(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
+    """`pdk`'s whole catalogue (`signoff.load`), with each figure that it
+    leaves out filled from Ledare's estimates of the checks' figures, as the
+    checks' programs fill it (`check_estimates.filled`)."""
+    estimated = check_estimates.load(pdk, _ESTIMATED, estimates_pb2.PdkEstimate)
+    return check_estimates.filled(signoff_lib.load(pdk), estimated).answers
+
+
 def render(block: Block, target: str) -> str:
     """The table of `block`, as `target`, its binary, writes it: a section
     of each process, in the block's order, its lines from its reports and
-    its PDK's whole catalogue (`signoff.load`)."""
-    out = [
-        f"<!-- Generated by `bazel run {target} -- --update`; do not edit by hand. -->",
-        "",
-        f"# Sign-off of {block.label}",
-        "",
-        _INTRO,
-    ]
+    its PDK's whole catalogue (`signoff.load`), with the figures that it
+    leaves out filled from Ledare's estimates (`answers_of`)."""
+    sections = []
     for process in block.processes:
         found = lines(
             block.label,
             process.pdk,
-            signoff_lib.load(pdk_lib.load(process.pdk)),
+            answers_of(pdk_lib.load(process.pdk)),
             read(process),
             Listed(
                 process.known,
@@ -1667,13 +2022,34 @@ def render(block: Block, target: str) -> str:
                     **listing.declined(block.declined),
                     **listing.overridden(block.overridden).get(process.pdk, {}),
                 },
+                listing.taken(
+                    block.declined, block.overridden, block.figures, process.pdk
+                ).of(
+                    [
+                        name
+                        for name, entry in _ESTIMATED.items()
+                        if process.pdk in estimates.Listed(*entry).pdks
+                    ]
+                ),
             ),
             block.layout,
             block.spec,
         )
+        sections.append((process.pdk, found))
+    intro = _INTRO
+    if any(_rests(line) for _, found in sections for line in found):
+        intro += " " + _ESTIMATES_INTRO
+    out = [
+        f"<!-- Generated by `bazel run {target} -- --update`; do not edit by hand. -->",
+        "",
+        f"# Sign-off of {block.label}",
+        "",
+        intro,
+    ]
+    for pdk, found in sections:
         out += [
             "",
-            heading(process.pdk, found),
+            heading(pdk, found),
             "",
             "| Check | Result | What checked it |",
             "|---|---|---|",

@@ -554,7 +554,9 @@ be on a net of a `supply(...)` port of the block, and each NMOS's and
 resistor's, the substrate, on a net of a `ground(...)` port's, a placed
 block's bodies where the block connects them, as GF180MCU's LU.9 and
 LU.10 ask, guidelines that its deck doesn't code (SKY130 answers it
-unchecked). The test prints each device whose body isn't:
+unchecked, as its latch-up rules are under NDA, so sky130A holds Ledare's
+rough estimate, GF180MCU's rules, which the test and the sign-off table
+name). The test prints each device whose body isn't:
 
 ```text
   well_bias: M1: breaks the rule; its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY port's net
@@ -568,10 +570,12 @@ with why and no `at_most`, as the rule states no figure.
 The tap contacts hold each region's taps' contacts against the area of
 the channels in it, every poly over diffusion: each n-well's, the n-wells
 that touch as one, and the substrate's, against GF180MCU's LU.7, more than
-3 %, a guideline (SKY130 answers it unchecked). The figure is a least,
-so the test prints the value's ratio to it and the figure's to the value,
-which an entry's `at_most` bounds; a region is `substrate` or an n-well by
-the first of its devices:
+3 %, a guideline (SKY130 answers it unchecked, and sky130A holds
+Ledare's rough estimate, LU.7's 3 %, against which the report keeps every
+region, so that a block's own figure in its place holds each). The figure
+is a least, so the test prints the value's ratio to it and the figure's to
+the value, which an entry's `at_most` bounds; a region is `substrate` or
+an n-well by the first of its devices:
 
 ```text
   tap_contacts: n-well of M1: 3.258 %, 1.09 of at least 3 %, the figure 0.92 of it, at (0.00, 18.83) um; 70 contacts of 3.388 um^2 on its taps, against 104 um^2 of channels
@@ -678,7 +682,7 @@ takes to draw, without PDK files or extraction:
 | Level | Rules (`RULES` in `ic/ledare/layout/matching_rules.py`) |
 |---|---|
 | minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other) |
-| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it; not measured on sky130A) |
+| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice) |
 | precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated metal (at most 1 % of each member's gate area under other nets' metal) |
 
 Members are compared per unit, finger for finger, so a ratioed mirror is

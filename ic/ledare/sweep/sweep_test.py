@@ -41,7 +41,7 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.layout.signoff.pool import Given
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
-from ic.ledare.pdk import estimates_pb2
+from ic.ledare.pdk import estimate_part_pb2, estimated_figure_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
@@ -1074,11 +1074,17 @@ class SignoffTest(unittest.TestCase):
         found = sweep.circuit_signoff(package, pdk_lib.load("gf180mcuD"))
         self.assertEqual(list(found.checked), ["well_bias"])
         self.assertEqual(sweep._signoff(found), "ok")
-        # SKY130's latch-up rules are under NDA: nothing checked.
+        # SKY130's latch-up rules are under NDA: checked against Ledare's
+        # estimate, GF180MCU's LU.9 and LU.10, which the report names, with
+        # the bodies that it held.
         sky130 = sweep.circuit_signoff(package, pdk_lib.load("sky130A"))
-        self.assertEqual(list(sky130.checked), [])
-        self.assertIn("well_bias", [u.hazard for u in sky130.unchecked])
-        self.assertEqual(sweep._signoff(sky130), "-")
+        self.assertEqual(list(sky130.checked), ["well_bias"])
+        self.assertNotIn("well_bias", [u.hazard for u in sky130.unchecked])
+        (estimated,) = sky130.estimated
+        self.assertEqual(
+            (estimated.estimate, estimated.held), ("estimated_well_bias", 2)
+        )
+        self.assertEqual(sweep._signoff(sky130), "ok")
 
     def test_the_matched_cuts_are_counted_by_device_and_cut_layer(self) -> None:
         """The matched cuts, which the sign-off checks' code holds, counted
@@ -1454,6 +1460,58 @@ class TableTest(unittest.TestCase):
         table = sweep.table(sweep_pb2.SweepReport(variants=[variant]), ())
         self.assertEqual(table.splitlines()[1].split()[6], "-")
 
+    def test_the_legend_names_the_estimates_that_the_columns_count(
+        self,
+    ) -> None:
+        """Each of Ledare's estimates of a check's figure that a variant's
+        check held an item to, once, with the columns that count against
+        it; none that held nothing."""
+        firmness, basis = "Ledare's rough estimate", "another PDK's rule"
+        well_bias = estimated_figure_pb2.EstimatedFigure(
+            estimate="estimated_well_bias",
+            phrase="well bias",
+            source="GF180MCU's LU.9 and LU.10",
+            missing="SkyWater's latch-up rules are under NDA",
+            held=4,
+            firmness=firmness,
+            basis=basis,
+        )
+        gate_body = estimated_figure_pb2.EstimatedFigure(
+            estimate="estimated_gate_body_voltage",
+            phrase="gate-to-body voltage",
+            source="GF180MCU's gate maximum to any node",
+            missing="SkyWater's ranges give none",
+            held=2,
+            firmness=firmness,
+            basis=basis,
+        )
+        idle = estimated_figure_pb2.EstimatedFigure(
+            estimate="estimated_matched_sizes",
+            phrase="matched sizes",
+            firmness=firmness,
+            basis=basis,
+        )
+        variants = [
+            sweep_pb2.VariantReport(
+                name=name,
+                signoff=report_pb2.SignoffReport(estimated=[well_bias]),
+                voltages=voltages_report_pb2.VoltagesReport(
+                    estimated=[gate_body, gate_body]
+                ),
+                matching=verification_pb2.MatchingReport(estimated=[idle]),
+            )
+            for name in ("a", "b")
+        ]
+        table = sweep.table(sweep_pb2.SweepReport(variants=variants), ())
+        self.assertIn(
+            "The `signoff` column counts shortfalls against Ledare's rough "
+            "estimate of the well bias (another PDK's rule: GF180MCU's LU.9 and "
+            "LU.10), as SkyWater's latch-up rules are under NDA.",
+            table,
+        )
+        self.assertEqual(table.count("The `volts` column counts"), 1)
+        self.assertNotIn("matched sizes", table)
+
     def test_signoff_column(self) -> None:
         """`signoff` counts the items that fall short, by hazard and item,
         as known_violations keys them, not the places where each does; `ok`
@@ -1648,9 +1706,9 @@ class TableTest(unittest.TestCase):
             name: "estimated_resistor_mismatch"
             mismatch { cell: "ppolyf_u_1k" coefficient_percent_um: 3.47 }
             """,
-            estimates_pb2.PdkEstimate(),
+            estimate_part_pb2.EstimatePart(),
         )
-        other = estimates_pb2.PdkEstimate()
+        other = estimate_part_pb2.EstimatePart()
         other.CopyFrom(estimate)
         other.name = "estimated_other"
         block = sweep.Block(

@@ -72,7 +72,8 @@ py_library(
         "//ic/ledare/layout/signoff:pool_measuring",
         "//ic/ledare/layout/signoff:report_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:mismatch_estimates",
         # The PDKs' sign-off files, whose `matching` the matching report
         # holds a variant's groups to, and whose answers the sign-off
@@ -128,7 +129,8 @@ py_test(
         "//ic/ledare/layout/signoff:voltages_main",
         "//ic/ledare/layout/signoff:voltages_report_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:sky130A",
@@ -145,9 +147,11 @@ py_test(
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ] + [
-        # The sweeps' variants deal the estimates of a mismatch of each PDK.
+        # The sweeps' variants deal the estimates of a mismatch of each PDK,
+        # and their checks hold those of a check's figures.
         "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
         for pdk in PDKS
-        for estimate in estimates_of(pdk, "mismatch")
+        for fills in ("mismatch", "signoff")
+        for estimate in estimates_of(pdk, fills)
     ],
 )

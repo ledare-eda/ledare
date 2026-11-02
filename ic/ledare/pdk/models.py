@@ -32,7 +32,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ic.ledare.pdk import estimates_pb2, pdk_pb2, sections
+from ic.ledare.pdk import estimate_part_pb2, pdk_pb2, sections
 from ic.ledare.pdk.mismatch_models import Dealing
 
 
@@ -142,7 +142,7 @@ def main(argv: Sequence[str]) -> int:
         parser.error("--estimate goes with --mismatch")
     descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
     estimated = [
-        estimates_pb2.PdkEstimate.FromString(Path(path).read_bytes())
+        estimate_part_pb2.EstimatePart.FromString(Path(path).read_bytes())
         for path in args.estimate
     ]
     simulation = descriptor.simulation

@@ -9,14 +9,14 @@ another kind, which none of these programs reads, reruns none of them
 
 from __future__ import annotations
 
-from ic.ledare.pdk import estimates, estimates_pb2
+from ic.ledare.pdk import estimate_part_pb2, estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.mismatch_estimates_listing import ESTIMATES
 
 LISTED = estimates.listed(ESTIMATES)
 
 
-def load(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
+def load(pdk: pdk_lib.Pdk) -> list[estimate_part_pb2.EstimatePart]:
     """`pdk`'s estimates of a mismatch, each from its library
     (`//ic/ledare/pdk:<pdk>_<name>`), which must be in the runfiles."""
-    return estimates.load(pdk, sorted(LISTED), LISTED)
+    return estimates.load(pdk, sorted(LISTED), LISTED, estimate_part_pb2.EstimatePart)

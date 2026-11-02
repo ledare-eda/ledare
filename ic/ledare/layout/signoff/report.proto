@@ -8,6 +8,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/pdk/estimated_figure.proto";
+
 // What the checks of the hazards that sign-off checks found in a block's
 // layout and circuit on a PDK (ic/ledare/layout/signoff), the hazards of
 // the descriptor's catalogue (`Signoff` in ic/ledare/pdk/signoff.proto),
@@ -44,6 +46,14 @@ message SignoffReport {
   // as the block's answer rather than as findings, and the sign-off table
   // names with the reason.
   repeated StatedSingleCuts stated = 8;
+  // The figures that the checks held where the PDK gives none, each one of
+  // Ledare's estimates, by hazard, in the catalogue's order, with how many
+  // items the check held to it: so that the report says whose each figure
+  // is, the PDK's, whose source its findings give, or Ledare's, and the
+  // test holds what the block declines or overrides of them. The checks
+  // measure against every estimate, as what the block declines or
+  // overrides reaches its test and table alone.
+  repeated EstimatedFigure estimated = 9;
 }
 
 message StatedSingleCuts {
@@ -114,6 +124,10 @@ message SignoffFinding {
   // "minimum" overlap may, where LU.7's "more than 3%" may not: so that a
   // ratio of 1 falls short only where this is unset.
   bool may_equal = 16;
+  // The estimate whose figure or rule holds it, where it is one of Ledare's
+  // (`SignoffReport.estimated`), by its name, "estimated_well_bias"; empty
+  // where the PDK's, whose `source` says it.
+  string estimate = 17;
 }
 
 // A hazard that the descriptor answers as unchecked.

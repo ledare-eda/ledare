@@ -28,56 +28,63 @@ from __future__ import annotations
 import functools
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare.pdk import estimates_pb2
+from ic.ledare.pdk import estimate_part_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim import mismatch
+
+_Estimate = TypeVar("_Estimate", bound=Message)
 
 # How far to trust an estimate, in the words that the results quote: of the
 # estimate, and before its phrase.
 FIRMNESS = {
-    estimates_pb2.MEASURED: "Ledare's estimate",
-    estimates_pb2.ROUGH: "Ledare's rough estimate",
+    estimate_part_pb2.MEASURED: "Ledare's estimate",
+    estimate_part_pb2.ROUGH: "Ledare's rough estimate",
 }
 ESTIMATED = {
-    estimates_pb2.MEASURED: "Ledare's estimated",
-    estimates_pb2.ROUGH: "Ledare's roughly estimated",
+    estimate_part_pb2.MEASURED: "Ledare's estimated",
+    estimate_part_pb2.ROUGH: "Ledare's roughly estimated",
 }
 
 # What an estimate rests on, in the words that the results quote.
 BASIS = {
-    estimates_pb2.SAME_PDK_FIGURE: "the same PDK's figure",
-    estimates_pb2.OTHER_PDK_FIGURE: "another PDK's figure",
-    estimates_pb2.OTHER_PDK_RULE: "another PDK's rule",
-    estimates_pb2.OTHER_PDK_MODEL_RANGE: "another PDK's model range",
-    estimates_pb2.OTHER_PDK_FORMULA: "another PDK's formula",
-    estimates_pb2.MEASUREMENT: "a published measurement",
-    estimates_pb2.RULE_OF_THUMB: "a rule of thumb",
+    estimate_part_pb2.SAME_PDK_FIGURE: "the same PDK's figure",
+    estimate_part_pb2.OTHER_PDK_FIGURE: "another PDK's figure",
+    estimate_part_pb2.OTHER_PDK_RULE: "another PDK's rule",
+    estimate_part_pb2.OTHER_PDK_MODEL_RANGE: "another PDK's model range",
+    estimate_part_pb2.OTHER_PDK_FORMULA: "another PDK's formula",
+    estimate_part_pb2.MEASUREMENT: "a published measurement",
+    estimate_part_pb2.RULE_OF_THUMB: "a rule of thumb",
 }
 
 # The bases of which an estimate may be "Ledare's estimate", a measured
 # figure of a like device; of any other, it is "Ledare's rough estimate".
 MEASURED_BASES = (
-    estimates_pb2.SAME_PDK_FIGURE,
-    estimates_pb2.OTHER_PDK_FIGURE,
-    estimates_pb2.MEASUREMENT,
+    estimate_part_pb2.SAME_PDK_FIGURE,
+    estimate_part_pb2.OTHER_PDK_FIGURE,
+    estimate_part_pb2.MEASUREMENT,
 )
 
 
 class Listed(NamedTuple):
     """An estimate as `ESTIMATES` gives it: the PDKs that have it, what it
-    fills (`PdkEstimate.fills`) and the unit of its figure."""
+    fills (`PdkEstimate.fills`), the field of the catalogue (`Signoff`) whose
+    answer it fills, of a check's figures, the names of its figures, where
+    it has several, and their unit, "" for a rule's."""
 
     pdks: tuple[str, ...]
     fills: str
+    answers: str
+    figures: tuple[str, ...]
     unit: str
 
 
 def listed(
-    listing: Mapping[str, tuple[tuple[str, ...], str, str]],
+    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
 ) -> dict[str, Listed]:
     """A generated listing's `ESTIMATES` (estimates.bzl), by each
     estimate's name."""
@@ -91,7 +98,7 @@ def library(pdk: str, name: str, whole: bool = False) -> str:
 
 
 @functools.cache
-def _file(pdk: str, name: str, whole: bool) -> estimates_pb2.PdkEstimate:
+def _file(pdk: str, name: str, whole: bool) -> bytes:
     path = f"_main/ic/ledare/pdk/{pdk}_{name}{'' if whole else '_read'}.binpb"
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
@@ -101,36 +108,57 @@ def _file(pdk: str, name: str, whole: bool) -> estimates_pb2.PdkEstimate:
             f"in the runfiles; {pdk}'s estimate {name} is "
             f"{library(pdk, name, whole)}'s"
         )
-    return estimates_pb2.PdkEstimate.FromString(Path(located).read_bytes())
+    return Path(located).read_bytes()
 
 
 def load(
     pdk: pdk_lib.Pdk,
     names: Sequence[str],
     listing: Mapping[str, Listed],
+    message: type[_Estimate],
     whole: bool = False,
-) -> list[estimates_pb2.PdkEstimate]:
+) -> list[_Estimate]:
     """`pdk`'s estimates of `names`, in their order, as `listing` gives
-    them: each that it gives the PDK, from its library, which must be in
-    the runfiles; one that it doesn't give the PDK loads nothing. A name
-    that `listing` doesn't have is an error. Each is the part that a
-    program reads, its figure and the words that results quote, which a
-    build step extracts (`estimate_part`), or with `whole`, for the
-    estimates' test, the whole, with its citations, its derivation, its
-    spread and its pins."""
+    them, each a `message`: each that it gives the PDK, from its library,
+    which must be in the runfiles; one that it doesn't give the PDK loads
+    nothing. A name that `listing` doesn't have is an error. Each is the
+    part that a program reads, its figure and the words that results
+    quote, which a build step extracts (`estimate_part`), or with `whole`,
+    for the estimates' test, the whole, with its citations, its derivation,
+    its spread and its pins. A program that loads no sign-off file reads it
+    as an `EstimatePart` (estimate_part.proto), one that does as a
+    `PdkEstimate` (estimates.proto), whose `signoff` is the catalogue's; an
+    estimate with a field that `message` doesn't carry, which it would drop,
+    is an error."""
     unknown = [name for name in names if name not in listing]
     if unknown:
         raise ValueError(
             f"no estimate is named {', '.join(unknown)} here: ESTIMATES in "
             "ic/ledare/listing.bzl names each, with what it fills"
         )
-    return [
-        _file(pdk.name, name, whole) for name in names if pdk.name in listing[name].pdks
-    ]
+    found = []
+    for name in names:
+        if pdk.name in listing[name].pdks:
+            estimate = message()
+            estimate.ParseFromString(_file(pdk.name, name, whole))
+            known = message()
+            known.CopyFrom(estimate)
+            known.DiscardUnknownFields()
+            if known.ByteSize() != estimate.ByteSize():
+                # A field that `message` doesn't carry, as a hazard of the
+                # sign-off file's in an `EstimatePart`, which would be
+                # dropped without a word.
+                raise ValueError(
+                    f"{pdk.name}'s estimate {name} has fields that a "
+                    f"{type(estimate).__name__} doesn't carry: read it as a "
+                    "PdkEstimate, in a program that loads the sign-off file"
+                )
+            found.append(estimate)
+    return found
 
 
 def taken(
-    estimated: Sequence[estimates_pb2.PdkEstimate],
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
 ) -> None:
@@ -157,7 +185,7 @@ def taken(
 
 def dealt(
     pdk: pdk_lib.Pdk,
-    estimated: Sequence[estimates_pb2.PdkEstimate],
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
 ) -> tuple[mismatch.Estimated, ...]:

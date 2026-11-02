@@ -219,3 +219,57 @@ py_test(
     main = "resistor_report_test.py",
     deps = _REPORT_TEST_DEPS,
 )
+
+proto_library(
+    name = "transistor_proto",
+    srcs = ["transistor.proto"],
+    deps = ["//ic/ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "transistor_py_pb2",
+    deps = [":transistor_proto"],
+)
+
+# Why the transistor's checks of what no bench simulates have nothing to
+# read: its spec declares no DC state and no activity.
+_NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec declares no DC state and no activity"
+
+# A transistor on sky130A whose sign-off checks hold Ledare's estimates of
+# what SkyWater doesn't publish (ic/ledare/pdk/sky130A_estimates.txtpb):
+# it declines the well bias's, which its body is on all the same, so that
+# its sign-off table's line is Unchecked, with the reason, and gives its own
+# figure in place of the tap contacts', 5 %, stricter than GF180MCU's 3 %,
+# which its test holds its region's contacts to, though the check's action
+# measured them against the estimate's, and its table names as the block's
+# (proposals/estimates.md, "The sign-off table"). Neither reaches an action.
+ledare_block(
+    name = "transistor",
+    srcs = [
+        "transistor.py",
+        "transistor_spec.py",
+    ],
+    declined_estimates = {
+        "estimated_well_bias": "a test of a decline of a check's figure, with $ and | in its reason",
+    },
+    estimate_overrides = {"sky130A": {"estimated_tap_contacts": {
+        "value": 5,
+        "why": "a test of an override of a check's figure, stricter than the estimate",
+    }}},
+    generator = "transistor:transistor",
+    layout = "transistor:transistor_layout",
+    parameters = {"sky130A": {
+        "l": {"um": 0.15},
+        "w": {"um": 0.42},
+    }},
+    signoff_table = "signoff/transistor.md",
+    spec = "transistor_spec:TransistorSpec",
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "high_voltage_wells": _NOTHING_TO_READ,
+        "preferred_resistor_currents": _NOTHING_TO_READ,
+        "resistor_currents": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
+    deps = [":transistor_py_pb2"],
+)

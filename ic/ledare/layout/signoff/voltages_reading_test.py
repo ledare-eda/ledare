@@ -715,5 +715,115 @@ class NodesTest(unittest.TestCase):
         self.assertEqual(voltages_reading.to_list(_kicked(), _NODES), "")
 
 
+def _estimated() -> voltages_report_pb2.VoltagesReport:
+    """The block's report with its gate to body held by one of Ledare's
+    estimates, 1.95 V, which holds the core NMOS's |V_GB|, within it."""
+    report = _report()
+    (gate_body,) = [f for f in report.terminals if f.quantity == "V_GB"]
+    gate_body.ClearField("unchecked")
+    gate_body.device_class, gate_body.kind = "core", "nmos"
+    gate_body.limit_v, gate_body.ratio = 1.95, 1.9 / 1.95
+    gate_body.beyond_v = 1.898
+    gate_body.estimate = "estimated_gate_body_voltage"
+    report.estimated.add(
+        hazard="voltages",
+        figure="core: nmos",
+        field="gate_body",
+        estimate="estimated_gate_body_voltage",
+        firmness="Ledare's rough estimate",
+        held=1,
+    )
+    report.estimated.add(
+        hazard="voltages",
+        figure="core: pmos",
+        field="gate_body",
+        estimate="estimated_gate_body_voltage",
+        firmness="Ledare's rough estimate",
+        held=0,
+    )
+    return report
+
+
+def _taken(*arguments: str) -> listing.Taken:
+    declined = [a.partition("=")[2] for a in arguments if a.startswith("declined=")]
+    overridden = [a.partition("=")[2] for a in arguments if a.startswith("why=")]
+    figures = [a.partition("=")[2] for a in arguments if a.startswith("figure=")]
+    return listing.taken(declined, overridden, figures, "sky130A")
+
+
+class AsTakenTest(unittest.TestCase):
+    """What a target takes of Ledare's estimates that held its devices."""
+
+    def _gate_body(
+        self, report: voltages_report_pb2.VoltagesReport
+    ) -> voltages_report_pb2.VoltageFinding:
+        return next(f for f in report.terminals if f.quantity == "V_GB")
+
+    def test_a_decline_leaves_its_items_unchecked_in_its_words(self) -> None:
+        report = _estimated()
+        problems = voltages_reading.as_taken(
+            report, _taken("declined=estimated_gate_body_voltage|a test's")
+        )
+        self.assertEqual(problems, [])
+        found = self._gate_body(report)
+        self.assertEqual(
+            found.unchecked,
+            "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+        )
+        self.assertEqual((found.limit_v, found.over), (0.0, False))
+
+    def test_an_override_holds_an_item_to_the_blocks_figure(self) -> None:
+        """By the value beyond its tolerance, as the action held it."""
+        report = _estimated()
+        problems = voltages_reading.as_taken(
+            report,
+            _taken(
+                "why=sky130A|estimated_gate_body_voltage|a test's",
+                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.8",
+            ),
+        )
+        self.assertEqual(problems, [])
+        found = self._gate_body(report)
+        self.assertEqual(found.limit_v, 1.8)
+        self.assertTrue(found.over)
+        report = _estimated()
+        voltages_reading.as_taken(
+            report,
+            _taken(
+                "why=sky130A|estimated_gate_body_voltage|a test's",
+                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.899",
+            ),
+        )
+        self.assertFalse(self._gate_body(report).over)
+
+    def test_what_nothing_rests_on_is_refused(self) -> None:
+        """An override of a figure that held no item, of the estimate's own
+        figure, and a decline of an estimate that the check didn't hold."""
+        problems = voltages_reading.as_taken(
+            _estimated(),
+            _taken(
+                "why=sky130A|estimated_gate_body_voltage|a test's",
+                "figure=sky130A|estimated_gate_body_voltage|core: pmos|2.0",
+            ),
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'core: pmos'", problems[0])
+        self.assertIn("which held no item", problems[0])
+        problems = voltages_reading.as_taken(
+            _estimated(),
+            _taken(
+                "why=sky130A|estimated_gate_body_voltage|a test's",
+                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.95",
+            ),
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("own figure", problems[0])
+        problems = voltages_reading.as_taken(
+            _report(), _taken("declined=estimated_gate_body_voltage|a test's")
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("which the voltages check didn't hold", problems[0])
+
+
 if __name__ == "__main__":
     unittest.main()
