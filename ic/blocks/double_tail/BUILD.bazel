@@ -266,7 +266,7 @@ py_test(
 # That the authored construction places the pictures' rows and mirrors its
 # routes; that it draws the same whatever its objects are called is
 # //ic/framework_tests:double_tail_authored_test's. Medium: it lowers the
-# construction twice on each PDK, and the pictures once, in 15 to 30 s at
+# construction three times on each PDK, and the pictures once, in 15 to 30 s at
 # a low load, and it timed out at small's 60 s in a `bazel test //...` that
 # started at a load average of 30 (2026-11-01). See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
@@ -280,6 +280,7 @@ py_test(
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:inspection",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

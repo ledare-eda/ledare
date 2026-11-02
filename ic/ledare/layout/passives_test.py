@@ -145,6 +145,36 @@ class ResistorsTest(unittest.TestCase):
                 self.assertGreater(a.rect.x1, max(r.x0 for r in bodies))
                 self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
+    def test_sky130_strip_space_keeps_slots_and_npc_apart(self) -> None:
+        """poly.9, licon.2c and npc.5: separate NPC, merged RPM and PSDM."""
+        pdk = pdk_lib.load("sky130A")
+        tech = Tech(pdk)
+        drawing = passives.resistors(tech, [("R", _resistor(pdk, 5, multiplier=3))])
+        bodies = sorted(_layers(drawing, "resistor"))
+        for left, right in zip(bodies, bodies[1:]):
+            self.assertEqual(right.x0 - left.x1, 480)
+        slots = [r for r in _layers(drawing, "contact") if r.height == 2000]
+        self.assertEqual(len(slots), 2 * len(bodies))
+        for left in slots:
+            for right in slots:
+                if left.x1 < right.x0:
+                    self.assertGreaterEqual(left.distance(right), 510)
+        npc = sorted(_layers(drawing, "npc"))
+        self.assertEqual(len(npc), len(bodies))
+        for marker, body in zip(npc, bodies):
+            self.assertEqual((body.x0 - marker.x0, marker.x1 - body.x1), (95, 95))
+        for left, right in zip(npc, npc[1:]):
+            self.assertGreaterEqual(right.x0 - left.x1, 270)
+        self.assertEqual(len(_layers(drawing, "rpm")), 1)
+        # One PSDM rectangle spans the strips; the others cover the tap
+        # and bridge it to that rectangle.
+        self.assertEqual(
+            len([r for r in _layers(drawing, "pplus") if r.contains(bodies[0])]), 1
+        )
+        self.assertTrue(
+            any(all(r.contains(b) for b in bodies) for r in _layers(drawing, "pplus"))
+        )
+
     def test_a_row_is_of_one_size_and_body(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         tech = Tech(pdk)

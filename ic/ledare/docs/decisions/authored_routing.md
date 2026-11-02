@@ -189,8 +189,9 @@ the descriptors (rules that no other drawing needs, where the clearance
 holds: `resistor_cases.py`'s fixtures pass DRC on both PDKs with a row of
 resistors above an NMOS row, between a PMOS row in its well and an NMOS
 row, two strips to a resistor, turned over, and alone); placing a pair's
-halves apart by a stated distance (matched resistors stand where their
-markers merge, layout_library.md, "Resistors are drawn in rows with a
+halves apart by a stated distance (matched resistors stand at the
+descriptor's strip space, merging each marker where its layer's minimum
+space requires it, layout_library.md, "Resistors are drawn in rows with a
 substrate tap").
 
 **A passive row is outside wells, so it ends a run of rows in a well,
@@ -1112,8 +1113,10 @@ cuts and at the vias that it names, and keeps one cut only where it finds
 no room; and it draws as many cuts as fit where a via's shapes hold
 more, placed by the redundant cuts' check's rule and by no order of the
 graph's (two cuts by default decided by the user, 2026-10-31; the axis
-rule, the images held alike and turning before widening, the author's
-calls, pending the user's review).** The
+rule, the images held alike, turning before widening, recovery from a
+conflict with the permitted gaps freed and coupled cut choices at crossings,
+the author's calls, pending the
+user's review).** The
 redundant cuts hold every connection to two cuts (verification.md, "The
 redundant cuts hold every connection to two cuts
 ..."), and the user asked that the lowering make room for the second by
@@ -1172,6 +1175,36 @@ cuts, the names in its message, the fill's own name among them, which
 holds its objects', its access's or its run's, as a fill grows from its
 pads, whose second cuts may have made it; and of several turned already,
 the lowest, then leftmost, keeps one cut.
+
+**Recovery first turns the sole turnable via group whose pads can shrink
+along the one axis of a conflict found with the permitted gaps freed.**
+Turning any other group cannot shrink its pads along the conflicting
+axis. A fixed horizontal
+conflict may prevent widening while the placed rows report a vertical
+conflict that more room would fix; discarding the latter's cuts would
+leave the obstruction. Where several groups could shrink, the placed
+conflict keeps choosing which to turn. Freed conflicts are ordered by
+placed coordinates too, so names don't change the choice.
+*Rejected:* choosing only from the placed conflict (a fixed horizontal
+obstruction can then leave connections at one cut while a vertical
+conflict asks for more room); forcing a choice where several groups can
+shrink, or the conflict mixes axes (neither identifies a forced turn).
+
+**A crossing's second cuts and the lifts it overlaps at both ends of
+mirrored segments take their axes and recovery choices together.** Vias
+that lift at opposite ends of two mirrored segments need not be mirror
+images themselves. Their pads overlap the segments' end pads: turning the
+paired lifts at just one height can then change the two nets' metal areas
+differently. `_coupled_groups` joins the crossing's two vias and, as a
+separate group by bottom and top layer, the lifts at all four ends, found
+from their attachments and the segments' correspondence. Initial axes,
+turns and keeping one cut use those groups; coordinates keep only their
+stated correspondences. The double-tail's construction without its stated
+single cuts checks the complete output areas on both PDKs, alongside the
+paired pads and cuts, and the resistor preamplifier still passes sign-off.
+*Rejected:* grouping only geometric mirror images, or just the crossing's
+two vias (neither keeps their overlap with the end pads alike); excluding
+the crossing pads from the area comparison (it hides unequal metal).
 
 After the solve, a via of one cut is as many cuts between its layers as
 fit within the shapes that its one cut lands on, where the solve put them:

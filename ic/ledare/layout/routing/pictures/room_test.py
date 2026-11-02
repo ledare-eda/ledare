@@ -24,14 +24,23 @@ from ic.ledare.layout.layout import (
     NativeRows,
     at_least,
     auto,
+    frame,
+    resistors,
     row,
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing import Design, lower, lowering
+from ic.ledare.layout.routing import Design, lower, lowering, segment_cases
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.constraints import Constraints
-from ic.ledare.layout.routing.metric import Conflict, ConstraintError, Room, Row, RowGap
+from ic.ledare.layout.routing.metric import (
+    Conflict,
+    ConstraintError,
+    Room,
+    Row,
+    RowGap,
+    UnspecifiedGeometry,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import draw, expand, mirror_x, parse
 from ic.ledare.layout.routing.pictures import expansion as expansions
@@ -71,6 +80,17 @@ def _draw(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> Layout:
     draw(layout, expansion, native)
     layout.finish()
     return layout
+
+
+def _framed(row_name: str = "alone", frame_name: str = "single") -> NativeRows:
+    """The segment fixture's two resistors, each in a one-row frame."""
+    pdk = pdks.load("gf180mcuD")
+    layout = Layout(segment_cases.prepare(pdk, "bend").block, pdk)
+    return layout.place_frames(
+        frame(frame_name, resistors("R0", name=row_name)),
+        frame("other", resistors("R1", name="second")),
+        align="bottom",
+    )
 
 
 def _refused(
@@ -747,6 +767,53 @@ class LowestRoomTest(unittest.TestCase):
             sorted(row.reason for row in room.conflict.rows),
             ["a + b", "a after the origin", "b after the origin"],
         )
+
+    def test_a_failed_diagnostic_keeps_the_rooms_conflict(self) -> None:
+        # Both free-gap solves already found a contradiction. Failure to
+        # order it for second-cut recovery must leave that conflict intact.
+        for native in (self.native((auto, auto)), _framed()):
+            for failure in (UnspecifiedGeometry("stopped"), LayoutError("budget")):
+                with self.subTest(framed=bool(native.frames), failure=str(failure)):
+                    constraints = Constraints(
+                        5,
+                        {
+                            **{
+                                "$row." + r.declaration.name: r.offset
+                                for r in native.rows
+                            },
+                            **{"$frame." + f.name: f.offset for f in native.frames},
+                        },
+                    )
+                    constraints.add("$zero", "a.x", 100, "lower")
+                    constraints.add("a.x", "$zero", -95, "upper")
+                    with mock.patch.object(
+                        Constraints, "ordered_conflict", side_effect=failure
+                    ) as diagnostic:
+                        room = lowering._lowest_room(
+                            constraints,
+                            len(constraints.added),
+                            lambda _: ([], []),
+                            native,
+                            rank=lambda name: (name,),
+                        )
+                    diagnostic.assert_called_once()
+                    assert room is not None and room.conflict is not None
+                    self.assertEqual(
+                        {r.reason for r in room.conflict.rows}, {"lower", "upper"}
+                    )
+
+    def test_a_row_and_its_single_row_frame_have_different_ranks(self) -> None:
+        # Their envelopes coincide. Kind breaks that tie before names, so
+        # opposite alphabetical orders of the names keep the same ranks.
+        first = lowering._FirstPass({}, (), (), {}, {}, {})
+        ranks = []
+        for row_name, frame_name in (("a", "z"), ("z", "a")):
+            native = _framed(row_name, frame_name)
+            self.assertEqual(native.rows[0].envelope, native.frames[0].envelope)
+            rank = lowering._graph_rank(core.Graph((), ()), first, None, native)
+            ranks.append((rank("$row." + row_name), rank("$frame." + frame_name)))
+            self.assertNotEqual(*ranks[-1])
+        self.assertEqual(*ranks)
 
 
 if __name__ == "__main__":

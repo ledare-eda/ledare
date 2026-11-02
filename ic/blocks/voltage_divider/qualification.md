@@ -4,7 +4,7 @@
 
 | Test | Expectation | gf180mcuD | gf180mcuD post-layout | sky130A | sky130A post-layout |
 |---|---|---|---|---|---|
-| area | area | 48.89 µm^2 (≤ 67 µm^2; pass, 1 condition) | 48.89 µm^2 (≤ 67 µm^2; pass, 1 condition) | 79.65 µm^2 (≤ 80 µm^2; pass, 1 condition) | 79.65 µm^2 (≤ 80 µm^2; pass, 1 condition) |
+| area | area | 48.89 µm^2 (≤ 67 µm^2; pass, 1 condition) | 48.89 µm^2 (≤ 67 µm^2; pass, 1 condition) | 92.68 µm^2 (≤ 93 µm^2; pass, 1 condition) | 92.68 µm^2 (≤ 93 µm^2; pass, 1 condition) |
 | current | current_budget | 187.4 µA (≤ 280 µA; pass, 15 conditions) | 187.2 µA (≤ 280 µA; pass, 15 conditions) | 28.5 µA (≤ 124.5 µA; pass, 15 conditions) | 28.47 µA (≤ 124.5 µA; pass, 15 conditions) |
 | ratio | ratio | 0.3333 (0.333 to 0.3337; pass, 15 conditions) | 0.3334 (0.333 to 0.3337; pass, 15 conditions) | 0.3333 (0.333 to 0.3337; pass, 15 conditions) | 0.3334 (0.333 to 0.3337; pass, 15 conditions) |
 | ratio_spread† | ratio_3sigma | 0.03553, 95% bound 0.0417 of 64 samples (≤ 0.05212; pass, 1 condition) | 0.0355, 95% bound 0.04166 of 64 samples (≤ 0.05212; pass, 1 condition) | 0.02889, 95% bound 0.03391 of 64 samples (≤ 0.0478; pass, 1 condition) | 0.02887, 95% bound 0.03388 of 64 samples (≤ 0.0478; pass, 1 condition) |

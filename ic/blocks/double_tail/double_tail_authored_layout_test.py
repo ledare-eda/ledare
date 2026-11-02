@@ -15,7 +15,8 @@ from ic.blocks.double_tail.double_tail_layout import (
     draw_double_tail,
 )
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, parameters_single_cuts
+from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
 from ic.ledare.pdk import pdk as pdks
 
@@ -62,15 +63,56 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
                 self.assertEqual(cell.dummies, list(native.dummies))
 
     def test_mirrors_its_routes(self) -> None:
-        # Each route pair is its mirror image but for the outputs' crossing,
-        # whose m4 tracks are cross_p and cross_n; each output has as much
-        # metal on each layer as the other.
+        self._mirrors(stated=True)
+
+    def test_mirrors_its_doubled_vias_without_single_cuts(self) -> None:
+        self._mirrors(stated=False)
+
+    def _mirrors(self, *, stated: bool) -> None:
+        # Each route pair is its mirror image but for the outputs' crossing.
+        # Check paired vias' pads and cuts directly, with the parameter files'
+        # single cuts and without them. The complete outputs, crossing
+        # pads included, must have equal areas on every layer too.
         for pdk_name in double_tail_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
                 target = Layout(double_tail(p, pdk), pdk)
+                if stated:
+                    target.state(*parameters_single_cuts(p))
                 result = draw_authored(p, target)
+                graph = result.routing.graph()
+                vias = {n.name for n in graph.nodes if isinstance(n, core.Via)}
+                frame = Frame("mirror_x", 0, 0)
+                paired = 0
+                for correspondence in graph.correspondences:
+                    for a, b in correspondence.pairs:
+                        if a not in vias or b not in vias:
+                            continue
+                        paired += 1
+                        left = [
+                            (s.layer, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)
+                            for owner, s in result.drawn.shapes
+                            if owner == a
+                        ]
+                        right = []
+                        for owner, s in result.drawn.shapes:
+                            if owner == b:
+                                r = frame.rect(s.rect)
+                                right.append((s.layer, r.x0, r.y0, r.x1, r.y1))
+                        self.assertTrue(left, a)
+                        self.assertEqual(sorted(left), sorted(right), (a, b))
+                self.assertGreater(paired, 0)
+                if not stated and pdk_name == "gf180mcuD":
+                    for via in ("feedback_high_lift", "outn_gates.feedback_high_lift"):
+                        self.assertGreaterEqual(
+                            sum(
+                                owner == via and s.layer == "via2"
+                                for owner, s in result.drawn.shapes
+                            ),
+                            2,
+                            via,
+                        )
                 snapshot = tuple(target.cell.shapes)
                 reports = {
                     net: inspect(

@@ -100,11 +100,11 @@ COVERED = (
 )
 
 # The lowerings that draw() makes, how many orders it completes, and their
-# digest, which the failure lists to re-pin: three lowerings, on the rows
-# as near as the rules let them, which the routing doesn't fit, and at the
-# least gaps that its constraints need, which it fits, where the proof
-# wants no order, two while every via was one cut, and one more for the
-# second cuts' pads, which need the rows further apart (GAPS).
+# digest, which the failure lists to re-pin: first on the rows as near as
+# the rules let them, where the one-cut routing needs more room; then at
+# that room, where second cuts need wider gaps; finally at GAPS, where the
+# proof needs no order. During recovery the lowering turns the obstructing
+# supply's landings, keeping every connection two cuts but ground's as stated.
 DRAWS = (3, 0, "e3b0c44298fc1c14")
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
@@ -114,11 +114,9 @@ DRAWS = (3, 0, "e3b0c44298fc1c14")
 # the lower tap and the replica, its gates' track; between the replica and
 # the reference, the replica's drains', its sources' and the reference's
 # sources' tracks; and below the reference, each gap with one track or one
-# access. Its vias two cuts each but ground's, which its parameters state
-# keep one, the second cuts' pads stand the loads 4210 nm below the top
-# tap and the rows below the reference 860 to 900 nm apart, from 3410 and
-# 500 nm while every via was one cut.
-GAPS = (4210, 2760, 1195, 2760, 1000, 140, 1160, 900, 860, 900, 900, 860)
+# access. The supply's landings stand upright, which frees the tracks
+# whose vias need the wider gaps for their second cuts.
+GAPS = (4210, 2360, 850, 2760, 1000, 140, 1160, 900, 860, 900, 900, 660)
 
 STATED = [
     'clear("quad1", "mid", "quad2"): holds: the brackets of quad1, mid and '
@@ -195,6 +193,10 @@ class ResistorPreampPictureTest(unittest.TestCase):
         )
         with counted as lower:
             result = draw_resistor_preamp(p, layout)
+        # The wider loads change the first solve's supply-via axes. A
+        # fixed horizontal conflict must turn those vias before a vertical
+        # conflict widens rows, rather than discard unrelated second cuts.
+        self.assertEqual(layout._cuts_kept, {})
         self.assertEqual(lower.call_count, lowerings)
         self.assertEqual(len(result.completed), count)
         got, listed = completed_digest(result.completed)

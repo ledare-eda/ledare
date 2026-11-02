@@ -279,8 +279,9 @@ A row of resistors, `resistors("R1 | R2", name="loads")` (from
 `ic.ledare.layout.layout`), stands among the rows that `place_rows` places,
 as a row and a tap do. It draws the schematic's resistors that it names,
 left to right, each once, as `Layout.resistors` draws matched resistors (one
-size, side by side where their markers merge, each multiplier a strip, a
-substrate tap below them whose `m1` rail is their body terminal), with
+size, side by side at the descriptor's strip space, merging each marker
+where its gap is narrower than its layer's minimum space, each multiplier
+a strip, a substrate tap below them whose `m1` rail is their body terminal), with
 those that `flipped` names turned over, terminal b at the top:
 
 ```python
@@ -983,6 +984,13 @@ reports, where neither helps (decisions/authored_routing.md, "The lowering
 makes room for a second cut at every via ..."); and the rows' gate heads
 hold two contacts or mcons (decisions/rows.md, "A gate's head holds two
 cuts at least, ...").
+
+Where a crossing lifts at opposite ends of mirrored tracks, its two vias
+take their cut axes and recovery choices together, as do the lifts on the
+tracks' metal at all four ends. Turning just one end's paired lifts can
+otherwise change their overlap with the crossing's pads differently on
+the two nets. This couples cut choices, leaving the crossing's points
+where the construction places them.
 
 A block states the nets whose connections keep one cut, with a reason,
 where space or a spec forbids the second, in its parameters, each variant

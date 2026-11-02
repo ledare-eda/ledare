@@ -24,6 +24,7 @@ from ic.ledare.layout.routing.authoring import (
     Routing,
 )
 from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.metric import ConstraintError, Room
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
 from ic.ledare.layout.tech import Tech
@@ -543,6 +544,33 @@ class SecondCutsTest(unittest.TestCase):
         for name in PDKS:
             with self.subTest(name), mock.patch.object(lowering, "_axes", _across):
                 layout, cuts = _at_pin(pdks.load(name), "upright")
+                self.assertGreaterEqual(len(cuts), 2)
+                self.assertEqual(len({c.cx for c in cuts}), 1)
+                self.assertEqual(layout._cuts_kept, {})
+
+    def test_a_freed_pad_conflict_turns_the_via(self) -> None:
+        # The upright pin's x window contradicts the horizontal second
+        # cut. Supply that actual pad conflict as the free-gap diagnostic,
+        # exercising its recovery through _lower_doubled, then check the
+        # drawn cuts. ForcedTurnTest covers conflicts that force no choice.
+        def room(
+            layout: Layout, made: object, error: ConstraintError, *args: object
+        ) -> Room:
+            return Room(None, conflict=error.conflict)
+
+        forced_turn = lowering._forced_turn
+        for name in PDKS:
+            with (
+                self.subTest(name),
+                mock.patch.object(lowering, "_axes", _across),
+                mock.patch.object(lowering, "_second_cut_room", room),
+                mock.patch.object(
+                    lowering, "_forced_turn", wraps=forced_turn
+                ) as forced,
+            ):
+                layout, cuts = _at_pin(pdks.load(name), "upright")
+                forced.assert_called_once()
+                self.assertEqual(forced_turn(*forced.call_args.args), {"v"})
                 self.assertGreaterEqual(len(cuts), 2)
                 self.assertEqual(len({c.cx for c in cuts}), 1)
                 self.assertEqual(layout._cuts_kept, {})
