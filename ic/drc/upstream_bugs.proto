@@ -1,0 +1,57 @@
+// Findings to reproduce and report to the PDK's upstream project.
+syntax = "proto3";
+
+package drc;
+
+message UpstreamBugs {
+  repeated UpstreamBug bugs = 1;
+}
+
+message UpstreamBug {
+  string id = 1;
+  string pdk = 2;
+  // Set for a deck finding; absent for a manual finding.
+  string deck = 3;
+  // Deck files relative to the pinned PDK root. Their hashes are of the
+  // files as pinned, with any repository patch already applied.
+  repeated DeckFile files = 4;
+  string rule = 5;
+  string rule_text = 6;
+  string finding = 7;
+  // Location within the deck code, or the manual's rule and rows.
+  string code_location = 8;
+  enum Confidence {
+    confidence_unspecified = 0;
+    confirmed_by_source = 1;
+    interpretation = 2;
+    reproduced = 3;
+  }
+  Confidence confidence = 9;
+  // Optional package-relative fixture path or target, once one exists.
+  string reproducer = 10;
+  enum Status {
+    status_unspecified = 0;
+    not_reported = 1;
+    reported = 2;
+  }
+  Status status = 11;
+  string upstream_url = 12;
+  // An existing workaround, if any; recording it does not apply a patch.
+  string workaround = 13;
+  // A defect of the manual is sourced to the manual, without deck/files.
+  ManualSource manual = 14;
+  // Related category names, or Magic's descriptions, beside the manual IDs
+  // in rule. Empty for missing checks or findings without a rule output.
+  repeated string deck_outputs = 15;
+}
+
+message DeckFile {
+  string path = 1;
+  string sha256 = 2;
+}
+
+message ManualSource {
+  string repository = 1;
+  string commit = 2;
+  string path = 3;
+}

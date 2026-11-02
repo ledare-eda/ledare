@@ -1,0 +1,94 @@
+"""Findings identify exact pinned deck files or a manual source."""
+
+from __future__ import annotations
+
+import hashlib
+import sys
+import unittest
+from pathlib import Path
+
+from google.protobuf import text_format
+
+from ic.drc import upstream_bugs_pb2
+from ic.drc.resources import Resources, locate
+
+BUGS = sys.argv.pop(1)
+
+
+class UpstreamBugsTest(unittest.TestCase):
+    def test_findings_and_pins(self) -> None:
+        bugs = text_format.Parse(
+            locate(BUGS).read_text(),
+            upstream_bugs_pb2.UpstreamBugs(),
+        )
+        self.assertTrue(bugs.bugs)
+        ids: set[str] = set()
+        roots = {
+            pdk: Resources.for_pdk(pdk).pdk_root for pdk in ("sky130A", "gf180mcuD")
+        }
+        for bug in bugs.bugs:
+            with self.subTest(bug=bug.id):
+                self.assertNotIn(bug.id, ids)
+                ids.add(bug.id)
+                for value in (
+                    bug.id,
+                    bug.rule,
+                    bug.rule_text,
+                    bug.finding,
+                    bug.code_location,
+                    bug.confidence,
+                    bug.status,
+                ):
+                    self.assertTrue(value)
+                if bug.HasField("manual"):
+                    self.assertFalse(bug.deck)
+                    self.assertFalse(bug.files)
+                    self.assertFalse(bug.deck_outputs)
+                    self.assertEqual(bug.manual.repository, "google/gf180mcu-pdk")
+                    self.assertEqual(
+                        bug.manual.commit, "de3240d7529a6970437ac3344820aaae7839f215"
+                    )
+                    self.assertTrue(
+                        bug.manual.path.startswith(
+                            "docs/physical_verification/design_manual/tables_clear/"
+                        )
+                    )
+                    self.assertTrue(bug.manual.path.endswith(".csv"))
+                    self.assertNotIn("..", Path(bug.manual.path).parts)
+                else:
+                    self.assertTrue(bug.deck)
+                    self.assertTrue(bug.files)
+                    for file in bug.files:
+                        self.assertTrue(file.path.startswith(bug.pdk + "/"))
+                        self.assertNotIn("..", Path(file.path).parts)
+                        content = (roots[bug.pdk] / file.path).read_bytes()
+                        self.assertEqual(
+                            hashlib.sha256(content).hexdigest(), file.sha256
+                        )
+                if bug.status == upstream_bugs_pb2.UpstreamBug.reported:
+                    self.assertTrue(bug.upstream_url.startswith("https://"))
+                else:
+                    self.assertEqual(
+                        bug.status, upstream_bugs_pb2.UpstreamBug.not_reported
+                    )
+                    self.assertFalse(bug.upstream_url)
+        workaround = next(b for b in bugs.bugs if b.id == "gf180-no-qt-version")
+        self.assertEqual(workaround.workaround, "tools/pdk/gf180mcu_klayout_drc.patch")
+        self.assertNotIn("gf180-nplus-region", ids)
+        by_id = {bug.id: bug for bug in bugs.bugs}
+        for id, outputs in {
+            "gf180-tap-reach": ["DF.13_LV", "DF.13_MV"],
+            "gf180-nplus-case": ["NP.5di"],
+            "gf180-pplus-case": ["PP.5dii"],
+        }.items():
+            self.assertEqual(list(by_id[id].deck_outputs), outputs)
+        for id, path in {
+            "gf180-manual-de3": "39_Dummy_layers_104.csv",
+            "gf180-manual-metal-number": "22_Metaln_58.csv",
+            "gf180-manual-lres-unit": "33_ANALOG_DEVICE2_82.csv",
+        }.items():
+            self.assertEqual(Path(by_id[id].manual.path).name, path)
+
+
+if __name__ == "__main__":
+    unittest.main()

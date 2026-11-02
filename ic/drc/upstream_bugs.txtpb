@@ -1,0 +1,768 @@
+# Source-reading findings, not yet reproduced unless stated otherwise.
+# Deck-file hashes identify files as the repository pins them, with
+# the repository patch applied where there is one. Manual defects
+# instead cite the manual repository, commit and file.
+
+bugs {
+  id: "sky-magic-licon16"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "licon.16"
+  rule_text: "All tap must be contacted by licon."
+  finding: "tap_with_licon starts bloat-all from aliases that include uncontacted taps; bloat-all paints its start. Every tap counts as contacted, so tap_missing_licon is empty and this check cannot fire."
+  code_location: "cifoutput style drc: tap_with_licon and tap_missing_licon"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "All taps must be contacted (licon.16)"
+}
+bugs {
+  id: "sky-magic-undefined-pfetexpand"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "difftap.8"
+  rule_text: "Minimum enclosure of P+ diffusion by N-well: 0.18 um."
+  finding: "pfetexpand and mvpfetexpand are used by and-not but never defined. Removing them removes nothing; P+ diffusion outside N-well is read as a P-tap."
+  code_location: "cifinput: and-not pfetexpand and and-not mvpfetexpand"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "N-well overlap of P-Diffusion < 0.18um (diff/tap.8)"
+}
+bugs {
+  id: "sky-magic-resistor-space"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "poly.9"
+  rule_text: "Poly resistor spacing to poly: 0.48 um."
+  finding: "The scope of poly.9 is ambiguous. Magic and the generic resistor generator read it as spacing to other poly and allow precision resistor strips 0.21 um apart, citing poly.2. The res_high_po generator instead draws 0.48 um between strips. The intended applicability needs manual or upstream clarification."
+  code_location: "drc: spacing of precision resistor poly, message poly.2"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "Distance between precision resistors < 0.21um (poly.2)"
+}
+bugs {
+  id: "sky-magic-tap-enclosure"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "difftap.6; difftap.7"
+  rule_text: "Minimum implant enclosure of diffusion/tap: 0.13 um."
+  finding: "The opposite-type checks use 0.125 um, against 0.13 um in the manual and errors.csv, and name psd.5a and nsd.5a."
+  code_location: "drc: opposite-type diffusion/tap checks at 125"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MV N-Diffusion to MV P-tap spacing < 0.125um across butted junction (psd.5a)"
+  deck_outputs: "MV N-Diffusion to MV P-tap spacing < 0.125um across butted junction (psd.5b)"
+  deck_outputs: "MV P-Diffusion to MV N-tap spacing < 0.125um across butted junction (nsd.5a)"
+  deck_outputs: "MV P-Diffusion to MV N-tap spacing < 0.125um across butted junction (nsd.5b)"
+  deck_outputs: "N-Diffusion to P-tap spacing < 0.125um across butted junction (psd.5a)"
+  deck_outputs: "N-Diffusion to P-tap spacing < 0.125um across butted junction (psd.5b)"
+  deck_outputs: "P-Diffusion to N-tap spacing < 0.125um across butted junction (nsd.5a)"
+  deck_outputs: "P-Diffusion to N-tap spacing < 0.125um across butted junction (nsd.5b)"
+}
+bugs {
+  id: "sky-magic-pin-input"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "width and spacing rules"
+  rule_text: "Drawing-layer width and spacing requirements apply to the drawn metal."
+  finding: "LIPIN, MET1PIN and other pin layers are imported as drawing metal. A stray pin polygon can conceal a drawing-layer width or spacing error."
+  code_location: "cifinput: LIPIN and MET1PIN through MET5PIN"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "Local interconnect spacing < 0.17um (li.3)"
+  deck_outputs: "Local interconnect width < 0.17um (li.1)"
+  deck_outputs: "Local interconnect width < 0.29um (li.7)"
+  deck_outputs: "Metal1 spacing < 0.14um (met1.2)"
+  deck_outputs: "Metal1 width < 0.14um (met1.1)"
+  deck_outputs: "Metal2 spacing < 0.14um (met2.2)"
+  deck_outputs: "Metal2 width < 0.14um (met2.1)"
+  deck_outputs: "Metal3 spacing < 0.3um (met3.2)"
+  deck_outputs: "Metal3 width < 0.3um (met3.1)"
+  deck_outputs: "Metal4 spacing < 0.3um (met4.2)"
+  deck_outputs: "Metal4 width < 0.3um (met4.1)"
+  deck_outputs: "Metal5 spacing < 1.6um (met5.2)"
+  deck_outputs: "Metal5 width < 1.6um (met5.1)"
+}
+bugs {
+  id: "sky-magic-off-grid"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "x.1"
+  rule_text: "All drawn features must be on the manufacturing grid."
+  finding: "Off-grid vertices are snapped during GDS input, with a warning rather than a DRC violation."
+  code_location: "GDS input through cifinput; no DRC grid check"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-contact-merging"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "licon, mcon and via cut rules"
+  rule_text: "Cut size, squareness, spacing and enclosure requirements apply to individual cuts."
+  finding: "GDS input merges cuts into contact areas. Cut size and squareness, and internal spaces and enclosures in arrays of 2 by 2 or larger, are no longer visible to DRC."
+  code_location: "cifinput: contact-area derivation"
+  confidence: interpretation
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-via4-enclosure"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "via4.4"
+  rule_text: "Minimum enclosure of via4 by met4."
+  finding: "No met4 enclosure of via4 is checked."
+  code_location: "drc: via4 rules; surround is on metal5 only"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-mim-via-space"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "via3.2"
+  rule_text: "Minimum spacing of via3 in a MiM capacitor."
+  finding: "The MiM contact spacing check cannot fire: GDS reading merges every gap small enough to violate it."
+  code_location: "cifinput MiM contacts; drc: spacing mimcc mimcc 80"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "MiM cap contact spacing < 0.08um (via3.2 - 2 * via3.4)"
+}
+bugs {
+  id: "sky-magic-via2-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "via2.5"
+  rule_text: "Minimum enclosure of via2 by met2 in the specified case."
+  finding: "The message names (via2.4a - via2.4)."
+  code_location: "drc: via2 surround"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "Metal2 overlap of via2 < 0.045um in one direction (via2.4a - via2.4)"
+}
+bugs {
+  id: "sky-magic-rpm-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "rpm.1b"
+  rule_text: "Minimum width of precision resistor poly."
+  finding: "The message names (P+ poly.1a)."
+  code_location: "drc: precision resistor width"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "uhrpoly resistor width < 0.35um (P+ poly.1a)"
+  deck_outputs: "xhrpoly resistor width < 0.35um (P+ poly.1a)"
+}
+bugs {
+  id: "sky-magic-poly10-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "poly.10; poly.11"
+  rule_text: "Poly spacing to diffusion and tap in their respective cases."
+  finding: "The (poly.11) message also covers poly.10."
+  code_location: "drc: poly to diffusion/tap spacing"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "No bends in transistors (poly.11)"
+}
+bugs {
+  id: "sky-magic-capm-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "capm.2b"
+  rule_text: "MiM capacitor spacing in the specified case."
+  finding: "A check at 1.34 um names (capm.11) rather than capm.2b."
+  code_location: "drc: spacing metal3 mimcap 1340"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MiM cap spacing to unrelated metal3 < 1.34um (capm.11)"
+}
+bugs {
+  id: "sky-magic-nwell-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "nwell.5; nwell.6"
+  rule_text: "N-well overlap of deep N-well, inside and outside."
+  finding: "The message names (nwell.5a, 7)."
+  code_location: "drc: nwell_missing"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "N-well overlap of Deep N-well < 0.4um outside, 1.03um inside (nwell.5a, 7)"
+}
+bugs {
+  id: "sky-magic-implant-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "diff/tap.5"
+  rule_text: "Minimum tap width between two diffusions."
+  finding: "NSDM/PSDM width (diff/tap.5) names a derived tap width between diffusions."
+  code_location: "drc: edge4way NSDM/PSDM width"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "NSDM width < 0.4um (diff/tap.5)"
+  deck_outputs: "PSDM width < 0.4um (diff/tap.5)"
+}
+bugs {
+  id: "sky-magic-tap-area-name"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "tap area"
+  rule_text: "Minimum tap area."
+  finding: "Tap-area messages name nsd.10b and psd.10b."
+  code_location: "drc: tap area rules"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "N-tap minimum area < 0.07011um^2 (nsd.10b)"
+  deck_outputs: "P-tap minimum area < 0.07011um^2 (psd.10b)"
+}
+bugs {
+  id: "sky-magic-capm-quote"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "capm.7; cap2m.7"
+  rule_text: "MiM capacitor must be rectangular."
+  finding: "Both messages lack their closing quote. This is harmless with the pinned Magic tokenizer: a string ends at the end of the line, and the next rule is read."
+  code_location: "drc: rect_only mimcap and mimcap2"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MiM cap must be rectangular (capm.7)"
+  deck_outputs: "MiM2 cap must be rectangular (cap2m.7)"
+}
+bugs {
+  id: "sky-klayout-angles"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "x.2; x.3a"
+  rule_text: "Permitted edge directions for nwell, implants, NPC, RPM and resistor poly."
+  finding: "with_angle on a polygon layer selects corners, not edges. Edges off 45 degrees pass if all corners are at least 45 degrees; 66/13 has no angle check."
+  code_location: "nwell, nsdm, psdm, npc and rpm with_angle calls"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "nwell_angle"
+  deck_outputs: "nsdm_angle"
+  deck_outputs: "psdm_angle"
+  deck_outputs: "npc_angle"
+  deck_outputs: "rpm_angle"
+}
+bugs {
+  id: "sky-klayout-li-angle"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "x.2"
+  rule_text: "Local interconnect edges must be at 90 degrees."
+  finding: "Local interconnect is checked at 45 degrees rather than the required 90 degrees."
+  code_location: "li with_angle check"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "li_angle"
+}
+bugs {
+  id: "sky-klayout-mim-enclosures"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "capm.3; capm.4"
+  rule_text: "Enclosure of capm by met3, and of via3 by capm."
+  finding: "enclosing checks only the inside. Capm extending past met3 and via3 crossing the capm edge are missed; nothing checks capm.not(m3)."
+  code_location: "capm/m3 and capm/via3 enclosing calls"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "capm.3"
+  deck_outputs: "capm.4"
+}
+bugs {
+  id: "sky-klayout-off-grid"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "x.1"
+  rule_text: "All drawn features must be on the manufacturing grid."
+  finding: "The offgrid checks omit capm, resistor poly 66/13 and pin layers."
+  code_location: "offgrid section: input-layer list"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "sky-klayout-huge-metal-stubs"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m1.3ab; m2.3ab"
+  rule_text: "Spacing of features attached to or near huge metal."
+  finding: "Two features both attached to huge metal, such as two stubs around a U-shaped gap, are missed. Magic checks this with its large-metal halo."
+  code_location: "m1 and m2 huge-metal spacing derivation"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "m1.3ab"
+  deck_outputs: "m2.3ab"
+}
+bugs {
+  id: "sky-klayout-metal-hole"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m1.7; m2.7"
+  rule_text: "Minimum empty area of a metal hole (met1HoleEmpty in errors.csv)."
+  finding: "The entire hole is measured rather than its empty area around a metal island."
+  code_location: "m1 and m2 hole area checks"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "m1.7"
+  deck_outputs: "m2.7"
+}
+bugs {
+  id: "sky-klayout-capm11-figure"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "capm.11"
+  rule_text: "Spacing at a MiM top plate; no figure in the periphery table for this flow."
+  finding: "The deck uses 0.5 um where Magic uses 1.34 um. The decks disagree and the periphery rules publish no applicable figure."
+  code_location: "capm.11 output"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "capm.11"
+}
+bugs {
+  id: "sky-klayout-implant-names"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "nsd.1; nsd.2; psd.1; psd.2"
+  rule_text: "Implant width and spacing rules."
+  finding: "nsdm.1 and psdm.1 are spacings; nsdm.2 and psdm.2 are widths, reversing the manual names."
+  code_location: "implant width/space outputs"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "nsdm.1"
+  deck_outputs: "nsdm.2"
+  deck_outputs: "psdm.1"
+  deck_outputs: "psdm.2"
+}
+bugs {
+  id: "sky-klayout-licon6-name"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "licon.6"
+  rule_text: "NPC enclosure of licon in the core areaid:ce."
+  finding: "The licon.6 output is the core NPC enclosure, not a periphery check."
+  code_location: "licon.6 output"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "licon.6"
+}
+bugs {
+  id: "sky-klayout-poly3-name"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "poly.3"
+  rule_text: "Poly spacing in the core."
+  finding: "The poly.3 output checks the core spacing, not the periphery spacing."
+  code_location: "poly.3 output"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "poly.3"
+}
+bugs {
+  id: "sky-klayout-li-names"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "li.c1; li.c2"
+  rule_text: "Local interconnect contact enclosure rules."
+  finding: "li.7 names li.c2, and li.8 names li.c1."
+  code_location: "li.7 and li.8 outputs"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "li.7"
+  deck_outputs: "li.8"
+}
+bugs {
+  id: "sky-klayout-licon-spacing-name"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "licon.2"
+  rule_text: "Minimum spacing of licon."
+  finding: "The category is MR_licon.SP.1 rather than the manual name."
+  code_location: "MR_licon.SP.1 output"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "MR_licon.SP.1"
+}
+bugs {
+  id: "sky-klayout-via2-description"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "via2.5"
+  rule_text: "Minimum enclosure of via2 by met2 in the specified case."
+  finding: "The message says met3, but the check measures met2."
+  code_location: "via2.5 output"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "via2.5"
+}
+bugs {
+  id: "sky-klayout-m1-enclosure-name"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m1.4"
+  rule_text: "Minimum enclosure of mcon by met1."
+  finding: "The category is 791_m1.4."
+  code_location: "791_m1.4 output"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "791_m1.4"
+}
+bugs {
+  id: "sky-klayout-m1-dead-code"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "m1.4a"
+  rule_text: "Met1 enclosure in the rule-specific area."
+  finding: "m1.4a_a is in_cell6_m1.not(m1), met1 less met1, so it is always empty."
+  code_location: "m1.4a_a assignment"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "m1.4a_a"
+}
+bugs {
+  id: "sky-klayout-backend-assignment"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "backend_flow"
+  rule_text: "Back-end-dependent rule selection."
+  finding: "Every if backend_flow = AL assigns AL and is always true. AL is the intended flow here, so this does not change the selected flow today."
+  code_location: "if backend_flow = AL conditions"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-tap-reach"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  rule: "DF.13"
+  rule_text: "Maximum distance of N-well tap from PCOMP in N-well: 20 um (LV), 15 um (MV)."
+  finding: "Octagonal growth is about 8 percent loose off-axis: an LV PCOMP up to 21.65 um away passes."
+  code_location: "df13 preparation: sized with octagon approximation"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "DF.13_LV"
+  deck_outputs: "DF.13_MV"
+}
+bugs {
+  id: "gf180-nplus-case"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
+    sha256: "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514"
+  }
+  rule: "NP.5d.I"
+  rule_text: "Nplus extension beyond COMP, case selected by Nplus edges."
+  finding: "The case is selected by the COMP edge rather than the implant edge."
+  code_location: "np5di edge selection"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "NP.5di"
+}
+bugs {
+  id: "gf180-pplus-case"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb"
+    sha256: "0cb0ea019125c68bf514c1c3a2c79ff87c87e8d740b695066bad6955e4444f7c"
+  }
+  rule: "PP.5d.II"
+  rule_text: "Pplus extension beyond COMP, case selected by Pplus edges."
+  finding: "The case is selected by the COMP edge rather than the implant edge."
+  code_location: "pp5dii edge selection"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "PP.5dii"
+}
+bugs {
+  id: "gf180-zero-distance"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+    sha256: "b2bb0b46c9188fae59a44c7cda468db8f16b16b1b77cad309d429241ea5c2d36"
+  }
+  rule: "SB.9"
+  rule_text: "Salicide block extension beyond unsalicided Poly2: 0.22 um."
+  finding: "Converting error edge pairs with polygons() and no enlargement drops errors of zero distance, including zero extension. PRES.6 and HRES.9 can catch those cases."
+  code_location: "sb9_l1: polygons() conversion"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "SB.9"
+}
+bugs {
+  id: "gf180-top-wide"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb"
+    sha256: "03cf4113d294a9e8d445cee4a01ce60db055dd93a1cb41b1ac704675f26c7da3"
+  }
+  rule: "MT.2b"
+  rule_text: "Space to wide MetalTop (length and width greater than 10 um)."
+  finding: "The wide selector requires every edge to be at least 10.005 um. A large plate with a stub instead receives the ordinary 0.46 um spacing in variant D."
+  code_location: "mt2b wide-metal selection"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "MT.2b"
+}
+bugs {
+  id: "gf180-nwell-resistor"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb"
+    sha256: "fe65056bf6179fe43f6f4f2923f3966d03a1231ab310ff6c175c07080d9290ae"
+  }
+  rule: "NW.1b; NW.6"
+  rule_text: "Minimum N-well resistor width; N-well resistors can only exist outside DNWELL."
+  finding: "Any RES_MK straddling an N-well edge is taken for an N-well resistor, without distinguishing another resistor at that edge."
+  code_location: "NW.1b and NW.6 resistor-region derivation"
+  confidence: interpretation
+  status: not_reported
+  deck_outputs: "NW.1b_LV"
+  deck_outputs: "NW.1b_MV"
+  deck_outputs: "NW.6"
+}
+bugs {
+  id: "gf180-via-keywords"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/via.rb"
+    sha256: "d48ead7abee03dec2bf9eb0abbf343c407dc4f1fc2e71b30878d38639ecaf5bf"
+  }
+  rule: "Vn.3"
+  rule_text: "Via enclosure rule dispatch."
+  finding: "Unused via_rule_3 calls keyword-only helpers with positional idx and would raise if called."
+  code_location: "via_rule_3, lines 58-64"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-old-klayout"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/helper.rb"
+    sha256: "3e8dc681ec13ea95b09b47e9579e70f3a666be5bbcdc6b17cff5b93cbb6522dd"
+  }
+  rule: "connectivity helper"
+  rule_text: "Connectivity fallback before KLayout 0.28.4."
+  finding: "The fallback references undefined conn_val. It is not used by the pinned KLayout version."
+  code_location: "connection helper fallback: conn_val"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-nplus-log"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
+    sha256: "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514"
+  }
+  rule: "NP.5b"
+  rule_text: "Nplus extension beyond COMP in the specified case."
+  finding: "The logger says PP.5b for NP.5b; the rule output retains NP.5b."
+  code_location: "line 144: logger.info"
+  confidence: confirmed_by_source
+  status: not_reported
+  deck_outputs: "NP.5b"
+}
+bugs {
+  id: "gf180-manual-de3"
+  pdk: "gf180mcuD"
+  rule: "DE.3 (c); DE.3 (d)"
+  rule_text: "(c) Maximum NDMY size (um2): 15000; (d) If size greater than 15000um2 then two sides should not be greater than (um): 80."
+  finding: "The manual states a maximum area in (c), then gives a dimensional condition for an area beyond that maximum in (d). These NDMY conditions need clarification; they are not DUALGATE rules or a defect of the deck."
+  code_location: "DE.3, rows (c) and (d)"
+  confidence: interpretation
+  status: not_reported
+  manual {
+    repository: "google/gf180mcu-pdk"
+    commit: "de3240d7529a6970437ac3344820aaae7839f215"
+    path: "docs/physical_verification/design_manual/tables_clear/39_Dummy_layers_104.csv"
+  }
+}
+bugs {
+  id: "gf180-manual-metal-number"
+  pdk: "gf180mcuD"
+  rule: "Metaln table"
+  rule_text: "The Metaln table states n = 1 to 5."
+  finding: "On a five-metal variant Metal5 uses MetalTop rules, not the Metaln rules. The manual\'s range is misleading; the deck distinguishes MetalTop."
+  code_location: "Layer row: Mn --- Metaln (where n = 1 to 5)"
+  confidence: interpretation
+  status: not_reported
+  manual {
+    repository: "google/gf180mcu-pdk"
+    commit: "de3240d7529a6970437ac3344820aaae7839f215"
+    path: "docs/physical_verification/design_manual/tables_clear/22_Metaln_58.csv"
+  }
+}
+bugs {
+  id: "gf180-manual-lres-unit"
+  pdk: "gf180mcuD"
+  rule: "LRES.8"
+  rule_text: "Maximum current density of Poly2 resistor (mA/m): 1."
+  finding: "The unit uses the private-use glyph U+F06D for the micron symbol. Plain-text extraction that drops this glyph gives mA/m. This is an encoding ambiguity in the manual, not evidence for a meter-based current limit or a deck defect."
+  code_location: "LRES.8*, description unit"
+  confidence: interpretation
+  status: not_reported
+  manual {
+    repository: "google/gf180mcu-pdk"
+    commit: "de3240d7529a6970437ac3344820aaae7839f215"
+    path: "docs/physical_verification/design_manual/tables_clear/33_ANALOG_DEVICE2_82.csv"
+  }
+}
+bugs {
+  id: "gf180-no-qt-version"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
+    sha256: "f8d3a31e4f63a919bb092fe43fd5898f290af0c13bf9d629c5aa3c373bf163cb"
+  }
+  rule: "tool compatibility (no rule)"
+  rule_text: "Query the KLayout version before warning about parallel workers."
+  finding: "The upstream file calls RBA::Application.instance.version unconditionally. KLayout without Qt has no RBA::Application, so strmrun cannot start the deck. The repository\'s existing guard changes no rule. The hash here identifies the pinned file with that guard already applied."
+  code_location: "gf180mcu.drc, version check before opts.topcell"
+  confidence: confirmed_by_source
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_drc.patch"
+}

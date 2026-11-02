@@ -1,0 +1,8 @@
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["decks.txtpb"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["**"]),
+)
