@@ -27,7 +27,10 @@ proto_library(
 
 py_proto_library(
     name = "sized_py_pb2",
-    visibility = ["//ic/ledare/variant_test:__subpackages__"],
+    visibility = [
+        "//ic/ledare:__pkg__",
+        "//ic/ledare/variant_test:__subpackages__",
+    ],
     deps = [":sized_proto"],
 )
 

@@ -10,6 +10,7 @@ proto_library(
 
 py_proto_library(
     name = "required_py_pb2",
+    visibility = ["//ic/ledare:__pkg__"],
     deps = [":required_proto"],
 )
 

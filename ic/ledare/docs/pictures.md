@@ -1874,7 +1874,8 @@ stacked pictures, lines run on through all of them.
   covers them (see [Composing pictures](#composing-pictures)), then what
   each of its elements became, by line and
   column (a collector's contacts, which contact a `•` is, where an access
-  lands and whether it may stand inside its row over narrower fingers,
+  lands, whether an access or a collector may stand inside its row over
+  narrower fingers,
   what a port exports), the rows' contacts with their x, each column or
   point whose x no contact fixes, with the nearest that the orders keep
   left and right of it (see [What the expansion adds](#what-the-expansion-adds)),
@@ -2001,8 +2002,11 @@ Ledare that use real blocks, checks the tools on its pictures with
 `assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
 one line or column that they accept, at every position, and expands the
 block's composed picture with its symmetry declarations (each composition's
-own, where two layouts in one module declare different ones). A
-composition names the constants as the block composes them,
+own, where two layouts in one module declare different ones). `expand`
+may likewise be one callback or a mapping from each `Composition` to its
+callback, when compositions use different native rows or parameters;
+the mapping must name every composition exactly. A composition names the
+constants as the block composes them,
 `Composition(("BASE",), "TOP")` for one overlay, or a tuple of overlays in
 the order drawn, `Composition(("BASE",), ("FIRST", "SECOND"))`, each over
 those before it. The test checks

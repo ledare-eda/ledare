@@ -41,6 +41,7 @@ from ic.ledare.layout.routing.pictures import (
 )
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
+    Expand,
     assert_edits_keep_routing,
     completed_digest,
 )
@@ -167,15 +168,6 @@ def placed(name: str) -> tuple[Layout, NativeRows]:
     return layout, place_divider(p, layout)
 
 
-def picture_of(picture: Picture) -> str:
-    """The picture whose chain and PDK ``picture`` draws: an edited picture
-    keeps its labels, which the edit tools neither delete nor rename, and
-    gf180mcuD's are drawn with overlays."""
-    units = {label.device[0] for label in picture.labels if label.kind == "terminal"}
-    chain = {3: "UNITS2_1", 4: "UNITS2_2"}[len(units)]
-    return f"{chain}_{'GF180MCUD' if picture.overlays else 'SKY130A'}"
-
-
 class VoltageDividerPictureTest(unittest.TestCase):
     maxDiff = None
 
@@ -267,18 +259,20 @@ class VoltageDividerPictureTest(unittest.TestCase):
                 self.assertEqual(relabelled, first)
 
     def test_accepted_edits_keep_the_routing(self) -> None:
-        rows = {name: placed(name)[1] for name in _PICTURES}
-
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            name = picture_of(picture)
+        def expander(name: str) -> Expand:
             pdk, p = params(name)
-            return expand(
-                picture,
-                rows[name],
-                name="voltage_divider",
-                symmetry=symmetry,
-                techniques=techniques(p, pdk.name),
-            )
+            native = placed(name)[1]
+
+            def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+                return expand(
+                    picture,
+                    native,
+                    name="voltage_divider",
+                    symmetry=symmetry,
+                    techniques=techniques(p, pdk.name),
+                )
+
+            return expanded
 
         assert_edits_keep_routing(
             self,
@@ -290,7 +284,10 @@ class VoltageDividerPictureTest(unittest.TestCase):
                 )
                 for name, (_, _, overlays) in _PICTURES.items()
             ],
-            expanded,
+            {
+                Composition((name,), overlays or None): expander(name)
+                for name, (_, _, overlays) in _PICTURES.items()
+            },
             expected=EDITS,
         )
 

@@ -683,6 +683,38 @@ class NodesTest(unittest.TestCase):
             ],
         )
 
+    def test_entries_share_the_node_cover_and_individual_items(self) -> None:
+        report = _kicked()
+        found = voltages_reading.entries(report)
+        self.assertEqual(
+            [entry.key for entry in found],
+            ["y: forward bias", "y: overshoot", "z: overshoot", "M5: V_DS"],
+        )
+        self.assertEqual(
+            [[finding.item for finding in entry.findings] for entry in found],
+            [
+                ["M3: forward V_DB"],
+                ["M1: V_GS", "M1: V_GD"],
+                ["M2: V_DS"],
+                ["M5: V_DS"],
+            ],
+        )
+        self.assertEqual((found[0].node, found[0].cause), ("y", "forward bias"))
+        self.assertEqual((found[-1].node, found[-1].cause), ("", ""))
+
+    def test_an_infinite_ratio_is_counted_individually_but_not_listed(self) -> None:
+        report = _kicked()
+        finding = next(f for f in report.transients if f.item == "M3: forward V_DB")
+        finding.ratio = float("inf")
+        found = voltages_reading.entries(report)
+        self.assertNotIn("y: forward bias", [entry.key for entry in found])
+        individual = next(entry for entry in found if entry.key == finding.item)
+        self.assertFalse(individual.node)
+        self.assertIn(
+            "M3: forward V_DB is infinitely over its figure, which no entry accepts",
+            voltages_reading.to_list(report, {}),
+        )
+
     def test_what_to_list(self) -> None:
         """A small cover for each cause apart, the node that covers the most
         of its items first, then by name, each node with an `at_most` for

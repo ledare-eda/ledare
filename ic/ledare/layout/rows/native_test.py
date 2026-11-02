@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import unittest
+from unittest import mock
 
 from ic.ledare.layout.rows import native, testing
 from ic.ledare.layout.rows.declarations import RowsError, Transistors, row, tap
@@ -255,6 +256,103 @@ class NativeTest(unittest.TestCase):
 
 
 class RailWidthTest(unittest.TestCase):
+    def test_declared_rail_widths_preserve_geometry_and_reconstruction(self) -> None:
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            devices = testing.inverter(tech.pdk)
+            for width in (None, 900, 1100, 2400):
+                for matched in ((), ("MP", "MN")):
+                    with self.subTest(pdk=pdk, width=width, matched=matched):
+                        rows = (
+                            tap("vdd", name="power", rail_width=width),
+                            row("MP", name="pmos", sd="down"),
+                            row("MN", name="nmos", sd="up"),
+                            tap("vss", name="ground", rail_width=width),
+                        )
+                        legacy_rows = tuple(
+                            dataclasses.replace(r, rail_width=None)
+                            if isinstance(r, native.Taps)
+                            else r
+                            for r in rows
+                        )
+                        legacy = native.place(
+                            tech,
+                            legacy_rows,
+                            devices,
+                            matched=matched,
+                            rail_widths=(
+                                {"power": width, "ground": width}
+                                if width is not None
+                                else {}
+                            ),
+                        )
+                        placed = native.place(tech, rows, devices, matched=matched)
+                        self.assertEqual(placed.shapes, legacy.shapes)
+                        self.assertFalse(placed.rail_widths)
+                        for r in (placed.rows[0], placed.rows[-1]):
+                            assert r.rail is not None
+                            height = r.rail.shape.rect.height
+                            self.assertEqual(height % (2 * tech.grid), 0)
+                            if width is not None:
+                                self.assertGreaterEqual(height, width)
+                        widened = native.place(
+                            tech,
+                            [r.declaration for r in placed.rows],
+                            devices,
+                            gaps=(500, 1000, 500),
+                            stated=placed.stated,
+                            matched=matched,
+                        )
+                        old_widened = native.place(
+                            tech,
+                            legacy_rows,
+                            devices,
+                            gaps=(500, 1000, 500),
+                            stated=legacy.stated,
+                            matched=matched,
+                            rail_widths=legacy.rail_widths,
+                        )
+                        self.assertEqual(widened.shapes, old_widened.shapes)
+                        self.assertEqual(widened.free, (True, True, True))
+
+    def test_one_width_per_tap(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        rows = (
+            row("M1 M2", name="mirror", sd="down"),
+            tap("vss", name="ground", rail_width=900),
+        )
+        for width in (900, 1100):
+            with self.subTest(width=width):
+                with self.assertRaisesRegex(RowsError, "state a tap row's width once"):
+                    native.place(
+                        tech,
+                        rows,
+                        testing.mirror(tech.pdk),
+                        rail_widths={"ground": width},
+                    )
+
+    def test_declared_width_keeps_minimum_and_grid_errors(self) -> None:
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            devices = testing.mirror(tech.pdk)
+            for width in (1, 901, 2401):
+                with self.subTest(pdk=pdk, width=width):
+                    rows = (
+                        row("M1 M2", name="mirror", sd="down"),
+                        tap("vss", name="ground", rail_width=width),
+                    )
+                    with self.assertRaises(RowsError) as declared:
+                        native.place(tech, rows, devices)
+                    with self.assertRaises(RowsError) as legacy:
+                        native.place(
+                            tech,
+                            (rows[0], tap("vss", name="ground")),
+                            devices,
+                            rail_widths={"ground": width},
+                        )
+                    self.assertEqual(str(declared.exception), str(legacy.exception))
+                    self.assertIn("a rail_width of", str(declared.exception))
+
     def test_a_matched_net_s_rail_grows_only_as_far_as_its_first_vias_need(
         self,
     ) -> None:
@@ -274,6 +372,41 @@ class RailWidthTest(unittest.TestCase):
             with self.subTest(stated=stated, matched=matched):
                 self.assertEqual(native._rail_width(tech, stated, matched), drawn)
         self.assertEqual(native._rail_width(testing.tech("sky130A"), 0, True), 0)
+
+
+class TapDescriptionTest(unittest.TestCase):
+    def test_description_reuses_checked_distances_at_actual_gaps(self) -> None:
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            rows = (
+                tap("vdd", name="power"),
+                row("MP", name="pmos", sd="down"),
+                row("MN", name="nmos", sd="up"),
+                tap("vss", name="ground"),
+            )
+            devices = testing.inverter(tech.pdk)
+            original = native.place(tech, rows, devices)
+            with mock.patch.object(
+                native, "check_distances", wraps=native.check_distances
+            ) as checked:
+                widened = native.place(
+                    tech, rows, devices, gaps=(1000, 0, 1000), stated=original.stated
+                )
+                self.assertEqual(checked.call_count, 1)
+                for i, name in ((1, "power"), (2, "ground")):
+                    before = original.rows[i].tap_distance
+                    after = widened.rows[i].tap_distance
+                    assert before is not None and after is not None
+                    self.assertGreater(
+                        after.furthest.distance, before.furthest.distance
+                    )
+                    self.assertEqual(after.taps, (name,))
+                    self.assertIn(after.describe(), widened.description)
+                    self.assertIn("furthest point (", after.describe())
+                    self.assertIn(f"limit {after.limit / 1000:g} um", after.describe())
+                    self.assertEqual(checked.call_count, 1)
+                self.assertIsNone(widened.rows[0].tap_distance)
+                self.assertIsNone(widened.rows[-1].tap_distance)
 
 
 if __name__ == "__main__":

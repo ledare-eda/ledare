@@ -501,25 +501,33 @@ shares over its free gaps alone (it would refuse a group whose rows draw
 as their images where the free gap is held, and leave a free gap unlike
 its image where it passes the group).
 
-**A tap row's rail is as tall as `place_rows` states, a choice of native
-placement.** A supply's rail that rows' sources strap to carries their
-current, and a picture doesn't draw it, so `width` can't size it:
-`Layout.place_rows(..., rail_widths={name: nm})` states how tall it draws a
-tap row's `m1` rail, by the row's name, at least the least that holds a
-via's pad, an even number of grid steps (a wire that continues it is
-centred on its middle); placement keeps the rows the space that its `m1`
-needs, wide metal's beyond the layer's wide width; the rows placed again
-wider, where a lowering widens their gaps, keep it (`NativeRows.rail_widths`);
-and the lowering takes the rail as drawn: a landing's pads within it, an
-array across its height, and a wire that continues it as tall. *Rejected:* the lowering widening the
-rail (it can't move the rows that the rail stands between); `width`
-covering rails (they are the rows', placed before the routing); a field of
-`tap(...)` (it was the rows engine's plan statement too, whose proto
-round trip every field had to keep, and whose rails were at their least:
-a reason that lapsed with the engine, !230, so that `tap(...,
-rail_width=nm)` may replace `rail_widths`, proposals/framework_feedback.md,
-"A tap row's rail width is an argument of `place_rows`, not of
-`tap()`").
+**A tap row states its optional rail height on `tap(...,
+rail_width=nm)`, a choice of native placement.** A supply rail that the
+rows' sources strap to carries their current. Its requested height is a
+physical implementation choice, taken from the block's PDK-specific
+parameters; omitted, placement derives the least from the PDK's rules.
+Placement keeps the rail's via-pad, matching and grid requirements and
+the space its Metal1 needs, including wide-metal space. A larger matching
+enclosure may enlarge the requested height. Rows placed again at wider
+gaps keep their declared heights, and the lowering takes each rail as
+drawn: a landing's pads within it, an array across its height, and a wire
+that continues it as tall. The legacy `rail_widths` mapping remains
+accepted for a tap without its own height; stating both is an error.
+*Rejected:* the lowering widening the rail (it cannot move the rows that
+stand beside it); routing `width` sizing rails (native placement draws
+them first); a required absolute height (the PDK supplies the default);
+an absolute constant shared across PDKs to stand for current capacity
+(their limits and via capacities differ). Keeping the height off `tap`
+served the removed rows engine's plan-proto round trip, a constraint
+that no longer applies.
+
+**A row's description reports its checked tap distances at the final
+placement.** Each transistor row retains its furthest diffusion point,
+distance, limit and holding tap names from its native frame's placement
+check. Widening gaps places and checks it again; translating a frame
+translates the point and preserves the distance and rule. Describing starts no new distance
+solve. *Rejected:* keeping measurements from the initial placement
+(widened gaps could make them stale); solving again merely to print them.
 
 ## Adoption and assistance
 
@@ -1452,6 +1460,14 @@ and the tie-breaks would no longer decide it).
 
 ## Routing pictures
 
+**Explain warns when an access or collector can stand over narrower
+fingers inside a row's outline.** A collector is marked only when all its
+contacts stop short of the row's furthest contact of their kind, and no
+vertical order, directly or transitively, keeps its track beyond the row.
+An access uses the same order test for its landing. The warning changes
+no routing. *Rejected:* warning on every narrower contact (an order may
+already keep its metal outside the row).
+
 **A picture's width names the metals that it sizes (`layers=`), and a
 metal where a net has only its vias' pads; a width over a region of the
 picture, and a second width on a net's other layers, were weighed and
@@ -2096,7 +2112,10 @@ block, so it is in `ic/framework_tests` (`<block>_picture_test`), not in the
 block's package (blocks.md, "Tests of Ledare that need real blocks are in
 ic/framework_tests"). `assert_edits_keep_routing` (`pictures/testing.py`)
 makes every edit of one line or column, composes and expands the result as
-the block does, declarations included, and compares through the names that the edit moved:
+the block does, declarations included. Its `expand` and `symmetry` can
+each be shared by every composition or mapped by `Composition`, with an
+exact set of keys, so each edited composition uses its own placement and
+parameters. It compares through the names that the edit moved:
 the routing graph, the orders that the picture states between drawn objects,
 from which `draw` completes orders, and what the symmetry check finds, an
 order implied by others only where each of their steps names its layers or

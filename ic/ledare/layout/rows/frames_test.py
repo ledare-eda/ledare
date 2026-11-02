@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any, cast
 
 from ic.ledare import units
@@ -120,7 +121,12 @@ def _frames(
 def _alone(tech: Tech, frame: native.Frame) -> native.NativeRows:
     mosfets, resistors, capacitors = _devices(tech)
     return native.place(
-        tech, frame.rows, mosfets, resistors=resistors, capacitors=capacitors
+        tech,
+        frame.rows,
+        mosfets,
+        resistors=resistors,
+        capacitors=capacitors,
+        gaps=frame.gaps,
     )
 
 
@@ -129,6 +135,106 @@ def _overlap(a: Rect, b: Rect) -> bool:
 
 
 class PlacementTest(unittest.TestCase):
+    def test_declared_rail_widths_survive_frame_reconstruction(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                devices, _, _ = _devices(tech)
+                frames = tuple(
+                    replace(
+                        f,
+                        rows=tuple(
+                            replace(r, rail_width=900)
+                            if isinstance(r, native.Taps)
+                            else r
+                            for r in f.rows
+                        ),
+                    )
+                    for f in (_first(), _second())
+                )
+                original = native.place_frames(
+                    tech, frames, devices, align=("ground", "ground2")
+                )
+                at = ((500, 1000, 500), (500, 1000, 500))
+                again = native.place_frames(
+                    tech,
+                    frames,
+                    devices,
+                    align=("ground", "ground2"),
+                    at=at,
+                    apart=(2000,),
+                )
+                legacy = native.place_frames(
+                    tech,
+                    (_first(), _second()),
+                    devices,
+                    align=("ground", "ground2"),
+                    at=at,
+                    apart=(2000,),
+                    rail_widths={
+                        "power": 900,
+                        "ground": 900,
+                        "power2": 900,
+                        "ground2": 900,
+                    },
+                )
+                self.assertEqual(again.shapes, legacy.shapes)
+                self.assertFalse(again.rail_widths)
+                self.assertEqual(again.stated, original.stated)
+                self.assertEqual(again.frames_free, (True,))
+                self.assertTrue(all(again.free))
+                with self.assertRaisesRegex(RowsError, "state a tap row's width once"):
+                    native.place_frames(
+                        tech,
+                        frames,
+                        devices,
+                        align="bottom",
+                        rail_widths={"ground2": 900},
+                    )
+
+    def test_tap_description_points_move_with_frames(self) -> None:
+        # The second frame moves in x and y when aligned at the first
+        # frame's top rail. Its checked distance is unchanged, and its
+        # point must be in the final frame, including after wider gaps.
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            for widened in (False, True):
+                with self.subTest(pdk=pdk, widened=widened):
+                    frames = (_first(), _second(), _compensation())
+                    if widened:
+                        frames = tuple(
+                            replace(
+                                f, gaps=(native.at_least(1000),) * (len(f.rows) - 1)
+                            )
+                            for f in frames
+                        )
+                    placed = _frames(
+                        tech, frames=frames, align=("power", "ground2", "rz")
+                    )
+                    for f, position in zip(frames, placed.frames, strict=True):
+                        alone = _alone(tech, f)
+                        for before, after in zip(
+                            alone.rows,
+                            (r for r in placed.rows if r.frame == f.name),
+                            strict=True,
+                        ):
+                            if before.tap_distance is None:
+                                self.assertIsNone(after.tap_distance)
+                                continue
+                            assert after.tap_distance is not None
+                            dx, dy = position.offset, after.offset - before.offset
+                            self.assertEqual(
+                                after.tap_distance, before.tap_distance.moved(dx, dy)
+                            )
+                            far = after.tap_distance.furthest
+                            self.assertLessEqual(after.active.x0, far.x)
+                            self.assertLessEqual(far.x, after.active.x1)
+                            self.assertLessEqual(after.active.y0, far.y)
+                            self.assertLessEqual(far.y, after.active.y1)
+                            self.assertIn(
+                                after.tap_distance.describe(), placed.description
+                            )
+
     def test_each_frame_is_placed_as_place_rows_places_its_rows(self) -> None:
         # Its rows, their shapes and their gaps are those that place gives
         # the frame alone, moved as a whole: the first not at all.

@@ -2784,7 +2784,10 @@ measured at a DC state and over a period stands each one's margin above
 its ratio there (`entry_at_most`), so that the transient's margin holds
 where a DC state is the worst. The voltage test's failure prints what to
 list in that form, a small cover of the items by their nodes for each
-cause (`cover`). `excursions` of ic/blocks/voltages.bzl makes each node's
+cause (`cover`). `voltages_reading.entries` selects those entries and the
+individual items that no node covers, including infinite ratios that no
+listing accepts; the pasteable listing and the sweep's shortfall count
+both read that selection. `excursions` of ic/blocks/voltages.bzl makes each node's
 cause an entry of `known_violations`' `voltages`, `fn: overshoot`, with
 the reason of its PDK and cause, each worst at the use's highest supply (a
 forward bias, the node a PMOS's drain or source kicked above its well;

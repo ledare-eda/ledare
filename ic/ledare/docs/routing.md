@@ -354,9 +354,9 @@ A passive row needs no transistors. A frame of passive rows stands beside
 frames of transistors (see [Frames side by side](#frames-side-by-side)).
 
 A tap row's `m1` rail is the least that holds a via's pad either way,
-unless `place_rows(..., rail_widths={"mid": nm})` states how tall to draw
-it, by the tap row's name, for a rail that carries current, such as a
-supply's that the rows' sources strap to: at least that least, and an even
+unless `tap("vdd", name="mid", rail_width=nm)` states its requested
+height, from the block's parameters for this PDK, for a rail that carries
+current, such as a supply's that the rows' sources strap to: at least that least, and an even
 number of grid steps, as a wire that continues the rail is centred on its
 middle. Placement keeps the rows the space that the rail's `m1` needs from
 theirs, wide metal's beyond the layer's wide width, and the lowering takes
@@ -364,6 +364,10 @@ the rail as it is drawn: a landing's pads within it, an array of cuts
 across its height, and a wire that continues it as tall
 (`continues=True`). Where the lowering widens the gaps, the rows placed
 again keep their rails' widths.
+A matched net's enclosure rules may increase the requested height to keep
+its rows of via cuts. Omit the width to use the PDK's derived minimum.
+The older `place_rows(..., rail_widths={"mid": nm})` remains accepted for
+taps without their own `rail_width`; giving both is an error.
 
 `gaps` says how far apart neighbouring native row envelopes stand, top to
 bottom. Normally every gap is `auto` (from `ic.ledare.layout.layout`), which
@@ -952,7 +956,7 @@ segment there, against a segment's own `width=`, one that sizes no
 segment, one of a net that the layout states another width or on other
 layers (`Layout.state(width(...))`), and, naming the statement, its nets
 and the layer, a layer in `layers=` that is `m1` (its wires are the
-contacts', and a rail's height is `rail_widths`'), a cut or no metal of the
+contacts', and a rail's height is its tap's `rail_width`), a cut or no metal of the
 PDK. `Design.width` refuses `layers=` that names no layer, an empty
 collection, which would read as the default, included. A layer that it
 names on which a net has no segment in one lowering may be drawn by

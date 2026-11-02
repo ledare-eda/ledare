@@ -715,7 +715,14 @@ the test's package has an entry per line: the SHA-256 of the Drawing
 without its description and those orders, the numbers of shapes, pins
 and cells, the bounding box in um, the SHA-256 of the description, and
 the number of the orders with their SHA-256; or the error of an entry
-that can't be drawn. The description is hashed apart so that a change
+that can't be drawn. Supplementary hashes separate the pins, shapes and
+other drawing data, preserving the complete hash: each keeps cell names
+and hierarchy, placement transforms affect both pins and shapes, external
+GDS bytes affect shapes and its declared pins affect pins. The other
+hash retains bounding boxes, device counts, dummies and other fields, so
+a pin-only change can be identified without overlooking other changes.
+Adding these hashes to an older baseline reports added metadata separately
+from a changed complete drawing hash. The description is hashed apart so that a change
 that rewords it changes only the description's hashes, and the others
 still show that nothing drawn changed; the orders, so that a changed entry
 says whether `draw` completed others, as a change of the rows' gaps, or of
@@ -933,6 +940,15 @@ width, a spacing, a resistor's length and a ratio look alike to a test
 that doesn't know the block); combinations of changes (their number
 grows as a power of the changes', and each does what its parts do);
 random sizes (an entry's name wouldn't say what was changed).
+
+**Picture fixtures pin their finished drawings through the shared golden
+format.** The capacitor, crossing, dummy, frame, landing, resistor and
+width families have baselines by PDK and case; frame cases also name their
+derived or pinned gaps. They use the same constructions as the fixtures'
+physical checks and fail if a drawing is lost, rather than accepting an
+error as its new baseline. Their `layout_golden` tags let `golden_update`
+find them. *Rejected:* pinning only selected gaps and orders (unasserted
+parts of a fixture could change unnoticed).
 
 **One tool updates every golden file, finding the tests by their tag.**
 After a change meant to draw something else, `bazel run

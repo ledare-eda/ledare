@@ -1353,6 +1353,11 @@ def ledare_block(
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in ic/ledare/docs/writing_a_block.md.
+    * `name_<pdk>_profile`: a fresh drawing at the built parameters under
+      cProfile, including child layouts and finish checks. Manual; run it
+      with optional `--limit`, `--sort` and `--output` arguments. No DRC,
+      extraction or simulations run. See "Profiling a layout" in
+      ic/ledare/docs/layout.md.
     * `name_<pdk>_gds`: the layout, for use outside the package. The targets
       above are private to the package, so this is the only way to use the
       layout elsewhere. If the block is unfinished on the PDK, building it
@@ -2120,6 +2125,32 @@ _lvs_arguments = rule(
     },
 )
 
+def _profile_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_layout(info)
+    check_process(info, ctx.attr.pdk)
+    parameters = info.parameters_files[ctx.attr.pdk]
+    out = _arguments_file(ctx, [
+        "--layout=" + info.layout,
+        "--parameters-file=" + _rlocationpath(ctx, parameters),
+        "--pdk=" + ctx.attr.pdk,
+        "--block=" + str(info.block),
+    ])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, parameters]),
+    )]
+
+# A profiler draws the provider's layout at its built parameters, rather
+# than loading a finished drawing or assuming a package's source paths.
+_profile_arguments = rule(
+    implementation = _profile_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.string(mandatory = True),
+    },
+)
+
 def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated = []):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
@@ -2154,6 +2185,34 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
     # only used through name_<pdk>_gds, which fails to build, printing the
     # entries, if the block is unfinished there.
     private = ["//visibility:private"]
+    _profile_arguments(
+        name = name + "_profile_arguments",
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        visibility = private,
+    )
+    py_binary(
+        name = name + "_profile",
+        testonly = True,
+        main_module = "ic.ledare.layout.profile",
+        args = ["@$(rlocationpath :" + name + "_profile_arguments)"],
+        data = [":" + name + "_profile_arguments"],
+        deps = [
+            block,
+            "//ic/ledare/layout:profile",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ],
+        # Profile under the same one-CPU budget as layout actions.
+        env = {
+            "LEDARE_WORKERS": "1",
+            "MKL_NUM_THREADS": "1",
+            "OMP_NUM_THREADS": "1",
+            "OPENBLAS_NUM_THREADS": "1",
+        },
+        tags = ["manual"],
+        visibility = private,
+    )
     layout = ":" + name + "_layout"
     gds = name + ".gds"
     block_layout(

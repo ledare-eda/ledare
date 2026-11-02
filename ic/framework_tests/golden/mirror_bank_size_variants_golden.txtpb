@@ -2,7 +2,8 @@
 # proto-message: ledare.GoldenFile
 #
 # Golden hashes of what layout code draws, an entry per line: the
-# SHA-256 of what a layout's canonical form draws, facts about it,
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
 # and the SHA-256 of its rows' description; or why it can't be
 # drawn. Written by
 #   //ic/framework_tests:mirror_bank_size_variants_golden
@@ -13,7 +14,7 @@
 
 entries { name: "gf180mcuD unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
 entries { name: "gf180mcuD unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "gf180mcuD unit length*2" drawn { sha256: "8307ff92d3c37cdcdc6d216c40050b41424ecda7fa36434c485b98cb791c4993" shapes: 4302 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 71.525 y1: 28.72 } description_sha256: "e40cc2807a4942a0dd1cb2683deec4edba6c9519a970afe4453131434f127906" completed: 12 completed_sha256: "ad085a8b2cce1bf4eab00290e666c1d8cbda25ddb52204498ae92ec60665ce9f" } }
+entries { name: "gf180mcuD unit length*2" drawn { sha256: "8307ff92d3c37cdcdc6d216c40050b41424ecda7fa36434c485b98cb791c4993" shapes: 4302 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 71.525 y1: 28.72 } description_sha256: "37d7846ed32b6dc8a98c02b9e873a0b23cf6d4fa3483388ce11894557ef2e573" completed: 12 completed_sha256: "ad085a8b2cce1bf4eab00290e666c1d8cbda25ddb52204498ae92ec60665ce9f" pins_sha256: "19fe4388b59fb31b7c84624f940adbea40870eef2857f4dc0137f491e4507d31" shapes_sha256: "acee0b13876119992fa38b8485ce21514207ebeac6f605ccff220cc93234f122" other_sha256: "889dc748bdb4449cd083b84474df06c2e4eec2d94db88910f64b671ce43c6462" } }
 entries { name: "sky130A unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
 entries { name: "sky130A unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "sky130A unit length*2" drawn { sha256: "561fd475892069d1f49b5d10560cce79bec1596404347113791a4f72d84aea41" shapes: 8866 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.28 x1: 71.17 y1: 21.42 } description_sha256: "036862a90014b86f1fe4ee12bafc05893c2e0070a58f75b663236e9b9df98551" } }
+entries { name: "sky130A unit length*2" drawn { sha256: "561fd475892069d1f49b5d10560cce79bec1596404347113791a4f72d84aea41" shapes: 8866 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.28 x1: 71.17 y1: 21.42 } description_sha256: "355869119e8179969c923df24ce2ecab8fca36a9938c046f383202a7a95d469a" pins_sha256: "220136780f2653c7ebddbcf95faaff0fe610259ca6dddafdb4c385322b2668c3" shapes_sha256: "aadbae23d59503431b6d33ac8c5e2a73a7c173f232e0510c5361df1d73e2664f" other_sha256: "9a18ca4d860638824d9e5459dc501590ea347b7d6acf188e577f41d0bc4fca48" } }

@@ -749,7 +749,7 @@ top               ↑
 """
 
 
-def _mixed_rows() -> NativeRows:
+def _mixed_rows(*, narrow_fingers: int = 1, same_drain: bool = False) -> NativeRows:
     """A PMOS row and an NMOS row, each of a device 2 µm wide, whose drain
     is q, and one 1 µm wide, whose drain is qb: the PMOS row's contacts
     escape up, the NMOS row's down."""
@@ -762,11 +762,19 @@ def _mixed_rows() -> NativeRows:
         ("M1", devices.nmos, 2000, "q", "vss"),
         ("M2", devices.nmos, 1000, "qb", "vss"),
     ):
+        fingers = narrow_fingers if w == 1000 else 1
         netlist.add(
-            name, make(w=w, l=devices.min_length_nm), d=d, g="g", s=rail, b=rail
+            name,
+            make(w=w * fingers, l=devices.min_length_nm, fingers=fingers),
+            d="q" if same_drain else d,
+            g="g",
+            s=rail,
+            b=rail,
         )
     block = netlist.build(
-        "mixed", [supply("vdd"), ground("vss"), inout("q"), inout("qb"), inout("g")]
+        "mixed",
+        [supply("vdd"), ground("vss"), inout("q"), inout("g")]
+        + ([] if same_drain else [inout("qb")]),
     )
     return Layout(block, pdk).place_rows(
         layouts.tap("vdd", name="vdd"),
@@ -800,8 +808,72 @@ nmos    [                      ]
 vss     [──────── vss ─────────]
 """
 
+# Collect several contacts of the narrow device onto a track. As for the
+# accesses above, the PMOS row's scan stops at q's nearer line in FARTHER;
+# a q track extended under qb's, instead, keeps qb above it and the row.
+COLLECTORS_NEAREST = """
+top
+vdd     [──────── vdd ──────────────────────]
+          q.sd↑ ━━•          qb.sd↑ ━━•
+pmos    [                                   ]
+nmos    [                                   ]
+          q.sd↓ ━━•          qb.sd↓ ━━•
+vss     [──────── vss ──────────────────────]
+"""
+COLLECTORS_FARTHER = """
+top
+vdd     [──────── vdd ──────────────────────]
+                             qb.sd↑ ━━•
+          q.sd↑ ━━•
+pmos    [                                   ]
+nmos    [                                   ]
+          q.sd↓ ━━•
+                             qb.sd↓ ━━•
+vss     [──────── vss ──────────────────────]
+"""
+
+
+def _collector_marks(text: str, rows: NativeRows) -> set[str]:
+    """The labels whose collector notes say their tracks may stand over a row."""
+    expansion = expand(parse(text), rows, name="test")
+    notes = [note for _, note in expansion.notes if ": collector " in note]
+    return {
+        note.split(":")[0]
+        for note in notes
+        if "nothing orders its track beyond the row" in note
+    }
+
 
 class FingersTest(unittest.TestCase):
+    def test_a_collector_of_narrower_contacts_is_marked_only_if_unheld(self) -> None:
+        rows = _mixed_rows(narrow_fingers=4)
+        for text, marked in (
+            (COLLECTORS_NEAREST, set()),
+            (COLLECTORS_FARTHER, {"qb.sd↑"}),
+            # This nearer track reaches under qb's track, so their order
+            # keeps qb's outside the row transitively.
+            (
+                COLLECTORS_FARTHER.replace("q.sd↑ ━━•", "q.sd↑ ━━━━━━━━━━━━━━━━━━━━━•"),
+                set(),
+            ),
+        ):
+            with self.subTest(picture=text):
+                self.assertEqual(_collector_marks(text, rows), marked)
+
+    def test_a_collector_that_also_takes_a_widest_contact_is_not_marked(self) -> None:
+        rows = _mixed_rows(narrow_fingers=4, same_drain=True)
+        # The farther track now collects q from wide and narrow devices
+        # together. A collector of their gates stops the row's upward
+        # scan in the other columns.
+        text = (
+            COLLECTORS_FARTHER.replace("qb.sd", "q.sd")
+            .replace("          q.sd↑ ━━•", "          g.g↑ ━━•")
+            .replace("          q.sd↓ ━━•", "          g.g↓ ━━•")
+        )
+        notes = expand(parse(text), rows, name="test").notes
+        self.assertEqual(sum(": collector " in note for _, note in notes), 4)
+        self.assertEqual(_collector_marks(text, rows), set())
+
     def test_an_access_on_a_narrower_finger_that_nothing_keeps_out_is_marked(
         self,
     ) -> None:

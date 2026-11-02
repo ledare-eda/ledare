@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import functools
 
+from ic.ledare.pdk import figures, pdk_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
 
 # The tap distance at which a fixture draws a PDK whose descriptor's figure
 # would refuse it: on sky130A, the 15 um from a tap to which Magic's
@@ -31,8 +31,7 @@ def at_tap_distance(pdk: pdk_lib.Pdk, distance_nm: int) -> pdk_lib.Pdk:
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(pdk.descriptor)
     hazard = descriptor.signoff.tap_distance
-    if hazard.WhichOneof("answer") != "limits":
-        raise ValueError(f"{pdk.name}'s descriptor gives no figure of the tap distance")
+    figures.required(hazard, "tap_distance", pdk=pdk.name)
     for rule in hazard.limits.rules:
         for step in rule.steps:
             step.distance_nm = distance_nm

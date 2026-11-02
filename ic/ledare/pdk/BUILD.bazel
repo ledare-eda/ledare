@@ -827,3 +827,22 @@ py_test(
         ("_mismatch_models", True),
     ]
 ]
+
+# Requiring figures is shared by layout code and sign-off readers, with no
+# dependency on the sign-off catalogue or its judging code.
+py_library(
+    name = "figures",
+    srcs = ["figures.py"],
+    deps = ["//tools/python:protobuf"],
+)
+
+py_test(
+    name = "figures_test",
+    size = "small",
+    srcs = ["figures_test.py"],
+    deps = [
+        ":figures",
+        ":pdk_py_pb2",
+        ":signoff_py_pb2",
+    ],
+)

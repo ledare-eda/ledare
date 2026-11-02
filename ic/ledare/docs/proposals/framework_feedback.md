@@ -737,25 +737,6 @@ history.
   says so since). *Proposal:* `draw` reports each frame's height against
   the least that its own rows and routing need, and names the
   constraints across frames that widened a gap beyond it.
-- **Ledare's protos share one package, whose names clash only on
-  import** (!275). pdk.proto and parameters.proto are both `package
-  ledare`, and neither imports the other, so protoc built each, and the
-  hazard's message that done/signoff.md names `Electromigration` met the use's
-  requirement of that name only in a test that imported both: "Couldn't
-  build proto file into descriptor pool: duplicate symbol
-  'ledare.Electromigration'", in every test that loads a PDK. It was
-  `ElectromigrationHazard` until done/signoff.md's 2b (!276) renamed the
-  requirement `Lifetime`. *Proposal:* a test that loads every proto of
-  Ledare into one pool, so that a clash fails at the change that makes
-  it; or a package per area (`ledare.pdk`), which every textproto's
-  header would name.
-- **Readers of required sign-off figures validate their answers
-  separately** (!275). `Tech.tap_distance` now rejects a missing hazard
-  or an answer without figures; its first form had silently accepted a
-  missing answer as an unchecked one. *Remaining proposal:* the readers
-  take required figures through one function of `signoff/catalogue.py`
-  that raises, naming the hazard, on any answer but figures, as
-  `Tech._required` does for a layout rule.
 - **A run between two vias may be drawn at no length, a rail taken on in
   its place** (!268). The Miller OTA's first picture with its frames
   aligned at their bottom rails drew `vdd`'s step on `m3`, then an `m2`
@@ -1133,12 +1114,6 @@ history.
 
 ## Usability and ergonomics
 
-- **A tap row's rail width is an argument of `place_rows`, not of
-  `tap()`** (!188). It was kept off `tap()` because the rows engine's plan
-  proto had to hold every field of `Taps`; since !230 nothing does, so a
-  tap row's settings split between `tap()` and
-  `place_rows(rail_widths=...)` for no reason left. *Proposal:*
-  `tap(..., rail_width=nm)`.
 - **`lower` takes the native rows as parallel mappings** (!216).
   `pins`, `objects`, `object_layers` and now `object_spaces` are four
   views of `NativeRows` that every caller passes and `renaming.reversing`
@@ -1179,23 +1154,6 @@ history.
   in a change that may move one-frame rooms' tie-breaks and messages,
   with the goldens and the picture tests as its check; and one widening
   loop that `lower` and `draw` share.
-- **The edits test's helpers take one `expand` for every composition**
-  (`pictures/testing.py`, !190, !213). Several overlays are supported.
-  The voltage divider's two pictures route rows of three and four units,
-  so its test picks the rows from the units that the edited picture labels
-  (`picture_of` in `voltage_divider_picture_test.py`); and as
-  `picture_explain` explains the parameters of one library, each picture
-  drawn at a variant's sizes takes a binary and an explain test of its
-  own. *Remaining proposal:* an `expand` per composition, as `symmetry`
-  may be.
-- **Explain doesn't mark a collector over a row's narrower fingers**
-  (!192). It marks an access on a finger narrower than its row's widest
-  whose landing nothing orders beyond the row ("on a finger narrower than
-  the row's widest"), as the landing and a track there may stand inside
-  the row's outline, as the folded cascode's tracks from MB6's and MB2's
-  drains do; a collector whose contacts all stop short of the widest's,
-  and whose track nothing orders beyond the row, may sink the same way,
-  unmarked. *Proposal:* mark it too.
 - **A finger doesn't say which diffusion its source and drain are**
   (!238). `fingers.Finger` gives the side of its channel that its source
   is on, and `fingers._beside` finds the diffusion on a side but returns
@@ -1404,17 +1362,6 @@ history.
   drawing at 1000 and 1100. *Proposal:* the message names the gap between
   the two rows that would clear it, or the lowering widens an `auto` gap to
   clear a notch of one net as it widens one for spacing.
-- **What the voltage test's library knows of a listing, the sweep's count
-  repeats** (!307). How a target lists an excursion, by node and cause,
-  as few entries as cover the items (`cover`), and which items no entry
-  accepts and are listed by item, or not at all (`to_list`), are
-  voltages_reading.py's. The sweep counts those entries in a library of
-  its own (layout/signoff/shortfalls.py), which calls `cover` and repeats
-  which items to count by their item, since an edit of voltages_reading.py
-  reruns every block's voltage tests and sign-off tables. *Proposal:*
-  `voltages_reading.entries(report)`, which `to_list` and the sweep both
-  read, with the next change that reruns those tests anyway.
-
 ## Tooling and iteration time
 
 - **The Miller OTA's draw lowers its graph 17 times since two cuts by
@@ -1605,17 +1552,6 @@ history.
   frames' description names, for each gap between frames, the shapes and
   the rule that set it, as the room names its constraints, so that a test
   pins what set a gap rather than a margin.
-- **The pictures' fixtures have no goldens** (!220). Blocks and the
-  framework tests' size variants have goldens, but nothing pins the
-  drawings of `frame_cases.py`, `capacitor_cases.py` and the other picture
-  fixtures, only the gaps and orders that a test asks for, so a change
-  meant to leave them as they were has nothing to show that it did. !220
-  showed its fixtures at step 5's pinned gaps unchanged by a scratch probe
-  that hashed each case's drawn cell and description at four sets of
-  gaps on both PDKs, run on the old code by checking `ic/` out at the old
-  commit within the worktree, after a temporary commit of the work, and
-  back. *Proposal:* a golden test of Ledare's fixtures' drawings, a golden
-  per case and PDK, which `golden_update` updates as it does the blocks'.
 - **A golden keeps each error in full, so a message's wording changes
   it** (!229, !230). Rebased onto main, the Miller OTA's size-variants
   golden changed twice in wording alone, !219's `Rows:` listing and
@@ -1625,15 +1561,6 @@ history.
   "in the plan", changed 30 entries of nine size-variants goldens.
   *Proposal:* the golden keeps an error's first paragraph, what can't
   hold, and leaves the placement's listing out.
-- **A golden can't say that only the pins moved** (!234). It keeps one
-  hash of the drawing, pins and shapes together, and counts of each
-  (`golden.golden`), so a change of pins alone reads "the drawing
-  differs, its facts don't", as a shape moved within the box would. The
-  Miller OTA's inputs' pins, about 12.7 µm longer, read so on both PDKs,
-  and showing that no shape moved took a `--dump` at each commit, the
-  old code checked out after a temporary commit of the work, and a diff
-  of the dumps. *Proposal:* a hash of the shapes and one of the pins,
-  and the change says which differs.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
@@ -2070,17 +1997,6 @@ history.
   form that no check has yet (a check without a figure). *Proposal:*
   the macros' other loading checks return their problems too, each
   tested so.
-- **No tool profiles drawing a block's layout** (!283). 5a's first tap
-  distance, which the rows call each time they are placed, made seven
-  framework tests time out (the current DAC's, the mirror bank's and the
-  low-offset OTA's pictures and size variants), as its branch and bound
-  kept every square near the hundred points about as far along a row's
-  far edge; finding it took a scratch binary that imports a block's
-  layout module and parameters and runs `draw` under cProfile, which the
-  blocks' targets don't offer (their parameters library is testonly, the
-  generator's name is the block's own). *Proposal:* `bazel run
-  :<block>_<pdk>_profile`, made by `ledare_block` beside the render,
-  which draws the layout under cProfile and prints the top of it.
 - **A tap row adds a resistor network to its net that carries next to no
   current** (!287). Extraction gives every net between devices a resistor
   network ("Extraction keeps every resistor", verification.md), a tap
@@ -2103,17 +2019,6 @@ history.
   what a layout's extracted networks cost a solve, which its author sees
   beside its area.
 
-- **Nothing says how far each row is from its taps** (!287). The sign-off
-  report gives the worst device alone where none falls short, as 5a
-  decided, so finding which of the low-offset OTA's rows the sky130A 6 µm
-  needs tap rows for (four, the worst 10.62 µm), and how far each was from
-  them as the tap rows went in, took a scratch probe that draws the layout
-  and measures every run with taps.py, as each of step 5b's merge requests
-  will. The rows know each row's furthest point and the tap rows that hold
-  it (`taps.Held`), but say neither. *Proposal:* `layout.describe()` gives
-  each transistor row's furthest point, its distance and the tap rows that
-  hold it, against the PDK's figure, so that a probe at another figure
-  needs only a copy of the descriptor.
 - **No tool writes a block's listing from its reports** (!292). When 7c
   changed the voltage listing's form, from an entry per item to one per
   node, the five targets' constants had to be written again from what

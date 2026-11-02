@@ -544,7 +544,7 @@ def assert_edits_keep_routing(
     test: unittest.TestCase,
     module: ModuleType,
     compositions: Sequence[tuple[Composition, Picture]],
-    expand: Expand,
+    expand: Expand | Mapping[Composition, Expand],
     *,
     symmetry: Sequence[Symmetry] | Mapping[Composition, Sequence[Symmetry]] = (),
     expected: str,
@@ -565,12 +565,26 @@ def assert_edits_keep_routing(
     from, as a layout in a file of its own draws over a picture of the
     default's, whose own check covers the rest of their pictures. An
     imported picture is edited in its composition as the module's own are.
+    ``expand`` is the callback for every composition, or a mapping of each
+    composition to its callback, so different rows, parameters or PDKs need
+    no dispatch inferred from the edited picture. Like a mapping of
+    ``symmetry``, it must name exactly the checked compositions.
     ``symmetry`` holds the declarations that the block expands every
     composition with, or, where it expands them with different ones, as
     two layouts in one module may, each composition's. With ``only``, it
     tries the edits of that kind alone, and ``expected`` holds their
     summary, so that two test classes, in shards of their own, can split a
     long check between them, a kind each."""
+    expanders: dict[Composition, Expand]
+    if isinstance(expand, Mapping):
+        test.assertEqual(
+            set(expand),
+            {composition for composition, _ in compositions},
+            "the expansion callbacks by composition must name the compositions",
+        )
+        expanders = dict(expand)
+    else:
+        expanders = {composition: expand for composition, _ in compositions}
     declarations: dict[Composition, Sequence[Symmetry]]
     if isinstance(symmetry, Mapping):
         test.assertEqual(
@@ -605,7 +619,11 @@ def assert_edits_keep_routing(
         with test.subTest(composition=str(composition)):
             test.assertEqual(composition.picture(by_name), drawn)
             outcomes = edit_outcomes(
-                found, composition, expand, declarations[composition], only
+                found,
+                composition,
+                expanders[composition],
+                declarations[composition],
+                only,
             )
             wrong = [o for o in outcomes if o.verdict == "error"]
             test.assertEqual([str(outcome) for outcome in wrong], [])

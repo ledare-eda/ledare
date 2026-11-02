@@ -41,6 +41,7 @@ from ic.ledare.layout.rows.declarations import (
 )
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import Hold, check_distances, drawing, holds
+from ic.ledare.layout.signoff.taps import Furthest
 from ic.ledare.layout.spacing import clearance as shapes_clearance
 from ic.ledare.layout.tech import Tech, TechError
 
@@ -240,6 +241,37 @@ class NativeContact:
 
 
 @dataclass(frozen=True)
+class TapDistance:
+    """A row's checked tap distance at its actual placement: its furthest
+    point and distance (nm), the PDK's limit (nm), and the tap rows measured
+    together, even where one suffices to hold it alone.
+    Kept from `check_distances`, rather than solved again for a description.
+    A whole frame's translation moves the point and preserves the distance
+    and limit; changed gaps need a new placement's check."""
+
+    furthest: Furthest
+    limit: int
+    taps: tuple[str, ...]
+
+    def moved(self, dx: int, dy: int) -> TapDistance:
+        return replace(
+            self,
+            furthest=replace(
+                self.furthest, x=self.furthest.x + dx, y=self.furthest.y + dy
+            ),
+        )
+
+    def describe(self) -> str:
+        far = self.furthest
+        rows = "tap row" if len(self.taps) == 1 else "tap rows"
+        return (
+            f"furthest point ({far.x / 1000:g}, {far.y / 1000:g}) um, "
+            f"tap distance {far.distance / 1000:.3f} um, "
+            f"limit {self.limit / 1000:g} um, held by {rows} " + " and ".join(self.taps)
+        )
+
+
+@dataclass(frozen=True)
 class NativeRow:
     """One placed declaration, with contacts ordered physically left to right.
 
@@ -267,6 +299,7 @@ class NativeRow:
     offset: int = 0
     frame: str = ""
     clearance: int = 0
+    tap_distance: TapDistance | None = None
 
     @property
     def obstacle(self) -> str:
@@ -419,8 +452,9 @@ class NativeRows:
     distances, which keep rows within reach of their taps, as every other
     rule between rows keeps them apart. ``stated`` are the gaps as the
     layout stated them, top to bottom, and ``free`` says which of them a
-    lowering may widen (``AtLeast``); ``rail_widths``, how tall the layout
-    stated tap rows' rails, by name, which the rows placed again keep.
+    lowering may widen (``AtLeast``); ``rail_widths`` is the compatibility
+    input, by name, kept for placing legacy declarations again. New
+    declarations carry their rail heights in `Taps.rail_width`.
     ``fingers`` are each transistor's fingers drawn, ``strips`` each
     resistor's strips (its multiplier) and ``plates`` each capacitor's top
     plates (its multiplier). ``object_spaces`` gives a capacitor row's
@@ -563,7 +597,9 @@ def place(
     Orientations must be stated. Omitted, every gap is ``auto``: as near as
     the PDK's clearances let the rows be. Tap rails span the native diffusion width, and the
     lowest row keeps its primitive origin; each is the least that holds a
-    via's pad, or as tall as ``rail_widths`` states by the tap row's name. A
+    via's pad, or as tall as `tap(..., rail_width=nm)` states. The legacy
+    ``rail_widths`` mapping is accepted for taps without a declared width;
+    giving both is an error. A
     gap given as a number is pinned:
     a route cannot move the rows apart there; one that is ``AtLeast`` a
     number, the lowering may widen. ``stated`` are the gaps as the layout
@@ -882,7 +918,7 @@ def _rail_middles(
         raise RowsError(
             f"place_frames align={align!r}: the rails' middles can't stand level "
             f"on the {tech.grid} nm grid, the rails being {', '.join(heights)} "
-            "tall: make a tap row's a grid step taller or shorter (rail_widths)"
+            "tall: make a tap row's a grid step taller or shorter (rail_width)"
         )
     return middles
 
@@ -943,6 +979,9 @@ def _shifted(native: NativeRows, dx: int, dy: int) -> NativeRows:
             contacts=tuple(contact(c) for c in r.contacts),
             rail=None if r.rail is None else contact(r.rail),
             offset=r.offset + dy,
+            tap_distance=(
+                r.tap_distance.moved(dx, dy) if r.tap_distance is not None else None
+            ),
         )
         for r in native.rows
     )
@@ -1046,6 +1085,7 @@ def _described(
             else ""
         )
         + f"y = {r.active.y0 / 1000:g} to {r.active.y1 / 1000:g} um"
+        + (f"; {r.tap_distance.describe()}" if r.tap_distance is not None else "")
         for r in rows
     ]
     tail: list[str] = []
@@ -1061,6 +1101,11 @@ def _described(
         for n, w in rail_widths.items()
         if any(r.declaration.name == n for r in rows)
     }
+    widths.update(
+        (r.declaration.name, r.declaration.rail_width)
+        for r in rows
+        if isinstance(r.declaration, Taps) and r.declaration.rail_width is not None
+    )
     if widths:
         tail.append(f"rail widths (nm): {dict(sorted(widths.items()))}")
     return "\n".join(indent + line for line in lines) + "".join(
@@ -1158,6 +1203,13 @@ def _place(
                 f"{what} rail_widths gives {name!r} {width!r}: a rail's width is "
                 "a whole number of nanometres"
             )
+        declaration = next(r for r in rows if r.name == name)
+        assert isinstance(declaration, Taps)
+        if declaration.rail_width is not None:
+            raise RowsError(
+                f"{declaration!r}: rail_width is also given by {what}'s "
+                "rail_widths; state a tap row's width once, on tap(...)"
+            )
     # Omitted, every gap is auto: as near as the rules let the rows be, and
     # as far apart as the routing needs.
     given = tuple(gaps) if gaps else (auto,) * (len(rows) - 1)
@@ -1176,7 +1228,8 @@ def _place(
         left = min(r.active.x0 for r in rows_only)
         right = max(r.active.x1 for r in rows_only)
         # built is bottom up, the rows top down; a tap's rail as tall as
-        # rail_widths states, and on the net of a matched group's strap at
+        # its declaration (or the legacy rail_widths input) states, and on
+        # the net of a matched group's strap at
         # least as tall as the pad of a first via above it, where the PDK
         # holds a matched device's cuts: its vias stand on the device's
         # metal, as the routing joins the strap to the rail.
@@ -1190,7 +1243,10 @@ def _place(
                 tech.snap_up(right),
                 _rail_width(
                     tech,
-                    rail_widths.get(declaration.name, 0),
+                    declaration.rail_width
+                    if isinstance(declaration, Taps)
+                    and declaration.rail_width is not None
+                    else rail_widths.get(declaration.name, 0),
                     r.net in matched_nets,
                 ),
             )
@@ -1224,6 +1280,13 @@ def _place(
         dy for r, dy in zip(placed, offsets, strict=True) if isinstance(r, mos.Row)
     ]
     held = check_distances(tech, planned, placed_cells, drawing(tech, placed), rising)
+    cell_names = [r.name for r in reversed(cells)]
+    measured = {
+        cell_names[h.row]: TapDistance(
+            h.actual, h.limit, tuple(cell_names[j] for j in h.sides)
+        )
+        for h in held
+    }
     pins: dict[str, Shape] = {}
     objects: dict[str, Rect] = {}
     object_layers: dict[str, tuple[str, ...]] = {}
@@ -1303,6 +1366,7 @@ def _place(
                 frozenset(own_nets((declaration,), devices)),
                 offset,
                 frame,
+                tap_distance=measured.get(name),
             )
         )
     shapes = tuple(s for r in placed for s in r.shapes) + tuple(

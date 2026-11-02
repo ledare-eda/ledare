@@ -337,7 +337,9 @@ class MeasureTargetTest(unittest.TestCase):
             "//t",
             _made_up,
         )
-        self.assertIn("answers preferred_resistor_currents by deck", report.error)
+        self.assertIn(
+            "signoff.preferred_resistor_currents) is answered by a deck", report.error
+        )
 
     def test_a_use_without_a_lifetime_is_an_error(self) -> None:
         spec = loaded_spec(GF180)

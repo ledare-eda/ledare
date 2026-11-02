@@ -31,6 +31,7 @@ proto_library(
 
 py_proto_library(
     name = "unfinished_py_pb2",
+    visibility = ["//ic/ledare:__pkg__"],
     deps = [":unfinished_proto"],
 )
 
@@ -235,6 +236,7 @@ proto_library(
 
 py_proto_library(
     name = "mismatched_parent_py_pb2",
+    visibility = ["//ic/ledare:__pkg__"],
     deps = [":mismatched_parent_proto"],
 )
 

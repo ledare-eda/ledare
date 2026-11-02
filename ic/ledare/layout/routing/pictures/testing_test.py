@@ -6,6 +6,7 @@ import sys
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
+from unittest.mock import patch
 
 from ic.ledare.layout.routing.authoring import Design, OrderDirection
 from ic.ledare.layout.routing.graph import Graph, Pin, Via
@@ -15,6 +16,7 @@ from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
     Symmetry,
+    mirror_x,
     overlay,
     parse,
 )
@@ -174,6 +176,88 @@ def verdicts(
 
 
 class DeclarationsTest(unittest.TestCase):
+    def test_expansion_callbacks_must_name_exactly_the_compositions(self) -> None:
+        composition = Composition(("BASE",), "TOP")
+        for callbacks in (
+            {},
+            {composition: unchanged, Composition(("TOP",)): unchanged},
+        ):
+            with (
+                self.subTest(compositions=[str(c) for c in callbacks]),
+                self.assertRaisesRegex(
+                    AssertionError,
+                    "the expansion callbacks by composition must name the compositions",
+                ),
+            ):
+                assert_edits_keep_routing(
+                    self,
+                    default,
+                    [(composition, default.routing())],
+                    callbacks,
+                    expected="",
+                )
+
+    def test_each_composition_expands_its_original_and_edits_with_its_callback(
+        self,
+    ) -> None:
+        compositions = [
+            (Composition(("BASE",)), parse(default.BASE)),
+            (Composition(("BASE",), "TOP"), default.routing()),
+        ]
+        sources = [Source("BASE", default.BASE), Source("TOP", default.TOP)]
+        declarations = {c: (mirror_x(A="B"),) for c, _ in compositions}
+        calls: dict[Composition, list[Picture]] = {c: [] for c, _ in compositions}
+
+        def callback(composition: Composition) -> Expand:
+            def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+                calls[composition].append(picture)
+                # edit_outcomes also tries the unmodified picture without
+                # declarations, for comparison if an edit is refused.
+                self.assertIn(symmetry, (declarations[composition], ()))
+                return nothing()
+
+            return expanded
+
+        expected = "".join(
+            summary(c, edit_outcomes(sources, c, unchanged, declarations[c]))
+            for c, _ in compositions
+        )
+        assert_edits_keep_routing(
+            self,
+            default,
+            compositions,
+            {c: callback(c) for c, _ in compositions},
+            symmetry=declarations,
+            expected=expected,
+        )
+        for composition, original in compositions:
+            with self.subTest(composition=str(composition)):
+                self.assertEqual(calls[composition][0], original)
+                self.assertGreater(len(calls[composition]), 2)
+                self.assertTrue(any(p != original for p in calls[composition]))
+
+    def test_one_callback_still_serves_every_composition(self) -> None:
+        compositions = [
+            (Composition(("BASE",)), parse(default.BASE)),
+            (Composition(("BASE",), "TOP"), default.routing()),
+        ]
+        # Check selection directly; the edit comparison is exercised above
+        # and by every existing single-callback test.
+        with patch(
+            "ic.ledare.layout.routing.pictures.testing.edit_outcomes", return_value=[]
+        ) as edited:
+            assert_edits_keep_routing(
+                self,
+                default,
+                compositions,
+                unchanged,
+                expected="".join(summary(c, []) for c, _ in compositions),
+            )
+        self.assertEqual(edited.call_count, 2)
+        self.assertTrue(
+            all(call.args[2] is unchanged for call in edited.call_args_list)
+        )
+
     def test_declarations_by_composition_must_name_the_compositions(self) -> None:
         # Declarations by composition, as for a layout and its alternative
         # in one module, give each composition's: a mapping that leaves one

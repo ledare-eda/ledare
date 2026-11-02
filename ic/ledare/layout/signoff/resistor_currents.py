@@ -54,7 +54,7 @@ from ic.ledare.layout.signoff import (
 )
 from ic.ledare.layout.signoff.holding import MA_PER_UM, tolerance
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import signoff_pb2
+from ic.ledare.pdk import figures, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.simulator import STATIC_RELTOL
 from ic.ledare.spec.conditions import Condition
@@ -257,14 +257,7 @@ def measure_target(
     if report.activities:
         report.transients_unchecked = TRANSIENTS_UNCHECKED
     try:
-        if answer.WhichOneof("answer") != "limits":
-            # An answer by a deck, which no deck could give, or none.
-            raise ResistorCurrentsError(
-                f"{pdk.name} answers {hazard} by "
-                f"{answer.WhichOneof('answer') or 'nothing'}, which the check "
-                "can't read: give their figures, or why there are none "
-                f"(signoff.{hazard})"
-            )
+        figures.required(answer, hazard, pdk=pdk.name, error=ResistorCurrentsError)
         devices = operating_point.flat_devices(spec.dut)
         if not resistors(devices):
             # Nothing to measure, and so nothing to simulate.

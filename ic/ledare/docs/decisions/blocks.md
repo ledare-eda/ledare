@@ -1972,7 +1972,7 @@ landing's cuts.** Its
 parameters state the width of `vdd`'s and `vss`'s wires from `m2` up and
 of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its picture's
 techniques), and the tap rows' rails' height (`rail_width`,
-`place_frames(rail_widths=...)`), 0.9 µm on gf180mcuD and unset on
+`tap(..., rail_width=...)`), 0.9 µm on gf180mcuD and unset on
 sky130A, whose least widths pass, but for a rail that carries no current,
 the second stage's middle well tap's since 8b-1, at its least
 (`UNLOADED`; "The Miller OTA's gf180mcuD second stage has a third well

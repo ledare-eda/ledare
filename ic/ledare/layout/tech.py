@@ -19,7 +19,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, TypeVar
 
-from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk import figures, pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 
@@ -226,21 +226,12 @@ class Tech:
         unanswered, answers it by a deck or as unchecked, or gives the class
         no rule; and where a rule's steps don't start at a space of 0, or a
         rule of several steps gives no reach."""
-        hazard = self.pdk.descriptor.signoff.tap_distance
-        answer = hazard.WhichOneof("answer")
-        if answer is None:
-            raise TechError(
-                f"{self.name}'s descriptor doesn't answer the tap distance "
-                "(signoff.tap_distance), by whose figures the rows draw their "
-                "taps"
-            )
-        if answer != "limits":
-            how = "by a deck" if answer == "deck" else "as unchecked"
-            raise TechError(
-                f"{self.name}'s descriptor answers the tap distance "
-                f"(signoff.tap_distance) {how}, but the rows draw their taps "
-                "by its figures: give them"
-            )
+        hazard = figures.required(
+            self.pdk.descriptor.signoff.tap_distance,
+            "tap_distance",
+            pdk=self.name,
+            error=TechError,
+        )
         rules = [
             rule
             for rule in hazard.limits.rules
@@ -305,6 +296,7 @@ class Tech:
             )
         if answer == "unchecked":
             return 0
+        figures.required(hazard, "matched_cuts", pdk=self.name, error=TechError)
         return max(
             (
                 e.enclosure_nm

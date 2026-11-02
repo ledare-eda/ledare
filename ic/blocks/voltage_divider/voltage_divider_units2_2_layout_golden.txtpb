@@ -2,7 +2,8 @@
 # proto-message: ledare.GoldenFile
 #
 # Golden hashes of what layout code draws, an entry per line: the
-# SHA-256 of what a layout's canonical form draws, facts about it,
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
 # and the SHA-256 of its rows' description; or why it can't be
 # drawn. Written by
 #   //ic/blocks/voltage_divider:voltage_divider_units2_2_layout_golden
@@ -11,5 +12,5 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "gf180mcuD" drawn { sha256: "018108433c937d355e33ea7c142c19af775378d05cc670a9e7d3a80888e214b9" shapes: 154 pins: 3 cells: 1 bbox { x0: -3.465 y0: -1.83 x1: 3.465 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" completed: 8 completed_sha256: "d40e677c7c0e1fe3c3dbe9e87cd84b029329c79b0de673c67ad2d17dd8cc0ea2" } }
-entries { name: "sky130A" drawn { sha256: "c6b3105c45db64b81c007c9721f481c3c848646d808b6600acf08a837d22e81f" shapes: 160 pins: 3 cells: 1 bbox { x0: -1.93 y0: -3.01 x1: 1.93 y1: 16.28 } description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4" } }
+entries { name: "gf180mcuD" drawn { sha256: "018108433c937d355e33ea7c142c19af775378d05cc670a9e7d3a80888e214b9" shapes: 154 pins: 3 cells: 1 bbox { x0: -3.465 y0: -1.83 x1: 3.465 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" completed: 8 completed_sha256: "d40e677c7c0e1fe3c3dbe9e87cd84b029329c79b0de673c67ad2d17dd8cc0ea2" pins_sha256: "669d5bdeae5b63138d357b4add0facbb4acefe311e79159d4639ddb8bd83e5a5" shapes_sha256: "b4ad1fcfc68c1fade24f14b5922c476d5472a45e8f6d03ed24dc6c5bbaea5349" other_sha256: "741fe7f729755cadeb031fa4d04051cc424582a9a2b7582bb15545622c8e3848" } }
+entries { name: "sky130A" drawn { sha256: "c6b3105c45db64b81c007c9721f481c3c848646d808b6600acf08a837d22e81f" shapes: 160 pins: 3 cells: 1 bbox { x0: -1.93 y0: -3.01 x1: 1.93 y1: 16.28 } description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4" pins_sha256: "b49ad5580e7e408057520e6e47481b7ff8b9750f74dfe3835b9c29e40fb7880f" shapes_sha256: "22fe6aae2b3c86f5e4b6834296ef131cbdadbeeafbf20f5c8a5f4f470a06c4d7" other_sha256: "dc6667f342c1034bc08175de93dc1b00ba4ae9bf365d5efecfc20947bfce0547" } }

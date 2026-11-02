@@ -540,9 +540,9 @@ class ErrorTest(unittest.TestCase):
         a deck or as unchecked, gives the rows no figure to draw their taps
         by, which is an error that names the hazard, not no limit."""
         for answer, error in (
-            ("", "doesn't answer the tap distance"),
-            ("deck", "answers the tap distance .* by a deck"),
-            ("unchecked", "answers the tap distance .* as unchecked"),
+            ("", "tap distance .* is unanswered"),
+            ("deck", "tap distance .* is answered by a deck"),
+            ("unchecked", "tap distance .* is answered as unchecked"),
         ):
             descriptor = pdk_pb2.Pdk()
             descriptor.CopyFrom(self.tech.pdk.descriptor)

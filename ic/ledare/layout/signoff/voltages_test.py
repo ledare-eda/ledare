@@ -886,7 +886,7 @@ class MeasureTargetTest(unittest.TestCase):
         unset = voltages.measure_target(
             "inverter", pdk_lib.Pdk(bare), inverter_spec(), "//t:inverter", _midway
         )
-        self.assertIn("answers the voltages by nothing", unset.error)
+        self.assertIn("signoff.voltages) is unanswered", unset.error)
         self.assertEqual(list(unset.supplies), [])
 
     def test_an_activity_simulated_in_process(self) -> None:

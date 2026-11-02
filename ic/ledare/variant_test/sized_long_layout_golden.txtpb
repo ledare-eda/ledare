@@ -2,7 +2,8 @@
 # proto-message: ledare.GoldenFile
 #
 # Golden hashes of what layout code draws, an entry per line: the
-# SHA-256 of what a layout's canonical form draws, facts about it,
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
 # and the SHA-256 of its rows' description; or why it can't be
 # drawn. Written by
 #   //ic/ledare/variant_test:sized_long_layout_golden
@@ -11,4 +12,4 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "gf180mcuD" drawn { sha256: "93f2f6a26e729d215daf02056e094d1e3ff79f3351bc1a3400ee99a682aaae91" shapes: 48 pins: 3 cells: 1 bbox { x0: -1.17 y0: -0.61 x1: 1.58 y1: 2.94 } description_sha256: "482d72783115b910ae03d2b2052c6ef6bc251c214813a8f403310fb604959bd5" } }
+entries { name: "gf180mcuD" drawn { sha256: "93f2f6a26e729d215daf02056e094d1e3ff79f3351bc1a3400ee99a682aaae91" shapes: 48 pins: 3 cells: 1 bbox { x0: -1.17 y0: -0.61 x1: 1.58 y1: 2.94 } description_sha256: "e4138680b3b6af5f380194ad7c7eccb35781c819c0df98b92029e1428c9d4fa3" pins_sha256: "dcab1686cf9d1149eec909f410f3f05885c12ff6b2a2bf9555c42f31cd80d310" shapes_sha256: "ea762dc0c101b9571f6a6b96ed78ce8cef1a141c6b550f62977777a19b106bb5" other_sha256: "3d3cdf0b2a838790503b5bf57bd05481374638059a903e5d50aca2f1b9c19add" } }

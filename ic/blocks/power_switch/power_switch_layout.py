@@ -34,7 +34,7 @@ from ic.ledare.layout.routing.pictures import (
 # it is on m4, at its least.
 # The rail and vdd's and vvdd's tracks and columns on m2 and m3 carry the
 # domain's current: the parameters state their widths (`width`, on m2 and
-# m3, and the rail's, `place_rows(..., rail_widths=...)`), and where the
+# m3, and the rail's, `tap(..., rail_width=...)`), and where the
 # wide wires meet, the lowering draws arrays of cuts, V's landing on the
 # rail among them, whose only m2 is its pads.
 ROUTING = """
@@ -91,10 +91,9 @@ def place_switch(layout: Layout, p: PowerSwitchParameters) -> NativeRows:
     return layout.place_rows(
         tap("vdd", name="vdd_upper"),
         row("MP", name="upper", sd="down"),
-        tap("vdd", name="mid"),
+        tap("vdd", name="mid", rail_width=rail),
         row("MP", name="lower", sd="up"),
         tap("vdd", name="vdd_lower"),
-        rail_widths={"mid": rail} if rail is not None else {},
     )
 
 

@@ -28,8 +28,8 @@ contact of M6's drains' track to its via up to CC's terminal on m5, at
 K's top; y runs on below the driver into RZ. The parameters state how
 wide vdd's and vss's wires are from m2 up, and out's on m2 and m3
 (`wire_width`, `techniques`), and how tall the tap rows' rails
-(`rail_width`, `rail_widths`), which carry the second stage's current: on
-gf180mcuD 0.9 um, for GF180MCU's electromigration limits.
+(`rail_width`, `tap(..., rail_width=...)`), which carry the second stage's
+current: on gf180mcuD 0.9 um, for GF180MCU's electromigration limits.
 
 On sky130A, the core is one stack, the second stage split across its axis
 in rows of its own, M7 above the tail and M6 below the mirror, as the rows
@@ -88,9 +88,7 @@ from ic.ledare.layout.layout import (
     Gap,
     Layout,
     LayoutError,
-    Native,
     NativeRows,
-    Taps,
     at_least,
     auto,
     capacitors,
@@ -268,24 +266,13 @@ def techniques(p: MillerOtaParameters) -> tuple[Stated, ...]:
 UNLOADED = frozenset({"well_mid"})
 
 
-def rail_widths(p: MillerOtaParameters, *rows: Native) -> dict[str, int]:
-    """How tall each of ``rows``' tap rows' rails is drawn: as the
-    parameters state (`rail_width`), but those of UNLOADED; none, the least,
-    where they don't."""
-    tall = _nm(p, "rail_width")
-    if tall is None:
-        return {}
-    return {
-        r.name: tall for r in rows if isinstance(r, Taps) and r.name not in UNLOADED
-    }
-
-
 def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
     """The frames that the PDK's picture routes, as near as the rules let
     them: their gaps are auto, but the core's and the second stage's at
     least `stage_gap` and the compensation's at least `compensation_gap`,
     where they are set, which the lowering widens to the room that the
     picture needs (`Layout.native_rows` gives the rows as drawn)."""
+    rail = _nm(p, "rail_width")
     compensation = frame(
         "compensation",
         capacitors("CC", name="cc", contacts="left"),
@@ -299,24 +286,24 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
     if layout.pdk.name == "gf180mcuD":
         core = frame(
             "core",
-            tap("vdd", name="top"),
+            tap("vdd", name="top", rail_width=rail),
             row("M5 M8 | M8 M5", name="tail", sd="up"),
             row("M1 M2 | M1 M2", name="input", sd="down"),
-            tap("vdd", name="well"),
-            tap("vss", name="substrate"),
+            tap("vdd", name="well", rail_width=rail),
+            tap("vss", name="substrate", rail_width=rail),
             row("M3 M4 | M3 M4", name="load", sd="up"),
-            tap("vss", name="ground"),
+            tap("vss", name="ground", rail_width=rail),
         )
         second = frame(
             "second",
-            tap("vdd", name="well2"),
+            tap("vdd", name="well2", rail_width=rail),
             row("M7", name="source_0", sd="up"),
             tap("vdd", name="well_mid"),
             row("M7", name="source_1", sd="down"),
-            tap("vdd", name="well_bottom"),
-            tap("vss", name="substrate2"),
+            tap("vdd", name="well_bottom", rail_width=rail),
+            tap("vss", name="substrate2", rail_width=rail),
             row("M6", name="driver_0", sd="up"),
-            tap("vss", name="ground2"),
+            tap("vss", name="ground2", rail_width=rail),
         )
         stage: Gap = (
             at_least(length_nm(p.stage_gap)) if p.HasField("stage_gap") else auto
@@ -333,20 +320,19 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             # cell stood 3.30 um taller as !262 drew it, 2.12 um with its
             # bottom rails level too.
             align=("ground", "ground2", "rz"),
-            rail_widths=rail_widths(p, *core.rows, *second.rows),
         )
     core = frame(
         "core",
-        tap("vdd", name="top"),
+        tap("vdd", name="top", rail_width=rail),
         row("M7 | M7", name="source", sd="up"),
         row("M5 M8 | M8 M5", name="tail", sd="up"),
-        tap("vdd", name="well_tail"),
+        tap("vdd", name="well_tail", rail_width=rail),
         row("M1 M2 | M1 M2", name="input", sd="down"),
-        tap("vdd", name="well"),
-        tap("vss", name="substrate"),
+        tap("vdd", name="well", rail_width=rail),
+        tap("vss", name="substrate", rail_width=rail),
         row("M3 M4 | M3 M4", name="load", sd="up"),
         row("M6 | M6", name="driver", sd="down"),
-        tap("vss", name="ground"),
+        tap("vss", name="ground", rail_width=rail),
     )
     return layout.place_frames(
         core,
@@ -357,7 +343,6 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
         # RZ's would stand 50 nm higher, as its row's envelope holds its
         # tap's implant.
         align=("ground", "rz"),
-        rail_widths=rail_widths(p, *core.rows),
     )
 
 

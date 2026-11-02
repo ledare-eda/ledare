@@ -205,6 +205,52 @@ def _sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _component_hashes(drawn: golden_pb2.Drawing) -> tuple[str, str, str]:
+    """Hashes of pins, geometry and remaining drawing data. The projections
+    retain the canonical cell order and hierarchy; placement transforms
+    affect both pins and geometry. External GDS is opaque geometry, while
+    its declared pins are hashed just as generated cells' pins are.
+
+    These supplement, and never replace or alter, the complete hash.
+    """
+    pins = golden_pb2.Drawing(cells=drawn.cells)
+    shapes = golden_pb2.Drawing(cells=drawn.cells)
+    other = golden_pb2.Drawing()
+    other.CopyFrom(drawn)
+    for pin_cell, shape_cell, other_cell in zip(
+        pins.cells, shapes.cells, other.cells, strict=True
+    ):
+        if pin_cell.HasField("geometry"):
+            # Construct only the selected fields, leaving new geometry
+            # fields in `other` automatically rather than losing coverage.
+            pin_cell.geometry.CopyFrom(
+                cell_pb2.Geometry(
+                    pins=pin_cell.geometry.pins,
+                    placements=pin_cell.geometry.placements,
+                )
+            )
+            shape_cell.geometry.CopyFrom(
+                cell_pb2.Geometry(
+                    shapes=shape_cell.geometry.shapes,
+                    placements=shape_cell.geometry.placements,
+                )
+            )
+            for field in ("pins", "shapes", "placements"):
+                other_cell.geometry.ClearField(field)
+        elif pin_cell.HasField("external_gds"):
+            pin_cell.external_gds.CopyFrom(
+                cell_pb2.ExternalGds(pins=pin_cell.external_gds.pins)
+            )
+            shape_cell.external_gds.ClearField("pins")
+            for field in ("pins", "gds", "cell"):
+                other_cell.external_gds.ClearField(field)
+    return (
+        _sha256(pins.SerializeToString(deterministic=True)),
+        _sha256(shapes.SerializeToString(deterministic=True)),
+        _sha256(other.SerializeToString(deterministic=True)),
+    )
+
+
 def golden(entry: Entry) -> golden_pb2.Golden:
     """`entry` as its golden file has it: the hashes of what its Drawing
     draws, of its description and of the orders that draw completed, and
@@ -216,6 +262,7 @@ def golden(entry: Entry) -> golden_pb2.Golden:
     drawn.CopyFrom(drawing)
     drawn.ClearField("description")
     drawn.ClearField("completed")
+    pins_hash, shapes_hash, other_hash = _component_hashes(drawn)
     description = drawing.description
     completed = "".join(f"{order}\n" for order in drawing.completed)
     geometries = [c.geometry for c in drawing.cells if c.HasField("geometry")]
@@ -225,6 +272,9 @@ def golden(entry: Entry) -> golden_pb2.Golden:
         name=entry.name,
         drawn=golden_pb2.Drawn(
             sha256=_sha256(drawn.SerializeToString(deterministic=True)),
+            pins_sha256=pins_hash,
+            shapes_sha256=shapes_hash,
+            other_sha256=other_hash,
             shapes=sum(len(g.shapes) for g in geometries),
             pins=pins + sum(len(g.pins) for g in geometries),
             cells=len(drawing.cells),
@@ -247,7 +297,8 @@ def text(entries: Sequence[golden_pb2.Golden], target: str) -> str:
         "# proto-message: ledare.GoldenFile",
         "#",
         "# Golden hashes of what layout code draws, an entry per line: the",
-        "# SHA-256 of what a layout's canonical form draws, facts about it,",
+        "# SHA-256 of the whole drawing and its pins, shapes and other data,",
+        "# facts about it,",
         "# and the SHA-256 of its rows' description; or why it can't be",
         "# drawn. Written by",
         f"#   {target}",
@@ -315,6 +366,28 @@ def _summary(entry: golden_pb2.Golden) -> str:
     return f"fails: {_shown(entry.error)}"
 
 
+def _components_change(a: golden_pb2.Drawn, b: golden_pb2.Drawn) -> str:
+    fields = ("pins_sha256", "shapes_sha256", "other_sha256")
+    old = [getattr(a, field) for field in fields]
+    new = [getattr(b, field) for field in fields]
+    if old == new:
+        return ""
+    if not all(old) or not all(new):
+        drawing = "the drawing differs; " if a.sha256 != b.sha256 else ""
+        return drawing + "component hashes missing or added: update the golden file"
+    if a.sha256 == b.sha256:
+        return "component hashes differ, the whole drawing doesn't"
+    changed = [
+        name
+        for name, before, after in zip(
+            ("pins", "shapes/geometry", "other drawing data"), old, new, strict=True
+        )
+        if before != after
+    ]
+    only = "only " if len(changed) == 1 else ""
+    return only + " and ".join(changed) + " differ"
+
+
 def _change(old: golden_pb2.Golden, new: golden_pb2.Golden) -> str:
     """How `new` differs from `old`, for people: which facts about what it
     draws changed, or that it draws something else with the same facts, and
@@ -330,7 +403,10 @@ def _change(old: golden_pb2.Golden, new: golden_pb2.Golden) -> str:
         if a.bbox != b.bbox:
             changes.append(f"bbox {_box(a.bbox)} -> {_box(b.bbox)}")
         drawing = a.sha256 != b.sha256
-        if drawing and not changes:
+        components = _components_change(a, b)
+        if components:
+            changes.append(components)
+        elif drawing and not changes:
             changes.append("the drawing differs, its facts don't")
         described = a.description_sha256 != b.description_sha256
         completed = a.completed_sha256 != b.completed_sha256
