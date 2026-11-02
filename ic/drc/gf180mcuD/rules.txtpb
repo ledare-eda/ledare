@@ -4522,7 +4522,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-butted-implant-scope"
-  interpretation: " Published row ID: NP.3b; the entry key retains the earlier split-case label NP.3b.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.3b; the entry key retains the earlier split-case label NP.3b.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:6:NP.3b.II"
@@ -4564,7 +4564,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-butted-implant-scope"
-  interpretation: " Published row ID: NP.3b; the entry key retains the earlier split-case label NP.3b.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.3b; the entry key retains the earlier split-case label NP.3b.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:7:NP.3c.I"
@@ -4608,7 +4608,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: NP.3c; the entry key retains the earlier split-case label NP.3c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.3c; the entry key retains the earlier split-case label NP.3c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:7:NP.3c.II"
@@ -4652,7 +4652,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: NP.3c; the entry key retains the earlier split-case label NP.3c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.3c; the entry key retains the earlier split-case label NP.3c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:8:NP.3d"
@@ -4917,7 +4917,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "gf180-nplus-case"
-  interpretation: " Published row ID: NP.5c; the entry key retains the earlier split-case label NP.5c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.5c; the entry key retains the earlier split-case label NP.5c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:14:NP.5c.II"
@@ -4963,7 +4963,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "gf180-nplus-case"
-  interpretation: " Published row ID: NP.5c; the entry key retains the earlier split-case label NP.5c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.5c; the entry key retains the earlier split-case label NP.5c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:15:NP.5d.I"
@@ -5041,7 +5041,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-nplus-case"
-  interpretation: " Published row ID: NP.5d; the entry key retains the earlier split-case label NP.5d.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: NP.5d; the entry key retains the earlier split-case label NP.5d.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "17_Nplus_44.csv:16:NP.6"
@@ -5449,7 +5449,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-butted-implant-scope"
-  interpretation: " Published row ID: PP.3b; the entry key retains the earlier split-case label PP.3b.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.3b; the entry key retains the earlier split-case label PP.3b.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:6:PP.3b.II"
@@ -5491,7 +5491,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-butted-implant-scope"
-  interpretation: " Published row ID: PP.3b; the entry key retains the earlier split-case label PP.3b.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.3b; the entry key retains the earlier split-case label PP.3b.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:7:PP.3c.I"
@@ -5535,7 +5535,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: PP.3c; the entry key retains the earlier split-case label PP.3c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.3c; the entry key retains the earlier split-case label PP.3c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:7:PP.3c.II"
@@ -5579,7 +5579,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: PP.3c; the entry key retains the earlier split-case label PP.3c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.3c; the entry key retains the earlier split-case label PP.3c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:8:PP.3d"
@@ -5840,7 +5840,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "gf180-pplus-case"
-  interpretation: " Published row ID: PP.5c; the entry key retains the earlier split-case label PP.5c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.5c; the entry key retains the earlier split-case label PP.5c.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:14:PP.5c.II"
@@ -5885,7 +5885,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "gf180-pplus-case"
-  interpretation: " Published row ID: PP.5c; the entry key retains the earlier split-case label PP.5c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.5c; the entry key retains the earlier split-case label PP.5c.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:15:PP.5d.I"
@@ -5920,7 +5920,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-pplus-case"
-  interpretation: " Published row ID: PP.5d; the entry key retains the earlier split-case label PP.5d.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.5d; the entry key retains the earlier split-case label PP.5d.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:15:PP.5d.II"
@@ -5965,7 +5965,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "gf180-pplus-case"
-  interpretation: " Published row ID: PP.5d; the entry key retains the earlier split-case label PP.5d.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PP.5d; the entry key retains the earlier split-case label PP.5d.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "18_Pplus_48.csv:16:PP.6"
@@ -8162,7 +8162,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: Vn.4; the entry key retains the earlier split-case label Vn.4.i. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: Vn.4; the entry key retains the earlier split-case label Vn.4.i. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "23_Vian_59.csv:7:Vn.4.ii"
@@ -8222,7 +8222,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: Vn.4; the entry key retains the earlier split-case label Vn.4.ii. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: Vn.4; the entry key retains the earlier split-case label Vn.4.ii. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "23_Vian_59.csv:7:Vn.4.iii"
@@ -8766,7 +8766,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: PRES.9; the entry key retains the earlier split-case label PRES.9a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: PRES.9; the entry key retains the earlier split-case label PRES.9a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:10:PRES.9b"
@@ -9100,7 +9100,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-lres-scope"
-  interpretation: " Published row ID: LRES.9; the entry key retains the earlier split-case label LRES.9a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: LRES.9; the entry key retains the earlier split-case label LRES.9a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:10:LRES.9b"
@@ -9661,7 +9661,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: HRES.12; the entry key retains the earlier split-case label HRES.12a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: HRES.12; the entry key retains the earlier split-case label HRES.12a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:13:HRES.12b"
@@ -10094,7 +10094,7 @@ rules {
     confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
     followed_up: true
   }
-  interpretation: " Published row ID: MIMTM.10; the entry key retains the earlier split-case label MIMTM.10a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "Published row ID: MIMTM.10; the entry key retains the earlier split-case label MIMTM.10a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
 }
 rules {
   key: "35_MIM2_88.csv:12:MIMTM.10b"
@@ -10673,7 +10673,7 @@ rules {
   }
   section: "12_LVPWELL29_1.csv"
   words: "If LVPWELL is used as resistor, it must be covered by RES_MK (for LVS purpose). Width of the resistor determined by LVPWELL. Length by COMP-to-COMP space. RES_MK length shall be coinciding with resistor length (Touching COMP each side) and width covering the width of LVPWELL."
-  figure: " | "
+  figure: "|"
   flags: "*"
   coverage: none
   decks {
@@ -10705,7 +10705,7 @@ rules {
   }
   section: "12_LVPWELL29_1.csv"
   words: "LVPWELL resistors must be enclosed by DNWELL"
-  figure: " | "
+  figure: "|"
   coverage: full
   decks {
     deck: "klayout_drc"
@@ -12501,18 +12501,18 @@ rules {
   }
   section: "29_BondPad1_70.csv"
   words: "Top layer metal overlap of pad opening"
-  figure: " | 2 | "
+  figure: "| 2 |"
   unit: "um"
   coverage: none
   decks {
     deck: "klayout_drc"
     coverage: none
-    missing: "No PAD rule implementation exists in the enabled decks. Pad opening, pad enclosure, pitch and circuit/guard-ring keepouts are not tested. "
+    missing: "No PAD rule implementation exists in the enabled decks. Pad opening, pad enclosure, pitch and circuit/guard-ring keepouts are not tested."
   }
   cases {
     name: "unchecked_geometry"
     reason: not_coded
-    words: "No PAD rule implementation exists in the enabled decks. Pad opening, pad enclosure, pitch and circuit/guard-ring keepouts are not tested. "
+    words: "No PAD rule implementation exists in the enabled decks. Pad opening, pad enclosure, pitch and circuit/guard-ring keepouts are not tested."
   }
   needs {
     layers { name: "Metal5" layer: 81 datatype: 0 }
@@ -13091,7 +13091,7 @@ rules {
   }
   section: "29_BondPad2_70.csv"
   words: "FOR other rules specific to CUP (circuit under pad Case) refer to section 9.3"
-  figure: " |  | "
+  figure: "|  |"
   coverage: none
   decks {
     deck: "klayout_drc"
@@ -13137,7 +13137,7 @@ rules {
   }
   section: "30_CUP_73.csv"
   words: "CUP is not allowed for Wedge-type Wire bond case."
-  figure: " | "
+  figure: "|"
   coverage: none
   decks {
     deck: "klayout_drc"
@@ -13318,7 +13318,7 @@ rules {
   }
   section: "30_CUP_73.csv"
   words: "a\\) Guideline: Metals underneath pad shall be in the form of stripes which Should be aligned parallel to the expected current flow during normal operation and ESD condition. Refer Fig.CUP7(a)"
-  figure: " | "
+  figure: "|"
   coverage: none
   decks {
     deck: "klayout_drc"
@@ -13351,7 +13351,7 @@ rules {
   }
   section: "30_CUP_73.csv"
   words: "b\\) Guideline*: If orthogonal current flow is required crosshatched Metal grids with similar line and space may be used. Refer Fig.CUP7(b)"
-  figure: " | "
+  figure: "|"
   coverage: none
   decks {
     deck: "klayout_drc"
@@ -13383,7 +13383,7 @@ rules {
   }
   section: "30_CUP_73.csv"
   words: "c\\) Vias shall be in the form of cluster or arrays (<=3x3). Sea of Via (>3x3 array) is not allowed. Refer Fig.CUP7(c)"
-  figure: " | "
+  figure: "|"
   coverage: none
   decks {
     deck: "klayout_drc"
@@ -13493,7 +13493,7 @@ rules {
   }
   section: "30_CUP_73.csv"
   words: "f\\) Guideline: Individual top vias (Space = 1.3um) may be used under pad open area. Refer Fig.CUP7(f)"
-  figure: " | "
+  figure: "|"
   coverage: none
   decks {
     deck: "klayout_drc"
@@ -19791,7 +19791,7 @@ rules {
   }
   section: "45_YMTP_MK_Mark_121.csv"
   words: "(Nwell overlap of NCOMP) outside DNWELL (inside YMTP_MK) is allowed"
-  figure: " | "
+  figure: "|"
   coverage: not_applicable
   decks { deck: "klayout_drc" coverage: not_applicable }
   needs {
@@ -20096,7 +20096,7 @@ rules {
   }
   section: "45_YMTP_MK_Mark_121.csv"
   words: "90 deg bends on the COMP are not allowed (except YMTP_MK)"
-  figure: " | "
+  figure: "|"
   coverage: full
   decks {
     deck: "klayout_drc"
@@ -24443,7 +24443,7 @@ rules {
   }
   section: "55_Latch-up_152.csv"
   words: "FOR LV and MV inside DNWELL This rule is to check Max. Nwell/DNWELL tap space to every point on the boundary of PCOMP inside Nwell/DNWELL. For within 50um from (the PCOMP inside NWELL or DNWELL), minimum LVPWELL to (PCOMP outside LVPWELL) space is defined as (x):"
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: partial
   decks {
@@ -24630,7 +24630,7 @@ rules {
   }
   section: "55_Latch-up_152.csv"
   words: "FOR LV and MV inside DNWELL This rule is to check Max. LVPWELL tap space to every point on the boundary of NCOMP inside LVPWELL. For within 50um from (the NCOMP inside LVPWELL), minimum LVPWELL to (PCOMP outside LVPWELL) space is defined as x:"
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: partial
   decks {
@@ -24817,7 +24817,7 @@ rules {
   }
   section: "55_Latch-up_152.csv"
   words: "FOR LV and MV outside DNWELL This rule is to check Max. LVPWELL (Psub) tap outside DNWELL space to every point on the boundary of NCOMP outside NWELL/DNWELL. For within 50um from the (NCOMP in LVPWELL or Psub), Minimum NWELL to (NCOMP outside Nwell) space is defined as y."
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: partial
   decks {
@@ -25004,7 +25004,7 @@ rules {
   }
   section: "55_Latch-up_152.csv"
   words: "FOR LV and MV outside DNWELL This rule is to check Max. Nwell tap space to every point on the boundary of PCOMP inside Nwell. For within 50um from (the PCOMP inside NWELL), minimum NWELL to (NCOMP outside Nwell) space is defined as y:"
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: partial
   decks {
@@ -25191,7 +25191,7 @@ rules {
   }
   section: "55_Latch-up_152.csv"
   words: "For within 50um from NAT layer, If there is NWELL present, then NAT layer shall be directly surrounded by PCOMP substrate guard ring. (No other NCOMP, NWELL in between the NAT and PCOMP guard ring)"
-  figure: " | "
+  figure: "|"
   flags: "Rule"
   coverage: none
   decks {
@@ -25261,7 +25261,7 @@ rules {
   }
   section: "55_Latch-up_152.csv"
   words: "Total equivalent contact area to the channel area generating substrate current (Poly2 intersecting COMP) should be more than 3%. This is a guideline only."
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: none
   decks {
@@ -25473,7 +25473,7 @@ rules {
   }
   section: "56_IO_Latch-up1_156.csv"
   words: "(a1) NCOMP in PSub directly connected to I/O pad must be surrounded by Psub tap inside the Psub without any PCOMP in NWELL in between (Exclude the case when each NMOS transistor have full width butting to well tap)."
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: none
   decks {
@@ -25613,7 +25613,7 @@ rules {
   }
   section: "56_IO_Latch-up2_158.csv"
   words: "a1\\) PCOMP in Nwell directly connected to I/O pad must be surrounded by Nwell tap inside the Nwell (Exclude the case when each PMOS transistor have full width butting to well tap)."
-  figure: " | "
+  figure: "|"
   flags: ""
   coverage: none
   decks {

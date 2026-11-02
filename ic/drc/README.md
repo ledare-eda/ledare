@@ -52,9 +52,8 @@ poly.9, capm.10, capm.6, m1.3a, m2.3a, m3.3c, m4.5a, n/psd.7,
 n/psd.8 and rpm.6. [Its rule notes](sky130A/own_rules.md) describe their
 scope, figures, per-rule fixtures and physical-library findings. Own
 outputs name the PDK rule and say they are the package's coding.
-The ledger records source readings. GF's pinned design-manual tables
-and rule-bearing prose have been inventoried; SKY's inventory remains
-in progress.
+The ledger records source readings. Both PDKs' pinned design-manual
+tables and rule-bearing prose have been inventoried.
 Passing these decks does not establish that every published PDK rule
 has been checked. The findings in `upstream_bugs.txtpb` include known
 gaps, source readings that need confirmation, and harmless message bugs.
@@ -86,27 +85,25 @@ containing the PDK subdirectories; the default is this package in the
 Bazel workspace. Each PDK's `rules_test` checks the generated document
 against the checked-in file.
 
-The inventory has 601 SKY130 periphery-table entries: 128 full,
-24 partial, 109 none, 68 not applicable (59 copper-only, nine N/A), and
-272 not yet read. GF has 1,175 entries from 85 manual CSV tables and
-rule-bearing prose: 320 full, 245 partial, 556 none and 54 not applicable.
-All GF entries have been read and followed up; its unread list is empty.
-SKY's other manuals and prose rules remain to be read. Unread entries
-have no coverage and are listed explicitly in `not_yet_read.txtpb`.
+The SKY130 inventory has 1,349 read entries: 186 full, 233 partial,
+853 none and 77 not applicable. These include all 601 periphery-table
+records, 266 additional exact names from `errors.csv`, and 482 criteria,
+device-range and prose requirements. GF has 1,175 entries from 85 manual
+CSV tables and rule-bearing prose: 320 full, 245 partial, 556 none and
+54 not applicable. Both unread lists are empty. An unread entry would
+have no coverage and be listed explicitly in `not_yet_read.txtpb`.
 That file is a temporary test allowance, not an exception for any user.
 
-The review changed two SKY130 angle entries from full to partial and
-identified a core-only check of licon.18, formerly none. The GF reading
-resolved the thirteen previously unconfirmed voltage-column cases and
-followed up the other pending entries. Its remaining partial cases name
-the exact unchecked geometry, process scope or required annotations.
-Geometry checks read selected GDS purposes; their cases name omitted
-layers and datatypes.
+The GF reading resolved the thirteen previously unconfirmed
+voltage-column cases and followed up the other pending entries. Its
+remaining partial cases name the exact unchecked geometry, process
+scope or required annotations. Geometry checks read selected GDS
+purposes; their cases name omitted layers and datatypes.
 
-Of the read entries, 159 SKY130 and all 1,175 GF readings are marked
-followed up. This distinction is independent of coverage. The thirteen
-own-deck SKY130 rules have breaking, meeting and context fixtures.
-Other verdicts remain source interpretations, including full ones.
+All 1,349 SKY130 and 1,175 GF readings are marked followed up. This
+distinction is independent of coverage. The thirteen own-deck SKY130
+rules have breaking, meeting and context fixtures. Other verdicts
+remain source interpretations, including full ones.
 An output name resolving in a running deck proves no more than that the
 output exists. KLayout DBU, for example, declares its category only on
 a GDS with the wrong database unit, which the inventory test also runs.
@@ -118,8 +115,11 @@ from running the configured deck. Every read entry must name layers,
 areas or device classes in its needs, or explicitly explain why it has
 no particular feature prerequisite. The GF test pins the published-ID
 and source-row counts of each rule-bearing table from the pinned manual.
-It does not fetch and compare the manual CSVs as Bazel inputs. SKY's full
-manual index still needs checking against its pinned source.
+SKY's additional-source inventory test checks names already in the
+ledger, so it cannot detect drift in the manual. Neither test fetches
+and compares the manuals as Bazel inputs. Checking the entries against
+the pinned CSV and prose sources comes later, with those sources pinned
+as Bazel repositories.
 
 An entry's feature inventory describes scope, with the rule's words
 stating alternatives and exceptions. It is not an applicability program.

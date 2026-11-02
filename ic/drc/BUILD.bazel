@@ -299,5 +299,6 @@ py_library(
         ":decks_py_pb2",
         ":rules_py_pb2",
         ":runner",
+        "//tools/python:protobuf",
     ],
 )

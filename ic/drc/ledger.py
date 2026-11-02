@@ -6,6 +6,9 @@ import hashlib
 import re
 from pathlib import Path
 
+from google.protobuf.descriptor import FieldDescriptor
+from google.protobuf.message import Message
+
 from ic.drc import decks_pb2, magic_rules
 from ic.drc import rules_pb2 as pb
 
@@ -19,10 +22,27 @@ def _relative(path: str) -> bool:
     return bool(path) and not Path(path).is_absolute() and ".." not in Path(path).parts
 
 
+def _validate_strings(message: Message, path: str) -> None:
+    for field, value in message.ListFields():
+        for index, item in enumerate(value if field.is_repeated else (value,)):
+            location = f"{path}.{field.name}"
+            if field.is_repeated:
+                location += f"[{index}]"
+            if field.type == FieldDescriptor.TYPE_MESSAGE:
+                _validate_strings(item, location)
+            elif field.type == FieldDescriptor.TYPE_STRING:
+                _require(
+                    item == item.strip(),
+                    f"{location}: leading or trailing whitespace",
+                )
+
+
 def validate_entries(
     data: pb.RuleLedger, config: decks_pb2.Decks, unread: pb.NotYetRead
 ) -> None:
     """Require the fields each verdict needs and the explicit unread list."""
+    _validate_strings(data, "ledger")
+    _validate_strings(unread, "unread")
     _require(data.pdk == config.pdk, "ledger PDK differs from configuration")
     _require(data.manual and data.revision and data.scope, "missing manual provenance")
     configured = {deck.id for deck in config.decks}
