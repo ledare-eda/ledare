@@ -48,6 +48,8 @@ py_test(
     args = ["sky130A"],
     data = [
         "coverage.md",
+        "deck_beol_test.py",
+        "deck_feol_test.py",
         "own_magic_assumptions_test.py",
         "own_magic_cap2m_test.py",
         "own_magic_capm_test.py",
@@ -97,6 +99,54 @@ py_library(
     testonly = True,
     srcs = ["fixtures.py"],
     deps = ["@pypi//gdstk"],
+)
+
+py_library(
+    name = "fixtures_deck_feol",
+    testonly = True,
+    srcs = ["fixtures_deck_feol.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "deck_feol_test",
+    # About 85 full-deck GDS runs take 42 s on a warm local worker.
+    size = "medium",
+    srcs = ["deck_feol_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_deck_feol",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_deck_beol",
+    testonly = True,
+    srcs = ["fixtures_deck_beol.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "deck_beol_test",
+    # 50 rule methods run all decks in about a minute; leave cold-run margin.
+    size = "large",
+    srcs = ["deck_beol_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_deck_beol",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
 )
 
 py_library(

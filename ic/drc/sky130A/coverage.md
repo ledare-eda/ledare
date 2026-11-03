@@ -140,8 +140,11 @@ Source: p018-x_dotdash.csv, CSV record 3.
 
 Published figure: 0.005 mm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_x1b_feol,
+sky130A/deck_beol_test.py::test_x1b_beol.
 
 Deck klayout_drc: partial. Its limits: Grid checks are limited to
 areaid.re (81/125), capacitor (82/64), diff (65/20), dnwell (64/18), hvi
@@ -828,11 +831,13 @@ Entry: p018-x_dotdash.csv:14.
 
 Source: p018-x_dotdash.csv, CSV record 14.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: checked for this group's spacing rules only; KLayout checks
 elsewhere built on isolated() don't see notches
+
+Fixture references: sky130A/deck_feol_test.py::test_x6_feol_notches.
 
 Deck klayout_drc: full.
 
@@ -992,8 +997,10 @@ Source: p021-nwell_dotdash.csv, CSV record 2.
 
 Published figure: 0.840 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell1.
 
 Deck klayout_drc: full.
 
@@ -1022,8 +1029,10 @@ Source: p021-nwell_dotdash.csv, CSV record 3.
 
 Published figure: 1.270 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell2a.
 
 Deck klayout_drc: full.
 
@@ -1047,8 +1056,10 @@ Entry: p021-nwell_dotdash.csv:4.
 
 Source: p021-nwell_dotdash.csv, CSV record 4.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell2a.
 
 Deck klayout_drc: full.
 
@@ -1632,8 +1643,10 @@ Published figure: 0.150 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_difftap1.
 
 Deck klayout_drc: full.
 
@@ -1765,8 +1778,10 @@ Source: p026-difftap_dotdash.csv, CSV record 6.
 
 Published figure: 0.270 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_difftap3.
 
 Deck klayout_drc: full.
 
@@ -2191,8 +2206,10 @@ Source: p028-poly_dotdash.csv, CSV record 4.
 
 Published figure: 0.150 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_poly1a.
 
 Deck klayout_drc: full.
 
@@ -2258,8 +2275,10 @@ Source: p028-poly_dotdash.csv, CSV record 6.
 
 Published figure: 0.210 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_poly2.
 
 Deck klayout_drc: full.
 
@@ -2592,8 +2611,10 @@ Source: p029-rpm_dotdash.csv, CSV record 2.
 
 Published figure: 1.270 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_rpm1a.
 
 Deck klayout_drc: full.
 
@@ -2653,8 +2674,10 @@ Source: p029-rpm_dotdash.csv, CSV record 13.
 
 Published figure: 0.840 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_rpm2.
 
 Deck klayout_drc: full.
 
@@ -3050,8 +3073,10 @@ Source: p030-varac_dotdash.csv, CSV record 7.
 
 Published figure: 0.270 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_difftap3.
 
 Deck klayout_drc: full.
 
@@ -3223,8 +3248,11 @@ Published figure: 0.380 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd2,
+sky130A/deck_feol_test.py::test_psd2.
 
 Deck klayout_drc: full.
 
@@ -3260,8 +3288,11 @@ Published figure: 0.380 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd1,
+sky130A/deck_feol_test.py::test_psd1.
 
 Deck klayout_drc: full.
 
@@ -3290,8 +3321,11 @@ Entry: p032-n_psd_dotdash.csv:4.
 
 Source: p032-n_psd_dotdash.csv, CSV record 4.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd1,
+sky130A/deck_feol_test.py::test_psd1.
 
 Deck klayout_drc: full.
 
@@ -3429,7 +3463,9 @@ Confidence: Source reading with breaking, meeting and context fixtures
 through all configured decks. The own deck checks double implant on both
 tap dopings, while KLayout checks overlap on diff.
 
-Fixture references: sky130A/own_test.py.
+Fixture references: sky130A/own_test.py,
+sky130A/deck_feol_test.py::test_nsd8,
+sky130A/deck_feol_test.py::test_psd8.
 
 Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
 over tap
@@ -3552,8 +3588,10 @@ Source: p032-npc_dotdash.csv, CSV record 2.
 
 Published figure: 0.270 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_npc1.
 
 Deck klayout_drc: full.
 
@@ -3578,8 +3616,10 @@ Source: p032-npc_dotdash.csv, CSV record 3.
 
 Published figure: 0.270 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_npc2_and_3.
 
 Deck klayout_drc: full.
 
@@ -3602,8 +3642,10 @@ Entry: p032-npc_dotdash.csv:4.
 
 Source: p032-npc_dotdash.csv, CSV record 4.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_npc2_and_3.
 
 Deck klayout_drc: full.
 
@@ -3704,8 +3746,11 @@ Source: p034-licon_dotdash.csv, CSV record 2.
 
 Published figure: 0.170 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_licon1_and_3,
+sky130A/deck_feol_test.py::test_licon_shape_isolation.
 
 Deck klayout_drc: full.
 
@@ -3809,10 +3854,12 @@ Published figure: 0.170 µm.
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's contact model
+
+Fixture references: sky130A/deck_feol_test.py::test_licon2.
 
 Deck klayout_drc: partial.
 
@@ -3960,8 +4007,11 @@ Source: p034-licon_dotdash.csv, CSV record 9.
 
 Published figure: 0.170 *L .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_licon1_and_3,
+sky130A/deck_feol_test.py::test_licon_shape_isolation.
 
 Deck klayout_drc: full.
 
@@ -4117,7 +4167,8 @@ are referenced below.
 Confidence: together they hold it, as KLayout's licon.1 forces 0.17
 squares and any straddle of one trips Magic's width rule
 
-Fixture references: sky130A/own_magic_licon_test.py.
+Fixture references: sky130A/own_magic_licon_test.py,
+sky130A/deck_feol_test.py::test_licon6.
 
 Deck klayout_drc: partial. Its limits: No direct straddle check; these
 outputs supply only the cut-size premise.
@@ -4438,8 +4489,10 @@ Published figure: 0.090 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_licon13.
 
 Deck klayout_drc: full.
 
@@ -4571,8 +4624,10 @@ Entry: p034-licon_dotdash.csv:30.
 
 Source: p034-licon_dotdash.csv, CSV record 30.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_licon17.
 
 Deck klayout_drc: full.
 
@@ -4637,8 +4692,10 @@ Published figure: 0.170 µm.
 
 Published flags: DNF.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_ct_1_and_3.
 
 Deck klayout_drc: full.
 
@@ -4677,10 +4734,12 @@ Published figure: 0.190 µm.
 
 Published flags: DNF.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's contact model
+
+Fixture references: sky130A/deck_beol_test.py::test_ct_2.
 
 Deck klayout_drc: full.
 
@@ -4705,8 +4764,10 @@ Source: p035-ct_dotdash.csv, CSV record 4.
 
 Published figure: 0.170*L .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_ct_1_and_3.
 
 Deck klayout_drc: full.
 
@@ -4747,8 +4808,10 @@ Published figure: 0.000 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_ct_4.
 
 Deck klayout_drc: full.
 
@@ -4775,8 +4838,10 @@ Published figure: 0.170 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_1.
 
 Deck klayout_drc: full.
 
@@ -4847,8 +4912,10 @@ Published figure: 0.170 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_3.
 
 Deck klayout_drc: full.
 
@@ -4918,8 +4985,10 @@ Published figure: 0.080 µm.
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_5.
 
 Deck klayout_drc: full.
 
@@ -4949,8 +5018,10 @@ Published figure: 0.0561 µm².
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_6.
 
 Deck klayout_drc: full.
 
@@ -5014,11 +5085,13 @@ Source: p036-capm_dotdash.csv, CSV record 2.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; both decks use 1.0 um, while SkyWater's mask-CD
 assumptions (assumptions/02-mins.csv) give CAPMCD 2 um
+
+Fixture references: sky130A/deck_beol_test.py::test_capm_1.
 
 Deck klayout_drc: full.
 
@@ -5054,10 +5127,12 @@ Source: p036-capm_dotdash.csv, CSV record 3.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; both 0.84, matching SkyWater's CAPMCDSP assumption
+
+Fixture references: sky130A/deck_beol_test.py::test_capm_2a.
 
 Deck klayout_drc: full.
 
@@ -5092,10 +5167,12 @@ Source: p036-capm_dotdash.csv, CSV record 4.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; Magic's figure attributed by arithmetic
+
+Fixture references: sky130A/deck_beol_test.py::test_capm_2b.
 
 Deck klayout_drc: full.
 
@@ -5144,7 +5221,8 @@ Published figure: N/A N/A.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Fixture references: sky130A/own_test.py, sky130A/own_magic_capm_test.py.
+Fixture references: sky130A/own_test.py, sky130A/own_magic_capm_test.py,
+sky130A/deck_beol_test.py::test_capm_3_coded_part.
 
 Deck klayout_drc: partial. Its limits: enclosing doesn't report capm
 extending outside met3 (KLayout's documented behaviour) and there is no
@@ -5195,7 +5273,8 @@ are referenced below.
 Confidence: manual N/A; both 0.14 (Magic: 0.08 around mimcc, via3 grown
 0.06, sky130A.tech:3544)
 
-Fixture references: sky130A/own_magic_capm_test.py.
+Fixture references: sky130A/deck_beol_test.py::test_capm_4_coded_part,
+sky130A/own_magic_capm_test.py.
 
 Deck klayout_drc: partial. Its limits: via3 crossing the capm edge isn't
 reported (enclosing ignores the outside part)
@@ -5235,11 +5314,13 @@ Source: p036-capm_dotdash.csv, CSV record 7.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; both 0.14 (Magic: 0.08 to via3 grown 0.06,
 touching_illegal)
+
+Fixture references: sky130A/deck_beol_test.py::test_capm_5.
 
 Deck klayout_drc: full.
 
@@ -5458,10 +5539,12 @@ Source: p036-capm_dotdash.csv, CSV record 12.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; the decks disagree: Magic 1.34, KLayout 0.5
+
+Fixture references: sky130A/deck_beol_test.py::test_capm_11.
 
 Deck klayout_drc: full.
 
@@ -5499,8 +5582,10 @@ Source: p038-m1_dotdash.csv, CSV record 3.
 
 Published figure: 0.140 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_1.
 
 Deck klayout_drc: full.
 
@@ -5527,8 +5612,10 @@ Source: p038-m1_dotdash.csv, CSV record 4.
 
 Published figure: 0.140 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_2.
 
 Deck klayout_drc: full.
 
@@ -5568,7 +5655,8 @@ exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
 PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
 with the PDK decks.
 
-Fixture references: sky130A/own_test.py.
+Fixture references: sky130A/own_test.py,
+sky130A/deck_beol_test.py::test_m1_3a_and_3b_coded_part.
 
 Deck klayout_drc: partial. Its limits: only huge edges to any edge
 (separation) and huge to huge; two features both attached to huge met1
@@ -5617,7 +5705,8 @@ are referenced below.
 Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
 the inclusive manual reading exposes that remaining case.
 
-Fixture references: sky130A/own_magic_metal_test.py.
+Fixture references: sky130A/own_magic_metal_test.py,
+sky130A/deck_beol_test.py::test_m1_3a_and_3b_coded_part.
 
 Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
 excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
@@ -5656,8 +5745,10 @@ Published figure: 0.030 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_4.
 
 Deck klayout_drc: full.
 
@@ -5697,8 +5788,10 @@ Published figure: 0.060 µm.
 
 Published flags: P, AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_5.
 
 Deck klayout_drc: full.
 
@@ -5730,8 +5823,10 @@ Source: p038-m1_dotdash.csv, CSV record 10.
 
 Published figure: 0.083 µm².
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_6.
 
 Deck klayout_drc: full.
 
@@ -5761,7 +5856,8 @@ Published figure: 0.140 µm².
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Fixture references: sky130A/own_magic_metal_test.py.
+Fixture references: sky130A/own_magic_metal_test.py,
+sky130A/deck_beol_test.py::test_m1_7.
 
 Deck klayout_drc: full.
 
@@ -5802,8 +5898,10 @@ Published figure: 0.150 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via_1a_and_3.
 
 Deck klayout_drc: full.
 
@@ -5846,8 +5944,10 @@ Published figure: 0.170 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via_2.
 
 Deck klayout_drc: full.
 
@@ -5877,8 +5977,10 @@ Source: p039-via_dotdash.csv, CSV record 5.
 
 Published figure: 0.2*L .
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via_1a_and_3.
 
 Deck klayout_drc: full.
 
@@ -5914,8 +6016,10 @@ Source: p039-via_dotdash.csv, CSV record 6.
 
 Published figure: 0.055 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via_4a.
 
 Deck klayout_drc: full.
 
@@ -5951,8 +6055,10 @@ Source: p039-via_dotdash.csv, CSV record 9.
 
 Published figure: 0.085 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via_5a.
 
 Deck klayout_drc: full.
 
@@ -5983,8 +6089,10 @@ Source: p040-m2_dotdash.csv, CSV record 3.
 
 Published figure: 0.140 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_1.
 
 Deck klayout_drc: full.
 
@@ -6009,8 +6117,10 @@ Source: p040-m2_dotdash.csv, CSV record 4.
 
 Published figure: 0.140 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_2.
 
 Deck klayout_drc: full.
 
@@ -6049,7 +6159,8 @@ exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
 PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
 with the PDK decks.
 
-Fixture references: sky130A/own_test.py.
+Fixture references: sky130A/own_test.py,
+sky130A/deck_beol_test.py::test_m2_3a_and_3b_coded_part.
 
 Deck klayout_drc: partial. Its limits: only huge edges to any edge and
 huge to huge; spacing between features attached to huge met2 is held only
@@ -6098,7 +6209,8 @@ are referenced below.
 Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
 the inclusive manual reading exposes that remaining case.
 
-Fixture references: sky130A/own_magic_metal_test.py.
+Fixture references: sky130A/own_magic_metal_test.py,
+sky130A/deck_beol_test.py::test_m2_3a_and_3b_coded_part.
 
 Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
 excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
@@ -6179,8 +6291,10 @@ Published figure: 0.055 µm.
 
 Published flags: P, AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_4.
 
 Deck klayout_drc: full.
 
@@ -6215,8 +6329,10 @@ Published figure: 0.085 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_5.
 
 Deck klayout_drc: full.
 
@@ -6244,8 +6360,10 @@ Source: p040-m2_dotdash.csv, CSV record 10.
 
 Published figure: 0.0676 µm².
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_6.
 
 Deck klayout_drc: full.
 
@@ -6275,7 +6393,8 @@ Published figure: 0.140 µm².
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Fixture references: sky130A/own_magic_metal_test.py.
+Fixture references: sky130A/own_magic_metal_test.py,
+sky130A/deck_beol_test.py::test_m2_7.
 
 Deck klayout_drc: full.
 
@@ -6312,8 +6431,10 @@ Published figure: 0.200 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_1a_and_3.
 
 Deck klayout_drc: full.
 
@@ -6354,8 +6475,10 @@ Published figure: 0.200 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_2.
 
 Deck klayout_drc: full.
 
@@ -6386,8 +6509,10 @@ Published figure: 0.2*L .
 
 Published flags: AL.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_1a_and_3.
 
 Deck klayout_drc: full.
 
@@ -6428,8 +6553,10 @@ Published figure: 0.040 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_4.
 
 Deck klayout_drc: full.
 
@@ -6462,8 +6589,10 @@ Published figure: 0.085 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_5.
 
 Deck klayout_drc: full.
 
@@ -6496,8 +6625,10 @@ Source: p042-m3_dotdash.csv, CSV record 3.
 
 Published figure: 0.300 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_1.
 
 Deck klayout_drc: full.
 
@@ -6522,8 +6653,10 @@ Source: p042-m3_dotdash.csv, CSV record 4.
 
 Published figure: 0.300 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_2.
 
 Deck klayout_drc: full.
 
@@ -6568,7 +6701,8 @@ exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
 PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
 with the PDK decks.
 
-Fixture references: sky130A/own_test.py.
+Fixture references: sky130A/own_test.py,
+sky130A/deck_beol_test.py::test_m3_3c_and_3d_coded_part.
 
 Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
 on the huge shape; attached features are non-huge edges, checked at m3.2's
@@ -6621,7 +6755,8 @@ are referenced below.
 Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
 the inclusive manual reading exposes that remaining case.
 
-Fixture references: sky130A/own_magic_metal_test.py.
+Fixture references: sky130A/own_magic_metal_test.py,
+sky130A/deck_beol_test.py::test_m3_3c_and_3d_coded_part.
 
 Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
 excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
@@ -6659,8 +6794,10 @@ Published figure: 0.065 µm.
 
 Published flags: AL.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_4.
 
 Deck klayout_drc: full.
 
@@ -6694,8 +6831,10 @@ Source: p042-m3_dotdash.csv, CSV record 12.
 
 Published figure: 0.240 µm².
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_6.
 
 Deck klayout_drc: full.
 
@@ -6722,11 +6861,13 @@ Published figure: 0.200 µm.
 
 Published flags: AL.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's part rests on its cifinput contact model; KLayout's
 checks are direct
+
+Fixture references: sky130A/deck_beol_test.py::test_via3_1_and_3.
 
 Deck klayout_drc: full.
 
@@ -6771,11 +6912,13 @@ Published figure: 0.200 µm.
 
 Published flags: AL.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's part rests on its cifinput contact model; KLayout's
 check is direct
+
+Fixture references: sky130A/deck_beol_test.py::test_via3_2.
 
 Deck klayout_drc: full.
 
@@ -6804,8 +6947,10 @@ Source: p042-via3_dotdash.csv, CSV record 5.
 
 Published figure: 0.2*L .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via3_1_and_3.
 
 Deck klayout_drc: full.
 
@@ -6848,11 +6993,13 @@ Published figure: 0.060 µm.
 
 Published flags: AL.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's part rests on its contact model and on drcSurround's
 directional semantics (magic DRCtech.c)
+
+Fixture references: sky130A/deck_beol_test.py::test_via3_4.
 
 Deck klayout_drc: full.
 
@@ -6887,11 +7034,13 @@ Published figure: 0.090 µm.
 
 Published flags: AL.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's directional rule read from DRCtech.c (a side short of
 0.03 beyond the 0.06 tile requires 0.03 on the adjacent side)
+
+Fixture references: sky130A/deck_beol_test.py::test_via3_5.
 
 Deck klayout_drc: full.
 
@@ -6980,8 +7129,10 @@ Source: p044-m4_dotdash.csv, CSV record 3.
 
 Published figure: 0.300 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m4_1.
 
 Deck klayout_drc: full.
 
@@ -7006,8 +7157,10 @@ Source: p044-m4_dotdash.csv, CSV record 4.
 
 Published figure: 0.300 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m4_2.
 
 Deck klayout_drc: full.
 
@@ -7040,11 +7193,13 @@ Published figure: 0.065 µm.
 
 Published flags: AL.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Magic's part rests on its contact model and directional
 semantics
+
+Fixture references: sky130A/deck_beol_test.py::test_m4_3.
 
 Deck klayout_drc: full.
 
@@ -7076,8 +7231,10 @@ Source: p044-m4_dotdash.csv, CSV record 7.
 
 Published figure: 0.240 µm².
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m4_4a.
 
 Deck klayout_drc: full.
 
@@ -7114,7 +7271,8 @@ exactly 3.000 um at the assumptions' inclusive HugeM minimum W and L.
 PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain
 with the PDK decks.
 
-Fixture references: sky130A/own_test.py.
+Fixture references: sky130A/own_test.py,
+sky130A/deck_beol_test.py::test_m4_5a_and_5b_coded_part.
 
 Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
 on the huge shape; attached features are checked at m4.2's 0.3
@@ -7166,7 +7324,8 @@ are referenced below.
 Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
 the inclusive manual reading exposes that remaining case.
 
-Fixture references: sky130A/own_magic_metal_test.py.
+Fixture references: sky130A/own_magic_metal_test.py,
+sky130A/deck_beol_test.py::test_m4_5a_and_5b_coded_part.
 
 Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
 excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
@@ -8794,8 +8953,10 @@ Published figure: 0.380 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd2.
 
 Deck klayout_drc: full.
 
@@ -8862,8 +9023,10 @@ Published figure: 0.380 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd1.
 
 Deck klayout_drc: full.
 
@@ -8941,10 +9104,12 @@ Source: errors.csv, CSV records 469 (r467).
 
 Published flags: DE.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: the vanishing diff follows from the cifinput recipes
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd8.
 
 Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
 over tap
@@ -9059,8 +9224,10 @@ Published figure: 0.380 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_psd2.
 
 Deck klayout_drc: full.
 
@@ -9127,8 +9294,10 @@ Published figure: 0.380 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_psd1.
 
 Deck klayout_drc: full.
 
@@ -9206,10 +9375,12 @@ Source: errors.csv, CSV records 485 (r483).
 
 Published flags: DE.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: the vanishing diff follows from the cifinput recipes
+
+Fixture references: sky130A/deck_feol_test.py::test_psd8.
 
 Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
 over tap
@@ -10034,7 +10205,8 @@ are referenced below.
 
 Confidence: Magic merges/enlarges contact tiles on import.
 
-Fixture references: sky130A/own_test.py.
+Fixture references: sky130A/own_test.py,
+sky130A/deck_feol_test.py::test_licon_shape_isolation.
 
 Deck klayout_drc: partial. Its limits: The rectangle predicate includes
 all LICON, but precision-resistor slot dimensions are exempt from ordinary
@@ -10167,8 +10339,10 @@ Published figure: 0.170 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_1.
 
 Deck klayout_drc: full.
 
@@ -10275,8 +10449,10 @@ Published figure: 0.170 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_3.
 
 Deck klayout_drc: full.
 
@@ -10356,12 +10532,14 @@ Published figure: 0.080 µm.
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: This split inherits the source-place reading and its
 unresolved cut/enclosure interpretation; resolving the output name is not
 a geometric fixture.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_5.
 
 Deck klayout_drc: full.
 
@@ -10398,8 +10576,10 @@ Published figure: 0.0561 µm².
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_6.
 
 Deck klayout_drc: full.
 
@@ -11213,8 +11393,10 @@ Entry: docs/rules/assumptions.rst:line 45.
 
 Source: assumptions.rst, line 45.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell1.
 
 Deck klayout_drc: full. Its limits: The raw NWELL minimum is 0.84 um,
 stricter than this 0.55 um dimensional criterion.
@@ -11366,8 +11548,10 @@ Entry: docs/rules/assumptions.rst:punchthrough line 90.
 
 Source: assumptions.rst, punchthrough line 90.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell2a.
 
 Deck klayout_drc: full.
 
@@ -11391,8 +11575,10 @@ Entry: docs/rules/assumptions.rst:punchthrough line 91.
 
 Source: assumptions.rst, punchthrough line 91.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_difftap3.
 
 Deck klayout_drc: full.
 
@@ -11858,8 +12044,11 @@ Source: 02-mins.csv, CSV record 6.
 
 Published figure: 0.84; 1.27 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell1,
+sky130A/deck_feol_test.py::test_nwell2a.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12097,8 +12286,11 @@ Source: 02-mins.csv, CSV record 14.
 
 Published figure: 1.27; 0.84 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_rpm1a,
+sky130A/deck_feol_test.py::test_rpm2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12136,8 +12328,10 @@ Source: 02-mins.csv, CSV record 16.
 
 Published figure: 0.14 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_poly2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -12176,8 +12370,11 @@ Source: 02-mins.csv, CSV record 29.
 
 Published figure: 0.14; 0.14 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_1,
+sky130A/deck_beol_test.py::test_m1_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12214,8 +12411,11 @@ Source: 02-mins.csv, CSV record 34.
 
 Published figure: 0.14; 0.14 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_1,
+sky130A/deck_beol_test.py::test_m2_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12252,8 +12452,11 @@ Source: 02-mins.csv, CSV record 42.
 
 Published figure: 0.3; 0.3 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_1,
+sky130A/deck_beol_test.py::test_m3_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12290,8 +12493,11 @@ Source: 02-mins.csv, CSV record 48.
 
 Published figure: 0.3; 0.3 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m4_1,
+sky130A/deck_beol_test.py::test_m4_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12493,8 +12699,11 @@ Source: 02-mins.csv, CSV record 6.
 
 Published figure: 0.84; 1.27 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nwell1,
+sky130A/deck_feol_test.py::test_nwell2a.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12738,8 +12947,11 @@ Source: 02-mins.csv, CSV record 14.
 
 Published figure: 1.27; 0.84 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_rpm1a,
+sky130A/deck_feol_test.py::test_rpm2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12778,8 +12990,10 @@ Source: 02-mins.csv, CSV record 16.
 
 Published figure: 0.14 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_poly2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -12819,8 +13033,11 @@ Source: 02-mins.csv, CSV record 29.
 
 Published figure: 0.14; 0.14 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m1_1,
+sky130A/deck_beol_test.py::test_m1_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12858,8 +13075,11 @@ Source: 02-mins.csv, CSV record 34.
 
 Published figure: 0.14; 0.14 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m2_1,
+sky130A/deck_beol_test.py::test_m2_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12897,8 +13117,11 @@ Source: 02-mins.csv, CSV record 42.
 
 Published figure: 0.3; 0.3 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_1,
+sky130A/deck_beol_test.py::test_m3_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -12936,8 +13159,11 @@ Source: 02-mins.csv, CSV record 48.
 
 Published figure: 0.3; 0.3 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m4_1,
+sky130A/deck_beol_test.py::test_m4_2.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -14527,8 +14753,11 @@ Source: 02-mins.csv, CSV record 2.
 
 Published figure: 0.14; 0.27 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_difftap1,
+sky130A/deck_feol_test.py::test_difftap3.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14611,8 +14840,11 @@ Source: 02-mins.csv, CSV record 15.
 
 Published figure: 0.15; 0.21 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_poly1a,
+sky130A/deck_feol_test.py::test_poly2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14737,8 +14969,11 @@ Source: 02-mins.csv, CSV record 20.
 
 Published figure: 0.27; 0.27 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_npc1,
+sky130A/deck_feol_test.py::test_npc2_and_3.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14777,8 +15012,11 @@ Source: 02-mins.csv, CSV record 21.
 
 Published figure: 0.38; 0.38 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_psd1,
+sky130A/deck_feol_test.py::test_psd2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14819,8 +15057,11 @@ Source: 02-mins.csv, CSV record 22.
 
 Published figure: 0.38; 0.38 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd1,
+sky130A/deck_feol_test.py::test_nsd2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14861,8 +15102,11 @@ Source: 02-mins.csv, CSV record 23.
 
 Published figure: 0.17; 0.17 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_licon1_and_3,
+sky130A/deck_feol_test.py::test_licon2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14983,8 +15227,11 @@ Source: 02-mins.csv, CSV record 26.
 
 Published figure: 0.17; 0.17 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_li_1,
+sky130A/deck_beol_test.py::test_li_3.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15023,8 +15270,11 @@ Source: 02-mins.csv, CSV record 27.
 
 Published figure: 0.17; 0.19 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_ct_1_and_3,
+sky130A/deck_beol_test.py::test_ct_2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15064,8 +15314,11 @@ Source: 02-mins.csv, CSV record 31.
 
 Published figure: 0.15; 0.17 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via_1a_and_3,
+sky130A/deck_beol_test.py::test_via_2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15146,8 +15399,11 @@ Source: 02-mins.csv, CSV record 36.
 
 Published figure: 0.28; 0.28 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_1a_and_3,
+sky130A/deck_beol_test.py::test_via2_2.
 
 Deck klayout_drc: partial. Its limits: The configured VIA2 minimum is 0.2
 um, below this 0.28/0.8 um process-option figure; the periphery module-cut
@@ -15186,8 +15442,11 @@ Source: 02-mins.csv, CSV record 37.
 
 Published figure: 0.8; 0.8 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_1a_and_3,
+sky130A/deck_beol_test.py::test_via2_2.
 
 Deck klayout_drc: partial. Its limits: The configured VIA2 minimum is 0.2
 um, below this 0.28/0.8 um process-option figure; the periphery module-cut
@@ -15226,8 +15485,11 @@ Source: 02-mins.csv, CSV record 38.
 
 Published figure: 0.2; 0.2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via2_1a_and_3,
+sky130A/deck_beol_test.py::test_via2_2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15268,8 +15530,11 @@ Source: 02-mins.csv, CSV record 40.
 
 Published figure: 0.36; 0.36 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_1,
+sky130A/deck_beol_test.py::test_m3_2.
 
 Deck klayout_drc: partial. Its limits: The configured MET3 width/spacing
 is 0.3 um, below the 0.36/0.8 um process-option values.
@@ -15304,8 +15569,11 @@ Source: 02-mins.csv, CSV record 41.
 
 Published figure: 0.8; 0.8 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_m3_1,
+sky130A/deck_beol_test.py::test_m3_2.
 
 Deck klayout_drc: partial. Its limits: The configured MET3 width/spacing
 is 0.3 um, below the 0.36/0.8 um process-option values.
@@ -15340,8 +15608,11 @@ Source: 02-mins.csv, CSV record 45.
 
 Published figure: 0.2; 0.2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_via3_1_and_3,
+sky130A/deck_beol_test.py::test_via3_2.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15580,11 +15851,13 @@ Source: 04-physical.csv, CSV record 45.
 
 Published figure: 0.12 .
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Overlap is not automatically the same as enclosure; the table
 does not spell out its measurement convention.
+
+Fixture references: sky130A/deck_beol_test.py::test_ct_4.
 
 Deck klayout_drc: partial. Its limits: Periphery MCON must be covered by
 LI; this supplies overlap for ordinary minimum cuts. Core cut coverage and
@@ -15756,8 +16029,10 @@ Entry: docs/rules/assumptions.rst:line 77.
 
 Source: assumptions.rst, line 77.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_difftap1.
 
 Deck klayout_drc: partial. Its limits: Raw DIFF minima are 0.14/0.15 um
 and periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and
@@ -18041,8 +18316,10 @@ Entry: docs/rules/assumptions/01-general.csv:CSV record 3.
 
 Source: 01-general.csv, CSV record 3.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_feol_test.py::test_x1b_feol.
 
 Deck klayout_drc: partial. Its limits: Grid checks are limited to
 areaid.re (81/125), capacitor (82/64), diff (65/20), dnwell (64/18), hvi

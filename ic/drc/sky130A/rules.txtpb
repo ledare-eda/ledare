@@ -734,6 +734,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Value 0.005 um (the manual prints mm). The grid check handles cell variants, so off-grid placements are caught. errors.csv names capm by its mask, CTM1mk."
+  fixtures: "sky130A/deck_feol_test.py::test_x1b_feol"
+  fixtures: "sky130A/deck_beol_test.py::test_x1b_beol"
 }
 rules {
   key: "p018-x_dotdash.csv:4"
@@ -2169,6 +2171,7 @@ rules {
     followed_up: true
   }
   interpretation: "Magic\'s spacing rules are edge rules, so a notch is seen like a gap."
+  fixtures: "sky130A/deck_feol_test.py::test_x6_feol_notches"
 }
 rules {
   key: "p018-x_dotdash.csv:15"
@@ -4018,6 +4021,7 @@ rules {
   needs { layers { name: "nwell" layer: 64 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "Magic\'s nwell also holds the nwell its reader grows 0.18 um around every pfet gate (sky130A.tech:2647); that only adds area."
+  fixtures: "sky130A/deck_feol_test.py::test_nwell1"
 }
 rules {
   key: "p021-nwell_dotdash.csv:3"
@@ -4050,6 +4054,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "nwell" layer: 64 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_nwell2a"
 }
 rules {
   key: "p021-nwell_dotdash.csv:4"
@@ -4081,6 +4086,7 @@ rules {
   needs { layers { name: "nwell" layer: 64 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "No figure of its own: an unmerged gap under 1.27 um is a nwell.2a error."
+  fixtures: "sky130A/deck_feol_test.py::test_nwell2a"
 }
 rules {
   key: "p021-nwell_dotdash.csv:5"
@@ -5947,6 +5953,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_difftap1"
 }
 rules {
   key: "p026-difftap_dotdash.csv:3"
@@ -6170,6 +6177,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_difftap3"
 }
 rules {
   key: "p026-difftap_dotdash.csv:7"
@@ -7136,6 +7144,7 @@ rules {
   needs { layers { name: "poly" layer: 66 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "Magic\'s allpoly includes FET tiles, poly contacts and resistor poly (xhrpoly, xpc)"
+  fixtures: "sky130A/deck_feol_test.py::test_poly1a"
 }
 rules {
   key: "p028-poly_dotdash.csv:5"
@@ -7213,6 +7222,7 @@ rules {
   needs { layers { name: "poly" layer: 66 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "errors.csv r519 (across COREID) doesn\'t apply"
+  fixtures: "sky130A/deck_feol_test.py::test_poly2"
 }
 rules {
   key: "p028-poly_dotdash.csv:7"
@@ -7705,6 +7715,7 @@ rules {
   needs { layers { name: "rpm" layer: 86 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "Magic\'s cifwidth runs on rpm_generate (sky130A.tech:1745): the resistor body and heads grown 0.2, OR the drawn RPM, which `gds maskhints RPM` records (mask-hints, :1749); without maskhints a lone 0.35 resistor\'s generated RPM (0.75 wide) would fail. errors.csv files the check as urpm.1a (r1039), none under rpm.1a"
+  fixtures: "sky130A/deck_feol_test.py::test_rpm1a"
 }
 rules {
   key: "p029-rpm_dotdash.csv:3"
@@ -8075,6 +8086,7 @@ rules {
   needs { layers { name: "rpm" layer: 86 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "Magic\'s cifspacing runs on rpm_generate (generated OR drawn RPM). errors.csv files the check as urpm.2 (r1046)"
+  fixtures: "sky130A/deck_feol_test.py::test_rpm2"
 }
 rules {
   key: "p029-rpm_dotdash.csv:14"
@@ -8671,6 +8683,7 @@ rules {
   interpretation: "The configured KLayout difftap.3 checks raw TAP spacing at 0.270 um, including the varactor TAP regardless of imported device type or implant recognition."
   exemptions: "inside hvi"
   exemptions: "inside areaid.ce"
+  fixtures: "sky130A/deck_feol_test.py::test_difftap3"
 }
 rules {
   key: "p030-varac_dotdash.csv:8"
@@ -9207,6 +9220,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "KLayout\'s names are swapped against the manual: its nsdm.2/psdm.2 are width (n/psd.1), its nsdm.1/psdm.1 spacing (n/psd.2)."
+  fixtures: "sky130A/deck_feol_test.py::test_nsd2"
+  fixtures: "sky130A/deck_feol_test.py::test_psd2"
 }
 rules {
   key: "p032-n_psd_dotdash.csv:3"
@@ -9250,6 +9265,8 @@ rules {
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_nsd1"
+  fixtures: "sky130A/deck_feol_test.py::test_psd1"
 }
 rules {
   key: "p032-n_psd_dotdash.csv:4"
@@ -9289,6 +9306,8 @@ rules {
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_nsd1"
+  fixtures: "sky130A/deck_feol_test.py::test_psd1"
 }
 rules {
   key: "p032-n_psd_dotdash.csv:5"
@@ -9535,6 +9554,8 @@ rules {
   upstream_bugs: "sky-gap-implant8-tap"
   fixtures: "sky130A/own_test.py"
   interpretation: "The own deck checks double implant on both tap dopings, while KLayout checks overlap on diff."
+  fixtures: "sky130A/deck_feol_test.py::test_nsd8"
+  fixtures: "sky130A/deck_feol_test.py::test_psd8"
 }
 rules {
   key: "p032-n_psd_dotdash.csv:10"
@@ -9723,6 +9744,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "npc" layer: 95 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_npc1"
 }
 rules {
   key: "p032-npc_dotdash.csv:3"
@@ -9755,6 +9777,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "npc" layer: 95 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_npc2_and_3"
 }
 rules {
   key: "p032-npc_dotdash.csv:4"
@@ -9785,6 +9808,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "npc" layer: 95 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_npc2_and_3"
 }
 rules {
   key: "p032-npc_dotdash.csv:5"
@@ -9916,7 +9940,9 @@ rules {
   needs { layers { name: "licon1" layer: 66 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "KLayout\'s licon.1 flags every edge != 0.17 of licons outside prec_resistor; licon.1_c flags non-rectangles"
+  fixtures: "sky130A/deck_feol_test.py::test_licon1_and_3"
   exemptions: "licons inside precision resistors"
+  fixtures: "sky130A/deck_feol_test.py::test_licon_shape_isolation"
 }
 rules {
   key: "p034-licon_dotdash.csv:3"
@@ -10052,6 +10078,7 @@ rules {
   }
   upstream_bugs: "sky-klayout-licon-spacing-name"
   interpretation: "KLayout MR_licon.SP.1 covers periphery only. The own deck holds the core interval Magic checked; the 0.165-0.170 um proxy is stricter than the core c3 figure."
+  fixtures: "sky130A/deck_feol_test.py::test_licon2"
 }
 rules {
   key: "p034-licon_dotdash.csv:6"
@@ -10209,6 +10236,8 @@ rules {
   needs { layers { name: "licon1" layer: 66 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "errors.csv r713-r715 check only ring licons; KLayout defines ring licons only under SEAL (sky130A_mr.drc:738) and checks none"
+  fixtures: "sky130A/deck_feol_test.py::test_licon1_and_3"
+  fixtures: "sky130A/deck_feol_test.py::test_licon_shape_isolation"
 }
 rules {
   key: "p034-licon_dotdash.csv:10"
@@ -10420,6 +10449,7 @@ rules {
   }
   upstream_bugs: "sky-klayout-licon6-name"
   fixtures: "sky130A/own_magic_licon_test.py"
+  fixtures: "sky130A/deck_feol_test.py::test_licon6"
 }
 
 rules {
@@ -10955,6 +10985,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_licon13"
 }
 rules {
   key: "p034-licon_dotdash.csv:27"
@@ -11118,6 +11149,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Magic reads such a licon as a diff/tap contact beside a FET or poly contact (touching_illegal), so licon.11/licon.14 fire"
+  fixtures: "sky130A/deck_feol_test.py::test_licon17"
 }
 rules {
   key: "p034-licon_dotdash.csv:31"
@@ -11248,6 +11280,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "mcon" layer: 67 datatype: 44 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_ct_1_and_3"
   interpretation: "Magic\'s message names mcon.1"
 }
 rules {
@@ -11286,6 +11319,7 @@ rules {
     confidence_because: "Magic\'s contact model"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_ct_2"
 }
 rules {
   key: "p035-ct_dotdash.csv:4"
@@ -11331,6 +11365,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "mcon" layer: 67 datatype: 44 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_ct_1_and_3"
   interpretation: "KLayout\'s ring checks ct.3/ct.3_a/ct.3_b (sky130A_mr.drc:963) run only under SEAL, which is off; errors.csv r781-r783 check only ring mcons"
 }
 rules {
@@ -11368,6 +11403,7 @@ rules {
     layers { name: "mcon" layer: 67 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_ct_4"
 }
 rules {
   key: "p035-ct_dotdash.csv:6"
@@ -11488,6 +11524,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_1"
   interpretation: "errors.csv r763/r764. Magic reads li pins (67/16) as li too (sky130A.tech:3503); KLayout reads only 67/20"
 }
 rules {
@@ -11603,6 +11640,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_3"
   interpretation: "errors.csv r767/r768"
 }
 rules {
@@ -11685,6 +11723,7 @@ rules {
     layers { name: "licon1" layer: 66 datatype: 44 }
   }
   reading { confidence: medium followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_5"
   interpretation: "KLayout flags licons with two adjacent sides under 0.08 (projection enclosure, then corner pairing); errors.csv r771"
 }
 rules {
@@ -11719,6 +11758,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_6"
   interpretation: "errors.csv r772/r773"
 }
 rules {
@@ -11797,6 +11837,7 @@ rules {
     confidence_because: "manual N/A; both decks use 1.0 um, while SkyWater\'s mask-CD assumptions (assumptions/02-mins.csv) give CAPMCD 2 um"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_capm_1"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. Magic reads capm only over met3 (mimcap = MET3 and CAPM, sky130A.tech:3540)"
 }
 rules {
@@ -11838,6 +11879,7 @@ rules {
     confidence_because: "manual N/A; both 0.84, matching SkyWater\'s CAPMCDSP assumption"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_capm_2a"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do."
 }
 rules {
@@ -11888,6 +11930,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "sky-magic-capm-name"
+  fixtures: "sky130A/deck_beol_test.py::test_capm_2b"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. Table C3 defines bottom_plate as (capm and metal) sized by capm.3, excluding caps sharing a plate; KLayout codes exactly that at 1.2. Magic\'s 1.34 = 1.2 + 0.14 from capm to another plate\'s met3 edge (surround_ok exempts a shared plate) holds the same, under a message naming capm.11"
 }
 rules {
@@ -11945,6 +11988,7 @@ rules {
   fixtures: "sky130A/own_magic_capm_test.py"
   reading { confidence: medium followed_up: true }
   upstream_bugs: "sky-klayout-mim-enclosures"
+  fixtures: "sky130A/deck_beol_test.py::test_capm_3_coded_part"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. The unterminated quote on the line before (sky130A.tech:4897, capm.7) doesn\'t swallow this rule: Magic\'s tokenizer reads one physical line at a time"
 }
 rules {
@@ -11998,6 +12042,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "sky-klayout-mim-enclosures"
+  fixtures: "sky130A/deck_beol_test.py::test_capm_4_coded_part"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do."
   fixtures: "sky130A/own_magic_capm_test.py"
 }
@@ -12041,6 +12086,7 @@ rules {
     confidence_because: "manual N/A; both 0.14 (Magic: 0.08 to via3 grown 0.06, touching_illegal)"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_capm_5"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. KLayout\'s separation likely misses via3 straddling the capm edge; the retired Magic DRC caught it"
 }
 rules {
@@ -12261,6 +12307,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "sky-klayout-capm11-figure"
+  fixtures: "sky130A/deck_beol_test.py::test_capm_11"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. KLayout\'s capm.2b_a also keeps unrelated met3 1.2 from the sized plate, i.e. 1.34 from capm, so both decks end up at 1.34"
 }
 rules {
@@ -13049,6 +13096,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m1_1"
   interpretation: "Both at 0.14 um (errors.csv r787 0.14)."
 }
 rules {
@@ -13082,6 +13130,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m1_2"
   interpretation: "KLayout checks 0.14 um only between non-huge edges (981-983); edges of huge (>3 um) met1 are checked at 0.28 um by m1.3ab, stricter. Notches included in both."
 }
 rules {
@@ -13135,6 +13184,7 @@ rules {
   upstream_bugs: "sky-gap-m1-3a-halo"
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m1_3a_and_3b_coded_part"
   interpretation: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
 }
 rules {
@@ -13184,6 +13234,7 @@ rules {
   }
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m1_3a_and_3b_coded_part"
   interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
 }
 rules {
@@ -13229,6 +13280,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "sky-klayout-m1-enclosure-name"
+  fixtures: "sky130A/deck_beol_test.py::test_m1_4"
   interpretation: "Magic\'s mcon tile is the cut itself (3518, no grow), so its 0.03 um absence_illegal surround measures drawn met1. KLayout\'s enclosure output is named 791_m1.4; its m1.4 is r792 (mcon must be enclosed). KLayout\'s not_in_cell6 omits s8fpls_pl8, which m1.4a exempts (irrelevant here)."
 }
 rules {
@@ -13326,6 +13378,7 @@ rules {
     layers { name: "met1" layer: 68 datatype: 20 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m1_5"
   interpretation: "Magic\'s \'directional\' surround is the one-of-two-adjacent-sides rule (per corner), with the 0.03 um minimum held by the separate absence_illegal rule, as Magic\'s docs require. KLayout: projection enclosure < 0.06, then corners where two adjacent short edges meet; guarded by \'if backend_flow = AL\', an assignment that is always true."
 }
 rules {
@@ -13359,6 +13412,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m1_6"
   interpretation: "Both flag area < 0.083 um^2 (r796)."
 }
 rules {
@@ -13406,6 +13460,7 @@ rules {
   reading { confidence: medium followed_up: true }
   fixtures: "sky130A/own_magic_metal_test.py"
   upstream_bugs: "sky-klayout-metal-hole"
+  fixtures: "sky130A/deck_beol_test.py::test_m1_7"
   interpretation: "Magic\'s close fills empty regions under 0.14 um^2, so it checks the empty area, which also covers the whole hole. Reading of met1Hole vs met1HoleEmpty is inferred from the names. The close area survives Magic\'s rescale to a 5 nm grid (CIFTechOutputScale multiplies then divides it by the same factor)."
 }
 rules {
@@ -13711,6 +13766,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "via" layer: 68 datatype: 44 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via_1a_and_3"
   interpretation: "KLayout: non_rectangles (r800), width < 0.15 (r801), edges longer than 0.15 (r802)."
   exemptions: "inside areaid.mt"
   exemptions: "outside areaid.mt"
@@ -13780,6 +13836,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "via" layer: 68 datatype: 44 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via_2"
   interpretation: "Magic medium on its own (traced through cifinput\'s closing/opening); KLayout\'s euclidean space at 0.17 um holds the rule."
 }
 rules {
@@ -13826,6 +13883,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "via" layer: 68 datatype: 44 } }
   reading { confidence: medium followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via_1a_and_3"
 }
 rules {
   key: "p039-via_dotdash.csv:6"
@@ -13868,6 +13926,7 @@ rules {
     layers { name: "via" layer: 68 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via_4a"
   interpretation: "KLayout checks enclosure only of vias exactly 0.15 um wide (rectVIA.drc(width == 0.15), which yields their edges); others are flagged by via.1a. Magic\'s part status is medium-confidence (contact model)."
 }
 rules {
@@ -13976,6 +14035,7 @@ rules {
     layers { name: "via" layer: 68 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via_5a"
   interpretation: "Magic: 0.03 um beyond the 0.055 um tile, per corner = 0.085 um; assumes drawn met1 fills the tile. KLayout: projection enclosure < 0.085 then adjacent-edge corners (its variable is misleadingly named via2_interact)."
 }
 rules {
@@ -14388,6 +14448,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m2_1"
 }
 rules {
   key: "p040-m2_dotdash.csv:4"
@@ -14420,6 +14481,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m2_2"
   interpretation: "As m1.2: KLayout\'s 0.14 um covers non-huge edges; huge edges are held to 0.28 um."
 }
 rules {
@@ -14473,6 +14535,7 @@ rules {
   upstream_bugs: "sky-gap-m2-3a-halo"
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m2_3a_and_3b_coded_part"
   interpretation: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
 }
 rules {
@@ -14522,6 +14585,7 @@ rules {
   }
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m2_3a_and_3b_coded_part"
   interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
 }
 rules {
@@ -14610,6 +14674,7 @@ rules {
     layers { name: "via" layer: 68 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m2_4"
   interpretation: "KLayout\'s via_outside_periphery is via.not(areaid_ce), i.e. the periphery vias, despite its name."
 }
 rules {
@@ -14647,6 +14712,7 @@ rules {
     layers { name: "via" layer: 68 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m2_5"
   interpretation: "Magic: 0.03 um beyond the 0.055 um tile = 0.085 um, per corner."
 }
 rules {
@@ -14680,6 +14746,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m2_6"
   interpretation: "Both at 0.0676 um^2."
 }
 rules {
@@ -14727,6 +14794,7 @@ rules {
   reading { confidence: medium followed_up: true }
   fixtures: "sky130A/own_magic_metal_test.py"
   upstream_bugs: "sky-klayout-metal-hole"
+  fixtures: "sky130A/deck_beol_test.py::test_m2_7"
   interpretation: "As m1.7."
 }
 rules {
@@ -15060,6 +15128,7 @@ rules {
     layers { name: "via2" layer: 69 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via2_1a_and_3"
   interpretation: "KLayout: non_rectangles (r848), width < 0.2 (r849), edges of 0.201 um or longer (r850)."
 }
 rules {
@@ -15236,6 +15305,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "via2" layer: 69 datatype: 44 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via2_2"
   interpretation: "Magic\'s status medium on its own."
 }
 rules {
@@ -15283,6 +15353,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "via2" layer: 69 datatype: 44 } }
   reading { confidence: medium followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via2_1a_and_3"
   interpretation: "KLayout\'s via2.3/_a/_b (1218-1231, ring via2s) run only under \'if SEAL\', off; not needed."
 }
 rules {
@@ -15327,6 +15398,7 @@ rules {
     layers { name: "via2" layer: 69 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via2_4"
 }
 rules {
   key: "p041-via2_dotdash.csv:12"
@@ -15401,6 +15473,7 @@ rules {
   reading { confidence: high followed_up: true }
   upstream_bugs: "sky-magic-via2-name"
   upstream_bugs: "sky-klayout-via2-description"
+  fixtures: "sky130A/deck_beol_test.py::test_via2_5"
   interpretation: "Both messages misname it: Magic\'s cites via2.4a (the 1.5 um areaid.mt via2 rule; its 0.045 um is via2.5 - via2.4), KLayout\'s says \'m3 enclosure\' while it checks met2. Magic: 0.045 beyond the 0.04 um tile = 0.085 um, per corner."
 }
 rules {
@@ -15711,6 +15784,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m3_1"
 }
 rules {
   key: "p042-m3_dotdash.csv:4"
@@ -15750,6 +15824,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m3_2"
   interpretation: "KLayout splits met3 edges into huge and non-huge; every pair is checked at 0.3 or, with a huge edge, 0.4."
 }
 rules {
@@ -15866,6 +15941,7 @@ rules {
   upstream_bugs: "sky-gap-m3-3c-halo"
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m3_3c_and_3d_coded_part"
   interpretation: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
 }
 rules {
@@ -15915,6 +15991,7 @@ rules {
   }
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m3_3c_and_3d_coded_part"
   interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
 }
 rules {
@@ -15959,6 +16036,7 @@ rules {
     layers { name: "via2" layer: 69 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m3_4"
   interpretation: "Magic\'s rule is absence_illegal, so via2 without met3 is flagged. KLayout\'s code sits under \'if backend_flow = AL\', an assignment that is always true (harmless here)."
 }
 rules {
@@ -16045,6 +16123,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m3_6"
 }
 rules {
   key: "p042-m3_dotdash.csv:13"
@@ -16361,6 +16440,7 @@ rules {
     confidence_because: "Magic\'s part rests on its cifinput contact model; KLayout\'s checks are direct"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_via3_1_and_3"
   interpretation: "Magic reads a via cut as a contact tile: the cut grown by 0.06 um, then cuts whose grown tiles come within 0.08 um are merged and kept merged where the result is at least two tiles wide (2x2 arrays and up); the tile is metal on both planes and Magic redraws the cuts itself. KLayout\'s checks match errors.csv r867-r869 (rectangular, 0.2 min, 0.2 max)."
 }
 rules {
@@ -16433,6 +16513,7 @@ rules {
     followed_up: true
   }
   upstream_bugs: "sky-magic-mim-via-space"
+  fixtures: "sky130A/deck_beol_test.py::test_via3_2"
 }
 rules {
   key: "p042-via3_dotdash.csv:5"
@@ -16478,6 +16559,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "via3" layer: 70 datatype: 44 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_via3_1_and_3"
   interpretation: "errors.csv r872-r874 check only ring-shaped via3 in the seal ring. KLayout has no via3 ring checks even under SEAL (it has them for via2 and via4); with seal=false a ring-shaped via3 is flagged as non-rectangular by via3.1."
 }
 rules {
@@ -16526,6 +16608,7 @@ rules {
     confidence_because: "Magic\'s part rests on its contact model and on drcSurround\'s directional semantics (magic DRCtech.c)"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_via3_4"
   interpretation: "KLayout\'s checks match errors.csv r875 and r876."
 }
 rules {
@@ -16567,6 +16650,7 @@ rules {
     confidence_because: "Magic\'s directional rule read from DRCtech.c (a side short of 0.03 beyond the 0.06 tile requires 0.03 on the adjacent side)"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_via3_5"
   interpretation: "Via3 on capm has no Magic met3 rule, but met3 encloses it by >= 0.28 through capm.4 (4895) and capm.3 (4899)."
 }
 rules {
@@ -17236,6 +17320,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met4" layer: 71 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m4_1"
 }
 rules {
   key: "p044-m4_dotdash.csv:4"
@@ -17275,6 +17360,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met4" layer: 71 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m4_2"
 }
 rules {
   key: "p044-m4_dotdash.csv:5"
@@ -17322,6 +17408,7 @@ rules {
     confidence_because: "Magic\'s part rests on its contact model and directional semantics"
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_m4_3"
   interpretation: "KLayout\'s checks match errors.csv r880 and r881."
 }
 rules {
@@ -17383,6 +17470,7 @@ rules {
   decks { deck: "own" coverage: none }
   needs { layers { name: "met4" layer: 71 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_m4_4a"
 }
 rules {
   key: "p044-m4_dotdash.csv:8"
@@ -17442,6 +17530,7 @@ rules {
   upstream_bugs: "sky-gap-m4-5a-halo"
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m4_5a_and_5b_coded_part"
   interpretation: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
 }
 rules {
@@ -17491,6 +17580,7 @@ rules {
   }
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
+  fixtures: "sky130A/deck_beol_test.py::test_m4_5a_and_5b_coded_part"
   interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
 }
 rules {
@@ -25231,6 +25321,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:2 (n/psd.1). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading. KLayout\'s names are swapped against the manual: its nsdm.2/psdm.2 are width (n/psd.1), its nsdm.1/psdm.1 spacing (n/psd.2). Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
+  fixtures: "sky130A/deck_feol_test.py::test_nsd2"
 }
 rules {
   key: "errors.csv:nsd.c1b"
@@ -25312,6 +25403,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:3 (n/psd.2). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
+  fixtures: "sky130A/deck_feol_test.py::test_nsd1"
 }
 rules {
   key: "errors.csv:nsd.5a"
@@ -25477,6 +25569,7 @@ rules {
     followed_up: true
   }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit. Rechecked against the configured own deck: the source predicate and this individual implant split are covered in combination with the cited PDK outputs."
+  fixtures: "sky130A/deck_feol_test.py::test_nsd8"
 }
 rules {
   key: "errors.csv:nsd.9"
@@ -25780,6 +25873,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:2 (n/psd.1). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading. KLayout\'s names are swapped against the manual: its nsdm.2/psdm.2 are width (n/psd.1), its nsdm.1/psdm.1 spacing (n/psd.2). Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
+  fixtures: "sky130A/deck_feol_test.py::test_psd2"
 }
 rules {
   key: "errors.csv:psd.c1b"
@@ -25861,6 +25955,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:3 (n/psd.2). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
+  fixtures: "sky130A/deck_feol_test.py::test_psd1"
 }
 rules {
   key: "errors.csv:psd.5a"
@@ -26019,6 +26114,7 @@ rules {
     followed_up: true
   }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit. Rechecked against the configured own deck: the source predicate and this individual implant split are covered in combination with the cited PDK outputs. The former inherited NSDM-over-P+tap gap is outside this PSDM-only split; it is not retained as an unchecked case."
+  fixtures: "sky130A/deck_feol_test.py::test_psd8"
 }
 rules {
   key: "errors.csv:psd.9"
@@ -27467,6 +27563,7 @@ rules {
     followed_up: true
   }
   interpretation: "Combined form of p034-licon_dotdash.csv:3 (licon.1b), p034-licon_dotdash.csv:4 (licon.1c). The quoted split descriptions preserve each width, length and min/max case."
+  fixtures: "sky130A/deck_feol_test.py::test_licon_shape_isolation"
 }
 rules {
   key: "errors.csv:npcon.c6"
@@ -27678,6 +27775,7 @@ rules {
   }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_1"
   interpretation: "Form of ledger entry p035-li_dotdash_dotdash.csv:2 (li.1.-). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading. errors.csv r763/r764. Magic reads li pins (67/16) as li too (sky130A.tech:3503); KLayout reads only 67/20 Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
 }
 rules {
@@ -27798,6 +27896,7 @@ rules {
   }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_3"
   interpretation: "Form of ledger entry p035-li_dotdash_dotdash.csv:5 (li.3.-). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading. errors.csv r767/r768 Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
 }
 rules {
@@ -27919,6 +28018,7 @@ rules {
     confidence_because: "This split inherits the source-place reading and its unresolved cut/enclosure interpretation; resolving the output name is not a geometric fixture."
     followed_up: true
   }
+  fixtures: "sky130A/deck_beol_test.py::test_li_5"
   interpretation: "Form of ledger entry p035-li_dotdash_dotdash.csv:7 (li.5.-). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading. KLayout flags licons with two adjacent sides under 0.08 (projection enclosure, then corner pairing); errors.csv r771 Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
 }
 rules {
@@ -27957,6 +28057,7 @@ rules {
   }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_beol_test.py::test_li_6"
   interpretation: "Form of ledger entry p035-li_dotdash_dotdash.csv:8 (li.6.-). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading. errors.csv r772/r773 Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
 }
 rules {
@@ -34554,6 +34655,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_difftap1"
+  fixtures: "sky130A/deck_feol_test.py::test_difftap3"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 3"
@@ -34724,6 +34827,8 @@ rules {
   needs { layers { name: "nwell" layer: 64 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_nwell1"
+  fixtures: "sky130A/deck_feol_test.py::test_nwell2a"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 7"
@@ -35074,6 +35179,8 @@ rules {
   needs { layers { name: "rpm" layer: 86 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_rpm1a"
+  fixtures: "sky130A/deck_feol_test.py::test_rpm2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 15"
@@ -35117,6 +35224,8 @@ rules {
   needs { layers { name: "poly" layer: 66 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_poly1a"
+  fixtures: "sky130A/deck_feol_test.py::test_poly2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 16"
@@ -35159,6 +35268,7 @@ rules {
   needs { layers { name: "poly" layer: 66 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted. The row gives a 0.14 um space size (P1MCDSP); N/A in the feature-size column specifies no P1MCD width requirement. It is not a missing figure for the stated spacing."
+  fixtures: "sky130A/deck_feol_test.py::test_poly2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 17"
@@ -35322,6 +35432,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Nitride Poly Cut is NPC; Cut does not denote a copper back end. Both 0.27 um drawing-purpose minima are coded, with mask/on-wafer interpretation kept separate."
+  fixtures: "sky130A/deck_feol_test.py::test_npc1"
+  fixtures: "sky130A/deck_feol_test.py::test_npc2_and_3"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 21"
@@ -35365,6 +35477,8 @@ rules {
   needs { layers { name: "psdm" layer: 94 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_psd1"
+  fixtures: "sky130A/deck_feol_test.py::test_psd2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 22"
@@ -35408,6 +35522,8 @@ rules {
   needs { layers { name: "nsdm" layer: 93 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_nsd1"
+  fixtures: "sky130A/deck_feol_test.py::test_nsd2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 23"
@@ -35451,6 +35567,8 @@ rules {
   needs { layers { name: "licon1" layer: 66 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_feol_test.py::test_licon1_and_3"
+  fixtures: "sky130A/deck_feol_test.py::test_licon2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 24"
@@ -35580,6 +35698,8 @@ rules {
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_li_1"
+  fixtures: "sky130A/deck_beol_test.py::test_li_3"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 27"
@@ -35623,6 +35743,8 @@ rules {
   needs { layers { name: "mcon" layer: 67 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_ct_1_and_3"
+  fixtures: "sky130A/deck_beol_test.py::test_ct_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 28"
@@ -35701,6 +35823,8 @@ rules {
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_m1_1"
+  fixtures: "sky130A/deck_beol_test.py::test_m1_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 30"
@@ -35771,6 +35895,8 @@ rules {
   needs { layers { name: "via" layer: 68 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_via_1a_and_3"
+  fixtures: "sky130A/deck_beol_test.py::test_via_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 32"
@@ -35892,6 +36018,8 @@ rules {
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_m2_1"
+  fixtures: "sky130A/deck_beol_test.py::test_m2_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 35"
@@ -35965,6 +36093,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_via2_1a_and_3"
+  fixtures: "sky130A/deck_beol_test.py::test_via2_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 37"
@@ -36011,6 +36141,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_via2_1a_and_3"
+  fixtures: "sky130A/deck_beol_test.py::test_via2_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 38"
@@ -36057,6 +36189,8 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_via2_1a_and_3"
+  fixtures: "sky130A/deck_beol_test.py::test_via2_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 39"
@@ -36127,6 +36261,8 @@ rules {
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_m3_1"
+  fixtures: "sky130A/deck_beol_test.py::test_m3_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 41"
@@ -36170,6 +36306,8 @@ rules {
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_m3_1"
+  fixtures: "sky130A/deck_beol_test.py::test_m3_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 42"
@@ -36218,6 +36356,8 @@ rules {
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_m3_1"
+  fixtures: "sky130A/deck_beol_test.py::test_m3_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 43"
@@ -36322,6 +36462,8 @@ rules {
   needs { layers { name: "via3" layer: 70 datatype: 44 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_via3_1_and_3"
+  fixtures: "sky130A/deck_beol_test.py::test_via3_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 46"
@@ -36428,6 +36570,8 @@ rules {
   needs { layers { name: "met4" layer: 71 datatype: 20 } }
   reading { confidence: high followed_up: true }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_m4_1"
+  fixtures: "sky130A/deck_beol_test.py::test_m4_2"
 }
 rules {
   key: "docs/rules/assumptions/02-mins.csv:CSV record 49"
@@ -37143,6 +37287,7 @@ rules {
     followed_up: true
   }
   interpretation: "The row is quoted in source-column order. This criterion is separate from any periphery-table rule with a similar name; process biases and different back-end options are not silently substituted."
+  fixtures: "sky130A/deck_beol_test.py::test_ct_4"
 }
 rules {
   key: "docs/rules/assumptions/04-physical.csv:CSV record 52"
@@ -39775,6 +39920,7 @@ rules {
     layers { name: "tap" layer: 65 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_nwell1"
 }
 rules {
   key: "docs/rules/assumptions.rst:line 49"
@@ -39918,6 +40064,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_difftap1"
 }
 rules {
   key: "docs/rules/assumptions.rst:line 78"
@@ -51936,6 +52083,7 @@ rules {
     layers { name: "tap" layer: 65 datatype: 44 }
   }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_nwell2a"
 }
 rules {
   key: "docs/rules/assumptions.rst:punchthrough line 91"
@@ -51965,6 +52113,7 @@ rules {
   }
   needs { layers { name: "diff" layer: 65 datatype: 20 } }
   reading { confidence: high followed_up: true }
+  fixtures: "sky130A/deck_feol_test.py::test_difftap3"
 }
 rules {
   key: "docs/rules/assumptions.rst:punchthrough line 92"
@@ -52301,6 +52450,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   interpretation: "Same 5 nm raw-drawing grid requirement as p018-x_dotdash.csv:3; all its omitted purposes remain unchecked."
+  fixtures: "sky130A/deck_feol_test.py::test_x1b_feol"
 }
 rules {
   key: "docs/rules/assumptions/04-physical.csv:CSV record 40"

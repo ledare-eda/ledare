@@ -313,6 +313,39 @@ class RulesTest(unittest.TestCase):
                             }
                         self.assertIn(test_name, fixture_tests[path], fixture)
 
+    @unittest.skipUnless(PDK == "sky130A", "SKY named deck fixtures")
+    def test_named_fixture_outputs_match_ledger(self) -> None:
+        """A named fixture must assert an output claimed by its ledger row."""
+        trees: dict[str, ast.Module] = {}
+        for rule in coverage.ledger(PDK).rules:
+            outputs = {output.name for deck in rule.decks for output in deck.outputs}
+            for fixture in rule.fixtures:
+                path, separator, test_name = fixture.partition("::")
+                if not separator:
+                    continue
+                if path not in trees:
+                    source = locate("_main/ic/drc/" + path)
+                    trees[path] = ast.parse(source.read_text())
+                methods = (
+                    node
+                    for node in ast.walk(trees[path])
+                    if isinstance(node, ast.FunctionDef) and node.name == test_name
+                )
+                method = next(methods)
+                # Exclude the docstring: only executable test code counts.
+                body = method.body[1:] if ast.get_docstring(method) else method.body
+                asserted = {
+                    node.value
+                    for statement in body
+                    for node in ast.walk(statement)
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                }
+                with self.subTest(entry=rule.key, fixture=fixture):
+                    self.assertTrue(
+                        outputs & asserted,
+                        f"{fixture} has no asserted output in {rule.key}: {sorted(outputs)}",
+                    )
+
     @unittest.skipUnless(PDK == "gf180mcuD", "Pinned GF manual reading")
     def test_gf_manual_table_inventory(self) -> None:
         # Inventory read from google/gf180mcu-pdk de3240d7, manual a897aa30.
