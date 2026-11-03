@@ -19,12 +19,12 @@ def span_at(region, center, station, vertical)
   spans.max_by { |span| span[1] - span[0] }
 end
 
-dmf5_findings = polygon_layer
-[[contact.interacting(poly), poly, 70],
- [via1, metal1, 60], [via1, metal2, 60],
- [via2, metal2, 60], [via2, metal3, 60],
- [via3, metal3, 60], [via3, metal4, 60],
- [via4, metal4, 60], [via4, metal5, 60]].each do |cut, conductor, overlap|
+[["Contact", "Poly2", contact.interacting(poly), poly, 70],
+ ["Via1", "Metal1", via1, metal1, 60], ["Via1", "Metal2", via1, metal2, 60],
+ ["Via2", "Metal2", via2, metal2, 60], ["Via2", "Metal3", via2, metal3, 60],
+ ["Via3", "Metal3", via3, metal3, 60], ["Via3", "Metal4", via3, metal4, 60],
+ ["Via4", "Metal4", via4, metal4, 60], ["Via4", "Metal5", via4, metal5, 60]].each do |cut_name, conductor_name, cut, conductor, overlap|
+  dmf5_findings = polygon_layer
   cut.data.each do |body|
     one_cut = polygon_layer
     one_cut.data.insert(body)
@@ -64,6 +64,6 @@ dmf5_findings = polygon_layer
       end
     end
   end
+  dmf5_findings.output(
+    "DMF.5_#{cut_name}_#{conductor_name}", "DMF.5, the package's coding, guideline: #{cut_name} end pad on #{conductor_name} terminates within 0.150 um of the cut and is less than the PDK cut enclosure wider on either side of its attached line; basis: manual figure DMF.5")
 end
-dmf5_findings.output(
-  "DMF.5", "DMF.5, the package's coding, guideline: contact or via end pad terminates within 0.150 um of the cut and is less than the PDK cut enclosure wider on either side of its attached line; basis: manual figure DMF.5")

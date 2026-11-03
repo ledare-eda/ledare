@@ -113,6 +113,20 @@ decks with a severity flag would make it harder to run and present them
 separately; omitting their checks would discard useful geometric advice.
 Whether a guideline gates sign-off is each user's choice.
 
+**A guideline output identifies each checked layer, or each cut and conductor when the check pairs them.**
+
+The report carries marker geometry but no layer field. A consumer of the
+report cannot infer a finding's layer from geometry where different masks
+coincide, particularly at stacked vias. A published guideline can therefore
+have several outputs in one ledger entry. One place can carry findings
+under several outputs, so their counts can exceed the number of distinct
+places. KLayout's report database assigns a marker a category and value,
+not a per-marker layer; the report retains that structure. Adding a layer
+field to `report.proto` would require the runner to infer it from the
+category, duplicating what the deck already knows and the ledger already
+maps. Keeping one combined category would leave findings ambiguous;
+making each consumer infer layers from geometry would repeat a guess.
+
 **SKY130 RR entries are guidelines; mixed RC entries stay rules because they are required at IP level.**
 
 The manual's periphery flag key defines RR as recommended at any IP

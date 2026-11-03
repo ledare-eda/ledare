@@ -21,7 +21,14 @@ def main() -> None:
     parser.add_argument("gds_root", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    files = sorted(args.gds_root.rglob("*_gf180mcuD.gds"))
+    # Bazel runfiles can mirror a built GDS below the same search root.
+    files: list[Path] = []
+    for directory, subdirs, names in os.walk(args.gds_root):
+        subdirs[:] = [name for name in subdirs if not name.endswith(".runfiles")]
+        files.extend(
+            Path(directory) / name for name in names if name.endswith("_gf180mcuD.gds")
+        )
+    files.sort()
     if not files:
         raise ValueError(f"no GF block GDS found below {args.gds_root}")
     config = configuration("gf180mcuD")
@@ -66,7 +73,7 @@ def main() -> None:
     )
     words = [
         "# GF180MCU block-layout findings\n\n",
-        f"The separate guideline deck was run on all {len(rows)} available GF block GDS files. ",
+        f"The separate guideline deck was run on {len(rows)} supplied GF block GDS files. ",
         "These markers are advice; they do not decide a user's sign-off. ",
         "The package's rule-gap deck still reports zero on every layout. ",
         "The pinned PDK rule deck was run unchanged. A blank guideline cell means zero.\n\n",

@@ -58,7 +58,6 @@ def main() -> None:
                     "SH.7",
                     "SH.8",
                     "SH.9",
-                    "DMF.5",
                 )
             ]
             rules = runner._klayout(

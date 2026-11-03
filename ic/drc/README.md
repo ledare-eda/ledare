@@ -175,6 +175,16 @@ separately. The `violations` totals count only mandatory-rule markers;
 `guideline_findings` counts advice separately. Neither total imposes
 a pass, fail or gating decision.
 
+Guideline categories that check several layers use a suffix for the
+checked layer, or for both a cut and its conductor. Several such outputs
+map to the same ledger entry. A consumer of the report can read the
+checked layer from the category name even when stacked cuts have identical
+marker geometry. One place can have findings under several layer outputs,
+so category counts can exceed the number of distinct places. See
+[GF guideline notes](gf180mcuD/guideline_rules.md),
+[SKY130 guideline notes](sky130A/guideline_rules.md), and the
+[layer survey](docs/guideline_layer_survey.md) for the outputs.
+
 Each violation keeps its places in their reported cell. Magic's error
 rectangles are in integer nm. KLayout's complete typed marker strings
 retain their native um values; parsed geometric markers also have an

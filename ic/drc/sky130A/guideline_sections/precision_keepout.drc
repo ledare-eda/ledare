@@ -2,5 +2,8 @@
 # precision resistors. The marked resistor body is visible, but nets
 # and whether an overlap is a terminal are not, so exclude LI and M1.
 precision_body = poly & poly_rs & urpm
-(precision_body & (diff | tap | m2 | m3 | m4 | m5)).output(
-  "PRECISION_ROUTING", "PRECISION_ROUTING, guideline: package reading of diffusion or upper-metal overlap with marked precision resistor body")
+[["diff", diff], ["tap", tap], ["m2", m2], ["m3", m3],
+ ["m4", m4], ["m5", m5]].each do |name, intruder|
+  (precision_body & intruder).output(
+    "PRECISION_ROUTING_#{name}", "PRECISION_ROUTING, guideline: package reading of #{name} overlap with marked Poly precision resistor body")
+end

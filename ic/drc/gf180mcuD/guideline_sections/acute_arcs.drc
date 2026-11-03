@@ -1,9 +1,11 @@
 # SH.1 and SH.2 prefer simple Manhattan shapes outside marked
 # pre-tested inductors. A sequence of at least three non-Manhattan,
 # non-45-degree edges is the package's proxy for a GDS polygonal arc.
-ordinary_layers = [comp, poly, metal1, metal2, metal3, metal4, metal5]
-curved = polygon_layer
-ordinary_layers.each do |layer|
+ordinary_layers = [["COMP", comp], ["Poly2", poly], ["Metal1", metal1],
+                   ["Metal2", metal2], ["Metal3", metal3],
+                   ["Metal4", metal4], ["Metal5", metal5]]
+ordinary_layers.each do |name, layer|
+  curved = polygon_layer
   layer.data.each do |body|
     one = polygon_layer
     one.data.insert(body)
@@ -15,11 +17,11 @@ ordinary_layers.each do |layer|
     end
     curved.data.insert(body) if nonstandard >= 3
   end
+  curved.output("SH.1_#{name}", "SH.1, guideline: package reading of a polygonal circular or arch #{name} shape as at least three non-orthogonal, non-45-degree edges outside IND_MK")
 end
-curved.output("SH.1", "SH.1, guideline: package reading of a polygonal circular or arch shape as at least three non-orthogonal, non-45-degree edges outside IND_MK")
 
-acute = polygon_layer
-ordinary_layers.each do |layer|
+ordinary_layers.each do |name, layer|
+  acute = polygon_layer
   layer.data.each do |body|
     one = polygon_layer
     one.data.insert(body)
@@ -41,5 +43,5 @@ ordinary_layers.each do |layer|
     end
     acute.data.insert(body) if sharp
   end
+  acute.output("SH.2_#{name}", "SH.2, guideline: acute #{name} corner below 90 degrees outside IND_MK; lettering intent is not encoded in GDS")
 end
-acute.output("SH.2", "SH.2, guideline: acute COMP, Poly2 or metal corner below 90 degrees outside IND_MK; lettering intent is not encoded in GDS")

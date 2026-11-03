@@ -4,6 +4,8 @@
 advice and whether a number comes from the manual or the package's
 reading. The ledger records each guideline's purpose and remaining
 cases. The user decides whether any advice gates a sign-off.
+When stacked cuts share a place, each relevant cut or landing output can
+report it; summed category counts can exceed distinct places.
 
 - `PL.3b_LV/MV` checks the manual's 0.260/0.400 um spacing between
   gates on one COMP. `test_pl3b` checks one grid step below and at
@@ -17,8 +19,9 @@ cases. The user decides whether any advice gates a sign-off.
   PDK's 0.360 um contact landing plus two 0.070 um enclosures. SH.9
   labels its broader concave-corner reading, including contact-free
   kinks. Gmcell excludes known memory-cell shapes.
-- `DMF.5` compares an end contact or via pad with its attached line 0.5 um
-  beyond the cut. The manual gives no pad excess. The package chooses
+- `DMF.5_Contact_Poly2` and `DMF.5_ViaN_MetalM` compare an end contact or
+  via pad with its attached line 0.5 um beyond the cut. The manual gives
+  no pad excess. The package chooses
   the PDK's cut enclosure on each side, 0.070 um for Poly2 contacts
   and 0.060 um for vias. The connected conductor must also stop within
   0.150 um beyond the cut throughout a 1.000 um lateral corridor, a
@@ -43,18 +46,21 @@ cases. The user decides whether any advice gates a sign-off.
   and implant, then read a rectangular gate's short side as channel
   length. Their stated minima are 0.300, 0.800 and 0.700 um for LV,
   HV NMOS and HV PMOS. `test_esd_gate_dimensions` checks each boundary.
-- `DMF.3` reads the two DFM figures and the chapter 7 redundancy advice
-  as a single cut in one connected overlap of a lower and an upper
+- `DMF.3_Contact_COMP`, `DMF.3_Contact_Poly2`, and `DMF.3_Via1` through
+  `DMF.3_Via4` read the two DFM figures and the chapter 7 redundancy
+  advice as a single cut in one connected overlap of a lower and an upper
   conductor. It checks COMP or Poly2 contacts and all four via levels.
   `test_redundant_cuts` checks one and two cuts and a no-room control
   at each level. The GDS cannot establish the current path.
-- `SH.1` flags polygons with at least three non-orthogonal,
-  non-45-degree edges as the package's reading of a circular or arch
-  shape. `SH.2` flags corners below 90 degrees. Both exclude marked
+- `SH.1_COMP`, `SH.1_Poly2`, and `SH.1_Metal1` through `SH.1_Metal5`
+  flag polygons with at least three non-orthogonal, non-45-degree edges
+  as the package's reading of a circular or arch shape. The corresponding
+  `SH.2_*` outputs flag corners below 90 degrees. Both exclude marked
   pre-tested inductors. The fixture checks a circle, an acute COMP
   triangle, a rectangular control and an IND_MK exemption. Lettering
   intent and other polygonal arcs remain review cases.
-- `DFM.2` reports two distinct straight parallel routed metal lines
+- `DFM.2_Metal1` through `DFM.2_Metal5` report two distinct straight
+  parallel routed metal lines
   when both width and gap are at their mandatory minima over at least
   1 um and when both outside edges have enough same-layer clearance
   to increase pitch by 0.005 um. Metal1 is 0.230/0.230 um, Metal2 to Metal4 0.280/0.280 um,
@@ -63,6 +69,5 @@ cases. The user decides whether any advice gates a sign-off.
   Whether the design can actually relax pitch remains for the block designer.
 
 The standard-cell findings file records exact markers from 498 pinned
-GDS tops. [Block findings](block_findings.md) counts each guideline
-output on all 29 available GF block layouts. These are findings, not
-mandatory rule failures.
+GDS tops. [Block findings](block_findings.md) records measured guideline
+outputs for block GDS files. These are findings, not mandatory rule failures.
