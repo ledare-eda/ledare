@@ -33,6 +33,7 @@ py_test(
     args = ["gf180mcuD"],
     data = [
         "coverage.md",
+        "deck_test.py",
         "//ic/drc:upstream_bugs.txtpb",
     ],
     main = "//ic/drc:rules_test.py",
@@ -107,5 +108,20 @@ py_test(
         "//ic/drc:runner",
         "//tools/python:protobuf",
         "@pypi//klayout",
+    ],
+)
+
+py_test(
+    name = "deck_test",
+    # 746 serial deck runs took 222 s; leave room above the medium 300 s limit.
+    size = "large",
+    srcs = [
+        "deck_fixtures.py",
+        "deck_test.py",
+    ],
+    deps = [
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
     ],
 )

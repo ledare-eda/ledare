@@ -86,7 +86,6 @@ class UpstreamBugsTest(unittest.TestCase):
         for id in (
             "gf180-mv-exclusions",
             "gf180-ldmos-tap-distance",
-            "gf180-dummy-overlap",
             "gf180-neoee-zero-boundaries",
         ):
             self.assertEqual(
@@ -94,6 +93,10 @@ class UpstreamBugsTest(unittest.TestCase):
             )
             self.assertIn("fixture", by_id[id].finding)
             self.assertFalse(by_id[id].reproducer)
+        dummy = by_id["gf180-dummy-overlap"]
+        self.assertEqual(dummy.confidence, upstream_bugs_pb2.UpstreamBug.interpretation)
+        self.assertIn("Committed fixtures reproduce", dummy.finding)
+        self.assertEqual(dummy.reproducer, "//ic/drc/gf180mcuD:deck_test")
         for id, path in {
             "gf180-manual-de3": "39_Dummy_layers_104.csv",
             "gf180-manual-metal-number": "22_Metaln_58.csv",

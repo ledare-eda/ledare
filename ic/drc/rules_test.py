@@ -8,6 +8,7 @@ Runtime categories prove name resolution, not geometric rule coverage.
 
 from __future__ import annotations
 
+import ast
 import datetime
 import hashlib
 import sys
@@ -204,11 +205,24 @@ class RulesTest(unittest.TestCase):
             upstream_bugs_pb2.UpstreamBugs(),
         )
         known = {bug.id for bug in bugs.bugs if bug.pdk == PDK}
+        fixture_tests: dict[str, set[str]] = {}
         for rule in data.rules:
             with self.subTest(entry=rule.key):
                 self.assertLessEqual(set(rule.upstream_bugs), known)
                 for fixture in rule.fixtures:
-                    self.assertTrue(locate("_main/ic/drc/" + fixture).is_file())
+                    path, separator, test_name = fixture.partition("::")
+                    source = locate("_main/ic/drc/" + path)
+                    self.assertTrue(source.is_file())
+                    if separator:
+                        self.assertTrue(test_name.startswith("test_"), fixture)
+                        if path not in fixture_tests:
+                            tree = ast.parse(source.read_text())
+                            fixture_tests[path] = {
+                                node.name
+                                for node in ast.walk(tree)
+                                if isinstance(node, ast.FunctionDef)
+                            }
+                        self.assertIn(test_name, fixture_tests[path], fixture)
 
     @unittest.skipUnless(PDK == "gf180mcuD", "Pinned GF manual reading")
     def test_gf_manual_table_inventory(self) -> None:

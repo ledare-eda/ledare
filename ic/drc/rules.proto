@@ -46,7 +46,7 @@ message RuleEntry {
   Needs needs = 12;
   Reading reading = 13;
   repeated string upstream_bugs = 14;
-  // Package-relative fixture sources, tested separately from this reading.
+  // Package-relative fixture sources, optionally suffixed with ::test_name.
   repeated string fixtures = 15;
   string interpretation = 16;
   // Why no GDS of this variant can break a not_applicable entry.

@@ -934,6 +934,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The helper input list is in rule_decks/geom.rb; generic_layers.rb supplies the GDS pairs. Dummy Metal1/Metal2 and slotted Metal3/Metal4/Metal5 are omitted although their drawn purposes are read."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_grid_offgrid_coded_metal"
 }
 rules {
   key: "10_Design_Geometry_Rules27.csv:3:OFFGRID"
@@ -1619,6 +1620,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The helper input list is in rule_decks/geom.rb; generic_layers.rb supplies the GDS pairs. Dummy Metal1/Metal2 and slotted Metal3/Metal4/Metal5 are omitted although their drawn purposes are read."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_grid_offgrid_coded_metal"
 }
 rules {
   key: "10_Design_Geometry_Rules27.csv:4:ACUTE"
@@ -2305,6 +2307,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The helper input list is in rule_decks/geom.rb; generic_layers.rb supplies the GDS pairs. Dummy Metal1/Metal2 and slotted Metal3/Metal4/Metal5 are omitted although their drawn purposes are read."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_acute_coded_resistor_marker"
 }
 rules {
   key: "13_Nwell31.csv:3:NW.1a"
@@ -2343,6 +2346,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The NW.1a_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_nw1a"
 }
 rules {
   key: "13_Nwell31.csv:4:NW.1b"
@@ -2393,6 +2397,7 @@ rules {
   upstream_bugs: "gf180-nwell-resistor"
   interpretation: "The deck takes the Nwell under any RES_MK that interacts an Nwell without lying inside it for an Nwell resistor (nw_res_mk): a poly resistor whose RES_MK straddles an Nwell edge would get this 2 um width check on the Nwell under it. The NW.1b_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_nw1b_coded_marker"
 }
 rules {
   key: "13_Nwell31.csv:5:NW.2a"
@@ -2443,6 +2448,7 @@ rules {
   upstream_bugs: "gf180-mv-exclusions"
   interpretation: "Net-aware: nets.space(0.6, props_eq) on connectivity built because the nwell deck is selected (Nwell-NCOMP-contact-metal). Checked inside DNWELL too, which is stricter. The NW.2a_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_nw2a_coded_same_net"
 }
 rules {
   key: "13_Nwell31.csv:6:NW.2b"
@@ -2483,6 +2489,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "nets.space(1.4, props_ne); an Nwell with no tap is its own net. The NW.2b_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_nw2b"
 }
 rules {
   key: "13_Nwell31.csv:7:NW.3"
@@ -2706,6 +2713,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The DF.1a_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df1a"
 }
 rules {
   key: "14_COMP33_1.csv:4:DF.1b"
@@ -2811,6 +2819,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Length of the COMP-minus-Poly2 edges shared with a gate (the gate\'s source/drain sides). The DF.2a_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df2a_channel_width"
 }
 rules {
   key: "14_COMP33_1.csv:7:DF.2b"
@@ -2843,6 +2852,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "COMP sized -50 then +50 um: what survives is wider than 100 um."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df2b"
 }
 rules {
   key: "14_COMP33_1.csv:8:DF.3a"
@@ -2889,6 +2899,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The DF.3a_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df3a"
 }
 rules {
   key: "14_COMP33_1.csv:9:DF.3b"
@@ -3120,6 +3131,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "KLayout 0.30.12\'s DRC default zero-distance mode (IncludeZeroDistanceWhenTouching) reports coincident edges, so an inner shape touching the outer one\'s edge is flagged too (a PCOMP straddling the Nwell edge). The DF.4c_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df4c_nwell_pcomp_overlap"
 }
 rules {
   key: "14_COMP33_1.csv:14:DF.4d"
@@ -3173,6 +3185,7 @@ rules {
   upstream_bugs: "gf180-mv-exclusions"
   interpretation: "The DF.4d_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df4d_coded_nwell_ncomp_overlap"
 }
 rules {
   key: "14_COMP33_1.csv:15:DF.4e"
@@ -3333,6 +3346,7 @@ rules {
     }
     missing: "Compound or diagonal gate boundaries beyond the straight-gate selector remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_df6_coded_gate_extension"
 }
 rules {
   key: "14_COMP33_1.csv:18:DF.7"
@@ -3452,6 +3466,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df9"
 }
 rules {
   key: "14_COMP33_1.csv:21:DF.10"
@@ -3482,6 +3497,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Holes of COMP."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df10"
 }
 rules {
   key: "14_COMP33_1.csv:22:DF.11"
@@ -3534,6 +3550,7 @@ rules {
     }
     missing: "Butted implant junctions with multiple disjoint common edges remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_df11_coded_butt_width"
 }
 rules {
   key: "14_COMP33_1.csv:23:DF.12"
@@ -3564,6 +3581,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df12"
 }
 rules {
   key: "14_COMP33_1.csv:24:DF.13"
@@ -3627,6 +3645,7 @@ rules {
       end_line: 72
     }
   }
+  fixtures: "gf180mcuD/deck_test.py::test_df13"
 }
 rules {
   key: "14_COMP33_1.csv:25:DF.14"
@@ -3669,6 +3688,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "diamond_limit sizing (inscribed, never over-reaching) as a prefilter, then an exact Euclidean separation of 20 um decides. The DF.14_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df14"
 }
 rules {
   key: "14_COMP33_1.csv:26:DF.15a"
@@ -3783,6 +3803,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "KLayout 0.30.12\'s DRC default zero-distance mode (IncludeZeroDistanceWhenTouching) reports coincident edges, so an inner shape touching the outer one\'s edge is flagged too. The DF.16_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df16"
 }
 rules {
   key: "14_COMP33_2.csv:4:DF.17"
@@ -3825,6 +3846,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The DF.17_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df17"
 }
 rules {
   key: "14_COMP33_2.csv:5:DF.18"
@@ -3947,6 +3969,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "The PL.1_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pl1"
 }
 rules {
   key: "16_Poly2_42.csv:4:PL.1a"
@@ -4029,6 +4052,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Width between the gate\'s edges strictly inside COMP (inside_part excludes borders, so the channel-width sides aren\'t measured). The PL.2_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pl2"
 }
 rules {
   key: "16_Poly2_42.csv:6:PL.3a"
@@ -4061,6 +4085,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "One space check over gates OR field Poly2 (Poly2 on COMP under RES_MK is left out; none drawn)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pl3a"
 }
 rules {
   key: "16_Poly2_42.csv:7:PL.3b"
@@ -4176,6 +4201,7 @@ rules {
   }
   interpretation: "PL.4 is COMP enclosed by Poly2; a Poly2 ending inside the COMP (negative end cap) isn\'t reported by it, but DF.6 flags the end when it is under 0.24 um from the COMP edge and PL.6 when its corners are 0.1 um or more inside. The PL.4_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pl4_coded_endcap"
 }
 rules {
   key: "16_Poly2_42.csv:9:PL.5a"
@@ -4234,6 +4260,7 @@ rules {
   upstream_bugs: "gf180-mv-exclusions"
   interpretation: "All Poly2 against all COMP; same code as PL.5b. The PL.5a_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing"
 }
 rules {
   key: "16_Poly2_42.csv:10:PL.5b"
@@ -4292,6 +4319,7 @@ rules {
   upstream_bugs: "gf180-mv-exclusions"
   interpretation: "The PL.5b_MV source block runs with decks=all,-density under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates where the figures differ."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing"
 }
 rules {
   key: "16_Poly2_42.csv:11:PL.6"
@@ -4341,6 +4369,7 @@ rules {
     }
     missing: "Bent Poly2 at special-device boundaries remains under those device rules."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_pl6_gate_bend"
 }
 rules {
   key: "16_Poly2_42.csv:12:PL.7"
@@ -4570,6 +4599,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np1"
 }
 rules {
   key: "17_Nplus_44.csv:4:NP.2"
@@ -4600,6 +4630,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np2"
 }
 rules {
   key: "17_Nplus_44.csv:5:NP.3a"
@@ -4655,6 +4686,7 @@ rules {
     }
     missing: "Multiple separate butts and boundary-touching implant edges remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active"
 }
 rules {
   key: "17_Nplus_44.csv:6:NP.3b.I"
@@ -4796,6 +4828,7 @@ rules {
     }
     missing: "Compound well-edge and butt geometries remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active"
 }
 rules {
   key: "17_Nplus_44.csv:7:NP.3c.II"
@@ -4851,6 +4884,7 @@ rules {
     }
     missing: "Compound well-edge and butt geometries remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts"
 }
 rules {
   key: "17_Nplus_44.csv:8:NP.3d"
@@ -5040,6 +5074,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np5a"
 }
 rules {
   key: "17_Nplus_44.csv:13:NP.5b"
@@ -5076,6 +5111,7 @@ rules {
   upstream_bugs: "gf180-nplus-log"
   interpretation: "NCOMP edges against non-butting Nplus edges outside Nwell, projection metric (an extension is directional). nplus.rb:144 logs \'Executing rule PP.5b\' for it."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np5b"
 }
 rules {
   key: "17_Nplus_44.csv:14:NP.5c.I"
@@ -5225,6 +5261,7 @@ rules {
     }
     missing: "Nonparallel implant and COMP edges remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension"
 }
 rules {
   key: "17_Nplus_44.csv:15:NP.5d.II"
@@ -5260,6 +5297,7 @@ rules {
   upstream_bugs: "gf180-nplus-case"
   interpretation: "Published row ID: NP.5d; the entry key retains the earlier split-case label NP.5d.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension"
 }
 rules {
   key: "17_Nplus_44.csv:16:NP.6"
@@ -5330,6 +5368,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Against all Poly2 AND SAB (stricter than \'unrelated\')."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np7_sb15a"
 }
 rules {
   key: "17_Nplus_44.csv:18:NP.8a"
@@ -5359,6 +5398,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np8a"
 }
 rules {
   key: "17_Nplus_44.csv:19:NP.8b"
@@ -5388,6 +5428,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np8b"
 }
 rules {
   key: "17_Nplus_44.csv:20:NP.9"
@@ -5422,6 +5463,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np9"
 }
 rules {
   key: "17_Nplus_44.csv:21:NP.10"
@@ -5462,6 +5504,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp"
 }
 rules {
   key: "17_Nplus_44.csv:22:NP.11"
@@ -5562,6 +5605,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp1"
 }
 rules {
   key: "18_Pplus_48.csv:4:PP.2"
@@ -5592,6 +5636,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp2"
 }
 rules {
   key: "18_Pplus_48.csv:5:PP.3a"
@@ -5647,6 +5692,7 @@ rules {
     }
     missing: "Multiple separate butts and boundary-touching implant edges remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active"
 }
 rules {
   key: "18_Pplus_48.csv:6:PP.3b.I"
@@ -5788,6 +5834,7 @@ rules {
     }
     missing: "Compound well-edge and butt geometries remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts"
 }
 rules {
   key: "18_Pplus_48.csv:7:PP.3c.II"
@@ -5843,6 +5890,7 @@ rules {
     }
     missing: "Compound well-edge and butt geometries remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts"
 }
 rules {
   key: "18_Pplus_48.csv:8:PP.3d"
@@ -6030,6 +6078,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp5a"
 }
 rules {
   key: "18_Pplus_48.csv:13:PP.5b"
@@ -6065,6 +6114,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Projection metric (directional extension)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp5b"
 }
 rules {
   key: "18_Pplus_48.csv:14:PP.5c.I"
@@ -6193,6 +6243,7 @@ rules {
   upstream_bugs: "gf180-pplus-case"
   interpretation: "Published row ID: PP.5d; the entry key retains the earlier split-case label PP.5d.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension"
 }
 rules {
   key: "18_Pplus_48.csv:15:PP.5d.II"
@@ -6249,6 +6300,7 @@ rules {
     }
     missing: "Nonparallel implant and COMP edges remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_pp5b"
 }
 rules {
   key: "18_Pplus_48.csv:16:PP.6"
@@ -6319,6 +6371,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Against all Poly2 AND SAB."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp7_sb15a"
 }
 rules {
   key: "18_Pplus_48.csv:18:PP.8a"
@@ -6348,6 +6401,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp8a"
 }
 rules {
   key: "18_Pplus_48.csv:19:PP.8b"
@@ -6377,6 +6431,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pp8b"
 }
 rules {
   key: "18_Pplus_48.csv:20:PP.9"
@@ -6450,6 +6505,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp"
 }
 rules {
   key: "18_Pplus_48.csv:22:PP.11"
@@ -6549,6 +6605,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb1"
 }
 rules {
   key: "19_SAB_52.csv:4:SB.2"
@@ -6579,6 +6636,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb2"
 }
 rules {
   key: "19_SAB_52.csv:5:SB.3"
@@ -6610,6 +6668,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb3"
 }
 rules {
   key: "19_SAB_52.csv:6:SB.4"
@@ -6641,6 +6700,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb4"
 }
 rules {
   key: "19_SAB_52.csv:7:SB.5a"
@@ -6692,6 +6752,7 @@ rules {
     }
     missing: "Field Poly2 touching more than one SAB remains untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_sb5a"
 }
 rules {
   key: "19_SAB_52.csv:8:SB.5b"
@@ -6724,6 +6785,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb5b"
 }
 rules {
   key: "19_SAB_52.csv:9:SB.6"
@@ -6767,6 +6829,7 @@ rules {
     followed_up: true
   }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb6"
 }
 rules {
   key: "19_SAB_52.csv:10:SB.7"
@@ -6806,6 +6869,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb7"
 }
 rules {
   key: "19_SAB_52.csv:11:SB.8"
@@ -6835,6 +6899,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb8"
 }
 rules {
   key: "19_SAB_52.csv:12:SB.9"
@@ -6902,6 +6967,7 @@ rules {
     }
     missing: "Special-device SAB end cases remain under their device rules."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_sb9_coded_overlap"
 }
 rules {
   key: "19_SAB_52.csv:13:SB.10"
@@ -6933,6 +6999,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb10"
 }
 rules {
   key: "19_SAB_52.csv:14:SB.11"
@@ -7034,6 +7101,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_sb13"
 }
 rules {
   key: "19_SAB_52.csv:17:SB.14a"
@@ -7157,6 +7225,8 @@ rules {
   }
   interpretation: "SB.15a itself leaves out any implant overlapping some unsalicided Poly2 (e.g. another resistor\'s head Pplus), but NP.7/PP.7 check every Nplus/Pplus to Poly2 AND SAB at 0.18."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_np7_sb15a"
+  fixtures: "gf180mcuD/deck_test.py::test_pp7_sb15a"
 }
 rules {
   key: "19_SAB_52.csv:20:SB.15b"
@@ -7262,6 +7332,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co1"
 }
 rules {
   key: "21_Contact_56.csv:4:CO.2a"
@@ -7292,6 +7363,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co2a"
 }
 rules {
   key: "21_Contact_56.csv:5:CO.2b"
@@ -7342,6 +7414,7 @@ rules {
     }
     missing: "Irregular arrays without a full 1.5 um square core remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_co2b"
 }
 rules {
   key: "21_Contact_56.csv:6:CO.3"
@@ -7373,6 +7446,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co3"
 }
 rules {
   key: "21_Contact_56.csv:7:CO.4"
@@ -7404,6 +7478,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co4"
 }
 rules {
   key: "21_Contact_56.csv:8:CO.5a"
@@ -7441,6 +7516,7 @@ rules {
   }
   interpretation: "Stricter: the contact is enclosed by the butted NCOMP by 0.1, so also 0.1 from the outer COMP edge, where CO.4 asks 0.07."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co5a"
 }
 rules {
   key: "21_Contact_56.csv:9:CO.5b"
@@ -7478,6 +7554,7 @@ rules {
   }
   interpretation: "Stricter, as CO.5a."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co5b"
 }
 rules {
   key: "21_Contact_56.csv:10:CO.6"
@@ -7510,6 +7587,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co6"
 }
 rules {
   key: "21_Contact_56.csv:10:CO.6.I"
@@ -7547,6 +7625,7 @@ rules {
   }
   interpretation: "Lines <= 0.34 um (stricter by 1 dbu) with sides >= 0.24 um; output named CO.6a. Published row ID: CO.6; the entry key retains the earlier split-case label CO.6.I. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co6i_end_of_line"
 }
 rules {
   key: "21_Contact_56.csv:10:CO.6.II"
@@ -7584,6 +7663,7 @@ rules {
   }
   interpretation: "Output named CO.6b. Published row ID: CO.6; the entry key retains the earlier split-case label CO.6.II. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co6ii_adjacent_edge"
 }
 rules {
   key: "21_Contact_56.csv:10:CO.6.III"
@@ -7648,6 +7728,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co7"
 }
 rules {
   key: "21_Contact_56.csv:12:CO.8"
@@ -7680,6 +7761,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co8_poly_contact_to_comp"
 }
 rules {
   key: "21_Contact_56.csv:13:CO.9"
@@ -7712,6 +7794,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Edge AND treats the anti-parallel NCOMP/PCOMP edges at a butting edge as coincident."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co9"
 }
 rules {
   key: "21_Contact_56.csv:14:CO.10"
@@ -7742,6 +7825,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co10"
 }
 rules {
   key: "21_Contact_56.csv:15:CO.11"
@@ -7772,6 +7856,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_co11"
 }
 rules {
   key: "22_Metaln_58.csv:3:Mn.1"
@@ -7849,6 +7934,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "On gf180mcuD (5LM) n = 1..4: metal.rb runs a level only when metal_level > n; Metal5 is the top metal and must meet the MetalTop rules (03_met_levels8_2)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mn1"
 }
 rules {
   key: "22_Metaln_58.csv:4:Mn.2a"
@@ -7901,6 +7987,8 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "On gf180mcuD (5LM) n = 1..4: metal.rb runs a level only when metal_level > n; Metal5 is the top metal and must meet the MetalTop rules (03_met_levels8_2)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mn2a"
+  fixtures: "gf180mcuD/deck_test.py::test_mn2a_transformed_children"
 }
 rules {
   key: "22_Metaln_58.csv:5:Mn.2b"
@@ -7953,6 +8041,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Wide metal = where a square over 10 um fits (anisotropic shrink and grow by 5 um)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mn2b"
 }
 rules {
   key: "22_Metaln_58.csv:6:Mn.3"
@@ -8003,6 +8092,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mn3"
 }
 rules {
   key: "22_Metaln_58.csv:7:Mn.4"
@@ -8088,6 +8178,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "On gf180mcuD n = 1..4 (Via4 lands on Metal4 or on the MIM top plate and meets Metal5)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn1"
 }
 rules {
   key: "23_Vian_59.csv:4:Vn.2a"
@@ -8139,6 +8230,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn2a"
 }
 rules {
   key: "23_Vian_59.csv:5:Vn.2b"
@@ -8229,6 +8321,7 @@ rules {
     }
     missing: "Irregular arrays outside the PDK's 4-by-4 candidate selector remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_vn2b"
 }
 rules {
   key: "23_Vian_59.csv:6:Vn.3"
@@ -8288,6 +8381,7 @@ rules {
   upstream_bugs: "gf180-via-keywords"
   interpretation: "Output letters don\'t follow the manual\'s parts: V1.3a/V2.3b are the main overlap."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn3"
 }
 rules {
   key: "23_Vian_59.csv:6:Vn.3.i"
@@ -8349,6 +8443,7 @@ rules {
   }
   interpretation: "Lines <= 0.34 um with sides >= 0.28 um (note 1). Published row ID: Vn.3; the entry key retains the earlier split-case label Vn.3.i. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn3i_end_of_line"
 }
 rules {
   key: "23_Vian_59.csv:6:Vn.3.ii"
@@ -8410,6 +8505,7 @@ rules {
   }
   interpretation: "l1 goes through .polygons() and drops a zero overlap on the adjacent edge, but such an edge is itself under 0.04, so the two-adjacent-sides term (l2) flags the via. Published row ID: Vn.3; the entry key retains the earlier split-case label Vn.3.ii. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn3ii_adjacent_edge"
 }
 rules {
   key: "23_Vian_59.csv:6:Vn.3.iii"
@@ -8500,6 +8596,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn4"
 }
 rules {
   key: "23_Vian_59.csv:7:Vn.4.i"
@@ -8561,6 +8658,7 @@ rules {
   }
   interpretation: "Published row ID: Vn.4; the entry key retains the earlier split-case label Vn.4.i. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn4i_end_of_line"
 }
 rules {
   key: "23_Vian_59.csv:7:Vn.4.ii"
@@ -8622,6 +8720,7 @@ rules {
   }
   interpretation: "Published row ID: Vn.4; the entry key retains the earlier split-case label Vn.4.ii. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_vn4ii_adjacent_edge"
 }
 rules {
   key: "23_Vian_59.csv:7:Vn.4.iii"
@@ -8716,6 +8815,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Metal5 (81/0) on 5LM; metal_top 11K takes the 9K/11K branch (the starred figures)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mt1"
 }
 rules {
   key: "24_MetalTop_61.csv:4:MT.2a"
@@ -8747,6 +8847,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Metal5 (81/0) on 5LM; metal_top 11K takes the 9K/11K branch (the starred figures)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mt2a"
 }
 rules {
   key: "24_MetalTop_61.csv:5:MT.2b"
@@ -8801,6 +8902,7 @@ rules {
     }
     missing: "Wide MetalTop with an oblique or compound boundary remains untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_mt2b"
 }
 rules {
   key: "24_MetalTop_61.csv:6:MT.3"
@@ -8860,6 +8962,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mt4"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:2:PRES.1"
@@ -8895,6 +8998,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "PRES is found as Poly2 AND Pplus touching SAB and RES_MK, not touching RESISTOR."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pres1"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:3:PRES.2"
@@ -8930,6 +9034,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "isolated(): between different PRES only."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pres2"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:4:PRES.3"
@@ -8965,6 +9070,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pres3"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:5:PRES.4"
@@ -9019,6 +9125,7 @@ rules {
     }
     missing: "Unmarked precision-resistor bodies remain outside this spacing selector."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_pres4"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:6:PRES.5"
@@ -9054,6 +9161,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "KLayout 0.30.12\'s DRC default zero-distance mode (IncludeZeroDistanceWhenTouching) reports coincident edges, so an inner shape touching the outer one\'s edge is flagged too (the Pplus edge cutting a resistor\'s Poly2)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pres5"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:7:PRES.6"
@@ -9108,6 +9216,7 @@ rules {
     }
     missing: "Compound and slanted resistor bodies remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_pres6_coded_width"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:8:PRES.7"
@@ -9143,6 +9252,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_pres7"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:9:PRES.8"
@@ -9228,6 +9338,7 @@ rules {
     }
     missing: "Poly2 shapes with an ambiguous resistor signature remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_pres9a_coded_alignment"
 }
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:10:PRES.9b"
@@ -9263,6 +9374,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Stricter: any edge over 80 um of a mark over 15000 um2, not both sides. Same code as HRES.12b and LRES.9b, on every RES_MK. Published row ID: PRES.9; the entry key retains the earlier split-case label PRES.9b. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres9b_pres9b_hres12b"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:2:LRES.1"
@@ -9299,6 +9411,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres1"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:3:LRES.2"
@@ -9335,6 +9448,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres2"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:4:LRES.3"
@@ -9372,6 +9486,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres3"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:5:LRES.4"
@@ -9414,6 +9529,7 @@ rules {
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-lres-scope"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres4"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:6:LRES.5"
@@ -9449,6 +9565,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres5"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:7:LRES.6"
@@ -9491,6 +9608,7 @@ rules {
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-lres-scope"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres6_coded_width"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:8:LRES.7"
@@ -9528,6 +9646,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres7"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:10:LRES.9a"
@@ -9571,6 +9690,7 @@ rules {
   upstream_bugs: "gf180-lres-scope"
   interpretation: "Published row ID: LRES.9; the entry key retains the earlier split-case label LRES.9a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres9a_coded_alignment"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:10:LRES.9b"
@@ -9609,6 +9729,7 @@ rules {
   upstream_bugs: "gf180-lres-scope"
   interpretation: "Runs on every RES_MK regardless of resistor type (same as PRES.9b). Published row ID: LRES.9; the entry key retains the earlier split-case label LRES.9b. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres9b_pres9b_hres12b"
 }
 rules {
   key: "33_ANALOG_DEVICE2_82.csv:9:LRES.8"
@@ -9682,6 +9803,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "HRES is found as Poly2 touching Pplus, SAB, RES_MK and RESISTOR; space of RESISTOR."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres1"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:3:HRES.2"
@@ -9721,6 +9843,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres2"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:4:HRES.3"
@@ -9760,6 +9883,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres3"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:5:HRES.4"
@@ -9799,6 +9923,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres4"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:6:HRES.5"
@@ -9864,6 +9989,7 @@ rules {
     }
     missing: "Unmarked high-resistance bodies remain outside this spacing selector."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_hres5"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:7:HRES.6"
@@ -9904,6 +10030,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres6"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:8:HRES.7"
@@ -9944,6 +10071,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres7"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:9:HRES.8"
@@ -9984,6 +10112,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres8"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:10:HRES.9"
@@ -10043,6 +10172,7 @@ rules {
     }
     missing: "Compound and slanted resistor bodies remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_hres9_coded_width"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:11:HRES.10"
@@ -10087,6 +10217,7 @@ rules {
   }
   interpretation: "Pplus AND SAB is checked with universal width != 0.1 um; nonoverlapping Pplus head edges are also reported after enlargement/intersection with the HRES poly. A pinned-tool primitive probe resolved the formerly untraced inequality semantics, while this full verdict remains a source interpretation of the device selector."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_hres10"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:12:HRES.11"
@@ -10182,6 +10313,7 @@ rules {
     }
     missing: "Poly2 shapes with an ambiguous resistor signature remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_hres12a_coded_alignment"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:13:HRES.12b"
@@ -10222,6 +10354,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Stricter (one long side suffices), as PRES.9b. Published row ID: HRES.12; the entry key retains the earlier split-case label HRES.12b. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_lres9b_pres9b_hres12b"
 }
 rules {
   key: "35_MIM2_88.csv:2:MIMTM.1"
@@ -10258,6 +10391,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Metal4 against the virtual plate ((FuseTop sized 1.06) AND Metal4 touching FuseTop), as note 1 defines it. On 5LM: bottom plate Metaln-1 = Metal4, Vian-1 = Via4, Vian-2 = Via3."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm1"
 }
 rules {
   key: "35_MIM2_88.csv:3:MIMTM.2"
@@ -10298,6 +10432,7 @@ rules {
   }
   interpretation: "Via4 overlapping the virtual plate, enclosed by all of Metal4 (not by the virtual plate)."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm2"
 }
 rules {
   key: "35_MIM2_88.csv:4:MIMTM.3"
@@ -10333,6 +10468,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm3"
 }
 rules {
   key: "35_MIM2_88.csv:5:MIMTM.4"
@@ -10368,6 +10504,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm4"
 }
 rules {
   key: "35_MIM2_88.csv:6:MIMTM.5"
@@ -10403,6 +10540,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm5"
 }
 rules {
   key: "35_MIM2_88.csv:7:MIMTM.6"
@@ -10439,6 +10577,7 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "All FuseTop pairs (stricter than \'unrelated\')."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm6"
 }
 rules {
   key: "35_MIM2_88.csv:8:MIMTM.7"
@@ -10474,6 +10613,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm7"
 }
 rules {
   key: "35_MIM2_88.csv:9:MIMTM.8a"
@@ -10513,6 +10653,7 @@ rules {
   }
   interpretation: "Read as an area of 25 um2; if \'5*5\' means 5 um a side, a 2.5 x 10 um plate passes."
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm8a"
 }
 rules {
   key: "35_MIM2_88.csv:10:MIMTM.8b"
@@ -10547,6 +10688,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm8b"
 }
 rules {
   key: "35_MIM2_88.csv:11:MIMTM.9"
@@ -10582,6 +10724,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm9"
 }
 rules {
   key: "35_MIM2_88.csv:12:MIMTM.10a"
@@ -10637,6 +10780,7 @@ rules {
     }
     missing: "Disconnected Metal4 islands sharing a FuseTop plate remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm10_coded_footprint"
 }
 rules {
   key: "35_MIM2_88.csv:12:MIMTM.10b"
@@ -10692,6 +10836,7 @@ rules {
     }
     missing: "Disconnected Metal4 islands sharing a FuseTop plate remain untested."
   }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm10_coded_footprint"
 }
 rules {
   key: "35_MIM2_88.csv:13:MIMTM.11"
@@ -10725,6 +10870,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_mimtm11"
 }
 rules {
   key: "35_MIM2_88.csv:14:MIMTM.12"
@@ -10845,6 +10991,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_de2"
 }
 rules {
   key: "39_Dummy_layers_104.csv:4:DE.3c"
@@ -10854,7 +11001,7 @@ rules {
     place: "CSV record 4, DE.3c"
   }
   section: "DE"
-  words: "(c) Maximum NDMY size (um2)"
+  words: "(c) Maximum NDMY size (um2). The deck also reports exactly 15000 um2, which the manual allows; see gf180-de3-equality."
   figure: "15000"
   unit: "um"
   coverage: full
@@ -10874,8 +11021,10 @@ rules {
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
   reading { confidence: high followed_up: true }
-  interpretation: "Flags every edge of an NDMY of 15000 um2 or more (stricter by the equality). Published row ID: DE.3; the entry key retains the earlier split-case label DE.3c. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "with_area(15000.um, nil) includes equality, and the fixture reports DE.3 at exactly 15000 um2. Published row ID: DE.3; the entry key retains the earlier split-case label DE.3c. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
+  upstream_bugs: "gf180-de3-equality"
+  fixtures: "gf180mcuD/deck_test.py::test_de3"
 }
 rules {
   key: "39_Dummy_layers_104.csv:5:DE.3d"
@@ -10941,6 +11090,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_de4"
 }
 rules {
   key: "11_DNWELL28.csv:3:DN.1"
@@ -12469,6 +12619,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant1_poly_perimeter_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:4:ANT.2"
@@ -12478,7 +12629,7 @@ rules {
     place: "CSV record 4"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal1 perimeter area to related gate oxide area"
+  words: "Maximum ratio of Metal1 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
   figure: "400"
   unit: "ratio"
   coverage: partial
@@ -12516,7 +12667,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant2_metal1_perimeter_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:5:ANT.3"
@@ -12526,7 +12679,7 @@ rules {
     place: "CSV record 5"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal2 perimeter area to related gate oxide area"
+  words: "Maximum ratio of Metal2 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
   figure: "400"
   unit: "ratio"
   coverage: partial
@@ -12564,7 +12717,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant3_metal2_perimeter_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:6:ANT.4"
@@ -12574,7 +12729,7 @@ rules {
     place: "CSV record 6"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal3 perimeter area to related gate oxide area"
+  words: "Maximum ratio of Metal3 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
   figure: "400"
   unit: "ratio"
   coverage: partial
@@ -12612,7 +12767,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant4_metal3_perimeter_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:7:ANT.5"
@@ -12622,7 +12779,7 @@ rules {
     place: "CSV record 7"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal4 perimeter area to related gate oxide area"
+  words: "Maximum ratio of Metal4 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
   figure: "400"
   unit: "ratio"
   coverage: partial
@@ -12660,7 +12817,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant5_metal4_perimeter_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:8:ANT.6"
@@ -12670,7 +12829,7 @@ rules {
     place: "CSV record 8"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal5 perimeter area to related gate oxide area"
+  words: "Maximum ratio of Metal5 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
   figure: "400"
   unit: "ratio"
   coverage: partial
@@ -12708,7 +12867,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant6_metal5_perimeter_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:9:ANT.7"
@@ -12793,6 +12954,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant8_contact_area_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:11:ANT.9"
@@ -12802,7 +12964,7 @@ rules {
     place: "CSV record 11"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via1 area to related gate oxide area"
+  words: "Maximum ratio of Via1 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
   figure: "20"
   unit: "ratio"
   coverage: partial
@@ -12840,7 +13002,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant9_via1_area_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:12:ANT.10"
@@ -12850,7 +13014,7 @@ rules {
     place: "CSV record 12"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via2 area to related gate oxide area"
+  words: "Maximum ratio of Via2 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
   figure: "20"
   unit: "ratio"
   coverage: partial
@@ -12888,7 +13052,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant10_via2_area_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:13:ANT.11"
@@ -12898,7 +13064,7 @@ rules {
     place: "CSV record 13"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via3 area to related gate oxide area"
+  words: "Maximum ratio of Via3 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
   figure: "20"
   unit: "ratio"
   coverage: partial
@@ -12936,7 +13102,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant11_via3_area_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:14:ANT.12"
@@ -12946,7 +13114,7 @@ rules {
     place: "CSV record 14"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via4 area to related gate oxide area"
+  words: "Maximum ratio of Via4 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
   figure: "20"
   unit: "ratio"
   coverage: partial
@@ -12984,7 +13152,9 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-antenna-well-credit"
+  upstream_bugs: "gf180-antenna-equality"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant12_via4_area_ratio"
 }
 rules {
   key: "27_ANTENNA1_66.csv:15:ANT.13"
@@ -23930,6 +24100,7 @@ rules {
   }
   upstream_bugs: "gf180-dummy-overlap"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_dcf11a_containment_gap"
 }
 rules {
   key: "51_Dummy_COMP_136.csv:26:DCF.11b"
@@ -24728,6 +24899,7 @@ rules {
   }
   upstream_bugs: "gf180-dummy-overlap"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_dpf14_containment_gap"
 }
 rules {
   key: "52_Dummy_Poly2_141.csv:22:DPF.15"
@@ -24758,6 +24930,7 @@ rules {
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-dummy-overlap"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_dpf14_containment_gap"
 }
 rules {
   key: "52_Dummy_Poly2_141.csv:23:DPF.16"
@@ -25145,6 +25318,7 @@ rules {
   }
   upstream_bugs: "gf180-dummy-overlap"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_dm3_containment_gap"
 }
 rules {
   key: "53_Dummy_Metal_145.csv:9:DM.4"
@@ -25371,6 +25545,7 @@ rules {
   }
   upstream_bugs: "gf180-dummy-overlap"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_dm8_containment_gap"
 }
 rules {
   key: "53_Dummy_Metal_145.csv:14:DM.9"
@@ -25870,6 +26045,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df14"
 }
 rules {
   key: "55_Latch-up_152.csv:11:LU.3"
@@ -25918,6 +26094,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df14"
 }
 rules {
   key: "55_Latch-up_152.csv:12:LU.3"
@@ -25966,6 +26143,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df14"
 }
 rules {
   key: "55_Latch-up_152.csv:13:LU.3"
@@ -26014,6 +26192,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df14"
 }
 rules {
   key: "55_Latch-up_152.csv:14:LU.4"
@@ -26061,6 +26240,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df13"
 }
 rules {
   key: "55_Latch-up_152.csv:15:LU.4"
@@ -26109,6 +26289,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df13"
 }
 rules {
   key: "55_Latch-up_152.csv:16:LU.4"
@@ -26157,6 +26338,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df13"
 }
 rules {
   key: "55_Latch-up_152.csv:17:LU.4"
@@ -26205,6 +26387,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_df13"
 }
 rules {
   key: "55_Latch-up_152.csv:19:LU.5"
