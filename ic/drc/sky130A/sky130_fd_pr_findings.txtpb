@@ -1,6 +1,26 @@
 gds_sha256: "fe26d65f81307e2a5de7f70d3140d7b6d4756957ed456c6ab11eb1c8c22b689f"
 top_cells: 266
 findings {
+  cell: "sky130_fd_pr__rf_npn_11v0_W1p00L1p00"
+  rule: "poly.12"
+  explanation: "The drawn poly ring overlaps tap outside nwell. The rule exempts a named gated NPN cell, s8rf_npn_1x1_2p0_HV, but this cell has a different name. No applicable exemption is published."
+  markers: "polygon: (2.125,2.125;2.125,4.535;1.86,4.535;1.86,5.205;2.125,5.205;2.125,7.625;7.625,7.625;7.625,2.125/2.56,2.56;7.19,2.56;7.19,7.185;2.56,7.185)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_pfet_20v0_withptap"
+  rule: "poly.12"
+  explanation: "Two drawn poly strips overlap tap in the HVI part of nwell, included by the rule's poly NOT (nwell NOT hvi) expression. Neither the named-cell nor UHVI exemption applies."
+  markers: "polygon: (-2.5,0;-2.5,30;-1.5,30;-1.5,0)"
+  markers: "polygon: (2.25,0;2.25,30;3.25,30;3.25,0)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_pfet_20v0_withptap"
+  rule: "licon.16"
+  explanation: "The two long tap strips have no drawn licon. They lie in HVI, not the rule's UHVI exemption. The PDK cell keeps them uncontacted."
+  markers: "polygon: (-2.5,0;-2.5,30;-1.5,30;-1.5,0)"
+  markers: "polygon: (2.25,0;2.25,30;3.25,30;3.25,0)"
+}
+findings {
   cell: "sky130_fd_pr__cap_vpp_11p5x11p7_l1m1m2m3m4_shieldpom5_x8"
   rule: "m4.5a"
   explanation: "Attached-feature corner gaps are below the manual figure, beyond the PDK halo check. Ordinary spacing passes. No exemption in this rule applies to these RF/VPP device cells."
@@ -112,4 +132,79 @@ findings {
   markers: "edge-pair: (2.7,7.85;2.7,8.056)/(2.51,7.85;2.51,7.644)"
   markers: "edge-pair: (3.28,8.056;3.28,7.85)/(3.47,7.644;3.47,7.85)"
   markers: "edge-pair: (4.23,7.85;4.23,8.064)/(4.05,7.85;4.05,7.636)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_nfet_01v8_hcM04W3p00L0p15"
+  rule: "x.1b"
+  explanation: "Four met2 pin vertices at y=0.112 or 0.237 um are off the 5 nm grid. The PDK checks met2 drawing but not its pin purpose."
+  markers: "edge-pair: (0.44,0.112;0.44,0.112)/(0.44,0.112;0.44,0.112)"
+  markers: "edge-pair: (0.44,0.237;0.44,0.237)/(0.44,0.237;0.44,0.237)"
+  markers: "edge-pair: (0.82,0.112;0.82,0.112)/(0.82,0.112;0.82,0.112)"
+  markers: "edge-pair: (0.82,0.237;0.82,0.237)/(0.82,0.237;0.82,0.237)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_nfet_01v8_mcM04W3p00L0p15"
+  rule: "x.1b"
+  explanation: "Four met2 pin vertices at y=1.597 or 1.722 um are off the 5 nm grid. The PDK checks met2 drawing but not its pin purpose."
+  markers: "edge-pair: (0.44,1.597;0.44,1.597)/(0.44,1.597;0.44,1.597)"
+  markers: "edge-pair: (0.44,1.722;0.44,1.722)/(0.44,1.722;0.44,1.722)"
+  markers: "edge-pair: (0.82,1.597;0.82,1.597)/(0.82,1.597;0.82,1.597)"
+  markers: "edge-pair: (0.82,1.722;0.82,1.722)/(0.82,1.722;0.82,1.722)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_pnp_05v5_W0p68L0p68"
+  rule: "x.1b"
+  explanation: "Text-purpose 83/44 polygons have thirteen off-grid vertices, including (1.001,2.785) um. The PDK has no grid check on this purpose."
+  markers: "edge-pair: (1.001,2.785;1.001,2.785)/(1.001,2.785;1.001,2.785)"
+  markers: "edge-pair: (1.951,1.959;1.951,1.959)/(1.951,1.959;1.951,1.959)"
+  markers: "edge-pair: (1.951,2.021;1.951,2.021)/(1.951,2.021;1.951,2.021)"
+  markers: "edge-pair: (1.959,1.951;1.959,1.951)/(1.959,1.951;1.959,1.951)"
+  markers: "edge-pair: (1.959,2.029;1.959,2.029)/(1.959,2.029;1.959,2.029)"
+  markers: "edge-pair: (1.982,1.99;1.982,1.99)/(1.982,1.99;1.982,1.99)"
+  markers: "edge-pair: (1.99,1.982;1.99,1.982)/(1.99,1.982;1.99,1.982)"
+  markers: "edge-pair: (1.99,1.998;1.99,1.998)/(1.99,1.998;1.99,1.998)"
+  markers: "edge-pair: (1.998,1.99;1.998,1.99)/(1.998,1.99;1.998,1.99)"
+  markers: "edge-pair: (2.021,1.951;2.021,1.951)/(2.021,1.951;2.021,1.951)"
+  markers: "edge-pair: (2.021,2.029;2.021,2.029)/(2.021,2.029;2.021,2.029)"
+  markers: "edge-pair: (2.029,1.959;2.029,1.959)/(2.029,1.959;2.029,1.959)"
+  markers: "edge-pair: (2.029,2.021;2.029,2.021)/(2.029,2.021;2.029,2.021)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_test_coil1"
+  rule: "x.1b"
+  explanation: "Text-purpose 83/44 polygons have eight off-grid vertices at 30.044 um coordinates. The PDK has no grid check on this purpose."
+  markers: "edge-pair: (-30.044,-72.52;-30.044,-72.52)/(-30.044,-72.52;-30.044,-72.52)"
+  markers: "edge-pair: (-30.044,72.52;-30.044,72.52)/(-30.044,72.52;-30.044,72.52)"
+  markers: "edge-pair: (-72.52,-30.044;-72.52,-30.044)/(-72.52,-30.044;-72.52,-30.044)"
+  markers: "edge-pair: (-72.52,30.044;-72.52,30.044)/(-72.52,30.044;-72.52,30.044)"
+  markers: "edge-pair: (30.044,-72.52;30.044,-72.52)/(30.044,-72.52;30.044,-72.52)"
+  markers: "edge-pair: (30.044,72.52;30.044,72.52)/(30.044,72.52;30.044,72.52)"
+  markers: "edge-pair: (72.52,-30.044;72.52,-30.044)/(72.52,-30.044;72.52,-30.044)"
+  markers: "edge-pair: (72.52,30.044;72.52,30.044)/(72.52,30.044;72.52,30.044)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_test_coil2"
+  rule: "x.1b"
+  explanation: "Text-purpose 83/44 polygons have eight off-grid vertices at 54.893 um coordinates. The PDK has no grid check on this purpose."
+  markers: "edge-pair: (-132.5,-54.893;-132.5,-54.893)/(-132.5,-54.893;-132.5,-54.893)"
+  markers: "edge-pair: (-132.5,54.893;-132.5,54.893)/(-132.5,54.893;-132.5,54.893)"
+  markers: "edge-pair: (-54.893,-132.5;-54.893,-132.5)/(-54.893,-132.5;-54.893,-132.5)"
+  markers: "edge-pair: (-54.893,132.5;-54.893,132.5)/(-54.893,132.5;-54.893,132.5)"
+  markers: "edge-pair: (132.5,-54.893;132.5,-54.893)/(132.5,-54.893;132.5,-54.893)"
+  markers: "edge-pair: (132.5,54.893;132.5,54.893)/(132.5,54.893;132.5,54.893)"
+  markers: "edge-pair: (54.893,-132.5;54.893,-132.5)/(54.893,-132.5;54.893,-132.5)"
+  markers: "edge-pair: (54.893,132.5;54.893,132.5)/(54.893,132.5;54.893,132.5)"
+}
+findings {
+  cell: "sky130_fd_pr__rf_test_coil3"
+  rule: "x.1b"
+  explanation: "Text-purpose 83/44 polygons have eight off-grid vertices at 75.624 um coordinates. The PDK has no grid check on this purpose."
+  markers: "edge-pair: (-182.54,-75.624;-182.54,-75.624)/(-182.54,-75.624;-182.54,-75.624)"
+  markers: "edge-pair: (-182.54,75.624;-182.54,75.624)/(-182.54,75.624;-182.54,75.624)"
+  markers: "edge-pair: (-75.624,-182.54;-75.624,-182.54)/(-75.624,-182.54;-75.624,-182.54)"
+  markers: "edge-pair: (-75.624,182.54;-75.624,182.54)/(-75.624,182.54;-75.624,182.54)"
+  markers: "edge-pair: (182.54,-75.624;182.54,-75.624)/(182.54,-75.624;182.54,-75.624)"
+  markers: "edge-pair: (182.54,75.624;182.54,75.624)/(182.54,75.624;182.54,75.624)"
+  markers: "edge-pair: (75.624,-182.54;75.624,-182.54)/(75.624,-182.54;75.624,-182.54)"
+  markers: "edge-pair: (75.624,182.54;75.624,182.54)/(75.624,182.54;75.624,182.54)"
 }

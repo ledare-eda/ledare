@@ -1,0 +1,62 @@
+# x.5: each pin purpose must lie within its matching drawing purpose
+# (p018-x_dotdash.csv). Magic imports pins as drawn shapes and therefore
+# cannot check the original GDS relationship; KLayout ignores pin data.
+[
+  [64, 20], [65, 20], [66, 20], [67, 20], [68, 20],
+  [69, 20], [70, 20], [71, 20], [72, 20], [76, 20]
+].each do |number, purpose|
+  input(number, 16).not(input(number, purpose)).output(
+    "x.5", "x.5, the package's coding: pin purpose lies outside its drawing")
+end
+
+# x.1b: KLayout's deck checks this grid on only the listed pairs. Loop
+# through the input's actual GDS pairs so unlisted purposes are included
+# too. The manual exempts the seal ring (areaid.sl). Keep the list of
+# PDK-covered pairs exact to avoid reporting a violation twice.
+pdk_grid_pairs = [
+  [64, 18], [64, 20], [64, 13], [19, 44], [124, 20],
+  [78, 44], [18, 20], [125, 44], [92, 44], [65, 20],
+  [65, 44], [80, 20], [66, 20], [86, 20], [95, 20],
+  [93, 44], [94, 20], [66, 44], [67, 20], [67, 44],
+  [82, 64], [68, 20], [68, 44], [69, 20], [69, 44],
+  [70, 20], [70, 44], [71, 20], [71, 44], [72, 20],
+  [61, 20], [76, 20], [76, 44], [75, 20], [125, 20],
+  [74, 21], [74, 22], [81, 125]
+]
+seal_ring = input(81, 1)
+# The named purpose also declares the category on an empty layout.
+polygons(81, 4).ongrid(0.005).not_interacting(seal_ring).output(
+  "x.1b", "x.1b, the package's coding: off-grid vertex on areaid.sc outside areaid.sl")
+layers.each do |info|
+  next if pdk_grid_pairs.include?([info.layer, info.datatype]) ||
+    [info.layer, info.datatype] == [81, 4]
+  polygons(info).ongrid(0.005).not_interacting(seal_ring).output(
+    "x.1b", "x.1b, the package's coding: off-grid vertex on #{info.layer}/#{info.datatype} outside areaid.sl")
+end
+
+# x.3/x.3a: the PDK's with_angle on polygons checks corners rather than
+# edge directions. Magic already checks the metals. These are the masks
+# for which the PDK corner check or no angle check misses a sloped edge.
+# Put nwell under the general x.3 name and other masks under its 45
+# degree x.3a figure; each offending edge gets one output.
+nwell.edges.without_angle(diagonal).not_interacting(nwell.with_angle(0..45).polygons(0.001)).output(
+  "x.3", "x.3, the package's coding: nwell edge is not at a multiple of 45 degrees")
+[[93, 44], [94, 20], [95, 20], [86, 20], [66, 13]].each do |number, purpose|
+  mask = input(number, purpose)
+  mask.edges.without_angle(diagonal).not_interacting(mask.with_angle(0..45).polygons(0.001)).output(
+    "x.3a", "x.3a, the package's coding: edge on #{number}/#{purpose} is not at a multiple of 45 degrees")
+end
+
+# poly.12: use the manual's exact expression, excluding its UHVI area
+# and the two named device cells. A rule-specific source filter removes
+# exempt child cells as well as an exempt top cell. Here hvi removes a
+# part of nwell from the permitted region.
+poly12_source = source($input, $topcell).select(
+  "-*s8fgvr_n_fg2", "-*s8rf_npn_1x1_2p0_HV")
+poly12_poly = poly12_source.input(66, 20)
+poly12_tap = poly12_source.input(65, 44)
+poly12_nwell = poly12_source.input(64, 20)
+poly12_hvi = poly12_source.input(75, 20)
+poly12_uhvi = poly12_source.input(74, 22)
+(poly12_poly.not(poly12_nwell.not(poly12_hvi)) & poly12_tap).not(poly12_uhvi).output(
+  "poly.12", "poly.12, the package's coding: poly outside nwell excluding hvi overlaps tap outside UHVI")

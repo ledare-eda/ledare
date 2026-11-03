@@ -28,3 +28,28 @@ covered_gaps = resistor_poly.space(0.210, euclidian).polygons(0.001) |
   precision_poly.separation(generic_poly, 0.400, euclidian).polygons(0.001)
 resistor_gaps.not_interacting(covered_gaps).output(
   "poly.9", "poly.9, the package's coding: poly resistor strip to another strip < 0.480 um (manual's words)")
+
+# rpm.1b: Magic checks the 0.350 um minimum but not the maximum.
+# Select the 0.350 um variant below the midpoint to the next 0.690 um
+# width; erosion by half its exact width leaves a maximum violation.
+high_res_body = (poly & poly_rs).interacting(rpm & psdm).with_bbox_min(nil, 0.520)
+high_res_body.sized(-0.175).output(
+  "rpm.1b", "rpm.1b, the package's coding: high poly resistor width exceeds 0.350 um")
+
+# rpm.1g: each LI terminal in a 0.350 um high resistor may contain only
+# one licon. Count cuts on each connected LI/poly terminal separately.
+high_res_poly = poly.interacting(high_res_body)
+high_res_terminal = high_res_poly & li
+high_res_terminal.interacting(licon, 2..).output(
+  "rpm.1g", "rpm.1g, the package's coding: high resistor LI terminal contains more than one licon")
+
+# rpm.3/4/5: identify the body from drawn resistor-purpose poly and the
+# other qualifier masks, so a missing or undersized mask remains visible.
+# These are exact drawn-mask enclosures, not Magic's generated RPM halo.
+body = poly & poly_rs
+body.interacting(rpm & psdm & npc).not_inside(rpm.sized(-0.200)).output(
+  "rpm.3", "rpm.3, the package's coding: drawn RPM encloses resistor by < 0.200 um")
+body.interacting(rpm & npc).not_inside(psdm.sized(-0.110)).output(
+  "rpm.4", "rpm.4, the package's coding: drawn PSDM encloses resistor by < 0.110 um")
+body.interacting(rpm & psdm).not_inside(npc.sized(-0.095)).output(
+  "rpm.5", "rpm.5, the package's coding: drawn NPC encloses resistor by < 0.095 um")

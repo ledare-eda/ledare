@@ -32,13 +32,20 @@ class OwnTest(unittest.TestCase):
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
         f.write(gds, cell, rotation, mirror, precision)
-        report = runner.check(
-            configuration("sky130A"),
-            gds,
-            "fixture",
-            self.directory / str(self.serial),
-            Resources.for_pdk("sky130A"),
-        )
+        try:
+            report = runner.check(
+                configuration("sky130A"),
+                gds,
+                "fixture",
+                self.directory / str(self.serial),
+                Resources.for_pdk("sky130A"),
+            )
+        except runner.ToolError as error:
+            logs = sorted((self.directory / str(self.serial)).rglob("*.log"))
+            self.fail(
+                f"{error}\n"
+                + "\n".join("\n".join(p.read_text().splitlines()[-40:]) for p in logs)
+            )
         failures = {
             d.configuration.id: {
                 r.name or r.description: len(r.violations)
@@ -110,6 +117,58 @@ class OwnTest(unittest.TestCase):
             self.check(f.slots(0.510), rotation=rotation)
         self.check(f.slots(0.350, ends=True))
 
+    def test_licon2b(self) -> None:
+        """Short ends use 350 nm, distinct from the other 510 nm pairs.
+
+        Both orientations, one grid step below and at the figure check
+        edge classification and the strict spacing boundary.
+        """
+        for rotation in (0, 90):
+            self.check(f.slots(0.345, ends=True), "licon.2b", rotation, True)
+            self.check(f.slots(0.350, ends=True), rotation=rotation)
+
+    def test_licon2d(self) -> None:
+        """A slot and square cut share a head at 505 or 510 nm.
+
+        Rotation checks both slot orientations without changing the
+        surrounding poly, implant, RPM and NPC context.
+        """
+        for rotation in (0, 90):
+            self.check(f.slot_square(0.505), "licon.2d", rotation, True)
+            self.check(f.slot_square(0.510), rotation=rotation)
+
+    def test_x1b(self) -> None:
+        """Uncovered marker and pin purposes keep their original vertices.
+
+        An off-grid drawing already belongs to the PDK; one and five
+        nanometres distinguish the own threshold after child rotation.
+        The seal-ring control fails if its exemption is removed.
+        """
+        for layer, purpose in ((81, 4), (68, 16)):
+            self.check(f.offgrid_purpose(layer, purpose, 0.001), "x.1b", 90)
+            self.check(f.offgrid_purpose(layer, purpose, 0.005))
+        self.check(f.offgrid_purpose(68, 20, 0.001), pdk_error=True)
+        self.check(f.offgrid_purpose(68, 16, 0.001, seal_ring=True))
+
+    def test_x3(self) -> None:
+        """Well edges at 73 degrees fail although its corners are legal.
+
+        A 45 degree control and rotated child distinguish edge direction
+        from the PDK's polygon corner check.
+        """
+        self.check(f.sloped_mask(64, 20, False), "x.3", 90, True)
+        self.check(f.sloped_mask(64, 20, True))
+
+    def test_x3a(self) -> None:
+        """Implant and resistor ID edges expose both corner-check gaps.
+
+        The 45 degree controls pass; rotation checks the other signs of
+        the slope, while all vertices stay on the grid.
+        """
+        for layer, purpose in ((93, 44), (66, 13)):
+            self.check(f.sloped_mask(layer, purpose, False), "x.3a", 90, True)
+            self.check(f.sloped_mask(layer, purpose, True))
+
     def test_npc5(self) -> None:
         """95/100 nm and end merges, including their 455/460 nm boundary.
 
@@ -168,6 +227,141 @@ class OwnTest(unittest.TestCase):
         for rotation in (0, 90):
             self.check(f.capacitor(40.005), "capm.6", rotation, True)
             self.check(f.capacitor(40), rotation=rotation)
+
+    def test_capm3(self) -> None:
+        """A disjoint plate escapes the PDK's interacting-plate check.
+
+        A complete plate must pass all decks; transforms make the
+        omission independent of the child orientation.
+        """
+        self.check(f.capacitor_without_bottom_plate(True), "capm.3", 90, True)
+        self.check(f.capacitor_without_bottom_plate(False))
+
+    def test_x10(self) -> None:
+        """Check a resistor identifier crossing a slot and a 5 nm gap.
+
+        The rest of the resistor remains the same, isolating the
+        identification-mask overlap from terminal geometry.
+        """
+        self.check(f.resistor_id_contact(True), "x.10", 90, True)
+        self.check(f.resistor_id_contact(False))
+
+    def test_x5(self) -> None:
+        """Pins crossing drawing edges by 5 nm fail on four conductor masks.
+
+        Enclosed pins meet the rule; metal, poly and local interconnect
+        check the shared layer and pin-purpose lookup with child transforms.
+        """
+        for kind in ("li", "poly", "m1", "m3"):
+            self.check(f.pin_enclosure(kind, True), "x.5", 90, True)
+            self.check(f.pin_enclosure(kind, False))
+
+    def test_licon1b(self) -> None:
+        """Check 185/190/195 nm widths, including a short resistor cut.
+
+        Both undersize and oversize cuts matter because this is an exact
+        width. The short cut proves context, rather than length, selects
+        slots; both dimension rules must report its two defects.
+        """
+        self.check(f.slot_size(width=0.185), "licon.1b", 90, True)
+        self.check(f.slot_size(width=0.195), "licon.1b")
+        self.check(f.slot_size(width=0.190))
+        self.check(f.slot_size(width=0.185, length=0.500), ("licon.1b", "licon.1c"))
+
+    def test_licon1c(self) -> None:
+        """Check 500/1995/2000/2005 nm lengths in both orientations.
+
+        The exact length needs both sides of its boundary; a transformed
+        child checks resistor recognition after rotation. The 500 nm
+        cut fails if slot selection uses a minimum-length threshold;
+        a square contact sharing the head must stay a square.
+        """
+        self.check(f.slot_size(length=1.995), "licon.1c", 90, True)
+        self.check(f.slot_size(length=2.005), "licon.1c")
+        self.check(f.slot_size(length=2.000))
+        self.check(f.slot_size(length=0.500), "licon.1c", 90, True)
+        self.check(f.slot_square(0.510))
+
+    def test_licon4(self) -> None:
+        """Wholly absent upper and lower conductors are Magic's gaps.
+
+        The contact and support geometry otherwise stays fixed; the
+        passing fixture exercises both halves of the required overlap.
+        """
+        for missing in ("li", "poly"):
+            self.check(f.licon_support(missing), "licon.4", 90, True)
+        self.check(f.licon_support())
+
+    def test_licon16(self) -> None:
+        """A tap and an abutting source each need a licon of their own.
+
+        Removing one contact at a time isolates both predicates; the
+        fully contacted control tests the abutting same-well topology.
+        Uncontacted UHVI tap and source test both exemption branches.
+        """
+        self.check(f.lone_tap(False), "licon.16", 90, True)
+        self.check(f.lone_tap(True))
+        self.check(f.contacted_source(True, False), "licon.16")
+        self.check(f.contacted_source(True, True))
+        self.check(f.lone_tap(False, uhvi=True))
+        self.check(f.contacted_source(True, False, uhvi=True))
+
+    def test_licon18(self) -> None:
+        """Absent NPC outside the core is missed, but core licon.6 owns it.
+
+        A fully covered contact passes, and the core case ensures the
+        own deck does not duplicate KLayout's report.
+        """
+        self.check(f.npc_poly_contact(None), "licon.18", 90, True)
+        self.check(f.npc_poly_contact(0.100))
+        self.check(f.npc_poly_contact(None, core=True), pdk_error=True)
+
+    def test_licon15(self) -> None:
+        """Check the 95/100 nm margin and the 45 nm core handoff.
+
+        Outside the core the figure stands alone. Inside it, 40 nm
+        belongs to KLayout and 50 nm remains the own deck's gap.
+        """
+        self.check(f.npc_poly_contact(0.095), "licon.15", 90, True)
+        self.check(f.npc_poly_contact(0.100))
+        self.check(f.npc_poly_contact(0.050, core=True), "licon.15")
+        self.check(f.npc_poly_contact(0.040, core=True), pdk_error=True)
+
+    def test_npc4(self) -> None:
+        """Check an NPC edge 85/90 nm from the drawn gate and overlap.
+
+        The diffusion/poly intersection isolates the gate from poly
+        wiring; a transformed child exercises the Euclidean edge test.
+        """
+        self.check(f.npc_gate(0.085), "npc.4", 90, True)
+        self.check(f.npc_gate(0.090))
+        self.check(f.npc_gate(-0.005), "npc.4")
+
+    def test_poly12(self) -> None:
+        """Test poly on an outside-well P+ tap and every exemption.
+
+        The tap keeps its implant and contact in both cases; the poly
+        moves from overlap to a legal distance in a transformed child.
+        Both named cells and UHVI still overlap, testing their filters.
+        """
+        self.check(f.poly_tap(True), "poly.12", 90, True)
+        self.check(f.poly_tap(False))
+        self.check(f.poly_tap(True, "s8fgvr_n_fg2"))
+        self.check(f.poly_tap(True, "s8rf_npn_1x1_2p0_HV"))
+        self.check(f.poly_tap(True, uhvi=True))
+
+    def test_poly12_named_child(self) -> None:
+        """Exclude each rotated named child, but retain the parent's hit.
+
+        One violation proves that neither the child nor its parent is
+        incorrectly included or excluded by the cell-name filter.
+        """
+        for name in ("s8fgvr_n_fg2", "s8rf_npn_1x1_2p0_HV"):
+            with self.subTest(name=name):
+                report = self.check(f.poly_tap_named_child(name), "poly.12")
+                own = next(d for d in report.decks if d.configuration.id == "own")
+                rule = next(r for r in own.rules if r.name == "poly.12")
+                self.assertEqual(len(rule.violations), 1)
 
     def huge_cases(self, metal: str, rule: str) -> None:
         reach = 0.28 if metal in ("m1", "m2") else 0.4
@@ -238,6 +432,130 @@ class OwnTest(unittest.TestCase):
 
         self.check(f.abutting_active())
 
+    def test_npsd5a(self) -> None:
+        """Each diffusion doping uses its drawn implant at 120/125 nm.
+
+        The opposite implant of a support tap is distant; rotations
+        check the four sides of the enclosure predicate.
+        """
+        for well in (False, True):
+            self.check(f.implant_margin("diff", well, 0.120), "n/psd.5a", 90)
+            self.check(f.implant_margin("diff", well, 0.125))
+
+    def test_npsd5b(self) -> None:
+        """Each tap doping uses its drawn implant at 120/125 nm.
+
+        Both wells and a transformed child distinguish tap from the
+        diffusion rule while contacts remain well inside the tap.
+        """
+        for well in (False, True):
+            self.check(f.implant_margin("tap", well, 0.120), "n/psd.5b", 90)
+            self.check(f.implant_margin("tap", well, 0.125))
+
+    def test_npsd9(self) -> None:
+        """Missing implants on P+ diffusion and either tap are detected.
+
+        Fully implanted controls pass, while the existing PDK owns
+        unimplanted N+ diffusion outside nwell. An unimplanted active
+        inside areaid.zr checks the rule's stated exemption.
+        """
+        for active, well in (("diff", True), ("tap", True)):
+            with self.subTest(active=active, well=well):
+                self.check(f.implant_margin(active, well, None), "n/psd.9", 90)
+                self.check(f.implant_margin(active, well, 0.125))
+        self.check(f.implant_margin("tap", False, None), pdk_error=True)
+        self.check(f.implant_margin("diff", False, None), pdk_error=True)
+        self.check(f.implant_margin("diff", True, None, zero_resistance=True))
+
+    def test_difftap4(self) -> None:
+        """A one-sided same-doped butt tests 285/290 nm, unlike Magic.
+
+        The P+ UHVI context excludes the unrelated N-well rule.
+        """
+        self.check(f.same_doped_butt(tap_width=0.285), "difftap.4", 90, True)
+        self.check(f.same_doped_butt(tap_width=0.290))
+
+    def test_difftap5(self) -> None:
+        """A sandwiched same-doped tap tests 395/400 nm, unlike Magic.
+
+        Two diffusions select this rule over the one-sided 290 nm rule.
+        """
+        self.check(f.same_doped_butt(tap_width=0.395, second=True), "difftap.5")
+        self.check(f.same_doped_butt(tap_width=0.400, second=True))
+
+    def test_difftap6(self) -> None:
+        """A same-doped 5 nm overhang fails; flush ends pass.
+
+        The PDK checks only the opposite-doped version. A 125 nm
+        overhang is also difftap.7 geometry, but reports only once.
+        """
+        for offset in (0.005, 0.125):
+            self.check(f.same_doped_butt(offset=offset), "difftap.6", 90, True)
+        self.check(f.same_doped_butt())
+
+    def test_npsd6_subsumed(self) -> None:
+        """An implant stopping 5 nm shy of a butt already fails Magic.
+
+        Both opposite-doped and UHVI same-doped examples are PDK errors;
+        no separate own-deck marker may duplicate them.
+        """
+        self.check(f.butt_implants(True), pdk_error=True)
+        self.check(f.same_doped_butt(short=True), pdk_error=True)
+
+    def test_npsd5a_uhvi(self) -> None:
+        """UHVI permits P+ diffusion outside nwell but still needs PSDM.
+
+        The 120/125 nm left margins isolate enclosure from the butt.
+        """
+        self.check(f.same_doped_butt(psdm_left_margin=0.120), "n/psd.5a")
+        self.check(f.same_doped_butt(psdm_left_margin=0.125))
+
+    def test_m23c(self) -> None:
+        """Check the strict 145 nm boundary on two qualifying nets.
+
+        A path to tap, areaid.sc, and loss of the A ratio each suppress
+        the rule; the model's lower-via reading is thus exercised.
+        """
+        for gap in (0.140, 0.145):
+            with self.subTest(gap=gap):
+                self.check(f.floating_m2_gap(gap), "m2.3c", 90, True)
+        self.check(f.floating_m2_gap(0.150))
+        self.check(f.floating_m2_gap(0.140, active_path="tap"))
+        self.check(f.floating_m2_gap(0.140, active_path="diff"))
+        self.check(f.floating_m2_gap(0.140, core=True))
+        self.check(f.floating_m2_gap(0.140, no_lower_via=True))
+        self.check(f.floating_m2_gap(0.140, small_b=True))
+
+    def test_polyx1_pdk_minima(self) -> None:
+        """Magic owns the low-Vt pFET model-bin minimum length."""
+        self.check(f.fet_model_bin(0.345), pdk_error=True)
+        self.check(f.fet_model_bin(0.350))
+
+    def test_polyx1_hv_minima(self) -> None:
+        """Magic owns the 5 V model-bin 495 nm minimum L failures."""
+        self.check(f.fet_model_bin(0.495, kind="nfet_hv"), pdk_error=True)
+        self.check(f.fet_model_bin(0.500, kind="nfet_hv"))
+        self.check(f.fet_model_bin(0.495, kind="pfet_hv"), pdk_error=True)
+        self.check(f.fet_model_bin(0.500, kind="pfet_hv"))
+
+    def test_polyx1_model_maxima(self) -> None:
+        """Max W/L at 100/100.005 um, both orientations and core.
+
+        Long taps keep latchup checks satisfied on the wide device;
+        this isolates the binned-model reading from PDK minima.
+        """
+        self.check(f.fet_model_bin(100.005, kind="nfet"), "poly.X.1", 90, True)
+        self.check(f.fet_model_bin(100.000, kind="nfet"))
+        self.check(
+            f.fet_model_bin(0.5, width=100.005, kind="nfet"), "poly.X.1", 90, True
+        )
+        self.check(f.fet_model_bin(0.5, width=100.000, kind="nfet"))
+        self.check(f.fet_model_bin(100.005, kind="nfet", core=True))
+        self.check(f.fet_model_bin(100.005, kind="nfet", pruned=True))
+        self.check(
+            f.fet_model_bin(100.005, kind="nfet", cell_name="scs8probe_decap_only")
+        )
+
     def test_npsd8(self) -> None:
         """Check both tap dopings, with the wrong implant inside the tap.
 
@@ -249,6 +567,44 @@ class OwnTest(unittest.TestCase):
         self.check(f.implant_overlap(True), pdk_error=True)
         self.check(f.diff_implant_overlap(), pdk_error=True)
         self.check(f.implant_overlap(True, overlap=False))
+
+    def test_npsd10a(self) -> None:
+        """NSDM area at 0.265 um2 and one 5 nm height below it.
+
+        A single drawn polygon isolates the area predicate from active
+        and implant-enclosure rules.
+        """
+        self.check(f.implant_area("nsdm", 0.525), "n/psd.10a", 90, True)
+        self.check(f.implant_area("nsdm", 0.530))
+
+    def test_npsd10b(self) -> None:
+        """PSDM area at 0.255 um2 and one 5 nm height below it.
+
+        The same geometry as NSDM exercises the separate mask and figure.
+        """
+        self.check(f.implant_area("psdm", 0.505), "n/psd.10b", 90, True)
+        self.check(f.implant_area("psdm", 0.510))
+
+    def test_npsd11(self) -> None:
+        """Check both implant masks with a 0.265 um2 hole boundary.
+
+        The surrounding polygon is wide and above its own minimum area,
+        so only the hole geometry can fail.
+        """
+        for kind in ("nsdm", "psdm"):
+            self.check(f.implant_hole(kind, 0.525), "n/psd.11", 90, True)
+            self.check(f.implant_hole(kind, 0.530))
+
+    def test_difftap8(self) -> None:
+        """A P+ diffusion entirely outside nwell escapes Magic's typing.
+
+        The enclosed control keeps the same diffusion and implant;
+        a transformed child checks the well context after placement.
+        The outside-well UHVI control exercises the published exemption.
+        """
+        self.check(f.p_diff_well(False), "difftap.8", 90, True)
+        self.check(f.p_diff_well(True))
+        self.check(f.p_diff_well(False, uhvi=True))
 
     def test_rpm6(self) -> None:
         """Check 195/200 nm, touching, overlap, 45 degrees and PDK coverage.
@@ -264,6 +620,52 @@ class OwnTest(unittest.TestCase):
         self.check(f.rpm_covered(), pdk_error=True)
         self.check(f.rpm(0), "rpm.6")
         self.check(f.rpm(-0.005), "rpm.6")
+
+    def test_rpm1b(self) -> None:
+        """The PDK owns the minimum; 355 nm exceeds the exact maximum.
+
+        A 350 nm strip meets both limits, and a 345 nm strip is left
+        exclusively to Magic's existing minimum rule.
+        """
+        self.check(f.precision_resistor(width=0.355), "rpm.1b", 90, True)
+        self.check(f.precision_resistor())
+        self.check(f.precision_resistor(width=0.345), pdk_error=True)
+
+    def test_rpm1g(self) -> None:
+        """Two contacts on one joined LI head fail; one per head passes.
+
+        The second cut is beyond licon.2d spacing, isolating terminal
+        counting from slot spacing and dimension rules.
+        """
+        self.check(f.precision_resistor(extra_contact=True), "rpm.1g", 90)
+        self.check(f.precision_resistor())
+
+    def test_rpm3(self) -> None:
+        """Drawn RPM at 195/200 nm checks the strict enclosure margin.
+
+        The body and other two masks remain valid, so the marker cannot
+        be attributed to a derived Magic resistor halo.
+        """
+        self.check(f.precision_resistor(rpm_margin=0.195), "rpm.3", 90)
+        self.check(f.precision_resistor(rpm_margin=0.200))
+
+    def test_rpm4(self) -> None:
+        """Drawn PSDM at 105/110 nm checks its independent body margin.
+
+        A transformed child tests both directions without changing RPM
+        or NPC, which remain at their own legal boundaries.
+        """
+        self.check(f.precision_resistor(psdm_margin=0.105), "rpm.4", 90)
+        self.check(f.precision_resistor(psdm_margin=0.110))
+
+    def test_rpm5(self) -> None:
+        """Drawn NPC at 90/95 nm checks its independent body margin.
+
+        Slot contacts and their enclosures stay valid in both cases;
+        only the body margin changes.
+        """
+        self.check(f.precision_resistor(npc_margin=0.090), "rpm.5", 90)
+        self.check(f.precision_resistor(npc_margin=0.095))
 
     def test_rpm6_two_sided(self) -> None:
         """Magic's active-side error must not hide the opposite NSDM pair.

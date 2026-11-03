@@ -13,3 +13,9 @@ end
 # capm is rectangular (capm.8); bbox ratio works in either orientation.
 capm.without_bbox_aspect_ratio(1.0..20.0).output(
   "capm.6", "capm.6, the package's coding: aspect ratio > 20; criteria page MiM_AR, not a published periphery figure (N/A)")
+
+# capm.3: the running KLayout deck checks enclosure where a top plate
+# interacts with met3. A plate with no met3 is absent from that check.
+# Leave partial overlaps to its capm.3 output.
+capm.not_interacting(m3).output(
+  "capm.3", "capm.3, the package's coding: top plate has no met3 beneath it")

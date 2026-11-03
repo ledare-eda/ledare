@@ -12,6 +12,63 @@ poly_contacts.separation(psdm, 0.110, euclidian).not_interacting(covered_contact
 (poly_contacts & psdm).not_interacting(covered_contact_places).output(
   "licon.9", "licon.9, the package's coding: poly licon outside RPM under PSDM")
 
+# x.10: licon must not touch the resistor identification purpose on
+# either diffusion or poly (p018-x_dotdash.csv). Neither running deck
+# checks the drawn identification masks.
+(licon & (poly_rs | input(65, 13))).output(
+  "x.10", "x.10, the package's coding: licon overlaps resistor identification")
+
+# licon.4: Magic drops a cut entirely without one of its two required
+# conductors. Partly covered cuts already fail its licon.1 width check.
+(licon.not_interacting(li) | licon.not_interacting(active | poly)).output(
+  "licon.4", "licon.4, the package's coding: licon lacks li or poly/diff/tap")
+
+# licon.16: Magic's tap-with-licon seed includes every tap, so its
+# missing-contact check can never fire. Source diffusion is a diff
+# piece outside poly abutting a tap in the same well. UHVI is exempt.
+uhvi_contacts = input(74, 22)
+source_p = diff.not(poly).not(nwell).interacting(tap.not(nwell))
+source_n = (diff.not(poly) & nwell).interacting(tap & nwell)
+(tap.not_interacting(licon).not_inside(uhvi_contacts) |
+ (source_p | source_n).not_interacting(licon).not_inside(uhvi_contacts)).output(
+  "licon.16", "licon.16, the package's coding: tap or source diffusion has no licon outside UHVI")
+
+# licon.15/18: KLayout's licon.6 checks NPC to poly licon only in the
+# areaid.ce core, and there at 0.045 um. Outside it, no deck checks
+# even the existence of NPC. Reserve partial or absent NPC for
+# licon.18; licon.15 measures a fully covered contact's 0.100 um margin.
+# In the core, the PDK's 0.045 um check owns every case below that
+# margin; the own deck fills only the 0.045-to-0.100 interval.
+core = input(81, 2)
+poly_licons = licon.interacting(poly).not_interacting(active)
+outer_poly_licons = poly_licons.not_interacting(core)
+outer_poly_licons.not_inside(npc).output(
+  "licon.18", "licon.18, the package's coding: NPC does not cover poly licon outside areaid.ce")
+(outer_poly_licons.inside(npc).not_inside(npc.sized(-0.100)) |
+ (poly_licons & core).inside(npc.sized(-0.045)).not_inside(npc.sized(-0.100))).output(
+  "licon.15", "licon.15, the package's coding: NPC enclosure of poly licon < 0.100 um, excluding core cases caught by licon.6")
+
+# npc.4: the gate is the overlap of drawn poly and diffusion. The
+# running decks do not compare drawn NPC with that gate.
+gate = poly & diff
+npc.separation(gate, 0.090, euclidian).output(
+  "npc.4", "npc.4, the package's coding: NPC to gate < 0.090 um")
+(npc & gate).output(
+  "npc.4", "npc.4, the package's coding: NPC overlaps a gate or is closer than 0.090 um")
+
+# licon.1b/c: the slot dimensions are exact, not minimum-only. The
+# running decks treat a resistor head as one contact and never inspect
+# its drawn licon. A slot is identified by its precision-resistor
+# context, including when its drawn length is far below 2.000 um.
+# The exact 0.170 um square contact may share the head with a slot.
+precision_poly = poly.interacting(poly_rs) & psdm & (rpm | urpm)
+square_licons = licon.rectangles.with_bbox_min(0.170).with_bbox_max(0.170)
+slot_candidates = licon.rectangles.interacting(precision_poly).not(square_licons)
+slot_candidates.without_bbox_min(0.190).output(
+  "licon.1b", "licon.1b, the package's coding: resistor slot width is not 0.190 um")
+slot_candidates.without_bbox_max(2.000).output(
+  "licon.1c", "licon.1c, the package's coding: resistor slot length is not 2.000 um")
+
 # licon.2c: "Min spacing between two slotted_licon (except for rule
 # licon.2b)", 0.510 um (p034-licon_dotdash.csv). Slots have the fixed
 # 0.190 by 2.000 um dimensions of licon.1b/c. Short-to-short parallel
@@ -19,6 +76,11 @@ poly_contacts.separation(psdm, 0.110, euclidian).not_interacting(covered_contact
 slots = licon.rectangles.with_bbox_min(0.190).with_bbox_max(2.000)
 slot_short = slots.edges.with_length(0.190)
 slot_long = slots.edges.with_length(2.000)
+slot_short.space(0.350, euclidian).output(
+  "licon.2b", "licon.2b, the package's coding: short ends of two slots < 0.350 um")
 (slot_long.space(0.510, euclidian) +
  slot_long.separation(slot_short, 0.510, euclidian)).output(
   "licon.2c", "licon.2c, the package's coding: slotted licons < 0.510 um except short-to-short edges")
+
+slots.separation(square_licons, 0.510, euclidian).output(
+  "licon.2d", "licon.2d, the package's coding: slot to square licon < 0.510 um")

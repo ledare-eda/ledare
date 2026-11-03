@@ -1,0 +1,50 @@
+# poly.X.1: package reading of the pinned sky130_fd_pr TT model bins,
+# not of the unpublished MRGA size list. For the seven base model
+# classes below, every bin is a Cartesian L/W interval and their
+# union is a continuous rectangle. The ranges are in drawn um here;
+# this geometric reading is limited to rectangular gates.
+#
+# Magic already checks L >= 0.150 um and W >= 0.420 um outside core.
+# The own deck checks only the additional model-bin bounds: L <= 100
+# um and W <= 100 um for these classes. Magic checks the low-Vt
+# pFET's 0.350 um minimum as poly.1b and the 5 V models' 0.500 um
+# minimum as poly.13. Core, pruned transistors, named
+# decap cells, and devices with other HV/ESD identification are left
+# to their published exemptions or to other model-specific rules.
+fet_source = source($input, $topcell).select("-scs8*decap*")
+fet_poly = fet_source.input(66, 20)
+fet_diff = fet_source.input(65, 20)
+fet_nwell = fet_source.input(64, 20)
+fet_hvi = fet_source.input(75, 20)
+fet_lvtn = fet_source.input(125, 44)
+fet_hvtp = fet_source.input(78, 44)
+fet_prune = fet_source.input(84, 44)
+fet_other = fet_source.input(81, 19) | fet_source.input(81, 57) |
+  fet_source.input(74, 21) | fet_source.input(74, 22) |
+  fet_source.input(125, 20)
+fet_gate = (fet_poly & fet_diff).rectangles.not_interacting(fet_prune | fet_other).not_inside(input(81, 4))
+fet_n = fet_gate.not_interacting(fet_nwell)
+fet_p = fet_gate.inside(fet_nwell)
+
+def model_bin_extremes(gates, poly_layer, diff_layer)
+  # Gate edges inherited from poly run along W; edges inherited from
+  # diffusion run along L. This works in either Manhattan orientation.
+  w_edges = gates.edges & poly_layer.edges
+  l_edges = gates.edges & diff_layer.edges
+  w_edges.with_length(100.001, nil) +
+    l_edges.with_length(100.001, nil)
+end
+
+# Model-bin rectangles (Lmin, Wmin): nfet_01v8 .15/.36,
+# nfet_01v8_lvt .15/.42, pfet_01v8 .15/.42,
+# pfet_01v8_hvt .15/.36, pfet_01v8_lvt .35/.42,
+# nfet_g5v0d10v5 and pfet_g5v0d10v5 .50/.42.
+fet_errors = model_bin_extremes(fet_n.not_interacting(fet_hvi | fet_lvtn), fet_poly, fet_diff) +
+  model_bin_extremes(fet_n.interacting(fet_lvtn).not_interacting(fet_hvi), fet_poly, fet_diff) +
+  model_bin_extremes(fet_p.not_interacting(fet_hvi | fet_lvtn | fet_hvtp), fet_poly, fet_diff) +
+  model_bin_extremes(fet_p.interacting(fet_hvtp).not_interacting(fet_hvi | fet_lvtn), fet_poly, fet_diff) +
+  model_bin_extremes(fet_p.interacting(fet_lvtn).not_interacting(fet_hvi | fet_hvtp), fet_poly, fet_diff) +
+  model_bin_extremes(fet_n.inside(fet_hvi).not_interacting(fet_lvtn), fet_poly, fet_diff) +
+  model_bin_extremes(fet_p.inside(fet_hvi).not_interacting(fet_lvtn | fet_hvtp), fet_poly, fet_diff)
+fet_errors.output(
+  "poly.X.1", "poly.X.1, the package's reading of pinned TT model-bin ranges: rectangular FET drawn W or L exceeds 100 um; not the unpublished MRGA list")
