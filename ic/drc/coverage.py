@@ -95,7 +95,7 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
             )
     if rule.needs.layers:
         out += _paragraph(
-            "Layers involved: "
+            "All required layers: "
             + ", ".join(
                 f"{layer.name} ({layer.layer}/{layer.datatype})"
                 for layer in rule.needs.layers
@@ -103,11 +103,32 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
             + "."
         )
     if rule.needs.areas:
-        out += _paragraph("Areas involved: " + ", ".join(rule.needs.areas) + ".")
+        out += _paragraph("All required areas: " + ", ".join(rule.needs.areas) + ".")
     if rule.needs.device_classes:
         out += _paragraph(
-            "Device classes involved: " + ", ".join(rule.needs.device_classes) + "."
+            "All required device classes: " + ", ".join(rule.needs.device_classes) + "."
         )
+    if len(rule.needs.any_of) > 1:
+        out += _paragraph(
+            "All of these groups must hold, each with at least one option:"
+        )
+    for index, group in enumerate(rule.needs.any_of, start=1):
+        options = [
+            *(
+                f"{layer.name} ({layer.layer}/{layer.datatype})"
+                for layer in group.layers
+            ),
+            *group.areas,
+            *group.device_classes,
+        ]
+        heading = (
+            f"Group {index}, at least one of: "
+            if len(rule.needs.any_of) > 1
+            else "At least one of: "
+        )
+        out += _paragraph(heading + ", ".join(options) + ".")
+    if rule.exemptions:
+        out += _paragraph("Exemption contexts: " + ", ".join(rule.exemptions) + ".")
     if rule.needs.scope:
         out += _paragraph("Scope: " + rule.needs.scope)
     if rule.needs.none_required_because:
@@ -149,8 +170,8 @@ def render(data: pb.RuleLedger) -> str:
         "separately. Followed up "
         "distinguishes readings investigated further; scopes left unconfirmed "
         "during review await follow-up. It is not fixture evidence. "
-        "Feature inventories describe "
-        "scope, not a Boolean test of applicability. Users answer exceptions "
+        "Needs list features that must all be present and groups from which "
+        "at least one feature must be present; exemption contexts are separate. Users answer exceptions "
         "by rule in their own data and decide their own completeness."
     )
     out += _paragraph(
