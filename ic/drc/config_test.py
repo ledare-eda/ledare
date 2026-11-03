@@ -41,7 +41,9 @@ class ConfigurationTest(unittest.TestCase):
 
     def test_gf180(self) -> None:
         config = configuration("gf180mcuD")
-        (deck,) = config.decks
+        self.assertEqual([d.id for d in config.decks], ["klayout_drc", "own"])
+        deck, own = config.decks
+        self.assertEqual(own.klayout_drc.package_deck, "gf180mcuD/own.drc")
         self.assertEqual(
             deck.klayout_drc.deck, "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
         )

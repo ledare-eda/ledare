@@ -597,7 +597,8 @@ bugs {
   rule_text: "Maximum distance of N-well tap from PCOMP in N-well: 20 um (LV), 15 um (MV)."
   finding: "Octagonal growth is about 8 percent loose off-axis: an LV PCOMP up to 21.65 um away passes."
   code_location: "df13 preparation: sized with octagon approximation"
-  confidence: interpretation
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_df13"
   status: not_reported
   deck_outputs: "DF.13_LV"
   deck_outputs: "DF.13_MV"
@@ -615,6 +616,7 @@ bugs {
   finding: "The 0.43 um well-edge case is selected from NCOMP edges, rather than Nplus edges as the manual requires. This affects both the LVPWELL cases NP.5c.I/II and Nwell cases NP.5d.I/II. A closer implant can receive the looser 0.02 um case."
   code_location: "nplus.rb:157-198"
   confidence: interpretation
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_implant_well_cases"
   status: not_reported
   deck_outputs: "NP.5ci"
   deck_outputs: "NP.5cii"
@@ -634,6 +636,7 @@ bugs {
   finding: "The 0.43 um case is selected from PCOMP edges instead of the Pplus edges specified by the manual, both for LVPWELL and external Nwell cases."
   code_location: "pplus.rb:155-195"
   confidence: interpretation
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_implant_well_cases"
   status: not_reported
   deck_outputs: "PP.5ci"
   deck_outputs: "PP.5cii"
@@ -666,9 +669,10 @@ bugs {
   }
   rule: "MT.2b"
   rule_text: "Space to wide MetalTop (length and width greater than 10 um)."
-  finding: "The wide selector requires every edge to be at least 10.005 um. A large plate with a stub instead receives the ordinary 0.46 um spacing in variant D."
+  finding: "The wide selector requires every edge to be at least 10.005 um. A large plate with a stub instead receives the ordinary 0.46 um spacing in variant D. Two such plates at 0.595 um are also omitted by GF, as the fixture shows."
   code_location: "mt2b wide-metal selection"
-  confidence: interpretation
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_mt2b"
   status: not_reported
   deck_outputs: "MT.2b"
 }
@@ -1104,6 +1108,7 @@ bugs {
   finding: "No check implements the required intervening dummy-COMP/substrate-tie row beside a large RES_MK, NDMY or IND_MK region. DCF.8b and DCF.11b are explicitly marked For DRC in the manual."
   code_location: "dummy_comp.rb:entire enabled deck, between DCF.8a/11a/12 declarations"
   confidence: confirmed_by_source
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_dcf_rows"
   status: not_reported
 }
 bugs {
@@ -1725,5 +1730,251 @@ bugs {
   finding: "The extraction style declares a poly antenna ratio of 50, but poly and transistor gates occupy the active plane. The checker starts above the transistor plane, so no poly-plane ratio is evaluated or reported. The published Poly perimeter-area requirement is not implemented."
   code_location: "5077: antenna poly; checker plane order above active"
   confidence: confirmed_by_source
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-df6"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  rule: "DF.6"
+  rule_text: "Minimum COMP extension beyond gate and source/drain overhang."
+  finding: "Gate at a COMP end is absent from the PDK edge enclosure."
+  code_location: "comp.rb:401-435, enclosing input"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_df6"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-df11"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  rule: "DF.11"
+  rule_text: "Minimum length of a butting COMP edge: 0.3 um."
+  finding: "The PDK measures whole-COMP width rather than the short butt edge."
+  code_location: "comp.rb:539, whole COMP width"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_df11"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-pl6"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+  }
+  rule: "PL.6"
+  rule_text: "90 degree Poly2 bends on COMP are not allowed."
+  finding: "The PDK requires a 0.1 um corner square wholly inside COMP."
+  code_location: "poly2.rb:138-142, corner square"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_pl6"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-butt-spaces"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
+    sha256: "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb"
+    sha256: "0cb0ea019125c68bf514c1c3a2c79ff87c87e8d740b695066bad6955e4444f7c"
+  }
+  rule: "NP.3a/c; PP.3a/c"
+  rule_text: "Implant to other opposite active space: 0.08 or 0.16 um."
+  finding: "Implants on butted active are removed before other-active spacing."
+  code_location: "nplus.rb:56-99; pplus.rb:55-97"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_butted_implant_spaces"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-sb5a"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+    sha256: "b2bb0b46c9188fae59a44c7cda468db8f16b16b1b77cad309d429241ea5c2d36"
+  }
+  rule: "SB.5a"
+  rule_text: "SAB to unrelated field Poly2 space: 0.3 um."
+  finding: "SAB-covered unrelated field Poly2 is excluded from spacing."
+  code_location: "sab.rb:62-66, excluded Poly2 input"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_sb5a"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-sb9-underhang"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+    sha256: "b2bb0b46c9188fae59a44c7cda468db8f16b16b1b77cad309d429241ea5c2d36"
+  }
+  rule: "SB.9"
+  rule_text: "SAB extension beyond unsalicided Poly2: 0.22 um."
+  finding: "An enclosure check misses a negative SAB width extension."
+  code_location: "sab.rb:94-97, enclosure input"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_sb9"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-co2b"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb"
+    sha256: "1b2a96860b3e88e6767ac91c940b66e66a64f9dfbf36a2f3dec351feea02d344"
+  }
+  rule: "CO.2b"
+  rule_text: "Contact space in a 4 by 4 array: 0.28 um."
+  finding: "The array selector skips a 4-by-4 core with a narrow row."
+  code_location: "contact.rb:36-55, array selector"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_co2b"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-vn2b"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/via.rb"
+    sha256: "d48ead7abee03dec2bf9eb0abbf343c407dc4f1fc2e71b30878d38639ecaf5bf"
+  }
+  rule: "Vn.2b"
+  rule_text: "Via space in a 4 by 4 array: 0.36 um."
+  finding: "Projected spacing misses diagonal neighbours of via arrays."
+  code_location: "via.rb:35-49, projected spacing"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_via2b"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-pres"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb"
+    sha256: "4a2d2806dad4e876f3629283caba67be8c3f00af10b2db36c6329dfb9bf37ff8"
+  }
+  rule: "PRES.4/6/9a"
+  rule_text: "Resistor Poly2 space, SAB overlap, and RES_MK coverage."
+  finding: "Covered other Poly2, SAB underhang, and absent RES_MK are omitted."
+  code_location: "pres.rb:54-98, body selectors"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_precision_resistor_gaps"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-hres"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb"
+    sha256: "eaed4ddef8806d65425512a409a2f7dcdcbe2325a10e797a3cadcecdf9fedd4e"
+  }
+  rule: "HRES.5/9/12a"
+  rule_text: "Resistor Poly2 space, SAB overlap, and RES_MK coverage."
+  finding: "Covered or overlapping other Poly2, double underhang, and absent RES_MK are omitted."
+  code_location: "hres.rb:64-153, body selectors"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_high_resistor_gaps"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-mimtm10"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb"
+    sha256: "79ac589f69f3a983e253e6c6e15df52180b2b9bf1d760aeb033312c45f1b1dc4"
+  }
+  rule: "MIMTM.10a/b"
+  rule_text: "Only the higher Via may touch a MIM bottom plate."
+  finding: "Via3 on the MIM bottom plate outside FuseTop is missed."
+  code_location: "mim_b.rb:119-123, clipped Via3"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_mimtm10"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-pl3b"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
+    sha256: "f8d3a31e4f63a919bb092fe43fd5898f290af0c13bf9d629c5aa3c373bf163cb"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+  }
+  rule: "PL.3b"
+  rule_text: "Gate space on COMP for low active sheet resistivity."
+  finding: "The low-active-resistance gate-space guideline has no output."
+  code_location: "poly2.rb: PL.3a; PL.3b absent"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_pl3b"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-shapes"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
+    sha256: "f8d3a31e4f63a919bb092fe43fd5898f290af0c13bf9d629c5aa3c373bf163cb"
+  }
+  rule: "SH.3/4/7/8/9"
+  rule_text: "Chapter 5 shape guidelines for COMP, Poly2, and contacts."
+  finding: "The selected shape guidelines have no PDK outputs."
+  code_location: "no registered SH.3/4/7/8/9 output"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_shape_figures"
+  status: not_reported
+}
+
+bugs {
+  id: "gf180-gap-sh6"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
+    sha256: "f8d3a31e4f63a919bb092fe43fd5898f290af0c13bf9d629c5aa3c373bf163cb"
+  }
+  rule: "SH.6"
+  rule_text: "Avoid a narrow COMP U mouth; below 1 um is discouraged."
+  finding: "The shape guideline has no PDK output."
+  code_location: "no registered SH.6 output"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_sh6"
   status: not_reported
 }

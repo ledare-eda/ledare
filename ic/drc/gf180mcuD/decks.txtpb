@@ -7,3 +7,7 @@ decks {
     variables { name: "decks" value: "all,-density" }
   }
 }
+decks {
+  id: "own"
+  klayout_drc { package_deck: "gf180mcuD/own.drc" }
+}

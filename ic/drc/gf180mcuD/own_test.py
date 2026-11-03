@@ -1,0 +1,309 @@
+"""Per-rule fixtures for the GF180MCU gap deck."""
+
+from __future__ import annotations
+
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+import gdstk
+
+from ic.drc import report_pb2, runner
+from ic.drc.gf180mcuD import fixtures as f
+from ic.drc.resources import Resources, configuration
+
+
+class OwnTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.serial = 0
+
+    def check(
+        self,
+        cell: gdstk.Cell,
+        rule: str = "",
+        rotation: int = 0,
+        mirror: bool = False,
+        pdk_error: bool = False,
+    ) -> report_pb2.Report:
+        self.serial += 1
+        gds = self.directory / f"{self.serial}.gds"
+        f.write(gds, cell, rotation, mirror)
+        report = runner.check(
+            configuration("gf180mcuD"),
+            gds,
+            "fixture",
+            self.directory / str(self.serial),
+            Resources.for_pdk("gf180mcuD"),
+        )
+        failures = {
+            deck.configuration.id: {
+                item.name or item.description for item in deck.rules if item.violations
+            }
+            for deck in report.decks
+        }
+        own = failures.pop("own")
+        self.assertEqual(own, {rule} if rule else set(), str(failures))
+        if pdk_error:
+            self.assertTrue(any(failures.values()), str(failures))
+        else:
+            self.assertFalse(any(failures.values()), str(failures))
+        return report
+
+    def test_mt2b(self) -> None:
+        """Stubbed plate pairs and a plain plate isolate the omitted case.
+
+        The one-grid-step 595/600 nm boundary, rotations and a transformed
+        child exercise the merged outline and Euclidean space operation.
+        """
+        for rotation in (0, 90):
+            self.check(f.wide_top(0.595), "MT.2b", rotation, True)
+            self.check(f.wide_top(0.600), rotation=rotation)
+            self.check(f.wide_top(0.595, both_stubs=True), "MT.2b", rotation)
+            self.check(f.wide_top(0.600, both_stubs=True), rotation=rotation)
+        self.check(f.wide_top(0.595, stub=False), pdk_error=True)
+
+    def test_co2b(self) -> None:
+        """A 4x4 block plus a narrow row tests the PDK's cluster skip.
+
+        The 275/280 nm boundary and a plain 4x4 block isolate this gap
+        from CO.2a and from the PDK's already checked array geometry.
+        """
+        self.check(f.contact_array(0.275), "CO.2b", 90, True)
+        self.check(f.contact_array(0.280))
+        self.check(f.contact_array(0.275, tail=False), pdk_error=True)
+
+    def test_df13(self) -> None:
+        """Exact 16-12-20 geometry isolates the octagon's loose reach.
+
+        Two off-axis LV directions and one MV direction are compared
+        with an independent Euclidean calculation at and one grid
+        step beyond the reach. Rotation, a transformed child and an
+        axis pair exercise the candidate selector too.
+        """
+        for dx, dy, limit in ((16, 12, 20), (5, 19.360, 20), (12, 9, 15)):
+            self.assertLessEqual(math.hypot(dx, dy), limit)
+            self.assertGreater(math.hypot(dx, dy + 0.005), limit)
+        for rotation in (0, 90):
+            self.check(f.tap_reach(16, 13.005), "DF.13_LV", rotation, True)
+            self.check(f.tap_reach(16, 13), rotation=rotation)
+            self.check(f.tap_reach(12, 10.005, True), "DF.13_MV", rotation, True)
+            self.check(f.tap_reach(12, 10, True), rotation=rotation)
+        self.check(f.tap_reach(20, 0))
+        self.check(f.tap_reach(21, 0), pdk_error=True)
+        self.check(f.tap_reach(5, 20.365), "DF.13_LV")
+        self.check(f.tap_reach(5, 20.360))
+
+    def test_via2b(self) -> None:
+        """A diagonal neighbour checks the PDK projection blind spot.
+
+        The 250/255 nm component gaps have a 357.1 nm diagonal, which
+        detects a one-grid-step shift of the 360 nm rule threshold.
+        A 265 nm pair and plain arrays distinguish covered geometry.
+        """
+        self.assertGreater(math.hypot(0.250, 0.255), 0.355)
+        self.assertLess(math.hypot(0.250, 0.255), 0.360)
+        for level in range(1, 5):
+            self.check(
+                f.via_array(0.250, level=level, diagonal_gap_y=0.255),
+                f"V{level}.2b",
+                90,
+                True,
+            )
+            self.check(f.via_array(0.265, level=level))
+            self.check(f.via_array(0.250, tail=False, level=level))
+            self.check(
+                f.via_array(0.250, tail=False, level=level, array_space=0.355),
+                pdk_error=True,
+            )
+
+    def test_pl3b(self) -> None:
+        """Two gates on one COMP exercise both voltage guideline limits.
+
+        The PDK's PL.3a covers the smaller 240 nm gap. One grid step
+        below each guideline and its exact boundary distinguish this
+        rule from field Poly2 or gates on separate COMP polygons.
+        """
+        self.check(f.gate_pair(0.255), "PL.3b_LV", 90, True)
+        self.check(f.gate_pair(0.260))
+        self.check(f.gate_pair(0.230), pdk_error=True)
+        self.check(f.gate_pair(0.395, True), "PL.3b_MV")
+        self.check(f.gate_pair(0.400, True))
+
+    def test_df6(self) -> None:
+        """Poly2 covering a COMP end bypasses the PDK edge enclosure.
+
+        Ordinary 3.3 V and 5 V classes, a rotation and a transformed
+        child exercise the end selector. A 235/240 nm end pair proves
+        that the PDK's ordinary short overhang is not repeated.
+        """
+        self.check(f.gate_cover(), "DF.6_LV", 90, True)
+        self.check(f.gate_cover(True), "DF.6_MV")
+        self.check(f.gate_end(0.235), pdk_error=True)
+        self.check(f.gate_end(0.240))
+
+    def test_mimtm10(self) -> None:
+        """Only Via3 on the bottom plate beyond FuseTop is omitted.
+
+        A full-size FuseTop and CAP_MK keep other MIM rules quiet;
+        the moved Via3 tests the PDK's own in-top case separately.
+        """
+        self.check(f.mim_bottom_via(), "MIMTM.10", 90, True)
+        self.check(f.mim_bottom_via(False), pdk_error=True)
+
+    def test_sh6(self) -> None:
+        """A U and a boundary jog separate the figure from nearby shapes.
+
+        The 995/1000 nm mouth pair is above the PDK's ordinary COMP
+        notch spacing. Rotation and a child transform check orientation;
+        a short step must not become a U solely by proximity.
+        """
+        self.check(f.comp_u(0.995), "SH.6", 90, True)
+        self.check(f.gmcell_cover(f.comp_u(0.995)))
+        self.check(f.comp_u(1.000))
+        self.check(f.comp_step())
+
+    def test_sb9(self) -> None:
+        """Large Poly2 protrusion is missing from both PDK enclosures.
+
+        The 300 nm protrusion exceeds SB.10's 220 nm distance. A
+        215 nm positive extension stays with the PDK's SB.9, while a
+        coincident edge belongs to its SB.10.
+        """
+        self.check(f.salicide_edge(-0.300), "SB.9", 90, True)
+        self.check(f.salicide_edge(0.220))
+        self.check(f.salicide_edge(0.215), pdk_error=True)
+        self.check(f.salicide_edge(0), pdk_error=True)
+
+    def test_sb5a(self) -> None:
+        """A legal Poly2 head is related to its own distant SAB only.
+
+        The near SAB has 295/300 nm clearance to that head while the
+        two SABs remain farther apart than SB.2. Rotation checks the
+        field-Poly2 selector without making SB.9 report a head.
+        """
+        self.check(f.sab_to_related_poly(0.295), "SB.5a", 90, True)
+        self.check(f.sab_to_related_poly(0.300))
+
+    def test_dcf_rows(self) -> None:
+        """The strict 80 um trigger and one intervening row define G26.
+
+        Both exclusion layers, a boundary marker, and a rotated child
+        cover the selector, nearest-channel search, and row exemption.
+        """
+        for marker, rule in (("res_mk", "DCF.8b"), ("ndmy", "DCF.11b")):
+            self.check(f.dummy_row(marker, 80.005), rule, 90, True)
+            self.check(f.dummy_row(marker, 80.000))
+            self.check(f.dummy_row(marker, 80.005, True))
+
+    def test_shape_figures(self) -> None:
+        """The five qualitative figures use their distinguishing geometry.
+
+        Their meeting controls remove the shoulder, taper, loop,
+        appendix or kink. Gmcell covers each prohibited pattern, and
+        the SH.8 main-strip contact tests the appendix boundary.
+        """
+        for rule in ("SH.3", "SH.4", "SH.7", "SH.8", "SH.9"):
+            self.check(f.shape_guideline(rule), rule)
+            self.check(f.shape_guideline(rule, False))
+            self.check(f.gmcell_cover(f.shape_guideline(rule)))
+        self.check(f.shape_on_main_strip())
+        self.check(f.shape_on_main_strip(True))
+
+    def test_pp3c_scope(self) -> None:
+        """Near-edge PP.3c applies only to Pplus inside the Nwell.
+
+        A 150 nm near-edge butted pair reports; an otherwise nearby
+        Pplus wholly outside the well is beyond the manual's scope.
+        """
+        self.check(f.butted_near_well("pplus", 0.150), "PP.3cii")
+        self.check(f.pp_outside_near_well())
+
+    def test_implant_well_cases(self) -> None:
+        """A 480 nm COMP setback chooses the PDK's lenient case.
+
+        The implant edge lies within 430 nm of the Nwell; 155/160 nm
+        extension isolates the manual's implant-keyed stricter case.
+        Both implant polarities, rotation and a child transform apply.
+        """
+        for implant, rule in (("nplus", "NP.5di"), ("pplus", "PP.5dii")):
+            self.check(f.implant_well_case(implant, 0.155), rule, 90, True)
+            self.check(f.implant_well_case(implant, 0.160))
+
+    def test_df11(self) -> None:
+        """A step in a butt boundary shortens one edge of wide COMP.
+
+        The 295/300 nm boundary, rotation and a transformed child test
+        the true shared edge without shrinking the entire COMP.
+        """
+        self.check(f.butted_edge(0.295), "DF.11", 90, True)
+        self.check(f.butted_edge(0.300))
+
+    def test_pl6(self) -> None:
+        """A bent Poly2 corner straddles a stepped COMP shoulder.
+
+        The corner lies one grid step inside the shoulder, so the
+        PDK's 100 nm square is not wholly inside COMP. A straight
+        gate controls the same implant and gate-cap context.
+        """
+        self.check(f.poly_bend(0.005), "PL.6", 90, True)
+        self.check(f.poly_bend(0.005, False))
+
+    def test_precision_resistor_gaps(self) -> None:
+        """The strip and its markers isolate three skipped selectors.
+
+        SAB-covered unrelated Poly2 at 595/600 nm tests PRES.4;
+        width-side SAB underhang tests PRES.6 without resistor heads;
+        275 nm positive overlap stays with the PDK. Removing RES_MK
+        tests the missing-marker recognition gap.
+        """
+        self.check(f.precision_body("space", 0.595), "PRES.4", 90, True)
+        self.check(f.precision_body("space", 0.600))
+        self.check(f.precision_body("underhang", 0.230), "PRES.6")
+        self.check(f.precision_body("basic"))
+        self.check(f.precision_body("short_overlap", 0.275), pdk_error=True)
+        self.check(f.precision_body("short_overlap", 0.280))
+        self.check(f.precision_body("unmarked"), "PRES.9a")
+
+    def test_high_resistor_gaps(self) -> None:
+        """Pplus at each head gives the high-resistance strip context.
+
+        A SAB-covered neighbour at 295/300 nm and a Poly2 overlap
+        exercise both HRES.5 gaps. A two-sided width underhang skips
+        the PDK's one-sided HRES.9 check; the one-sided control stays
+        with it. The absent marker tests the recognition gap.
+        """
+        self.check(f.high_res_body("space", 0.295), "HRES.5", 90, True)
+        self.check(f.high_res_body("space", 0.300))
+        self.check(f.high_res_body("overlap"), "HRES.5")
+        self.check(f.high_res_body("underhang", 0.230), "HRES.9")
+        self.check(f.high_res_body("one_side", 0.230), pdk_error=True)
+        self.check(f.high_res_body("basic"))
+        self.check(f.high_res_body("unmarked"), "HRES.12a")
+
+    def test_butted_implant_spaces(self) -> None:
+        """A separate active neighbour isolates each excluded implant.
+
+        Both butt polarities, well classes, the 80/160 nm boundary,
+        and a rotated child cover the PDK's dropped-source selector.
+        The other active is far enough from the butted COMP that the
+        opposite implant rule does not report it.
+        """
+        for rule, implant, well, limit in (
+            ("NP.3a", "nplus", True, 0.160),
+            ("NP.3cii", "nplus", False, 0.080),
+            ("PP.3a", "pplus", False, 0.160),
+            ("PP.3ci", "pplus", True, 0.080),
+        ):
+            self.check(f.butted_other(implant, limit - 0.005, well), rule, 90, True)
+            self.check(f.butted_other(implant, limit, well))
+        for rule, implant in (("NP.3ci", "nplus"), ("PP.3cii", "pplus")):
+            self.check(f.butted_near_well(implant, 0.155), rule, 90, True)
+            self.check(f.butted_near_well(implant, 0.160))
+
+
+if __name__ == "__main__":
+    unittest.main()

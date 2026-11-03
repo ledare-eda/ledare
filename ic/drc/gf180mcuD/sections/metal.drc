@@ -1,0 +1,15 @@
+# MT.2b: a wide MetalTop plate remains wide when it has a short stub,
+# notch or jog. The PDK excludes every polygon with a short edge.
+wide_top = metal5.merged.with_bbox_min(10.005..nil)
+missed_wide_top = wide_top.interacting(wide_top.edges.with_length(nil, 10.005))
+other_top = metal5.not_interacting(missed_wide_top)
+missed_wide_top.space(0.600, euclidian).output(
+  "MT.2b", "MT.2b, the package's coding: two wide MetalTop plates with short edges need 0.600 um space")
+missed_wide_top.separation(other_top, 0.600, euclidian).output(
+  "MT.2b", "MT.2b, the package's coding: wide MetalTop space < 0.600 um; a short edge does not narrow a plate")
+
+# MIMTM.10a/b: the PDK checks Via3 only under the FuseTop footprint.
+# Metal4 joined to FuseTop is the option-B bottom plate on five metals.
+bottom_plate = metal4.interacting(fusetop)
+(via3 & bottom_plate).not(fusetop).output(
+  "MIMTM.10", "MIMTM.10, the package's coding: Via3 on MIM bottom plate outside FuseTop; only Via4 may contact it")

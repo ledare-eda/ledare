@@ -31,7 +31,10 @@ antenna check with extraction style `ngspice()`; and `sky130A/own.drc`,
 the package's KLayout gap checks.
 
 `gf180mcuD/decks.txtpb` selects `gf180mcu.drc` with `variant=D` and
-`decks=all,-density`. KLayout runs on one thread.
+`decks=all,-density`, then `gf180mcuD/own.drc`. KLayout runs on one
+thread. The own deck reports selected missed cases under GF rule IDs;
+[its rule notes](gf180mcuD/own_rules.md) give the coding boundary,
+fixtures and physical-library findings.
 
 The package adds no patch of its own. It runs the decks and tools as
 the repository pins them, including these existing patches:
@@ -95,7 +98,7 @@ The SKY130 inventory has 1,349 read entries: 200 full, 229 partial,
 843 none and 77 not applicable. These include all 601 periphery-table
 records, 266 additional exact names from `errors.csv`, and 482 criteria,
 device-range and prose requirements. GF has 1,175 entries from 85 manual
-CSV tables and rule-bearing prose: 320 full, 245 partial, 556 none and
+CSV tables and rule-bearing prose: 321 full, 254 partial, 546 none and
 54 not applicable. Both unread lists are empty. An unread entry would
 have no coverage and be listed explicitly in `not_yet_read.txtpb`.
 That file is a temporary test allowance, not an exception for any user.

@@ -1,0 +1,31 @@
+# SB.5a: an unrelated field Poly2 may lie under a different SAB. Select
+# the PDK's omitted Poly2 and exclude its own SAB by measuring edges.
+field_poly = poly.not(comp)
+blocked_field_poly = field_poly.interacting(sab)
+sab.separation(blocked_field_poly, 0.300, euclidian).output(
+  "SB.5a", "SB.5a, the package's coding: SAB to unrelated SAB-covered field Poly2 < 0.300 um")
+
+# SB.9: an enclosure operation misses a width-side underhang or an
+# exactly coincident side. A Poly2 head beyond a SAB end is permitted
+# by SB.10 and is not a width-side extension failure.
+unsalicided_poly = poly.interacting(sab).not(otp_mk).not_interacting(res_mk)
+sb10_covered = sab.enclosed(unsalicided_poly, 0.22, euclidian).polygons(0.001)
+sb9_missing = polygon_layer
+unsalicided_poly.data.each do |body|
+  one = RBA::Region.new(body)
+  next unless (one & sb10_covered.data).is_empty?
+  related = RBA::Region.new
+  sab.data.each do |shape|
+    related.insert(shape) unless (one & RBA::Region.new(shape)).is_empty?
+  end
+  next if related.is_empty?
+  pb = body.bbox
+  sb = related.bbox
+  x_under = sb.left >= pb.left || sb.right <= pb.right
+  y_under = sb.bottom >= pb.bottom || sb.top <= pb.top
+  width_under = (pb.width >= pb.height && y_under) ||
+                (pb.height >= pb.width && x_under)
+  sb9_missing.data.insert(body) if width_under
+end
+sb9_missing.output(
+  "SB.9", "SB.9, the package's coding: SAB has no 0.22 um width-side extension beyond unsalicided Poly2")
