@@ -227,8 +227,11 @@ def _category_path(value: str) -> str:
 
 def _marker_bounds(value: str) -> report_pb2.Rect | None:
     """A native marker's bounds in nm, rounded outward without losing area."""
+    # GF's antenna deck labels scalar annotations in its report. Keep the
+    # complete value in Place.value, and parse its typed payload for bounds.
+    payload = re.sub(r"^\[#[A-Za-z][A-Za-z0-9_]*\] ", "", value)
     try:
-        marker = RdbItemValue.from_s(value)
+        marker = RdbItemValue.from_s(payload)
     except RuntimeError as error:
         raise ToolError(f"invalid KLayout marker: {value!r}") from error
     box: kdb.DBox
