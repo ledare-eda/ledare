@@ -11,3 +11,7 @@ decks {
   id: "own"
   klayout_drc { package_deck: "gf180mcuD/own.drc" }
 }
+decks {
+  id: "guidelines"
+  klayout_drc { package_deck: "gf180mcuD/guidelines.drc" }
+}

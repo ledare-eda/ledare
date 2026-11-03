@@ -170,15 +170,6 @@ Additional covered-case fixtures require PDK errors and no own errors.
   The c5, c8, c10, c12, c13 and c14 core error splits inherit the
   stronger periphery checks. For c11, KLayout owns core Hdiff below
   140 nm and the own deck owns 140 to under 150 nm.
-- `m2.3c`: a floating met2 net has no path to diffusion or tap
-  through the conductive stack. Table C3 leaves `met2NotConnVia`
-  undefined; the package reads it as a drawn met2 polygon with no
-  lower via (68/44), regardless of upper via2. On a floating net,
-  the B denominator uses met2 polygons touching more than two via2
-  shapes. The check sums both ratios per net, then checks spacing
-  at 140, 145 and 150 nm outside areaid.sc. A tap or diffusion path,
-  the core marker, and a failed A or B ratio each suppress it. The
-  145 nm recommendation is enforced as a rule.
 - `poly.X.1`: seven pinned TT transistor models each have a full
   Cartesian grid of contiguous L and W bins, ending at 100 um in
   both dimensions. The own deck reads that upper bound on

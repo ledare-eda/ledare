@@ -17,7 +17,14 @@ timeout -k 60 -s INT 3600 bazel run //ic/drc:check -- \
 report, named by the deck's configuration ID. Paths on the command line
 are relative to the calling directory. A completed check exits with 0,
 including on violations; a tool or input failure exits with 2. Read
-`Report.violations` to judge the layout. The CLI prints that count too.
+each reported output's kind and purposes to distinguish mandatory-rule
+findings from guidelines. The CLI prints rule violations and guideline
+findings as separate totals.
+
+On either PDK, `--decks=rules` runs the pinned PDK decks and the package's
+rule-gap deck, while `--decks=guidelines` runs only the package's
+guideline deck. The default `--decks=all` runs all configured decks. Guidelines
+are advice; whether one gates a particular sign-off is the user's choice.
 
 Tools, PDK files and configurations reach the program through Bazel's
 data and runfiles. No host installation or host PDK path is needed.
@@ -26,16 +33,20 @@ data and runfiles. No host installation or host PDK path is needed.
 
 `sky130A/decks.txtpb` selects `sky130A_mr.drc` with `feol`, `beol` and
 `offgrid` true, `seal` false and `thr=1`; Magic's separate antenna
-check with extraction style `ngspice()`; and `sky130A/own.drc`, the
-package's KLayout checks. Magic's `drc(full)` is no longer configured.
+check with extraction style `ngspice()`; `sky130A/own.drc`, the
+package's KLayout rule checks; and `sky130A/guidelines.drc`, its separate
+guideline checks. Magic's `drc(full)` is no longer configured.
 The runner still supports a Magic DRC deck when a configuration wants
 one, and its protocol and real-tool tests remain.
 
 `gf180mcuD/decks.txtpb` selects `gf180mcu.drc` with `variant=D` and
-`decks=all,-density`, then `gf180mcuD/own.drc`. KLayout runs on one
-thread. The own deck reports selected missed cases under GF rule IDs;
+`decks=all,-density`, then `gf180mcuD/own.drc` and the separate
+`gf180mcuD/guidelines.drc`. KLayout runs on one thread. The own deck
+reports selected missed cases under GF rule IDs;
 [its rule notes](gf180mcuD/own_rules.md) give the coding boundary,
-fixtures and physical-library findings.
+fixtures and physical-library findings. [Guideline notes](gf180mcuD/guideline_rules.md)
+state the package's readings and fixtures; the separate
+[block findings](gf180mcuD/block_findings.md) count their markers.
 
 The package adds no patch of its own. It runs the decks and tools as
 the repository pins them, including these existing patches:
@@ -55,6 +66,9 @@ The own SKY130 deck checks gaps and drawn-layer cases transferred from
 Magic. [Its rule notes](sky130A/own_rules.md) describe their scope,
 figures, fixtures and physical-library findings. Own outputs name the
 PDK rule and say they are the package's coding. The
+[guideline notes](sky130A/guideline_rules.md) explain SKY130's separate
+recommendation checks and their interpretations;
+[block findings](sky130A/block_findings.md) count their markers. The
 [retirement inventory](sky130A/magic_retirement.md) lists the prior
 Magic-dependent readings and the cases still not coded.
 The ledger records source readings. Both PDKs' pinned design-manual
@@ -75,6 +89,13 @@ the configured decks together and by each deck; exact output names and
 source lines; named unchecked cases with reasons; and the relevant PDK
 layers with GDS pairs, areas and device classes. It also records reading
 confidence, follow-up, upstream findings and future fixture references.
+Every entry also states whether it is a rule or guideline. Guidelines
+name one or more purposes and quote the manual's purpose words, or say
+that the entry states none. Each purpose is tagged as stated with its
+exact manual phrase, or as a package reading with a reason; the coverage
+document shows the difference. A rule with soft wording about another
+subclause or a mixed required and recommended scope gives an explicit
+reason for its classification.
 Repeated table IDs keep separate source-place keys. A prose rule can
 use its source and place without an invented table ID.
 
@@ -104,7 +125,7 @@ remaining partial cases name the exact unchecked geometry, process
 scope or required annotations. Geometry checks read selected GDS
 purposes; their cases name omitted layers and datatypes.
 
-All 1,349 SKY130 and 1,175 GF readings are marked followed up. This
+All 1,359 SKY130 and 1,175 GF readings are marked followed up. This
 distinction is independent of coverage. The own-deck SKY130
 rules have breaking, meeting and context fixtures. Other verdicts
 remain source interpretations, including full ones.
@@ -143,10 +164,16 @@ The package presents evidence and supplies no completeness policy.
 ## Reports and library
 
 `report.proto` defines `Report`: the PDK, top cell, GDS SHA-256, total
-violations and each deck's configuration and results. A deck's rules
+mandatory rule violations, total guideline findings, and each deck's
+configuration and results. A deck's rules
 include passing rules. KLayout names them by category path; Magic uses
 the description alone. The inventory records active declarations; it
 does not prove that the deck implements each declaration correctly.
+Each rule result carries the kind and purposes assigned by the ledger's
+deck-output mapping, so a report can present guideline findings
+separately. The `violations` totals count only mandatory-rule markers;
+`guideline_findings` counts advice separately. Neither total imposes
+a pass, fail or gating decision.
 
 Each violation keeps its places in their reported cell. Magic's error
 rectangles are in integer nm. KLayout's complete typed marker strings

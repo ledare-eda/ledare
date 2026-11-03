@@ -1,0 +1,52 @@
+# Optional GF180MCU guideline readings, separate from rule decks.
+source($input, $topcell)
+dbu(0.001)
+report("gf180mcuD: the package's guideline readings", $report)
+threads(1)
+
+nwell = input(21, 0)
+comp = input(22, 0)
+poly = input(30, 0)
+pplus = input(31, 0)
+nplus = input(32, 0)
+contact = input(33, 0)
+metal1 = input(34, 0)
+via1 = input(35, 0)
+metal2 = input(36, 0)
+via2 = input(38, 0)
+metal3 = input(42, 0)
+via3 = input(40, 0)
+metal4 = input(46, 0)
+via4 = input(41, 0)
+metal5 = input(81, 0)
+sab = input(49, 0)
+dualgate = input(55, 0)
+v5_xtor = input(112, 1)
+fusetop = input(75, 0)
+resistor = input(62, 0)
+res_mk = input(110, 5)
+ndmy = input(111, 5)
+dummy_comp = input(22, 4)
+dnwell = input(12, 0)
+lvpwell = input(204, 0)
+otp_mk = input(173, 5)
+ymtp_mk = input(86, 17)
+gmcell = input(108, 5)
+mvsd = input(210, 0)
+mvpsd = input(11, 39)
+guard_ring_mk = input(167, 5)
+pad_layer = input(37, 0)
+esd_mk = input(24, 5)
+ind_mk = input(151, 5)
+
+ncomp = comp & nplus
+pcomp = comp & pplus
+ntap = ncomp & nwell
+pactive = pcomp & nwell
+gate = comp & poly
+
+deck_binding = binding
+%w[pl3b shapes dmf5 cut_enclosure resistor_width esd_fingers redundant_cuts acute_arcs metal_margin].each do |section|
+  path = File.join(File.dirname(__FILE__), "guideline_sections", section + ".drc")
+  eval(File.read(path), deck_binding, path)
+end

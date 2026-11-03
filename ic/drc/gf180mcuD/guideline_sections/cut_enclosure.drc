@@ -1,0 +1,14 @@
+# The III clauses recommend 0.12 um metal on every cut side for lower
+# contact/via resistance variation. Limit this advice to cuts already
+# enclosed by their conductor so a missing conductor remains a rule finding.
+contact.inside(metal1).not_inside(metal1.sized(-0.120)).output(
+  "CO.6iii", "CO.6iii, guideline: the package's reading of 0.120 um Metal1 enclosure on every Contact side for contact resistance variation")
+
+[[via1, metal1, metal2], [via2, metal2, metal3],
+ [via3, metal3, metal4], [via4, metal4, metal5]].each_with_index do |(cut, lower, upper), index|
+  level = index + 1
+  cut.inside(lower).not_inside(lower.sized(-0.120)).output(
+    "V#{level}.3iii", "V#{level}.3iii, guideline: the package's reading of 0.120 um lower-metal enclosure on every Via#{level} side for resistance variation")
+  cut.inside(upper).not_inside(upper.sized(-0.120)).output(
+    "V#{level}.4iii", "V#{level}.4iii, guideline: the package's reading of 0.120 um upper-metal enclosure on every Via#{level} side for resistance variation")
+end

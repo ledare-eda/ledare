@@ -33,7 +33,10 @@ py_proto_library(
 proto_library(
     name = "report_proto",
     srcs = ["report.proto"],
-    deps = [":decks_proto"],
+    deps = [
+        ":decks_proto",
+        ":rules_proto",
+    ],
 )
 
 py_proto_library(
@@ -116,8 +119,10 @@ py_library(
     data = [
         "//ic/drc/gf180mcuD:decks.txtpb",
         "//ic/drc/gf180mcuD:own",
+        "//ic/drc/gf180mcuD:rules.txtpb",
         "//ic/drc/sky130A:decks.txtpb",
         "//ic/drc/sky130A:own",
+        "//ic/drc/sky130A:rules.txtpb",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@gf180mcu//:gf180mcuD",
@@ -127,6 +132,7 @@ py_library(
     ],
     deps = [
         ":decks_py_pb2",
+        ":rules_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -142,6 +148,7 @@ py_library(
         ":decks_py_pb2",
         ":report_py_pb2",
         ":resources",
+        ":rules_py_pb2",
         "@pypi//gdstk",
         "@pypi//klayout",
     ],
@@ -273,6 +280,7 @@ py_test(
             ":decks_py_pb2",
             ":report_py_pb2",
             ":resources",
+            ":rules_py_pb2",
             ":runner",
             "@pypi//gdstk",
         ],

@@ -40,7 +40,11 @@ class StandardCellTest(unittest.TestCase):
             expectation_path.read_text(), library_findings_pb2.LibraryFindings()
         )
         self.assertEqual(set(files), {cell.file for cell in expected.cells})
-        deck = next(d for d in configuration("gf180mcuD").decks if d.id == "own")
+        decks = [
+            deck
+            for deck in configuration("gf180mcuD").decks
+            if deck.id in ("own", "guidelines")
+        ]
         with tempfile.TemporaryDirectory() as temporary:
             for cell in expected.cells:
                 path = files[cell.file]
@@ -52,26 +56,30 @@ class StandardCellTest(unittest.TestCase):
                 self.assertEqual(
                     [top.name for top in layout.top_cells()], [cell.top_cell]
                 )
-                rules = runner._klayout(
-                    resources,
-                    deck.klayout_drc,
-                    path,
-                    cell.top_cell,
-                    Path(temporary) / path.stem,
-                )
-                actual = {
-                    rule.name: sorted(
-                        place.value
-                        for violation in rule.violations
-                        for place in violation.places
+                actual: dict[tuple[str, str], list[str]] = {}
+                for deck in decks:
+                    rules = runner._klayout(
+                        resources,
+                        deck.klayout_drc,
+                        path,
+                        cell.top_cell,
+                        Path(temporary) / path.stem / deck.id,
                     )
-                    for rule in rules
-                    if rule.violations
-                }
+                    actual.update(
+                        {
+                            (deck.id, rule.name): sorted(
+                                place.value
+                                for violation in rule.violations
+                                for place in violation.places
+                            )
+                            for rule in rules
+                            if rule.violations
+                        }
+                    )
                 self.assertEqual(
                     actual,
                     {
-                        finding.rule: sorted(finding.markers)
+                        (finding.deck or "own", finding.rule): sorted(finding.markers)
                         for finding in cell.findings
                     },
                     cell.file,

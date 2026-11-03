@@ -9,7 +9,7 @@ from pathlib import Path
 import gdstk
 
 from ic.drc import runner
-from ic.drc.resources import Resources, configuration
+from ic.drc.resources import Resources, rule_configuration
 from ic.drc.sky130A import fixtures as base
 from ic.drc.sky130A import fixtures_magic_li as f
 
@@ -27,7 +27,7 @@ class MagicLiTest(unittest.TestCase):
         gds = self.directory / f"{self.serial}.gds"
         base.write(gds, cell, 90, True)
         report = runner.check(
-            configuration("sky130A"),
+            rule_configuration("sky130A"),
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",

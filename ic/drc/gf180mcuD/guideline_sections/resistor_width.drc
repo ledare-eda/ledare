@@ -1,0 +1,6 @@
+# RES_MK identifies the resistor body. These widths are recommendations
+# for lower or more stable resistance, not the minimum legal widths.
+(comp & res_mk).width(0.300).output(
+  "DF.1b", "DF.1b, guideline: COMP resistor body narrower than the recommended 0.300 um for low sheet resistivity")
+(lvpwell & res_mk).width(2.000).output(
+  "LPW.Note1", "LPW.Note1, guideline: LVPWELL resistor body narrower than the recommended 2.000 um for stable resistance")

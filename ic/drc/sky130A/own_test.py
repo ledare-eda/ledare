@@ -28,6 +28,7 @@ class OwnTest(unittest.TestCase):
         mirror: bool = False,
         pdk_error: bool = False,
         precision: float = 1e-9,
+        extra_guidelines: tuple[str, ...] = (),
     ) -> report_pb2.Report:
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
@@ -61,6 +62,12 @@ class OwnTest(unittest.TestCase):
         own.pop("lvtn.10", None)
         expected = {rule} if isinstance(rule, str) else set(rule)
         expected.discard("")
+        guidelines = failures.pop("guidelines")
+        expected_guidelines = set(extra_guidelines)
+        if "m2.3c" in expected:
+            expected_guidelines.add("m2.3c")
+            expected.remove("m2.3c")
+        self.assertEqual(set(guidelines), expected_guidelines, str(failures))
         self.assertEqual(set(own), expected, str(failures) + str(own))
         if pdk_error:
             self.assertTrue(any(failures.values()), str(failures))
@@ -114,6 +121,9 @@ class OwnTest(unittest.TestCase):
         """
         self.check(f.resistor_body_width(0.325), "poly.3")
         self.check(f.resistor_body_width(0.330), rotation=90)
+        attached = f.resistor_body_width(0.350)
+        f.box(attached, "poly", (0.100, 2, 0.250, 3))
+        self.check(attached)
 
     def test_magic_capm7(self) -> None:
         """A joined L and a rectangle distinguish shape from bbox size.
@@ -595,11 +605,21 @@ class OwnTest(unittest.TestCase):
         """
         for gap in (0.140, 0.145):
             with self.subTest(gap=gap):
-                self.check(f.floating_m2_gap(gap), "m2.3c", 90, True)
-        self.check(f.floating_m2_gap(0.150))
-        self.check(f.floating_m2_gap(0.140, active_path="tap"))
-        self.check(f.floating_m2_gap(0.140, active_path="diff"))
-        self.check(f.floating_m2_gap(0.140, core=True))
+                self.check(
+                    f.floating_m2_gap(gap),
+                    "m2.3c",
+                    90,
+                    True,
+                    extra_guidelines=("x.18",),
+                )
+            self.check(f.floating_m2_gap(0.150), extra_guidelines=("x.18",))
+        self.check(
+            f.floating_m2_gap(0.140, active_path="tap"), extra_guidelines=("x.18",)
+        )
+        self.check(
+            f.floating_m2_gap(0.140, active_path="diff"), extra_guidelines=("x.18",)
+        )
+        self.check(f.floating_m2_gap(0.140, core=True), extra_guidelines=("x.18",))
         self.check(f.floating_m2_gap(0.140, no_lower_via=True))
         self.check(f.floating_m2_gap(0.140, small_b=True))
 

@@ -1,0 +1,25 @@
+# x.18 is an RR recommendation. The package reads a connected metal
+# overlap with one cut and room for a second as a candidate. This is
+# deliberately local: circuit-current intent is absent from GDS.
+single_cuts = polygon_layer
+[[mcon, li, m1], [lower_via, m1, m2], [via2, m2, m3],
+ [via3, m3, m4], [via4, m4, m5]].each do |cut, lower, upper|
+  (lower & upper).data.each do |body|
+    overlap = polygon_layer
+    overlap.data.insert(body)
+    attached = cut.inside(overlap)
+    pieces = attached.data.each.to_a
+    next unless pieces.length == 1
+    cut_region = RBA::Region.new(pieces.first)
+    overlap_region = RBA::Region.new(body)
+    cut_box = pieces.first.bbox
+    room = [[cut_box.width + 200, 0], [-cut_box.width - 200, 0],
+            [0, cut_box.height + 200], [0, -cut_box.height - 200]].any? do |dx, dy|
+      ((cut_region.moved(dx, dy) - overlap_region).is_empty?)
+    end
+    next unless room
+    single_cuts.data.insert(pieces.first)
+  end
+end
+single_cuts.not(areaid_core | areaid_sc).output(
+  "x.18", "x.18, guideline: package reading of one cut in a connected conductor overlap with room for a second, outside core and standard cells")

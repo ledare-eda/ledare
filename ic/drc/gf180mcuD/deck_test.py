@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ic.drc import runner
 from ic.drc.gf180mcuD import deck_fixtures as f
-from ic.drc.resources import Resources, configuration
+from ic.drc.resources import Resources, rule_configuration
 
 
 class DeckTest(unittest.TestCase):
@@ -45,7 +45,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_poly(gds, 299.405 if bad else 299.4)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -71,7 +71,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_metal1(gds, end)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -93,7 +93,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_contacts(gds, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -134,7 +134,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_upper_metal(gds, level, end_at)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -178,7 +178,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_vias(gds, level, height)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -194,7 +194,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.geometry(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -210,7 +210,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.metal(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -266,7 +266,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.metal_hierarchy(gds, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -298,7 +298,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.contact(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -357,7 +357,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.forbidden_contact(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -399,7 +399,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.poly_contact_to_comp(gds, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -438,7 +438,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.top_metal(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -476,7 +476,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.via(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -580,7 +580,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.dummy(gds, kind, relation)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -628,7 +628,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.dummy_exclude(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -664,7 +664,7 @@ class DeckTest(unittest.TestCase):
                     gds, "area", False, area_width=width, area_height=height
                 )
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -686,7 +686,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.mim(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -788,7 +788,7 @@ class DeckTest(unittest.TestCase):
                 else:
                     f.low_resistor(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -905,7 +905,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.large_res_mark(gds, width, height, gap)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -921,7 +921,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.high_resistor(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -941,7 +941,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.high_resistor_pair(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1016,7 +1016,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.transistor(gds, kind, bad, p_channel, medium_voltage)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1059,7 +1059,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.field_poly_comp(gds, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1080,7 +1080,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.poly_bend(gds, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1144,7 +1144,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.unsalicided_poly_implant(gds, implant, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1173,7 +1173,7 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.unsalicided_comp_implant(gds, implant, bad)
                     report = runner.check(
-                        configuration("gf180mcuD"),
+                        rule_configuration("gf180mcuD"),
                         gds,
                         "fixture",
                         self.directory / name,
@@ -1198,7 +1198,7 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.implant_to_opposite_active(gds, pcomp, bad)
                     report = runner.check(
-                        configuration("gf180mcuD"),
+                        rule_configuration("gf180mcuD"),
                         gds,
                         "fixture",
                         self.directory / name,
@@ -1229,7 +1229,7 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.implant_near_well_active(gds, kind, bad)
                     report = runner.check(
-                        configuration("gf180mcuD"),
+                        rule_configuration("gf180mcuD"),
                         gds,
                         "fixture",
                         self.directory / name,
@@ -1258,7 +1258,7 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.implant_comp_extension_well(gds, kind, bad)
                     report = runner.check(
-                        configuration("gf180mcuD"),
+                        rule_configuration("gf180mcuD"),
                         gds,
                         "fixture",
                         self.directory / name,
@@ -1276,7 +1276,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.unsalicided_poly_to_implant(gds, implant, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1307,7 +1307,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.basic_layer(gds, kind, bad, medium_voltage)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,
@@ -1522,7 +1522,7 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.sab(gds, kind, bad)
                 report = runner.check(
-                    configuration("gf180mcuD"),
+                    rule_configuration("gf180mcuD"),
                     gds,
                     "fixture",
                     self.directory / name,

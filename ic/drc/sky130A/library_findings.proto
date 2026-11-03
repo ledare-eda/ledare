@@ -14,4 +14,6 @@ message LibraryFinding {
   string rule = 2;
   string explanation = 3;
   repeated string markers = 4;
+  // Empty in older findings means the package's rule-gap deck.
+  string deck = 5;
 }

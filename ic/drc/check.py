@@ -21,6 +21,12 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--top", required=True)
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument(
+        "--decks",
+        choices=("all", "rules", "guidelines"),
+        default="all",
+        help="run all configured decks, only rule decks, or only guidelines",
+    )
+    parser.add_argument(
         "--files", type=Path, help="directory for native KLayout reports"
     )
     args = parser.parse_args(argv)
@@ -42,8 +48,19 @@ def main(argv: Sequence[str]) -> int:
     with tempfile.TemporaryDirectory(prefix="drc-") as directory:
         work = Path(directory)
         try:
+            config = configuration(args.pdk)
+            if args.decks != "all":
+                selected = [
+                    deck
+                    for deck in config.decks
+                    if (deck.id == "guidelines") == (args.decks == "guidelines")
+                ]
+                if not selected:
+                    raise ValueError(f"{args.pdk} has no {args.decks} deck")
+                config.ClearField("decks")
+                config.decks.extend(selected)
             report = runner.check(
-                configuration(args.pdk),
+                config,
                 gds,
                 args.top,
                 work,
@@ -60,7 +77,10 @@ def main(argv: Sequence[str]) -> int:
                 shutil.copyfile(native, files / (native.parent.name + ".lyrdb"))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(report.SerializeToString(deterministic=True))
-    print(f"{report.cell} on {report.pdk}: {report.violations} violations")
+    print(
+        f"{report.cell} on {report.pdk}: {report.violations} rule violations, "
+        f"{report.guideline_findings} guideline findings"
+    )
     # A build action succeeds on violations, whose report its test reads.
     return 0
 

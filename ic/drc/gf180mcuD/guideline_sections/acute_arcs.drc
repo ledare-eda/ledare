@@ -1,0 +1,45 @@
+# SH.1 and SH.2 prefer simple Manhattan shapes outside marked
+# pre-tested inductors. A sequence of at least three non-Manhattan,
+# non-45-degree edges is the package's proxy for a GDS polygonal arc.
+ordinary_layers = [comp, poly, metal1, metal2, metal3, metal4, metal5]
+curved = polygon_layer
+ordinary_layers.each do |layer|
+  layer.data.each do |body|
+    one = polygon_layer
+    one.data.insert(body)
+    next unless one.interacting(ind_mk).data.is_empty?
+    nonstandard = body.each_edge.count do |edge|
+      dx = (edge.p2.x - edge.p1.x).abs
+      dy = (edge.p2.y - edge.p1.y).abs
+      dx > 0 && dy > 0 && dx != dy
+    end
+    curved.data.insert(body) if nonstandard >= 3
+  end
+end
+curved.output("SH.1", "SH.1, guideline: package reading of a polygonal circular or arch shape as at least three non-orthogonal, non-45-degree edges outside IND_MK")
+
+acute = polygon_layer
+ordinary_layers.each do |layer|
+  layer.data.each do |body|
+    one = polygon_layer
+    one.data.insert(body)
+    next unless one.interacting(ind_mk).data.is_empty?
+    edges = body.each_edge.to_a
+    winding = edges.sum do |edge|
+      edge.p1.x * edge.p2.y - edge.p2.x * edge.p1.y
+    end
+    next if winding == 0
+    sharp = edges.each_with_index.any? do |first, index|
+      second = edges[(index + 1) % edges.length]
+      ax = first.p2.x - first.p1.x
+      ay = first.p2.y - first.p1.y
+      bx = second.p2.x - second.p1.x
+      by = second.p2.y - second.p1.y
+      inward_dot = -(ax * bx + ay * by)
+      turn = ax * by - ay * bx
+      inward_dot > 0 && turn * winding > 0
+    end
+    acute.data.insert(body) if sharp
+  end
+end
+acute.output("SH.2", "SH.2, guideline: acute COMP, Poly2 or metal corner below 90 degrees outside IND_MK; lettering intent is not encoded in GDS")

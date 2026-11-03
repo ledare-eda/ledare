@@ -28,6 +28,7 @@ class OwnTest(unittest.TestCase):
         rotation: int = 0,
         mirror: bool = False,
         pdk_error: bool = False,
+        extra_guidelines: tuple[str, ...] = (),
     ) -> report_pb2.Report:
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
@@ -46,7 +47,27 @@ class OwnTest(unittest.TestCase):
             for deck in report.decks
         }
         own = failures.pop("own")
-        self.assertEqual(own, {rule} if rule else set(), str(failures))
+        guidelines = failures.pop("guidelines")
+        guideline_names = {
+            "PL.3b_LV",
+            "PL.3b_MV",
+            "SH.3",
+            "SH.4",
+            "SH.6",
+            "SH.7",
+            "SH.8",
+            "SH.9",
+            "DMF.5",
+        }
+        expected_guidelines = set(extra_guidelines)
+        if rule in guideline_names:
+            expected_guidelines.add(rule)
+        self.assertEqual(guidelines, expected_guidelines, str(failures))
+        self.assertEqual(
+            own,
+            {rule} if rule and rule not in guideline_names else set(),
+            str(failures),
+        )
         if pdk_error:
             self.assertTrue(any(failures.values()), str(failures))
         else:
@@ -154,6 +175,44 @@ class OwnTest(unittest.TestCase):
         self.check(f.mim_bottom_via(), "MIMTM.10", 90, True)
         self.check(f.mim_bottom_via(False), pdk_error=True)
 
+    def test_dmf5(self) -> None:
+        """A legal line landing becomes a recommended wider local pad.
+
+        Poly2 and each via level test a missing pad, a narrow pad, an
+        offset pad, a meeting pad, and a rotation.
+        """
+        self.check(f.poly_contact_line(), "DMF.5", 90, True)
+        self.check(f.poly_contact_line(True))
+        self.check(f.poly_contact_line(pad_excess=0.065), "DMF.5")
+        self.check(f.poly_contact_line(pad_excess=0.070))
+        for level in range(1, 5):
+            self.check(
+                f.via_line(level),
+                "DMF.5",
+                90,
+                True,
+                extra_guidelines=(f"V{level}.3iii",),
+            )
+            self.check(
+                f.via_line(level, 0.515),
+                "DMF.5",
+                extra_guidelines=(f"V{level}.3iii",),
+            )
+            self.check(
+                f.via_line(level, 0.520, 0.060),
+                "DMF.5",
+                extra_guidelines=(f"V{level}.3iii",),
+            )
+            self.check(f.via_line(level, 0.520), extra_guidelines=(f"V{level}.3iii",))
+        crossing = gdstk.Cell("via_crossing")
+        f.box(crossing, "m1", (0, 0, 0.4, 3))
+        f.box(crossing, "m2", (-1, 1.3, 1.4, 1.7))
+        f.box(crossing, "via1", (0.07, 1.37, 0.33, 1.63))
+        self.check(crossing, extra_guidelines=("V1.3iii", "V1.4iii"))
+        bent = f.via_line(1, 0.520)
+        f.box(bent, "m1", (0.21, 0.85, 2, 1.25))
+        self.check(bent, extra_guidelines=("V1.3iii",))
+
     def test_sh6(self) -> None:
         """A U and a boundary jog separate the figure from nearby shapes.
 
@@ -207,11 +266,12 @@ class OwnTest(unittest.TestCase):
         the SH.8 main-strip contact tests the appendix boundary.
         """
         for rule in ("SH.3", "SH.4", "SH.7", "SH.8", "SH.9"):
-            self.check(f.shape_guideline(rule), rule)
-            self.check(f.shape_guideline(rule, False))
-            self.check(f.gmcell_cover(f.shape_guideline(rule)))
-        self.check(f.shape_on_main_strip())
-        self.check(f.shape_on_main_strip(True))
+            extra = ("CO.6iii",) if rule == "SH.8" else ()
+            self.check(f.shape_guideline(rule), rule, extra_guidelines=extra)
+            self.check(f.shape_guideline(rule, False), extra_guidelines=extra)
+            self.check(f.gmcell_cover(f.shape_guideline(rule)), extra_guidelines=extra)
+        self.check(f.shape_on_main_strip(), extra_guidelines=("CO.6iii",))
+        self.check(f.shape_on_main_strip(True), extra_guidelines=("CO.6iii",))
 
     def test_pp3c_scope(self) -> None:
         """Near-edge PP.3c applies only to Pplus inside the Nwell.

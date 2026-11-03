@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 325 |
+| full | 322 |
 | partial | 125 |
-| none | 832 |
+| none | 814 |
 | not_applicable | 77 |
 | Not yet read | 0 |
 
@@ -13,6 +13,10 @@ errors.csv names, 482 criteria, device-usage, HV, extraction, antenna and
 keyword-sweep requirements, and 10 tech-file-only Magic declarations.
 Source readings are distinct from fixture proof; no unread periphery
 records remain.
+
+Of these, 1338 are rules and 21 are guidelines. Guidelines have their own
+section below. Whether one gates a particular sign-off is the user's
+choice.
 
 Manual: google/skywater-pdk, 7198cf64.
 
@@ -119,13 +123,13 @@ The manuals' full inventory is not checked yet.
 
 | Reason | Partial | None |
 |---|---:|---:|
-| not_geometric | 15 | 45 |
+| not_geometric | 15 | 41 |
 | needs_annotations | 1 | 68 |
 | whole_chip | 0 | 73 |
-| flagged | 0 | 43 |
-| other_check | 14 | 83 |
+| flagged | 0 | 31 |
+| other_check | 14 | 82 |
 | no_figure | 5 | 30 |
-| not_coded | 105 | 495 |
+| not_coded | 105 | 494 |
 
 ## full
 
@@ -286,6 +290,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_x1b in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 At least one of: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
 (81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
@@ -391,6 +397,8 @@ Deck own: partial.
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20).
 
 Interpretation: Magic's reader turns non-Manhattan edges into split tiles
@@ -438,6 +446,8 @@ Deck own: partial.
 
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20).
 
@@ -530,6 +540,8 @@ Deck own: partial.
 
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
+
+Deck guidelines: none.
 
 At least one of: capm (89/44), li1 (67/20), licon1 (66/44), mcon (67/44),
 poly (66/20), tap (65/44), via (68/44), via2 (69/44).
@@ -726,6 +738,8 @@ Deck own: partial.
 
 Reading detail: Fixture method OwnTest.test_x3a in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 At least one of: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
 (81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
@@ -819,6 +833,8 @@ Deck own: full.
 
 - Output: x.5. Source: sky130A/sections/geometry.drc:8.
 
+Deck guidelines: none.
+
 At least one of: diff:pin (65/16), li1:pin (67/16), met1:pin (68/16),
 met2:pin (69/16), met3:pin (70/16), met4:pin (71/16), met5:pin (72/16),
 poly:pin (66/16).
@@ -863,6 +879,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 No feature prerequisite: This specifies how every intra-layer spacing
 check treats notches; it has no particular layer, area or device
 prerequisite.
@@ -898,6 +916,8 @@ Deck own: full.
 
 - Output: x.10. Source: sky130A/sections/contacts.drc:13.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 At least one of: diff:res (65/13), poly:res (66/13).
@@ -926,6 +946,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: areaid.mt (81/10).
 
@@ -956,6 +978,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: dnwell (64/18).
 
 ### dnwell.5
@@ -985,6 +1009,8 @@ Deck own: full.
 Reading detail: Drawn DIFF and PSDM crossing fixture in
 own_magic_dnwell_test.py.
 
+Deck guidelines: none.
+
 All required layers: dnwell (64/18).
 
 ### nwell.1
@@ -1013,6 +1039,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20).
 
@@ -1046,6 +1074,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20).
 
 ### nwell.2b
@@ -1072,6 +1102,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20).
 
@@ -1103,6 +1135,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_magic_nwell4 in
 sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), nwell (64/20), tap (65/44).
 
@@ -1143,6 +1177,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
+
+Deck guidelines: none.
 
 All required layers: dnwell (64/18), nwell (64/20).
 
@@ -1192,6 +1228,8 @@ Deck own: partial.
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
 
+Deck guidelines: none.
+
 All required layers: dnwell (64/18), nwell (64/20).
 
 Exemption contexts: inside uhvi, outside uhvi.
@@ -1235,6 +1273,8 @@ Deck own: full.
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
 
+Deck guidelines: none.
+
 All required layers: dnwell (64/18), nwell (64/20).
 
 ### hvtp.1
@@ -1261,6 +1301,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: hvtp (78/44).
 
 ### hvtp.2
@@ -1286,6 +1328,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: hvtp (78/44).
 
@@ -1317,6 +1361,8 @@ Deck own: full.
 Reading detail: Drawn HVTP to ordinary PFET fixture in
 own_magic_hvtp_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvtp (78/44).
 
 ### hvtr.1
@@ -1342,6 +1388,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: hvtr (18/20).
 
@@ -1372,6 +1420,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: hvtp (78/44), hvtr (18/20).
 
 ### lvtn.1a
@@ -1398,6 +1448,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: lvtn (125/44).
 
 ### lvtn.2
@@ -1423,6 +1475,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: lvtn (125/44).
 
@@ -1453,6 +1507,8 @@ Deck own: full.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
+
+Deck guidelines: none.
 
 All required layers: lvtn (125/44).
 
@@ -1486,6 +1542,8 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
+Deck guidelines: none.
+
 All required layers: lvtn (125/44).
 
 ### lvtn.4b
@@ -1515,6 +1573,8 @@ Deck own: full.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
+
+Deck guidelines: none.
 
 All required layers: lvtn (125/44).
 
@@ -1549,6 +1609,8 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvtp (78/44), lvtn (125/44).
 
 ### lvtn.10
@@ -1578,6 +1640,8 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
+Deck guidelines: none.
+
 All required layers: lvtn (125/44), nwell (64/20).
 
 ### ncm.1
@@ -1602,6 +1666,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: ncm (92/44).
 
@@ -1628,6 +1694,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: ncm (92/44).
 
@@ -1665,6 +1733,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: diff (65/20), tap (65/44).
 
 ### difftap.2
@@ -1698,6 +1768,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), poly (66/20).
 
@@ -1747,6 +1819,8 @@ Deck own: full.
 
 - Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
 
+Deck guidelines: none.
+
 All required layers: areaid.sc (81/4), diff (65/20), poly (66/20), tap
 (65/44).
 
@@ -1795,6 +1869,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: diff (65/20), tap (65/44).
 
 ### difftap.4
@@ -1827,6 +1903,8 @@ Deck own: full.
 
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), tap (65/44).
 
@@ -1863,6 +1941,8 @@ Deck own: full.
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), tap (65/44).
 
 ### difftap.6
@@ -1894,6 +1974,8 @@ Deck own: full.
 
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), tap (65/44).
 
@@ -1940,6 +2022,8 @@ Reading detail: Any nonzero ordinary or same-doped butt overhang fails
 difftap.6, including the former 0.125-to-0.130 um gap; detached edges are
 covered by difftap.3.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), tap (65/44).
 
 Upstream findings: sky-magic-tap-enclosure.
@@ -1975,6 +2059,8 @@ Deck own: full.
 - Output: difftap.8. Source: sky130A/sections/implants.drc:24.
 
 - Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), diff (65/20).
 
@@ -2019,6 +2105,8 @@ Deck own: full.
 - Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), diff (65/20).
 
@@ -2065,6 +2153,8 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), tap (65/44).
 
 Exemption contexts: inside uhvi.
@@ -2095,6 +2185,8 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), tap (65/44).
 
 Exemption contexts: inside uhvi.
@@ -2122,6 +2214,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: tunm (80/20).
 
@@ -2152,6 +2246,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: tunm (80/20).
 
@@ -2190,6 +2286,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
@@ -2222,6 +2320,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: poly (66/20).
 
@@ -2259,6 +2359,8 @@ Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
 reported by poly.10 or poly.11.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), lvtn (125/44), poly (66/20).
 
 Interpretation: Follow-up: pfetlvt is derived from PFET area AND LVTN
@@ -2292,6 +2394,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20).
 
 Interpretation: errors.csv r519 (across COREID) doesn't apply
@@ -2323,6 +2427,8 @@ Deck own: full.
 - Output: poly.3. Source: sky130A/sections/magic_takeover.drc:20.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: poly (66/20), poly:res (66/13).
 
@@ -2356,6 +2462,8 @@ Deck own: full.
 
 - Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), poly (66/20).
 
 Interpretation: Magic measures every edge, corners included except at FETs
@@ -2387,6 +2495,8 @@ Deck own: full.
 
 - Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20), tap (65/44).
 
 ### poly.6
@@ -2414,6 +2524,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: poly.6. Source: sky130A/sections/magic_poly.drc:19.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), poly (66/20), tap (65/44).
 
@@ -2443,6 +2555,8 @@ Deck own: full.
 
 - Output: poly.7. Source: sky130A/sections/magic_poly.drc:22.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), poly (66/20).
 
 ### poly.8
@@ -2470,6 +2584,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: poly.8. Source: sky130A/sections/magic_poly.drc:25.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), poly (66/20).
 
@@ -2506,6 +2622,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_poly9 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20).
 
 Interpretation: The own check measures the manual's 0.480 um spacing from
@@ -2538,6 +2656,8 @@ Deck own: full.
 
 - Output: poly.10. Source: sky130A/sections/magic_poly.drc:35.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), poly (66/20).
 
 Interpretation: Message names poly.11
@@ -2565,6 +2685,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: poly.11. Source: sky130A/sections/magic_poly.drc:29.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), poly (66/20).
 
@@ -2597,6 +2719,8 @@ Deck own: full.
 
 - Output: poly.12. Source: sky130A/sections/geometry.drc:62.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20), tap (65/44).
 
 Exemption contexts: inside uhvi, s8fgvr_n_fg2 and gated_npn cells.
@@ -2627,6 +2751,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: rpm (86/20).
 
@@ -2660,6 +2786,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm1g in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 All required device classes: sky130_fd_pr__res_high_po_0p35.
@@ -2690,6 +2818,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: rpm (86/20).
 
 Interpretation: Magic's cifspacing runs on rpm_generate (generated OR
@@ -2718,6 +2848,8 @@ Deck own: full.
 - Output: rpm.3. Source: sky130A/sections/resistors.drc:48.
 
 Reading detail: Fixture method OwnTest.test_rpm3 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: poly:res (66/13).
 
@@ -2749,6 +2881,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm4 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: poly:res (66/13).
 
 ### rpm.5
@@ -2774,6 +2908,8 @@ Deck own: full.
 - Output: rpm.5. Source: sky130A/sections/resistors.drc:52.
 
 Reading detail: Fixture method OwnTest.test_rpm5 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: poly:res (66/13).
 
@@ -2809,6 +2945,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm6 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), rpm (86/20).
 
 Interpretation: The own deck now measures drawn NSDM at N+ active too,
@@ -2843,6 +2981,8 @@ Deck own: full.
 
 - Output: rpm.7. Source: sky130A/sections/magic_rpm.drc:6.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20), rpm (86/20).
 
 ### rpm.8
@@ -2870,6 +3010,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: rpm.8. Source: sky130A/sections/magic_rpm.drc:12.
+
+Deck guidelines: none.
 
 All required layers: poly (66/20), rpm (86/20).
 
@@ -2899,6 +3041,8 @@ Deck own: full.
 
 - Output: rpm.9. Source: sky130A/sections/magic_rpm.drc:19.
 
+Deck guidelines: none.
+
 All required layers: hvntm (125/20), poly:res (66/13).
 
 ### varac.1
@@ -2926,6 +3070,8 @@ Deck own: full.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
@@ -2961,6 +3107,8 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 Exemption contexts: inside hvi, inside areaid.ce.
@@ -2995,6 +3143,8 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), poly (66/20), tap (65/44), hvtp
 (78/44).
 
@@ -3026,6 +3176,8 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), poly (66/20), tap (65/44), licon1
 (66/44).
 
@@ -3056,6 +3208,8 @@ Deck own: full.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
@@ -3092,6 +3246,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: KLayout difftap.3 already checks this raw TAP
 spacing; no own duplicate is emitted.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), poly (66/20), tap (65/44), diff
 (65/20).
 
@@ -3124,6 +3280,8 @@ Deck own: full.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), poly (66/20), tap (65/44), diff
 (65/20).
@@ -3164,6 +3322,8 @@ Deck own: full.
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__photodiode.
 
 Upstream findings: sky-magic-photo-width-maximum.
@@ -3199,6 +3359,8 @@ Deck own: full.
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__photodiode.
 
 ### photo.4
@@ -3231,6 +3393,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
+
+Deck guidelines: none.
 
 All required layers: dnwell (64/18).
 
@@ -3270,6 +3434,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), psdm (94/20).
 
@@ -3311,6 +3477,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.3
@@ -3342,6 +3510,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.5a
@@ -3369,6 +3539,8 @@ Deck own: partial.
 Reading detail: Drawn diffusion-implant margin, including P+ diffusion in
 UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a
 and test_npsd5a_uhvi.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
 
@@ -3398,6 +3570,8 @@ Deck own: partial.
 
 Reading detail: Drawn tap-implant margin; missing implant is reported
 separately. Fixture OwnTest.test_npsd5b.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
 
@@ -3434,6 +3608,8 @@ Reading detail: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
 
 Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All of these groups must hold, each with at least one option:
 
@@ -3489,6 +3665,8 @@ while KLayout checks overlap on diff.
 
 Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All of these groups must hold, each with at least one option:
 
 Group 1, at least one of: nsdm (93/44), psdm (94/20).
@@ -3524,6 +3702,8 @@ Deck own: full.
 
 - Output: n/psd.10a. Source: sky130A/sections/implants.drc:95.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.10b
@@ -3550,6 +3730,8 @@ Deck own: full.
 
 - Output: n/psd.10b. Source: sky130A/sections/implants.drc:97.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.11
@@ -3575,6 +3757,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: n/psd.11. Source: sky130A/sections/implants.drc:100.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), psdm (94/20).
 
@@ -3604,6 +3788,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: npc (95/20).
 
 ### npc.2
@@ -3632,6 +3818,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: npc (95/20).
 
 ### npc.3
@@ -3658,6 +3846,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: npc (95/20).
 
@@ -3689,6 +3879,8 @@ Deck own: full.
 - Output: npc.4. Source: sky130A/sections/contacts.drc:49.
 
 - Output: npc.4. Source: sky130A/sections/contacts.drc:51.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), npc (95/20), poly (66/20).
 
@@ -3727,6 +3919,8 @@ adjacent short slot ends only where the remaining NPC gap would be below
 0.270 um.
 
 Reading detail: Fixture method OwnTest.test_npc5 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), npc (95/20), poly (66/20).
 
@@ -3769,6 +3963,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 Exemption contexts: licons inside precision resistors.
@@ -3802,6 +3998,8 @@ Deck own: full.
 
 - Output: licon.1b. Source: sky130A/sections/contacts.drc:62.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), poly:res (66/13).
 
 Interpretation: All rectangular licons on the precision-resistor poly in
@@ -3834,6 +4032,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), poly:res (66/13).
 
@@ -3882,6 +4082,8 @@ sky130A/sections/magic_extra.drc:29.
 Reading detail: Core square cuts below 0.165 um use licon.c3; the
 0.165-0.170 um interval preserves Magic's stricter geometric proxy.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 Interpretation: KLayout MR_licon.SP.1 covers periphery only. The own deck
@@ -3917,6 +4119,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_licon2b in
 sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44).
 
@@ -3958,6 +4162,8 @@ short-to-short edges remain licon.2b.
 Reading detail: Fixture method OwnTest.test_licon2c in
 sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 Interpretation: Long-to-long and long-to-short slot edges at 0.510 um;
@@ -3991,6 +4197,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_licon2d in
 sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44).
 
@@ -4030,6 +4238,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 Interpretation: errors.csv r713-r715 check only ring licons; KLayout
@@ -4058,6 +4268,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: licon.4. Source: sky130A/sections/contacts.drc:18.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20), licon1 (66/44).
 
@@ -4089,6 +4301,8 @@ Deck own: full.
 
 - Output: licon.5a. Source: sky130A/sections/magic_licon.drc:5.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), licon1 (66/44).
 
 ### licon.5b
@@ -4117,6 +4331,8 @@ Deck own: full.
 
 - Output: licon.5b. Source: sky130A/sections/magic_licon.drc:18.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), licon1 (66/44), tap (65/44).
 
 ### licon.5c
@@ -4144,6 +4360,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: licon.5c. Source: sky130A/sections/magic_licon.drc:11.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), licon1 (66/44).
 
@@ -4189,6 +4407,8 @@ Deck own: full.
 
 - Output: licon.6. Source: sky130A/sections/magic_licon.drc:24.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), tap (65/44).
 
 Upstream findings: sky-klayout-licon6-name.
@@ -4218,6 +4438,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: licon.7. Source: sky130A/sections/magic_licon.drc:30.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), tap (65/44).
 
@@ -4250,6 +4472,8 @@ Deck own: full.
 
 - Output: licon.8. Source: sky130A/sections/magic_licon.drc:34.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), poly (66/20).
 
 ### licon.8a
@@ -4277,6 +4501,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: licon.8a. Source: sky130A/sections/magic_licon.drc:38.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), poly (66/20).
 
@@ -4317,6 +4543,8 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), poly (66/20), psdm (94/20).
 
 Exemption contexts: outside rpm.
@@ -4353,6 +4581,8 @@ do not implement this requirement.
 Deck own: full.
 
 - Output: licon.10. Source: sky130A/sections/magic_licon.drc:61.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), nwell (64/20), poly (66/20), tap
 (65/44).
@@ -4392,6 +4622,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: licon.11. Source: sky130A/sections/magic_licon.drc:77.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
@@ -4434,6 +4666,8 @@ Deck own: full.
 
 - Output: licon.11c. Source: sky130A/sections/magic_licon.drc:89.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
 At least one of: s8fs_gwdlvx4, s8fs_gwdlvx8, s8fs_hvrsw264, s8fs_hvrsw520,
@@ -4471,6 +4705,8 @@ do not implement this requirement.
 Deck own: full.
 
 - Output: licon.11d. Source: sky130A/sections/magic_licon.drc:98.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
@@ -4511,6 +4747,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), npc (95/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -4544,6 +4782,8 @@ Deck own: full.
 Reading detail: Fixture method OwnTest.test_magic_licon14 in
 sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), poly (66/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -4574,6 +4814,8 @@ identifies no antenna output for this rule.
 Deck own: partial.
 
 - Output: licon.15. Source: sky130A/sections/contacts.drc:43.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), npc (95/20), poly (66/20).
 
@@ -4606,6 +4848,8 @@ Deck own: full.
 Reading detail: Source diffusion is a drawn diff piece outside poly
 abutting a tap in the same well; UHVI is excluded. Fixture method
 OwnTest.test_licon16 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 At least one of: diff (65/20), tap (65/44).
 
@@ -4640,6 +4884,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), poly (66/20).
 
@@ -4677,6 +4923,8 @@ identifies no antenna output for this rule.
 Deck own: partial.
 
 - Output: licon.18. Source: sky130A/sections/contacts.drc:40.
+
+Deck guidelines: none.
 
 All required layers: areaid.ce (81/2), licon1 (66/44), poly (66/20).
 
@@ -4718,6 +4966,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: mcon (67/44).
 
 Interpretation: Magic's message names mcon.1
@@ -4751,6 +5001,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: mcon (67/44).
 
@@ -4790,6 +5042,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: mcon (67/44).
 
 Interpretation: KLayout's ring checks ct.3/ct.3_a/ct.3_b
@@ -4824,6 +5078,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20), mcon (67/44).
 
 ### li.1.-
@@ -4853,6 +5109,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20).
 
@@ -4889,6 +5147,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20).
 
@@ -4928,6 +5188,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20).
 
 Interpretation: errors.csv r767/r768
@@ -4962,6 +5224,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20).
 
@@ -5001,6 +5265,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20), licon1 (66/44).
 
 Interpretation: KLayout flags licons with two adjacent sides under 0.08
@@ -5034,6 +5300,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20).
 
 Interpretation: errors.csv r772/r773
@@ -5064,6 +5332,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20), li1:res (67/13).
 
@@ -5105,6 +5375,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: capm (89/44).
 
 All required device classes: sky130_fd_pr__cap_mim_m3_1.
@@ -5145,6 +5417,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: capm (89/44).
 
@@ -5190,6 +5464,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: capm (89/44), met3 (70/20).
 
@@ -5242,6 +5518,8 @@ Deck own: full.
 
 - Output: capm.3. Source: sky130A/sections/magic_capm.drc:5.
 
+Deck guidelines: none.
+
 All required layers: capm (89/44), met3 (70/20).
 
 All required device classes: sky130_fd_pr__cap_mim_m3_1.
@@ -5291,6 +5569,8 @@ Deck own: full.
 
 - Output: capm.4. Source: sky130A/sections/magic_capm.drc:8.
 
+Deck guidelines: none.
+
 All required layers: capm (89/44), via3 (70/44).
 
 All required device classes: sky130_fd_pr__cap_mim_m3_1.
@@ -5333,6 +5613,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: capm (89/44), via3 (70/44).
 
@@ -5381,6 +5663,8 @@ output says whose figure it is; the published N/A remains in figure.
 
 Reading detail: Fixture method OwnTest.test_capm6 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: capm (89/44).
 
 All required device classes: sky130_fd_pr__cap_mim_m3_1.
@@ -5417,6 +5701,8 @@ Deck own: full.
 - Output: capm.7. Source: sky130A/sections/magic_takeover.drc:25.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: capm (89/44).
 
@@ -5460,6 +5746,8 @@ identifies no antenna output for this rule.
 Deck own: full.
 
 - Output: capm.8. Source: sky130A/sections/magic_capm.drc:14.
+
+Deck guidelines: none.
 
 All required layers: capm (89/44), via2 (69/44).
 
@@ -5512,6 +5800,8 @@ coverage of a plate does not.
 
 Reading detail: Fixture method OwnTest.test_capm10 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: capm (89/44).
 
 All required device classes: sky130_fd_pr__cap_mim_m3_1.
@@ -5558,6 +5848,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: capm (89/44), met3 (70/20).
 
 All required device classes: sky130_fd_pr__cap_mim_m3_1.
@@ -5598,6 +5890,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met1 (68/20).
 
 Interpretation: Both at 0.14 um (errors.csv r787 0.14).
@@ -5627,6 +5921,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met1 (68/20).
 
@@ -5681,6 +5977,8 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m1_3a in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: met1 (68/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
@@ -5724,6 +6022,8 @@ Deck own: full.
 
 - Output: m1.3b. Source: sky130A/sections/magic_metal.drc:16.
 
+Deck guidelines: none.
+
 All required layers: met1 (68/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
@@ -5766,6 +6066,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: mcon (67/44), met1 (68/20).
 
 Interpretation: Magic's mcon tile is the cut itself (3518, no grow), so
@@ -5804,6 +6106,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: mcon (67/44), met1 (68/20).
 
 Interpretation: Magic's 'directional' surround is the
@@ -5838,6 +6142,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met1 (68/20).
 
@@ -5875,6 +6181,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met1 (68/20).
 
@@ -5925,6 +6233,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: via (68/44).
 
 Exemption contexts: inside areaid.mt, outside areaid.mt.
@@ -5960,6 +6270,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: via (68/44).
 
@@ -6004,6 +6316,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: via (68/44).
 
 ### via.4a
@@ -6037,6 +6351,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met1 (68/20), via (68/44).
 
@@ -6072,6 +6388,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met1 (68/20), via (68/44).
 
 Interpretation: Magic: 0.03 um beyond the 0.055 um tile, per corner =
@@ -6105,6 +6423,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met2 (69/20).
 
 ### m2.2
@@ -6132,6 +6452,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met2 (69/20).
 
@@ -6185,6 +6507,8 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m2_3a in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: met2 (69/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
@@ -6228,6 +6552,8 @@ Deck own: full.
 
 - Output: m2.3b. Source: sky130A/sections/magic_metal.drc:18.
 
+Deck guidelines: none.
+
 All required layers: met2 (69/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
@@ -6235,49 +6561,6 @@ attached-feature boundary is checked by the own deck, but this separate
 direct-spacing rule remains unchecked at exactly 3.000 um.
 
 Upstream findings: sky-huge-exact-threshold.
-
-### m2.3c
-
-Entry: p040-m2_dotdash.csv:7.
-
-> Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B
-> =< 0.032, outside areaid:sc must be greater than
-
-Source: p040-m2_dotdash.csv, CSV record 7.
-
-Published figure: 0.145 µm.
-
-Published flags: RR.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Table C3 leaves met2NotConnVia undefined.
-
-Deck klayout_drc: none. Its limits: not coded; FLOATING_MET's m2.x (1159)
-is a different check and is off
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: full.
-
-- Output: m2.3c. Source: sky130A/sections/floating_m2.drc:50.
-
-Reading detail: Fixture OwnTest.test_m23c covers 140/145/150 nm, both
-Table C3 predicates, a lower-via path to diffusion or tap, and areaid.sc.
-This recommendation is checked as a rule.
-
-All required layers: met2 (69/20).
-
-Exemption contexts: outside areaid:sc.
-
-Interpretation: The package reads met2NotConnVia as drawn met2 polygons
-without a touching lower via (68/44), even if they have upper via2. For a
-floating net, met2GroundOrFloat is true through its
-not-connected-to-difftapn arm; met2GroundOrFloatVia is its met2 polygons
-touching more than two via2 shapes. Ratios sum area and perimeter by
-extracted net, and the 0.145 um recommendation is enforced inclusively.
 
 ### m2.4
 
@@ -6312,6 +6595,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met2 (69/20), via (68/44).
 
 Interpretation: KLayout's via_outside_periphery is via.not(areaid_ce),
@@ -6345,6 +6630,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met2 (69/20), via (68/44).
 
 Interpretation: Magic: 0.03 um beyond the 0.055 um tile = 0.085 um, per
@@ -6375,6 +6662,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met2 (69/20).
 
@@ -6412,6 +6701,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met2 (69/20).
 
@@ -6458,6 +6749,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: areaid.mt (81/10), via2 (69/44).
 
 Interpretation: KLayout: non_rectangles (r848), width < 0.2 (r849), edges
@@ -6491,6 +6784,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: via2 (69/44).
 
@@ -6536,6 +6831,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: via2 (69/44).
 
 Interpretation: KLayout's via2.3/_a/_b (1218-1231, ring via2s) run only
@@ -6575,6 +6872,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met2 (69/20), via2 (69/44).
 
 ### via2.5
@@ -6605,6 +6904,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met2 (69/20), via2 (69/44).
 
@@ -6641,6 +6942,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met3 (70/20).
 
 ### m3.2
@@ -6674,6 +6977,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met3 (70/20).
 
@@ -6731,6 +7036,8 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m3_3c in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: met3 (70/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
@@ -6774,6 +7081,8 @@ Deck own: full.
 
 - Output: m3.3d. Source: sky130A/sections/magic_metal.drc:20.
 
+Deck guidelines: none.
+
 All required layers: met3 (70/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
@@ -6815,6 +7124,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met3 (70/20), via2 (69/44).
 
 Interpretation: Magic's rule is absence_illegal, so via2 without met3 is
@@ -6846,6 +7157,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met3 (70/20).
 
@@ -6891,6 +7204,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: via3 (70/44).
 
 Interpretation: Magic reads a via cut as a contact tile: the cut grown by
@@ -6931,6 +7246,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: via3 (70/44).
 
@@ -6973,6 +7290,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: via3 (70/44).
 
@@ -7018,6 +7337,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met3 (70/20), via3 (70/44).
 
 Interpretation: KLayout's checks match errors.csv r875 and r876.
@@ -7054,6 +7375,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met3 (70/20), via3 (70/44).
 
 Interpretation: Via3 on capm has no Magic met3 rule, but met3 encloses it
@@ -7081,6 +7404,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: nsm (61/20).
 
@@ -7111,6 +7436,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: nsm (61/20).
 
@@ -7145,6 +7472,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met4 (71/20).
 
 ### m4.2
@@ -7178,6 +7507,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met4 (71/20).
 
@@ -7217,6 +7548,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met4 (71/20), via3 (70/44).
 
 Interpretation: KLayout's checks match errors.csv r880 and r881.
@@ -7247,6 +7580,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met4 (71/20).
 
@@ -7300,6 +7635,8 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m4_5a in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: met4 (71/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
@@ -7343,6 +7680,8 @@ Deck own: full.
 
 - Output: m4.5b. Source: sky130A/sections/magic_metal.drc:22.
 
+Deck guidelines: none.
+
 All required layers: met4 (71/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
@@ -7375,6 +7714,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met5 (72/20).
 
 ### m5.2
@@ -7400,6 +7741,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met5 (72/20).
 
@@ -7432,6 +7775,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met5 (72/20), via4 (71/44).
 
 Interpretation: Magic's rule is absence_illegal, so via4 without met5 is
@@ -7461,6 +7806,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: met5 (72/20).
 
@@ -7506,6 +7853,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: via4 (71/44).
 
 Interpretation: Magic reads a via cut as a contact tile: the cut grown by
@@ -7541,6 +7890,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: via4 (71/44).
 
@@ -7579,6 +7930,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: via4 (71/44).
 
@@ -7619,6 +7972,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: met4 (71/20), via4 (71/44).
 
 Interpretation: KLayout's checks match errors.csv r892 and r893.
@@ -7649,6 +8004,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: pad (76/20).
 
 ### rdl.1
@@ -7673,6 +8030,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: rdl (74/20).
 
@@ -7701,6 +8060,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: rdl (74/20).
 
@@ -7738,6 +8099,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
@@ -7774,6 +8137,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
@@ -7805,6 +8170,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20).
 
 ### hvi.2a
@@ -7832,6 +8199,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20).
 
@@ -7864,6 +8233,8 @@ Deck own: full.
 
 Reading detail: Drawn HVI/N-well boundary fixture in
 own_magic_hvi_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20), nwell (64/20).
 
@@ -7900,6 +8271,8 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20).
 
 Exemption contexts: HV Pdiff resistors.
@@ -7932,6 +8305,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
 0.150 um resistor width minimum; an own duplicate is omitted.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20).
 
@@ -7968,6 +8343,8 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20).
 
 ### hvdifftap.15b
@@ -8002,6 +8379,8 @@ Deck own: partial.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20), tap (65/44).
 
@@ -8039,6 +8418,8 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), tap (65/44), hvi (75/20).
 
 Exemption contexts: inside uhvi.
@@ -8070,6 +8451,8 @@ Deck own: full.
 - Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:28.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), nwell (64/20).
 
@@ -8110,6 +8493,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), nwell (64/20).
 
 Exemption contexts: inside uhvi.
@@ -8146,6 +8531,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20), tap (65/44), nwell (64/20).
 
 Exemption contexts: inside uhvi.
@@ -8180,6 +8567,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20), nwell (64/20), tap (65/44).
 
 Exemption contexts: inside uhvi, p+ tap butting pwell.rs.
@@ -8213,6 +8602,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -8243,6 +8634,8 @@ Deck own: full.
 - Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20).
 
@@ -8276,6 +8669,8 @@ Deck own: full.
 - Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20).
 
@@ -8312,6 +8707,8 @@ Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
 requires another 0.700 um to ordinary N-well; otherwise .22 reports the
 enclosure fault.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), nwell (64/20).
 
 Exemption contexts: inside uhvi.
@@ -8342,6 +8739,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: hvntm (125/20).
 
 ### hvntm.2
@@ -8369,6 +8768,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: hvntm (125/20).
 
@@ -8402,6 +8803,8 @@ Deck own: full.
 Reading detail: poly.13 owns model-classified rectangular gates; hvpoly.13
 owns the complementary raw HVI gates.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), nwell (64/20), poly
 (66/20), tap (65/44).
 
@@ -8425,6 +8828,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: full.
 
 - Output: hvpoly.14. Source: sky130A/sections/magic_hvpoly.drc:11.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20), nwell (64/20), poly
 (66/20), tap (65/44).
@@ -8458,6 +8863,8 @@ widths or gaps; this output starts at that generic limit.
 
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
+
+Deck guidelines: none.
 
 All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
@@ -8495,6 +8902,8 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
@@ -8531,6 +8940,8 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
@@ -8562,6 +8973,8 @@ Deck own: full.
 
 Reading detail: The rotated and jogged areaid.en fixtures in
 own_magic_denmos_test.py checks the drawn-device boundary.
+
+Deck guidelines: none.
 
 All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
@@ -8599,6 +9012,8 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
@@ -8634,6 +9049,8 @@ widths or gaps; this output starts at that generic limit.
 
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
+
+Deck guidelines: none.
 
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
@@ -8671,6 +9088,8 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
@@ -8702,6 +9121,8 @@ Deck own: full.
 
 Reading detail: The rotated and jogged areaid.en fixtures in
 own_magic_depmos_test.py checks the drawn-device boundary.
+
+Deck guidelines: none.
 
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
@@ -8740,6 +9161,8 @@ M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
 Reading detail: Magic nwell.4 was only a one-contact N-well proxy, not a
 ring or strap check.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__res_iso_pw.
 
 ### difftap.c5
@@ -8774,6 +9197,8 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), tap (65/44), areaid.ce (81/2).
 
 ### difftap.c8
@@ -8807,6 +9232,8 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), areaid.ce (81/2), diff (65/20).
 
 ### difftap.c10
@@ -8837,6 +9264,8 @@ Deck own: full.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), areaid.ce (81/2), tap (65/44).
 
@@ -8872,6 +9301,8 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
+Deck guidelines: none.
+
 All required layers: nwell (64/20), areaid.ce (81/2), diff (65/20).
 
 ### difftap.c13
@@ -8902,6 +9333,8 @@ Deck own: full.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20), areaid.ce (81/2), diff (65/20).
 
@@ -8935,6 +9368,8 @@ Deck own: full.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), areaid.ce (81/2).
 
@@ -8976,6 +9411,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:2 (n/psd.1).
@@ -9007,6 +9444,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), areaid.ce (81/2).
 
@@ -9046,6 +9485,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:3 (n/psd.2).
@@ -9080,6 +9521,8 @@ Reading detail: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
 
 Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), psdm (94/20).
 
@@ -9132,6 +9575,8 @@ while KLayout checks overlap on diff.
 
 Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -9175,6 +9620,8 @@ Reading detail: The existing drawn-layer output covers N+ diffusion and
 tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate
 marker.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44).
 
 All required areas: areaid.zer.
@@ -9208,6 +9655,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), areaid.ce (81/2).
 
@@ -9247,6 +9696,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:2 (n/psd.1).
@@ -9278,6 +9729,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: psdm (94/20), areaid.ce (81/2).
 
@@ -9317,6 +9770,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:3 (n/psd.2).
@@ -9351,6 +9806,8 @@ Reading detail: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
 
 Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 All required layers: nsdm (93/44), psdm (94/20).
 
@@ -9398,6 +9855,8 @@ Deck own: none. Its limits: The own n/psd.8 output concerns NSDM over P+
 tap and does not contribute to this PSDM-only split. The PDK outputs cover
 opposite-doped diffusion and the reverse N-well tap case.
 
+Deck guidelines: none.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -9443,6 +9902,8 @@ Reading detail: The existing drawn-layer output covers P+ diffusion and
 tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate
 marker.
 
+Deck guidelines: none.
+
 All required layers: psdm (94/20).
 
 All required areas: areaid.zer.
@@ -9477,6 +9938,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: psdm (94/20), areaid.ce (81/2).
 
 ### nwell.8
@@ -9510,6 +9973,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
+
+Deck guidelines: none.
 
 All required layers: nwell (64/20).
 
@@ -9552,6 +10017,8 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:2
@@ -9588,6 +10055,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
 0.150 um resistor width minimum; an own duplicate is omitted.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20).
 
@@ -9629,6 +10098,8 @@ Deck own: partial.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20).
 
@@ -9672,6 +10143,8 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), tap (65/44), hvi (75/20).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:5
@@ -9712,6 +10185,8 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), tap (65/44).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:6
@@ -9746,6 +10221,8 @@ Deck own: full.
 - Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:28.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20), diff (65/20).
 
@@ -9788,6 +10265,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20), nwell (64/20), diff (65/20).
 
 Exemption contexts: inside uhvi.
@@ -9825,6 +10304,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20), tap (65/44).
 
 Exemption contexts: inside uhvi.
@@ -9860,6 +10341,8 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20), nwell (64/20), tap (65/44).
 
 Exemption contexts: pwell resistor tap.
@@ -9894,6 +10377,8 @@ Deck own: full.
 - Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:44.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20).
 
@@ -9931,6 +10416,8 @@ Deck own: full.
 - Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20).
 
@@ -9970,6 +10457,8 @@ Deck own: full.
 - Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Deck guidelines: none.
 
 All required layers: hvi (75/20).
 
@@ -10012,6 +10501,8 @@ Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
 requires another 0.700 um to ordinary N-well; otherwise .22 reports the
 enclosure fault.
 
+Deck guidelines: none.
+
 All required layers: hvi (75/20), nwell (64/20), diff (65/20).
 
 Exemption contexts: inside uhvi.
@@ -10051,6 +10542,8 @@ Deck own: partial.
 
 Reading detail: Drawn core HVI diffusion from 0.140 to under 0.150 um.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), areaid.ce (81/2).
 
 ### poly.13
@@ -10089,6 +10582,8 @@ Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
 reported by poly.10 or poly.11.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20), diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:2
@@ -10122,6 +10617,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: full.
 
 - Output: poly.14. Source: sky130A/sections/magic_poly.drc:41.
+
+Deck guidelines: none.
 
 All required layers: poly (66/20), diff (65/20), hvi (75/20).
 
@@ -10159,6 +10656,8 @@ Deck own: full.
 
 - Output: poly.c3. Source: sky130A/sections/magic_poly.drc:49.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20), areaid.ce (81/2).
 
 Interpretation: The own deck measures ordinary drawn core poly polygons
@@ -10186,6 +10685,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: poly (66/20), areaid.ce (81/2).
 
@@ -10224,6 +10725,8 @@ Deck own: full.
 
 - Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44).
 
 Interpretation: Combined form of p034-licon_dotdash.csv:3 (licon.1b),
@@ -10257,6 +10760,8 @@ Deck own: full.
 Reading detail: Core spacing is 0.130 um; the periphery licon.14 output
 uses 0.190 um.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), areaid.ce (81/2).
 
 ### licon.c3
@@ -10284,6 +10789,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: full.
 
 - Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
+
+Deck guidelines: none.
 
 All required layers: licon1 (66/44), areaid.ce (81/2).
 
@@ -10323,6 +10830,8 @@ active, and retains independent pairs on the same contact.
 
 Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 All required layers: licon1 (66/44), psdm (94/20), poly (66/20), rpm
 (86/20), areaid.ce (81/2).
 
@@ -10356,6 +10865,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:2
@@ -10387,6 +10898,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20), areaid.ce (81/2).
 
@@ -10421,6 +10934,8 @@ do not implement this requirement.
 
 Deck own: none. Its limits: KLayout already catches every breaking
 geometry; no duplicate is emitted.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20).
 
@@ -10466,6 +10981,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:5
@@ -10505,6 +11022,8 @@ do not implement this requirement.
 
 Deck own: none. Its limits: KLayout already catches every breaking
 geometry; no duplicate is emitted.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20).
 
@@ -10553,6 +11072,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20), licon1 (66/44).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:7
@@ -10593,6 +11114,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:8
@@ -10627,6 +11150,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: areaid.ed (81/19), li1 (67/20), li1:res (67/13).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:9
@@ -10660,6 +11185,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: li1 (67/20), areaid.ce (81/2).
 
 ### ct.c2
@@ -10682,6 +11209,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: mcon (67/44), areaid.ce (81/2).
 
@@ -10715,6 +11244,8 @@ M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
 Reading detail: Magic nwell.4 was only a one-contact N-well proxy, not a
 ring or strap check.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:11
@@ -10745,6 +11276,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: ldntm (11/44), areaid.ce (81/2).
 
 ### ldntm.c2
@@ -10769,6 +11302,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: ldntm (11/44), areaid.ce (81/2).
 
 ### urpm.1a
@@ -10792,6 +11327,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: urpm (79/20).
 
@@ -10819,6 +11356,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: urpm (79/20).
 
@@ -10850,6 +11389,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: pad (76/20).
 
@@ -10884,83 +11425,13 @@ Deck own: full.
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), lvtn (125/44), nwell (64/20), poly
 (66/20).
 
 Interpretation: The 0.35 um channel-length criterion is the PFET-LVT width
 operation; no process guarantee beyond that dimension is inferred.
-
-### CSV record 60
-
-Entry: docs/rules/assumptions/04-physical.csv:CSV record 60.
-
-> Poly resistor width and spacing to reduce CD variation (um) | 0.33 |
-> POLYRCD
-
-Source: 04-physical.csv, CSV record 60.
-
-Published figure: 0.33 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The criterion combines width and spacing and does not spell
-out every resistor class.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: full.
-
-- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:20.
-
-- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
-
-Reading detail: The named geometric outputs own this criterion; no
-additional violation is emitted for its prose row.
-
-All required layers: poly (66/20), rpm (86/20), urpm (79/20).
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-### CSV record 61
-
-Entry: docs/rules/assumptions/04-physical.csv:CSV record 61.
-
-> Poly resistor width and spacing to reduce CD variation (um) | 0.48 |
-> POLYRSPC
-
-Source: 04-physical.csv, CSV record 61.
-
-Published figure: 0.48 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: full.
-
-- Output: poly.9. Source: sky130A/sections/resistors.drc:20.
-
-Reading detail: The named geometric outputs own this criterion; no
-additional violation is emitted for its prose row.
-
-All required layers: poly (66/20), rpm (86/20), urpm (79/20), poly.res
-(66/13).
-
-Interpretation: POLYRSPC identifies a spacing criterion. The 0.480 um
-poly.9 predicate checks resistor POLY to other POLY and active; POLYRCD in
-record 60 supplies the width criterion.
 
 ### CSV record 64
 
@@ -10985,6 +11456,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: li1 (67/20).
 
@@ -11016,6 +11489,8 @@ Deck own: full.
 
 - Output: PDDnwSpc. Source: sky130A/sections/magic_photo.drc:25.
 
+Deck guidelines: none.
+
 All required layers: areaid.po (81/81), dnwell (64/18).
 
 Interpretation: Marked DNWELL spacing is measured directly; inset PHOTO
@@ -11045,6 +11520,8 @@ Deck magic_antenna: none. Its limits: No check
 Deck own: full.
 
 - Output: PDDnwSpc1. Source: sky130A/sections/magic_photo.drc:27.
+
+Deck guidelines: none.
 
 All required layers: areaid.po (81/81), dnwell (64/18), nwell (64/20).
 
@@ -11077,6 +11554,8 @@ Deck own: full.
 - Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:30.
 
 - Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:32.
+
+Deck guidelines: none.
 
 All required layers: areaid.po (81/81), dnwell (64/18), nwell (64/20).
 
@@ -11116,6 +11595,8 @@ sky130A/sections/magic_assumptions.drc:33.
 
 Reading detail: Standalone and gate-attached POLY use drawn DIFF at 0.065
 um; overlap with the gate's own DIFF is not a spacing pair.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), poly (66/20).
 
@@ -11157,6 +11638,8 @@ sky130A/sections/magic_assumptions.drc:35.
 Reading detail: Standalone and gate-attached POLY use drawn TAP at 0.005
 um; the 5 nm grid makes edge touching the failing spacing.
 
+Deck guidelines: none.
+
 All required layers: poly (66/20), tap (65/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
@@ -11194,6 +11677,8 @@ Deck own: partial.
 - Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
 
 Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20).
 
@@ -11233,6 +11718,8 @@ Deck own: full.
 Reading detail: KLayout difftap.3 owns gaps below 0.270 um; the own output
 checks the remaining 0.270 to 0.300 um interval.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
@@ -11268,6 +11755,8 @@ Deck own: full.
 Reading detail: Both model-classified and other raw HVI P-FET gates are
 checked at 0.500 um.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
@@ -11301,6 +11790,8 @@ Deck own: full.
 
 Reading detail: Both model-classified and other raw HVI gates are checked
 at 0.500 um, stricter than the N-FET 0.370 um assumption.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20), poly (66/20).
 
@@ -11340,6 +11831,8 @@ Deck own: partial.
 
 Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: The explicit hvdifftap.14a P-diffusion resistor minimum is
@@ -11378,6 +11871,8 @@ Deck own: full.
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
@@ -11410,6 +11905,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 ### VHV Source to Drain Punch-through line 196
@@ -11440,6 +11937,8 @@ interval below 0.150 um.
 
 Reading detail: The VHV methodology's drawn channel-length limit is the
 same geometry as this extended-drain device rule.
+
+Deck guidelines: none.
 
 All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
@@ -11472,6 +11971,8 @@ interval below 0.150 um.
 Reading detail: The VHV methodology's drawn channel-length limit is the
 same geometry as this extended-drain device rule.
 
+Deck guidelines: none.
+
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 ### CSV record 10
@@ -11498,6 +11999,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: pad (76/20), rdl (74/20).
 
@@ -11530,6 +12033,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: pad (76/20), rdl (74/20).
 
@@ -11564,6 +12069,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 ### punchthrough line 91
@@ -11590,6 +12097,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20).
 
@@ -11620,6 +12129,8 @@ drawn N-well edge; P-well is implicit outside that edge.
 
 Reading detail: Boundary and marker fixtures in
 own_magic_criteria_test.py.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), nwell (64/20), pwell (64/13).
 
@@ -11654,6 +12165,8 @@ stricter than the 0.150 um punch-through criterion.
 Reading detail: Boundary and marker fixtures in
 own_magic_criteria_test.py.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), nwell (64/20), pwell (64/13).
 
 Interpretation: The already configured 0.340 um N+ diffusion/N-well gap is
@@ -11687,6 +12200,8 @@ output in this configured deck.
 Deck own: full.
 
 - Output: LU.2. Source: sky130A/sections/magic_latchup.drc:25.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), nsdm (93/44).
 
@@ -11724,6 +12239,8 @@ Deck own: full.
 
 - Output: LU.2.1. Source: sky130A/sections/magic_latchup.drc:27.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), nsdm (93/44), dnwell (64/18).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
@@ -11757,6 +12274,8 @@ Deck own: full.
 
 - Output: LU.3. Source: sky130A/sections/magic_latchup.drc:29.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), psdm (94/20), nwell (64/20).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
@@ -11787,6 +12306,8 @@ output in this configured deck.
 Deck own: full.
 
 - Output: nsd.10b. Source: sky130A/sections/magic_latchup.drc:34.
+
+Deck guidelines: none.
 
 All required layers: tap (65/44), nsdm (93/44).
 
@@ -11819,6 +12340,8 @@ Deck own: full.
 
 - Output: psd.10b. Source: sky130A/sections/magic_latchup.drc:36.
 
+Deck guidelines: none.
+
 All required layers: tap (65/44), psdm (94/20).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
@@ -11847,6 +12370,8 @@ output in this configured deck.
 Deck own: full.
 
 - Output: cap2m.7. Source: sky130A/sections/magic_cap2m.drc:7.
+
+Deck guidelines: none.
 
 All required layers: cap2m (97/44).
 
@@ -11882,6 +12407,8 @@ Deck own: full.
 
 - Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:11.
 
+Deck guidelines: none.
+
 All required layers: cap2m (97/44), via3 (70/44).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
@@ -11912,6 +12439,8 @@ Deck own: full.
 
 - Output: difftap.21.magic_proxy. Source:
 sky130A/sections/magic_extra.drc:7.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), nwell (64/20), hvi (75/20).
 
@@ -11948,6 +12477,8 @@ Deck own: full.
 - Output: difftap.22_23.magic_proxy. Source:
 sky130A/sections/magic_extra.drc:17.
 
+Deck guidelines: none.
+
 All required layers: diff (65/20), hvi (75/20).
 
 At least one of: psdm (94/20), nsdm (93/44).
@@ -11982,6 +12513,8 @@ Deck own: full.
 
 - Output: hvntm.3.magic_proxy. Source:
 sky130A/sections/magic_extra.drc:23.
+
+Deck guidelines: none.
 
 All required layers: diff (65/20), hvi (75/20), nsdm (93/44), diode_id
 (81/23).
@@ -12022,6 +12555,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
@@ -12066,6 +12601,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12105,6 +12642,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
@@ -12146,6 +12685,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12186,6 +12727,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12224,6 +12767,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
@@ -12264,6 +12809,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
@@ -12307,6 +12854,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12346,6 +12895,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case on_wafer_dimensions (not_geometric): Fabricated poly critical
 dimensions require process metrology; a GDS check cannot measure them.
@@ -12390,6 +12941,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12430,6 +12983,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
@@ -12472,6 +13027,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12513,6 +13070,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12551,6 +13110,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
@@ -12588,6 +13149,8 @@ be measured from GDS.
 - Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
 
 - Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): The stated 0.500 um final processed
 length cannot be measured from GDS; own poly.13 and hvpoly.13 hold Magic's
@@ -12634,6 +13197,8 @@ sky130A/sections/magic_assumptions.drc:8.
 - Output: assumptions.HVNwell_Nwell_SP.magic_proxy. Source:
 sky130A/sections/magic_assumptions.drc:14.
 
+Deck guidelines: none.
+
 Case unchecked_scope (needs_annotations): The rule applies only to wells
 on different electrical nets; drawn N-well and HVI shapes do not identify
 net equality.
@@ -12676,6 +13241,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
@@ -12721,6 +13288,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -12761,6 +13330,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
@@ -12803,6 +13374,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -12844,6 +13417,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -12883,6 +13458,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
@@ -12924,6 +13501,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
@@ -12968,6 +13547,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -13008,6 +13589,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The cited poly.2 output checks raw
 drawing-purpose spacing. Synthesized-mask spacing requires mask-generation
@@ -13053,6 +13636,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -13094,6 +13679,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
@@ -13137,6 +13724,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -13179,6 +13768,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
@@ -13217,6 +13808,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The corresponding raw drawing-purpose
 dimensions are checked. The remaining synthesized-mask dimensions require
@@ -13412,6 +14005,8 @@ Deck own: partial.
 
 Reading detail: Fixture method OwnTest.test_x3 in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 Case remaining_geometry (no_figure): The generic row supplies no numeric
 angle for WLCSP layers or all layers inside the seal ring. The 45-degree
 x.3a value governs other drawn purposes outside those areas.
@@ -13530,6 +14125,8 @@ Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
 test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
 tops have no new output.
 
+Deck guidelines: none.
+
 Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond the
 pinned model-bin domains
 
@@ -13608,6 +14205,8 @@ sky130A/sections/magic_denmos.drc:21.
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
 
+Deck guidelines: none.
+
 Case unstated_maximum (no_figure): The published Min/Max row states only
 1.585 um; Magic sky130A.tech:4305-4306 used a combined .6 + .3 geometric
 proxy of 2.510 um. A separate maximum is not published.
@@ -13653,6 +14252,8 @@ sky130A/sections/magic_depmos.drc:19.
 
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
+
+Deck guidelines: none.
 
 Case unstated_maximum (no_figure): The published Min/Max row states only
 1.190 um; Magic sky130A.tech:4308-4309 used a combined .6 + .3 geometric
@@ -13832,6 +14433,8 @@ sets are not published.
 
 - Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
 
+Deck guidelines: none.
+
 Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond min
 W 0.42 / min L 0.15
 
@@ -13911,6 +14514,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case module_cut_angles (not_coded): Non-Manhattan via3 (70/44) or via4
 (71/44) in areaid.mt (81/10) can evade these rectangle/angle outputs.
 moduleCut.1 rejects the area marker separately; it is not a check of cut
@@ -13953,6 +14558,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The corner-based check selects
 areaid.en AND uhvi; it does not check all edge directions.
@@ -13997,6 +14604,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Some cross-core spacings are implemented
 (NSDM/PSDM explicitly and generic diffusion/poly checks). The ledger
 cannot establish all layers and all cross-boundary edge cases.
@@ -14039,6 +14648,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Cross-core width checks exist for
 implants and rectangular diffusion/tap, but arbitrary nonrectangular
 diffusion and all other feature classes are not established.
@@ -14075,6 +14686,8 @@ Deck own: partial.
 Reading detail: Own deck checks full DNWELL polygons inside VHVI; KLayout
 checks polygons outside VHVI. A polygon crossing the VHVI or UHVI boundary
 remains unproved.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): A DNWELL polygon crossing VHVI or UHVI
 may have a close edge only in the non-exempt VHVI part; neither the
@@ -14131,6 +14744,8 @@ corresponding minimum bounds.
 Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
 test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
 tops have no new output.
+
+Deck guidelines: none.
 
 Case other_fet_classes (not_coded): Other FET model classes and
 nonrectangular gate geometries lack this geometric check
@@ -14200,6 +14815,8 @@ Deck own: partial.
 
 Reading detail: Fixture method OwnTest.test_rpm1b in sky130A/own_test.py.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): A strip at or above 0.520 um cannot
 be assigned to the 0.350 um variant rather than the next 0.690 um variant
 from drawn geometry alone.
@@ -14238,6 +14855,8 @@ Deck own: partial.
 Reading detail: The drawn implants must reach each diff/tap butt. Both
 opposite-doped well contexts and the same-doped UHVI context have breaking
 and meeting fixtures.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Named exemptions and typing contexts
 not isolated by the current fixtures
@@ -14279,6 +14898,8 @@ Deck own: partial.
 Reading detail: Drawn implants cover N+ diffusion, P+ diffusion in nwell,
 N+ tap in nwell and P+ tap outside nwell; fixture OwnTest.test_npsd9.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Named diffusion exemptions and other
 active-typing contexts
 
@@ -14316,6 +14937,8 @@ Deck own: partial. Its limits: Tap contacts are held farther from the gate
 by poly.6; overlapping gate cuts are outside this separation predicate.
 
 - Output: licon.11a. Source: sky130A/sections/magic_licon.drc:52.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Tap-contact and overlapping gate-cut
 operands are not independently coded here to avoid duplicate outputs.
@@ -14355,6 +14978,8 @@ Deck own: partial. Its limits: Tap contacts are held farther from the gate
 by poly.6; overlapping gate cuts are outside this separation predicate.
 
 - Output: licon.11b. Source: sky130A/sections/magic_licon.drc:54.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Tap-contact and overlapping gate-cut
 operands are not independently coded here to avoid duplicate outputs.
@@ -14402,6 +15027,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): not coded m1.4a_a is
 in_cell6_m1.not(m1), met1 minus met1, always empty: the must-be-enclosed
 check (r794) is vacuous
@@ -14441,6 +15068,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The union hvmarker can cover nwell
 outside HVI using RDL, UHVI or VHVI; neither deck independently checks the
 HVI containment.
@@ -14474,6 +15103,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): KLayout checks raw core DIFF width at
 0.14 um, but does not independently check core TAP and every gate width.
 
@@ -14504,6 +15135,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
@@ -14532,6 +15165,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
@@ -14562,6 +15197,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
@@ -14591,6 +15228,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
@@ -14619,6 +15258,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The union hvmarker can cover nwell
 outside HVI using RDL, UHVI or VHVI; neither deck independently checks the
@@ -14665,6 +15306,8 @@ figure.
 
 - Output: poly.c1. Source: sky130A/sections/magic_poly.drc:57.
 
+Deck guidelines: none.
+
 Case exact_core_allowance (not_coded): Detached field poly already reports
 via stricter configured poly.4/5 at 0.075/0.055 um, including legal 0.030
 um gaps. The new poly.c1 output covers gate-attached core poly to a
@@ -14699,6 +15342,8 @@ identifies no antenna output for this rule.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Core NPC enclosure of poly LICON
 includes both distance and missing-NPC outputs; identification is inferred
@@ -14736,6 +15381,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The 0.045 um core enclosure is stricter
 than 0.04 um, but enclosing() alone misses entirely absent metal.
@@ -14775,6 +15422,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14817,6 +15466,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14863,6 +15514,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -14904,6 +15557,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -14947,6 +15602,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -14989,6 +15646,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15035,6 +15694,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15079,6 +15740,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15125,6 +15788,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15166,6 +15831,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Core LICON width/space is not 0.19/0.35
 um in the configured deck; generic 0.17 um cut checks and periphery-only
 spacing are insufficient.
@@ -15204,6 +15871,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15248,6 +15917,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15291,6 +15962,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15337,6 +16010,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15377,6 +16052,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): CAPM width is checked at only 1 um,
 below this 2 um criterion; spacing is checked at 0.84 um. The raw plate
@@ -15421,6 +16098,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The configured VIA2 minimum is 0.2 um,
 below this 0.28/0.8 um process-option figure; the periphery module-cut
 exclusions remain.
@@ -15463,6 +16142,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The configured VIA2 minimum is 0.2 um,
 below this 0.28/0.8 um process-option figure; the periphery module-cut
@@ -15508,6 +16189,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15549,6 +16232,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The configured MET3 width/spacing is 0.3
 um, below the 0.36/0.8 um process-option values.
 
@@ -15587,6 +16272,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The configured MET3 width/spacing is 0.3
 um, below the 0.36/0.8 um process-option values.
@@ -15631,6 +16318,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15673,6 +16362,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15712,6 +16403,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15753,6 +16446,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -15791,6 +16486,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Only 1.27 um PAD spacing is checked; the
 2 um PAD width and the mask/on-wafer dimensions are not checked.
 
@@ -15828,6 +16525,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -15871,6 +16570,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Periphery MCON must be covered by LI;
 this supplies overlap for ordinary minimum cuts. Core cut coverage and the
 criterion's exact overlap convention are not established.
@@ -15911,6 +16612,8 @@ exceeds Magic's 4.500 um raw proxy.
 
 - Output: nwell.7.magic_proxy. Source:
 sky130A/sections/magic_nwell.drc:34.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The configured separate-well distance is
 4.5 um, below this 6 um physical criterion; the net distinction and
@@ -15957,6 +16660,8 @@ assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
 output says whose figure it is; the published N/A remains in figure.
 
 Reading detail: Fixture method OwnTest.test_capm6 in sky130A/own_test.py.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The capm (89/44) aspect ratio is checked
 at 20 by the own capm.6 output. No configured aspect-ratio check reads the
@@ -16009,6 +16714,8 @@ sky130A/sections/magic_assumptions.drc:14.
 Reading detail: The KLayout nwell.2a output owns gaps below 1.270 um; this
 output owns 1.270 through 1.995 um.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The 2 um check uses MV well inferred
 from MV diffusion, omitting HVI-tagged empty wells.
 
@@ -16053,6 +16760,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Raw DIFF minima are 0.14/0.15 um and
 periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and all
 raw-device cases are not established.
@@ -16092,6 +16801,8 @@ checked separately.
 
 - Output: res_high.slot. Source: sky130A/sections/magic_res_high.drc:8.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The five fixed model widths and maximum
 slot-contact dimensions are not checked independently; the generic W/L
 option is a separate model.
@@ -16127,6 +16838,8 @@ Deck own: partial. Its limits: GDS cannot establish the chosen subcircuit
 model or all fixed-width options.
 
 - Output: res_xhigh.slot. Source: sky130A/sections/magic_res_high.drc:16.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The five fixed model widths and maximum
 slot-contact dimensions are not checked independently; the generic W/L
@@ -16170,6 +16883,8 @@ sky130A/libs.tech/magic/sky130A.tech:5078.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
@@ -16210,6 +16925,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
@@ -16255,6 +16972,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -16302,6 +17021,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -16346,6 +17067,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -16393,6 +17116,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -16437,6 +17162,8 @@ sky130A/libs.tech/magic/sky130A.tech:5083.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The generic conductor/cut antenna
 operation checks some of this rule. It does not implement this table's
 complete process-specific thickness, diode and exemption cases. INDM uses
@@ -16477,6 +17204,8 @@ sky130A/libs.tech/magic/sky130A.tech:5081.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The generic conductor/cut antenna
 operation checks some of this rule. It does not implement this table's
 complete process-specific thickness, diode and exemption cases. INDM uses
@@ -16513,6 +17242,8 @@ sky130A/libs.tech/magic/sky130A.tech:5078.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -16555,6 +17286,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
@@ -16601,6 +17334,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -16649,6 +17384,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -16694,6 +17431,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -16742,6 +17481,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -16787,6 +17528,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -16835,6 +17578,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -16876,6 +17621,8 @@ sky130A/libs.tech/magic/sky130A.tech:5078.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
@@ -16916,6 +17663,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
@@ -16961,6 +17710,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17008,6 +17759,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17052,6 +17805,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17099,6 +17854,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17143,6 +17900,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17190,6 +17949,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17231,6 +17992,8 @@ sky130A/libs.tech/magic/sky130A.tech:5078.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
@@ -17271,6 +18034,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
@@ -17316,6 +18081,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17363,6 +18130,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17407,6 +18176,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17454,6 +18225,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17498,6 +18271,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17545,6 +18320,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17589,6 +18366,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17636,6 +18415,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17680,6 +18461,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17727,6 +18510,8 @@ sky130A/libs.tech/magic/sky130A.tech:5084.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The generic conductor/cut antenna
 operation checks some of this rule. It does not implement this table's
 complete process-specific thickness, diode and exemption cases. INDM uses
@@ -17762,6 +18547,8 @@ sky130A/libs.tech/magic/sky130A.tech:5078.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17803,6 +18590,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
@@ -17848,6 +18637,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17895,6 +18686,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -17939,6 +18732,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -17986,6 +18781,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -18030,6 +18827,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -18077,6 +18876,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -18121,6 +18922,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -18168,6 +18971,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -18212,6 +19017,8 @@ alldiffnonfet at 5087.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
@@ -18259,6 +19066,8 @@ alldiffnonfet at 5087.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic implements a connected-gate
 antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
 diode-dependent area/bonus cases are not established. Process tables with
@@ -18297,6 +19106,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The 15 um spacing case for wide RDL with
 run length over 60 um is missed; generic RDL spacing is 10 um.
@@ -18456,6 +19267,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured grid checks miss these
 published GDS purposes: LVS prune (84/44), areaid.cd (81/52), areaid.ce
 (81/2), areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
@@ -18527,35 +19340,6 @@ p018-x_dotdash.csv:3; all its omitted purposes remain unchecked.
 
 ### not_geometric
 
-#### x.4
-
-Entry: p018-x_dotdash.csv:12.
-
-> Electrical DR cover layout guidelines for electromigration
-
-Source: p018-x_dotdash.csv, CSV record 12.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case operating_data (not_geometric): The rule needs operating current or
-other electrical data absent from GDS.
-
-No feature prerequisite: This general electrical-design guideline needs
-operating currents and limits, not a particular GDS layer, area or device
-class.
-
 #### hv.X.3
 
 Entry: p054-hv_dotdash_dotdash.csv:3.
@@ -18586,6 +19370,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case technology_approval (not_geometric): Technology approval of
 exceptional hv_bb use is a process decision; terminal-net voltage
@@ -18618,6 +19404,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): Technology approval of hv_lv use is a
 process decision that terminal-net voltage annotations cannot establish.
 The label-controlled geometry is recorded separately.
@@ -18647,6 +19435,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
@@ -18680,6 +19470,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
@@ -18712,6 +19504,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
@@ -18743,6 +19537,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
@@ -18778,6 +19574,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
@@ -18809,6 +19607,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
@@ -18843,6 +19643,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): This is physical diffusion outgrowth
 after fabrication; no GDS operation can measure the manufactured junction
 extension.
@@ -18870,38 +19672,13 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): This is physical diffusion outgrowth
 after fabrication; no GDS operation can measure the manufactured junction
 extension.
 
 All required layers: diff (65/20).
-
-#### usage line 30
-
-Entry: docs/rules/device-details/cap_var/index.rst:usage line 30.
-
-> There is no equivalent varactor for 5V operation. The NHV or PHV devices
-> should be connected as capacitors for use at 5V.
-
-Source: index.rst, usage line 30.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (not_geometric): No configured deck implements: There is
-no equivalent varactor for 5V operation. The NHV or PHV devices should be
-connected as capacitors for use at 5V.
-
-At least one of: sky130_fd_pr__cap_var_lvt, sky130_fd_pr__cap_var_hvt.
 
 #### operating range line 12
 
@@ -18923,6 +19700,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): The VDS limit changes between the off
 and on gate states. Establishing compliance through those states requires
@@ -18952,6 +19731,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): The VDS limit changes between the off
 and on gate states. Establishing compliance through those states requires
 simultaneous, state-dependent terminal-voltage waveforms from simulation;
@@ -18979,6 +19760,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): This current or current-density
 operating limit requires device operating currents from circuit
@@ -19008,6 +19791,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): No configured deck implements: The
 SKY130 process offers “free” NPN devices. The NPN uses the deep n-well as
@@ -19040,6 +19825,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): A GDS does not give the operating bias
 or direction of BJT operation.
 
@@ -19065,6 +19852,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): The VDS limit changes between the off
 and on gate states. Establishing compliance through those states requires
@@ -19094,6 +19883,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): The VDS limit changes between the off
 and on gate states. Establishing compliance through those states requires
 simultaneous, state-dependent terminal-voltage waveforms from simulation;
@@ -19121,6 +19912,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): This current or current-density
 operating limit requires device operating currents from circuit
@@ -19151,66 +19944,12 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): A GDS does not give the operating bias
 or direction of BJT operation.
 
 All required device classes: sky130_fd_pr__pnp_05v5.
-
-#### operating range line 13
-
-Entry: docs/rules/device-details/res_high/index.rst:operating range line
-13.
-
-> Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)
-
-Source: index.rst, operating range line 13.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (not_geometric): This current or current-density
-operating limit requires device operating currents from circuit
-simulation, including their operating-state dependence. The terminals' net
-voltages alone do not establish these currents.
-
-All required device classes: sky130_fd_pr__res_high_po.
-
-#### operating range line 13
-
-Entry: docs/rules/device-details/res_xhigh/index.rst:operating range line
-13.
-
-> Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)
-
-Source: index.rst, operating range line 13.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (not_geometric): This current or current-density
-operating limit requires device operating currents from circuit
-simulation, including their operating-state dependence. The terminals' net
-voltages alone do not establish these currents.
-
-All required device classes: sky130_fd_pr__res_xhigh_po.
 
 #### temperature line 6
 
@@ -19233,6 +19972,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): Device operating temperature and
 technology-option selection are absent from GDS.
@@ -19264,6 +20005,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): Device operating temperature and
 technology-option selection are absent from GDS.
@@ -19297,6 +20040,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19329,6 +20074,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19357,6 +20104,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19384,6 +20133,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
@@ -19416,6 +20167,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19447,6 +20200,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19474,6 +20229,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
@@ -19503,6 +20260,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19531,6 +20290,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
@@ -19565,6 +20326,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
 maximum gate/channel or junction stress throughout operation needs
@@ -19597,6 +20360,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
@@ -19627,6 +20392,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
@@ -19659,6 +20426,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
@@ -19689,6 +20458,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
@@ -19722,6 +20493,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_geometric): These stress/failure criteria apply
 across circuit states and, for HV, at the stated temperature. Checking the
@@ -19758,6 +20531,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
@@ -19789,6 +20564,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
@@ -19819,6 +20596,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
@@ -19853,6 +20632,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
@@ -19886,6 +20667,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
@@ -19923,6 +20706,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): This check needs the caller's
 Power_Net_Hv/latchup GUI fields. Neither configured deck consumes those
@@ -19965,6 +20750,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case bias (needs_annotations): The 300 mV reverse-bias condition needs the
 recognized devices' terminal nets and annotated voltages, including the
 diffusion and bulk nets. Neither configured deck consumes those
@@ -19995,6 +20782,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20023,6 +20812,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20053,6 +20844,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20080,6 +20873,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20122,6 +20917,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20152,6 +20949,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20185,6 +20984,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20215,6 +21016,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20244,6 +21047,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20272,6 +21077,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20302,6 +21109,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20330,6 +21139,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20360,6 +21171,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20388,6 +21201,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20418,6 +21233,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20446,6 +21263,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20476,6 +21295,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20504,6 +21325,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20534,6 +21357,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20562,6 +21387,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20592,6 +21419,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20621,6 +21450,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20650,6 +21481,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20679,6 +21512,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20707,6 +21542,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20737,6 +21574,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20766,6 +21605,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20794,6 +21635,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20824,6 +21667,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20853,6 +21698,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20881,6 +21728,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20910,6 +21759,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20940,6 +21791,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -20968,6 +21821,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -20998,6 +21853,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21026,6 +21883,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21056,6 +21915,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21084,6 +21945,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21114,6 +21977,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21142,6 +22007,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21172,6 +22039,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21201,6 +22070,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21230,6 +22101,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21258,6 +22131,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21288,6 +22163,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21317,6 +22194,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21345,6 +22224,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21375,6 +22256,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21403,6 +22286,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21433,6 +22318,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21461,6 +22348,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21491,6 +22380,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21522,6 +22413,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21552,6 +22445,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21580,6 +22475,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21610,6 +22507,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21638,6 +22537,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21668,6 +22569,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21697,6 +22600,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21725,6 +22630,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
@@ -21756,6 +22663,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21786,6 +22695,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Recognize the device and its
 terminals from the layout, identify the terminals' nets, and annotate
 those nets with their voltages. These annotations suffice to compare the
@@ -21814,6 +22725,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (needs_annotations): Checking that a marked region is
 used only for substrate-noise isolation needs the caller to annotate the
@@ -21848,6 +22761,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): The marker-specific usage or
 exemption condition is not validated by the configured decks. Its quoted
 words retain the review/bias conditions; a grid or angle check does not
@@ -21877,6 +22792,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (needs_annotations): Operating net voltages require
 caller annotations, which neither configured deck consumes. HVI marker
 geometry alone cannot establish the required bias classification.
@@ -21905,6 +22822,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (needs_annotations): No configured deck checks the
 0.28 um low-leakage gate width on each side of the power-rail-connected
@@ -21939,6 +22858,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -21967,6 +22888,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -21998,6 +22921,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -22032,6 +22957,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22061,6 +22988,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22087,6 +23016,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -22115,6 +23046,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22140,6 +23073,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22164,6 +23099,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -22195,6 +23132,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22224,6 +23163,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22252,6 +23193,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22278,6 +23221,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
@@ -22311,6 +23256,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
@@ -22352,6 +23299,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
 configuration; seal is false.
@@ -22391,6 +23340,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
 configuration; seal is false.
@@ -22421,6 +23372,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
@@ -22493,6 +23446,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22562,6 +23517,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
@@ -22593,6 +23550,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -22627,6 +23586,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -22659,6 +23620,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -22693,6 +23656,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -22725,6 +23690,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -22759,6 +23726,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -22791,6 +23760,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -22825,6 +23796,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -22857,6 +23830,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -22891,6 +23866,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -22923,6 +23900,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -22957,6 +23936,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -22989,6 +23970,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23023,6 +24006,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23055,6 +24040,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23089,6 +24076,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23119,6 +24108,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23153,6 +24144,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23185,6 +24178,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23219,6 +24214,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23251,6 +24248,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23285,6 +24284,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23317,6 +24318,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23351,6 +24354,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23383,6 +24388,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23417,6 +24424,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23450,6 +24459,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
@@ -23482,6 +24493,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
@@ -23547,6 +24560,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23580,6 +24595,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23608,6 +24625,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23633,6 +24652,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
@@ -23707,6 +24728,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23742,6 +24765,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23769,6 +24794,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
@@ -23800,6 +24827,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23830,6 +24859,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23857,6 +24888,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
@@ -23893,6 +24926,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23926,6 +24961,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -23953,6 +24990,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
@@ -23982,6 +25021,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -24009,6 +25050,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
@@ -24040,6 +25083,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -24068,6 +25113,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -24094,6 +25141,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
@@ -24124,6 +25173,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
@@ -24153,6 +25204,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This criterion needs the specified
 chip/frame density region and stepping window. Neither configured deck
@@ -24186,6 +25239,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (whole_chip): This criterion needs the specified
 chip/frame density region and stepping window. Neither configured deck
@@ -24222,6 +25277,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): No configured deck implements: (ubm.-.-): 3
 | Min spacing between center of ubm and outer edge of the seal ring |
 250.00
@@ -24256,6 +25313,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): No configured deck implements: (ubm.-.-): 6
 | 6 | Min spacing between center of ubm and outer edge of the seal ring |
@@ -24292,6 +25351,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): No configured deck implements: (bump.-.-):
 3 | 3 | Min spacing between bump and outer edge of the seal ring | 25.00 |
 25.00
@@ -24327,6 +25388,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (whole_chip): No configured deck implements: (bump.-.-):
 4 | 4 | Min size of Chip_extent overlapping bump.dg | 750 X 1000 | 1000 X
 1000
@@ -24361,6 +25424,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (whole_chip): No configured deck implements: (bump.-.-):
 5 | 5 | Max size of Chip_extent overlapping bump.dg | 6800 X 6800 | 6800 X
@@ -24398,6 +25463,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
@@ -24431,6 +25498,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
@@ -24461,105 +25530,12 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: EXEMPT.
 
 All required layers: pad (76/20).
-
-#### x.18
-
-Entry: p018-x_dotdash.csv:34.
-
-> | Use redundant mcon, via, via2, via3 and via4 (Locations where
-> additional vias/contacts can be added to existing single vias/contacts
-> will be identified by this rule). | Single via under
-> :drc_tag:`areaid.core` and :drc_tag:`areaid.standarc` are excluded from
-> the single via check
-
-Source: p018-x_dotdash.csv, CSV record 34.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: RR.
-
-At least one of: mcon (67/44), via (68/44), via2 (69/44), via3 (70/44),
-via4 (71/44).
-
-Exemption contexts: single vias inside areaid.core or areaid.standarc.
-
-#### x.23f
-
-Entry: p018-x_dotdash.csv:44.
-
-> areaid:SubstrateCut (:drc_tag:`areaid.st`, local_sub) must not straddle
-> p+ tap
-
-Source: p018-x_dotdash.csv, CSV record 44.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: RR.
-
-All required layers: areaid.st (81/53), tap (65/44).
-
-All required areas: areaid.SubstrateCut.
-
-#### x.27
-
-Entry: p018-x_dotdash.csv:48.
-
-> | If the sealring is present, then partnum is required. To exempt the
-> requirement, place text.dg saying "partnum_not_necessary". |
-> "partnum*block" pcell should be used instead of "partnum*" pcells
-
-Source: p018-x_dotdash.csv, CSV record 48.
-
-Published figure: N/A N/A.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: RR.
-
-All required layers: areaid.sl (81/1).
 
 #### difftap.12
 
@@ -24582,6 +25558,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
@@ -24612,6 +25590,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
@@ -24641,36 +25621,12 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
 All required layers: li1 (67/20), licon1 (66/44), mcon (67/44).
-
-#### m1.pd.1
-
-Entry: p038-m1_dotdash.csv:12.
-
-> Min MM1_oxide_Pattern_density
-
-Source: p038-m1_dotdash.csv, CSV record 12.
-
-Published figure: 0.7 \-.
-
-Published flags: RR, AL.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded Published flags: RR, AL.
-
-All required layers: met1 (68/20).
 
 #### m1.pd.2a
 
@@ -24694,6 +25650,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): not coded Published flags: A, AL.
 
@@ -24721,35 +25679,11 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): not coded Published flags: A, AL.
 
 All required layers: met1 (68/20).
-
-#### m2.pd.1
-
-Entry: p040-m2_dotdash.csv:12.
-
-> Min MM2_oxide_Pattern_density
-
-Source: p040-m2_dotdash.csv, CSV record 12.
-
-Published figure: 0.7 \-.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded Published flags: RR.
-
-All required layers: met2 (69/20).
 
 #### m2.pd.2a
 
@@ -24773,6 +25707,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): not coded Published flags: A.
 
@@ -24800,35 +25736,11 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): not coded Published flags: A.
 
 All required layers: met2 (69/20).
-
-#### m3.pd.1
-
-Entry: p042-m3_dotdash.csv:14.
-
-> Min MM3_oxide_Pattern_density
-
-Source: p042-m3_dotdash.csv, CSV record 14.
-
-Published figure: 0.7 \-.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no density check
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): no density check Published flags: RR.
-
-All required layers: met3 (70/20).
 
 #### m3.pd.2a
 
@@ -24852,6 +25764,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
@@ -24879,35 +25793,11 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): no density check Published flags: A.
 
 All required layers: met3 (70/20).
-
-#### m4.pd.1
-
-Entry: p044-m4_dotdash.csv:11.
-
-> Min MM4_oxide_Pattern_density
-
-Source: p044-m4_dotdash.csv, CSV record 11.
-
-Published figure: 0.7 \-.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no density check
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): no density check Published flags: RR.
-
-All required layers: met4 (71/20).
 
 #### m4.pd.2a
 
@@ -24931,6 +25821,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
@@ -24957,6 +25849,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
@@ -24985,6 +25879,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: Offset between fuse_shields
 center and fuse center No configured check was identified.
@@ -25022,6 +25918,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): Published NC: Min space of N+ Hdiff inside HVI
 across non-abutting P+_tap No configured check was identified.
 
@@ -25050,6 +25948,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: All bevels on nwell are 45
 degree, 0.43 µm from corners No configured check was identified.
@@ -25080,6 +25980,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): Published NC: All bevels on de_nFet_drain are
 45 degree, 0.05 µm from corners No configured check was identified.
 
@@ -25108,6 +26010,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: All bevels on nwell hole are 45
 degree, 0.43 µm from corners No configured check was identified.
@@ -25138,6 +26042,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): Published NC: All bevels on de_pFet_drain are
 45 degree, 0.05 µm from corners No configured check was identified.
 
@@ -25164,6 +26070,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: Nwell biased at voltages >= 7.2V
 must be tagged with text "shv_nwell" No configured check was identified.
@@ -25193,6 +26101,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: Terminals operating at nominal
 12V (maximum 16V) bias must be tagged as Very-High-Voltage (VHV) using
@@ -25224,6 +26134,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): Published NC: A source or drain of a
 drain-extended device can be tagged by vhvi:dg. A device with either
 source or drain (not both) tagged with vhvi:dg serves as a VHV propagation
@@ -25254,6 +26166,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): Published NC: Any feature connected to
 VHVSourceDrain becomes a very-high-voltage feature No configured check was
 identified.
@@ -25281,6 +26195,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: Any feature connected to VHVPoly
 becomes a very-high-voltage feature No configured check was identified.
@@ -25310,6 +26226,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): Published NC: Poly resistor can act as a VHV
 propagation stopper. For this, it should be tagged with text "vhv_block"
 No configured check was identified.
@@ -25337,6 +26255,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): Published NC: Pwell resistor has to be
 enclosed by the res layer No configured check was identified.
@@ -25366,6 +26286,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
@@ -25378,127 +26300,6 @@ errors.csv words above retain the individual layer and case; coverage is
 conservatively bounded by that source reading. Figures in the errors.csv
 descriptions take precedence when reading this split; a table/source
 discrepancy remains explicit.
-
-#### usage line 4
-
-Entry: docs/rules/device-details/res_generic/index.rst:usage line 4.
-
-> Generic resistors are supported in the PDK but are not recommended for
-> analog applications. Resistor values will be extracted from the layout
-> as long as the resistor layer is utilized, for LVS against schematic
-> elements.
-
-Source: index.rst, usage line 4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (flagged): This is a device-usage recommendation.
-Analog suitability and the resistor-model choice are not determined by
-geometric DRC.
-
-All required device classes: sky130_fd_pr__res_generic_po.
-
-#### precision-resistor routing line 19
-
-Entry: docs/rules/rcx.rst:precision-resistor routing line 19.
-
-> Routing and placement of devices over or under Precision resistors
-> (xhrpoly_X_X) should be avoided.
-
-Source: rcx.rst, precision-resistor routing line 19.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (flagged): This is an explicit routing/placement
-recommendation; no overlap keepout for all routing/devices is coded.
-
-All required layers: poly (66/20), rpm (86/20), urpm (79/20).
-
-#### RF library choice line 70
-
-Entry: docs/known_issues.rst:RF library choice line 70.
-
-> The :lib:`sky130_fd_pr_rf` library is provided for references purposes
-> only, all new designs should be based on the :lib:`sky130_fd_pr_rf2`
-> library.
-
-Source: known_issues.rst, RF library choice line 70.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (flagged): Library selection is a published usage
-recommendation, not a geometric rule.
-
-At least one of: sky130_fd_pr_rf, sky130_fd_pr_rf2.
-
-#### CSV record 10
-
-Entry: docs/rules/wlcsp/deca.csv:CSV record 10.
-
-> (rdl.-): x.3 | Trace width and spacing shall be made equal and maximized
-> where possible for optimized manufacturability, reliability and improved
-> electrical performance (minimum width and spacing shall be limited to a
-> localized area). | Best practice
-
-Source: deca.csv, CSV record 10.
-
-Published figure: Best practice um, except fractions and recommendations
-as quoted.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (flagged): No configured deck implements: (rdl.-): x.3 |
-Trace width and spacing shall be made equal and maximized where possible
-for optimized manufacturability, reliability and improved electrical
-performance (minimum width and spacing shall be limited to a localized
-area). | Best practice
-
-All required layers: pad (76/20), rdl (74/20).
-
-Interpretation: The package does not run the DECA/Amkor assembly-specific
-mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
-independently of these predicates; Magic imports RDL but not every
-assembly layer.
 
 #### CSV record 28
 
@@ -25523,6 +26324,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): No configured deck implements: (bump.-.-): 2a
 | 2a | Min/Max pitch spacing between bump (center to center) across the
@@ -25556,6 +26359,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (flagged): This is the published manual-merge convention.
 Individual spacing rules record any geometric predicates; no deck merges
 input data on behalf of this convention.
@@ -25563,40 +26368,6 @@ input data on behalf of this convention.
 No feature prerequisite: This requirement concerns rules process or device
 information; its words define the feature prerequisite without a published
 GDS pair.
-
-#### CSV record 31
-
-Entry: docs/rules/layers/table-c4b-layer-description.csv:CSV record 31.
-
-> areaid.cr{81:51} | areaid critCorner | areaid.cri* | For portions of
-> layout that are not to be put in the critical side do to stress
-> constraints. Should be used sparingly and only over the portion of the
-> layout to remove DRC violations. Avoid using a blanket polygon over the
-> entire layout. This layer is to be used instead of using the
-> noCritSideReg verification option in Stress.\n“critical corner” area in
-> the DieSealR pcell (Seal Ring) for metal stress relief rule checks |
-> Tech | Stress
-
-Source: table-c4b-layer-description.csv, CSV record 31.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (flagged): The marker-specific usage or exemption
-condition is not validated by the configured decks. Its quoted words
-retain the review/bias conditions; a grid or angle check does not
-establish correct usage.
-
-All required layers: areaid.cr (81/51).
 
 #### CSV record 46
 
@@ -25623,6 +26394,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (flagged): The marker-specific usage or exemption
 condition is not validated by the configured decks. Its quoted words
@@ -25652,6 +26425,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case connectivity (other_check): The layer connection defines the
 connectivity model used by extraction and LVS. A rule-verifying LVS
@@ -25683,6 +26458,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
@@ -25710,6 +26487,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
@@ -25739,6 +26518,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
@@ -25766,6 +26547,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
@@ -25795,6 +26578,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
@@ -25823,6 +26608,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): A connectivity-aware antenna check
 must establish the required gate-to-ViaTop-to-antenna-diode connection.
 The configured Magic antenna check has no ViaTop module or input purpose,
@@ -25850,6 +26637,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -25882,6 +26671,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -25913,6 +26704,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -25948,6 +26741,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -25978,6 +26773,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26010,6 +26807,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26041,6 +26840,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26071,6 +26872,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26104,6 +26907,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26135,6 +26940,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26168,6 +26975,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26199,6 +27008,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26229,6 +27040,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26262,6 +27075,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26294,6 +27109,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26324,6 +27141,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26356,6 +27175,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26391,6 +27212,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
@@ -26421,6 +27244,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): The check addresses a CL-generated
 mask (as named in the quoted description). Neither configured deck runs
@@ -26454,6 +27279,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26484,6 +27311,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26513,6 +27342,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26538,6 +27369,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26566,6 +27399,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26591,6 +27426,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26618,6 +27455,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26649,6 +27488,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26675,6 +27516,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26706,6 +27549,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26733,6 +27578,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26762,6 +27609,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26787,6 +27636,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26815,6 +27666,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26841,6 +27694,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26872,6 +27727,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26899,6 +27756,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -26929,6 +27788,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26958,6 +27819,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -26985,6 +27848,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27017,6 +27882,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27043,6 +27910,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27072,6 +27941,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27098,6 +27969,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27126,6 +27999,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27152,6 +28027,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27181,6 +28058,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27207,6 +28086,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27236,6 +28117,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27262,6 +28145,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27290,6 +28175,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27320,6 +28207,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27345,6 +28234,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27375,6 +28266,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27402,6 +28295,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27433,6 +28328,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27463,6 +28360,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27490,6 +28389,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27521,6 +28422,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27547,6 +28450,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
@@ -27582,6 +28487,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
@@ -27611,40 +28518,13 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): The missing resistor capacitance must be
 included in RC modeling; geometric DRC and the antenna extraction are not
 this capacitance check.
 
 All required layers: poly (66/20).
-
-#### verification recommendation line 124
-
-Entry: docs/known_issues.rst:verification recommendation line 124.
-
-> At the moment, if you are required to use Calibre as part of your design
-> flow, it is recommended that you also use the open source tool Magic to
-> check for errors and fix any issues reported.
-
-Source: known_issues.rst, verification recommendation line 124.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (other_check): The recommendation to use a verification
-flow is not a geometric predicate; the configured Magic DRC was retired.
-
-No feature prerequisite: This requirement concerns docs process or device
-information; its words define the feature prerequisite without a published
-GDS pair.
 
 #### CSV record 13
 
@@ -27666,6 +28546,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): A connectivity-aware antenna check
 must recognize pAntennaShort and apply the specified exemption. No
@@ -27697,6 +28579,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): A connectivity-aware antenna check
 must recognize pAntennaShort and apply the specified exemption. No
 matching full predicate is established in the configured Magic antenna
@@ -27725,6 +28609,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): A connectivity-aware antenna check
 must recognize pAntennaShort and apply the specified exemption. No
@@ -27755,6 +28641,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (other_check): A connectivity-aware antenna check
 must recognize pAntennaShort and apply the specified exemption. No
 matching full predicate is established in the configured Magic antenna
@@ -27783,6 +28671,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (other_check): A connectivity-aware antenna check
 must recognize pAntennaShort and apply the specified exemption. No
@@ -27813,6 +28703,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This is a schematic/LVS convention for
 pAntennaShort and AntennaDiode, outside geometric DRC.
 
@@ -27838,6 +28730,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
@@ -27869,6 +28763,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
@@ -27896,6 +28792,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
@@ -27927,6 +28825,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
@@ -27955,6 +28855,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
@@ -27985,6 +28887,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
@@ -28014,6 +28918,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (other_check): This is a verification-flow requirement to
 review rules not checked automatically; geometric DRC cannot establish
 that a manual review occurred.
@@ -28042,6 +28948,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (other_check): A combined-layout DRC check of the block
 together with the specified standard cells is needed to establish clean
@@ -28075,6 +28983,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unpublished_figure (no_figure): The required figure or allowed list
 is not published in these sources.
 
@@ -28104,6 +29014,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep nwells on
 same net inside UHVI.
@@ -28131,6 +29043,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep-nwells
@@ -28160,6 +29074,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep-nwells
 inside UHVI and nwell outsideUHVI
@@ -28187,6 +29103,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep-nwells
@@ -28219,6 +29137,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (no_figure): The rule delegates the RF NMOS device
 list to a corresponding technology fixed_layout_model_map that is not
 published in these sources. No configured deck implements the RF-class
@@ -28247,6 +29167,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (no_figure): The published row gives N/A/NA for
 this minimum dimension; no numeric value for this case was found in the
@@ -28281,6 +29203,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The published row gives N/A/NA for this
 minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
@@ -28313,6 +29237,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The published row gives N/A/NA for this
 minimum dimension; no numeric value for this case was found in the pinned
@@ -28348,6 +29274,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The published row gives N/A/NA for this
 minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
@@ -28380,6 +29308,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The published row gives N/A/NA for this
 minimum dimension; no numeric value for this case was found in the pinned
@@ -28414,6 +29344,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The published row gives N/A/NA for this
 minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
@@ -28446,6 +29378,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The published row gives N/A/NA for this
 minimum dimension; no numeric value for this case was found in the pinned
@@ -28481,6 +29415,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (no_figure): The published row gives N/A/NA for
 this minimum dimension; no numeric value for this case was found in the
 pinned error splits either. A Boolean containment test alone would not
@@ -28511,6 +29447,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unpublished_figure (no_figure): Maximum capm area unchecked
 
@@ -28547,6 +29485,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min width of top_indmMetal
 
@@ -28573,6 +29513,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between two
@@ -28602,6 +29544,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. top_padVia must be enclosed by
 top_indmMetal by atleast
@@ -28630,6 +29574,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min area of top_indmMetal
 
@@ -28656,6 +29602,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The row gives N/A for the minimum spacing
 between fuse center and met4; no finite spacing value is published here.
@@ -28691,6 +29639,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between pwbm to difftap
 outside UHVI
@@ -28720,6 +29670,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): No minimum overlap figure is published in
 this row; neither deck implements the ring-FET requirement.
@@ -28751,6 +29703,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. natfet.dg must be enclosed by UHVI
@@ -28784,6 +29738,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Minimum width of natfet.dg
 
@@ -28815,6 +29771,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Minimum Space spacing of natfet.dg
 
@@ -28839,6 +29797,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (no_figure): errors.csv states a min/max enclosure
 but publishes no figure. Neither configured deck implements this generated
@@ -28866,6 +29826,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): Both Open Frame Mask minimum feature and
 space dimensions are N/A in this table. The source supplies no numeric
@@ -28898,6 +29860,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (no_figure): This page specifies no complete guard-ring
 dimensions or topology; generic latchup reach checks are not a proof of
 the correct ring.
@@ -28926,6 +29890,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (no_figure): This page specifies no complete guard-ring
 dimensions or topology; generic latchup reach checks are not a proof of
@@ -28956,6 +29922,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case configuration_layers (no_figure): The footnote refers to different
 Cu-inductor layer configurations without publishing their full mutually
@@ -28990,6 +29958,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -29021,6 +29991,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -29050,6 +30022,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -29088,6 +30062,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -29125,6 +30101,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case layer_usage (not_coded): The quoted restriction of metal fuses to the
 named metal layer is a layer-usage predicate. No configured deck checks
 it; the LVS flag does not turn it into a schematic comparison.
@@ -29155,6 +30133,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case layer_usage (not_coded): The quoted restriction of metal fuses to the
 named metal layer is a layer-usage predicate. No configured deck checks
 it; the LVS flag does not turn it into a schematic comparison.
@@ -29182,6 +30162,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case layer_usage (not_coded): The quoted restriction of metal fuses to the
 named metal layer is a layer-usage predicate. No configured deck checks
@@ -29214,6 +30196,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -29263,6 +30247,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -29288,6 +30274,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -29339,6 +30327,8 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Floating poly, li, met1-met5 and capm
 are flagged by neither deck
 
@@ -29370,6 +30360,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -29395,6 +30387,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -29425,6 +30419,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -29450,6 +30446,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Dnwell can
 not overlap pnp:dg
 
@@ -29474,6 +30472,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Dnwell can
 not straddle areaid:substratecut
@@ -29503,6 +30503,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -29536,6 +30538,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: dnwell inside
 UHVI must be enclosed by pwbm (exempt pwbm hole inside dnwell)
 
@@ -29565,6 +30569,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The periphery row gives N/A, but
 docs/rules/errors.csv r924 publishes 0.84 um for this predicate. No
@@ -29599,6 +30605,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: pwdem.dg must
 be enclosed by UHVI
 
@@ -29630,6 +30638,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: pwdem.dg
 inside UHVI must be enclosed by deep nwell
 
@@ -29659,6 +30669,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The periphery row gives N/A, but
 docs/rules/errors.csv r923 (pwde.6) publishes 1.00 um for this predicate.
@@ -29691,6 +30703,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pfet by hvtp
 
@@ -29722,6 +30736,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min area of
 hvtp
 
@@ -29752,6 +30768,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min area of
 hvtp Holes
@@ -29786,6 +30804,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pfet by hvtr
 
@@ -29816,6 +30836,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 between lvtn and (nwell inside :drc_tag:`areaid.ce`)
@@ -29848,6 +30870,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min area of
 lvtn
 
@@ -29879,6 +30903,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min area of
 lvtn Holes
 
@@ -29907,6 +30933,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Ncm
 overlapping areaid:ce is checked for core rules only
@@ -29939,6 +30967,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Ncm
 overlapping core cannot overlap N+diff in periphery
 
@@ -29967,6 +30997,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Manual merge
 ncm if space is below minimum
@@ -30001,6 +31033,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of P+diff by Ncm
 
@@ -30033,6 +31067,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of P+diff within (areaid:ed AndNot areaid:de) by Ncm
@@ -30072,6 +31108,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min space, no
 overlap, between ncm and (LVTN_gate) OR (diff containing lvtn)
 
@@ -30104,6 +31142,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min space, no
 overlap, between ncm and nfet
@@ -30138,6 +31178,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min area of
 ncm
 
@@ -30169,6 +31211,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min area of
 ncm Holes
 
@@ -30198,6 +31242,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -30224,6 +31270,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Extension of
 tunm beyond (poly and diff)
@@ -30256,6 +31304,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 of tunm to (poly and diff) outside tunm
 
@@ -30286,6 +31336,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (poly and
 diff) may not straddle tunm
@@ -30318,6 +31370,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min tunm area
 
 All required layers: tunm (80/20).
@@ -30347,6 +31401,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured deck computes TUNM
 containment in areaid.ce. Magic bbox_missing tests a cell abutment
@@ -30381,6 +31437,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Dummy-poly L unchecked
 
@@ -30425,6 +31483,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): No rule names it
 
 All required layers: diff (65/20), diff:res (65/13), poly (66/20).
@@ -30449,6 +31509,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
@@ -30477,6 +31539,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Discrete width unchecked
 
 All required device classes: sky130_fd_pr__res_high_po_0p69.
@@ -30502,6 +31566,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
@@ -30529,6 +31595,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Discrete width unchecked
 
 All required device classes: sky130_fd_pr__res_high_po_2p85.
@@ -30555,6 +31623,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Discrete width unchecked
 
 All required device classes: sky130_fd_pr__res_high_po_5p73.
@@ -30578,6 +31648,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
@@ -30605,6 +31677,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Licon count unchecked
 
 All required layers: licon1 (66/44).
@@ -30631,6 +31705,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Licon count unchecked
 
 All required layers: licon1 (66/44).
@@ -30656,6 +31732,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
@@ -30687,6 +31765,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): The periphery row gives N/A, but
 docs/rules/errors.csv r1059 publishes 2 um for this predicate. No
@@ -30721,6 +31801,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -30750,6 +31832,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of Var_channel by hvtp
 
@@ -30778,6 +31862,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Rules
 dnwell.3 and nwell.5 are exempted for photoDiode
 
@@ -30802,6 +31888,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: photoDiode
 edges must be coincident with :drc_tag:`areaid.po`
@@ -30828,6 +31916,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: photoDiode
 must be enclosed by dnwell ring
 
@@ -30852,6 +31942,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: photoDiode
 must be enclosed by p+ tap ring
@@ -30880,6 +31972,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of nwell inside photoDiode
 
@@ -30906,6 +32000,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of nwell by photoDiode
@@ -30934,6 +32030,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside photoDiode
 
@@ -30960,6 +32058,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of tap by nwell inside photoDiode
@@ -30988,6 +32088,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -31014,6 +32116,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min width of
 capacitor:dg
@@ -31048,6 +32152,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max width of
 capacitor:dg; Rule not applicable for vpp_with_Met3Shield and
 vpp_with_LiShield and vpp_over_MOSCAP and vpp_with_Met5 and vpp_with_noLi
@@ -31080,6 +32186,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of cell name "s8rf_xcmvpp1p8x1p8_m3shield "
 
@@ -31111,6 +32219,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: capacitor:dg
 must not overlap (tap or diff or poly); (one exception: Poly is allowed to
@@ -31145,6 +32255,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: capacitor:dg
 must not straddle (nwell or dnwell)
@@ -31182,6 +32294,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 between (capacitor:dg edge and (poly or li1 or met1 or met2)) to (poly or
@@ -31222,6 +32336,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max pattern
 density of met3.dg over capacitor.dg (not applicable for
 vpp_with_Met3Shield and vpp_with_LiShield and vpp_over_MOSCAP and
@@ -31255,6 +32371,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Max pattern
 density of met4.dg over capacitor.dg (not applicable for
@@ -31291,6 +32409,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max pattern
 density of met5.dg over capacitor.dg (not applicable for
 vpp_with_Met3Shield and vpp_with_Met5 and vpp_over_MOSCAP and
@@ -31325,6 +32445,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of capacitor:dg by nwell
 
@@ -31357,6 +32479,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 of capacitor:dg to nwell (not applicable for vpp_over_MOSCAP)
 
@@ -31386,6 +32510,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: vpp
 capacitors must not overlap; Rule checks for capacitor.dg overlapping more
@@ -31420,6 +32546,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min pattern
 density of (poly and diff) over capacitor.dg; (vpp_over_Moscap only)
 
@@ -31452,6 +32580,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Number of
 met4 shapes inside capacitor.dg of cell
@@ -31488,6 +32618,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Number of
 met4 shapes inside capacitor.dg of cell
 "s8rf2_xcmvpp11p5x11p7_m3_lim5shield" must overlap with size 2.01 x 2.01
@@ -31522,6 +32654,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Number of
 met4 shapes inside capacitor.dg of cell
@@ -31564,6 +32698,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case waffle_density (not_coded): The geometric density windows on met1 and
 its cmm1 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -31598,6 +32734,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -31627,6 +32765,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
@@ -31658,6 +32798,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -31688,6 +32830,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -31717,6 +32861,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
@@ -31754,6 +32900,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case waffle_density (not_coded): The geometric density windows on met2 and
 its cmm2 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -31788,6 +32936,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
@@ -31817,6 +32967,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): not coded; 4672's message cites
 via2.4a but checks via2.5 not coded; sky130A_mr.drc:1457: moduleCut.1
@@ -31858,6 +33010,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case waffle_density (not_coded): The geometric density windows on met3 and
 its cmm3 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -31889,6 +33043,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): not coded not coded; via3 in
 areaid.mt is left out of via3.1, and areaid.mt itself is flagged as
@@ -31922,6 +33078,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing,
 no overlap, between NSM_keepout to diff.dg, tap.dg, fom.dy, cfom.dg,
@@ -31972,6 +33130,8 @@ do not implement this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case waffle_density (not_coded): The geometric density windows on met4 and
 its cmm4 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -32004,6 +33164,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max area of
 hugePad NOT top_metal
 
@@ -32030,6 +33192,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min. and max
 width of fuse
@@ -32065,6 +33229,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Length of
 fuse
 
@@ -32098,6 +33264,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Spacing
 between centers of adjacent fuses
@@ -32134,6 +33302,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Spacing
 between center of fuse and fuse_metal (fuse shields are exempted)
 
@@ -32167,6 +33337,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Max.
 extension of fuse_metal beyond fuse boundary
@@ -32202,6 +33374,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and Metal1
 
@@ -32235,6 +33409,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and LI
@@ -32270,6 +33446,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and poly
 
@@ -32303,6 +33481,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and tap
@@ -32338,6 +33518,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and diff
 
@@ -32371,6 +33553,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and nwell
@@ -32406,6 +33590,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Size of
 fuse_shield
 
@@ -32439,6 +33625,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min. spacing
 of center of fuse to fuse_shield
@@ -32474,6 +33662,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max. spacing
 of center of fuse to fuse_shield
 
@@ -32506,6 +33696,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Fuse_shields
 are only placed between periphery metal (i.e., without fuse:dg) and
@@ -32543,6 +33735,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: The edge of a
 fuse is considered non-isolated if wider than or equal to mf.2 and spaced
 to fuse_metal by less than …
@@ -32579,6 +33773,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min and max
 space between fuse_shield and fuse_metal (opposite edges). Rule checked
 within 1 gridpoint.
@@ -32614,6 +33810,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and Metal2
 
@@ -32645,6 +33843,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Only one fuse
 per metal line allowed
@@ -32680,6 +33880,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing ,
 no overlap, between metal3 and fuse center
 
@@ -32714,6 +33916,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 between fuse_contact to fuse_contact
 
@@ -32747,6 +33951,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case no_overlap (not_coded): The separate no-overlap condition in the
 words is Boolean and needs no numeric figure. No configured deck
@@ -32783,6 +33989,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and Metal5
 
@@ -32815,6 +34023,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Manual merge
 if space is below minimum
 
@@ -32839,6 +34049,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Hvi must not
 overlap tunm
@@ -32869,6 +34081,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: LVnwell and
 HnWell should not be on the same net (for the purposes of this check,
@@ -32902,6 +34116,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Hvntm can be
 drawn inside HVI. Drawn layer will be OR-ed with the CL and rechecked for
 CLDRC
@@ -32932,6 +34148,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min.
 enclosure of (n+_diff inside Hvi) but not overlapping :drc_tag:`areaid.ce`
@@ -32965,6 +34183,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between n+_diff outside Hvi and hvntm
 
@@ -32996,6 +34216,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between p+_diff and hvntm
 
@@ -33026,6 +34248,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between p+_tap and hvntm (except along the diff-butting edge)
 
@@ -33054,6 +34278,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between p+_tap and hvntm along the diff-butting edge
@@ -33084,6 +34310,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: hvntm must
 enclose ESD_nwell_tap inside hvi by atleast
 
@@ -33109,6 +34337,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Hvntm must
 not overlap :drc_tag:`areaid.ce`
 
@@ -33133,6 +34363,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Hvntm must
 overlap hvi
@@ -33161,6 +34393,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min width of
 de_nFet_source overlapping poly
 
@@ -33188,6 +34422,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max
 extension of de_nFet_source over nwell
 
@@ -33212,6 +34448,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: 90 degree
 angles are not permitted for nwell overlapping de_nFET_drain
@@ -33240,6 +34478,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of de_nFet_drain by nwell
 
@@ -33266,6 +34506,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 between p+ tap and (nwell overlapping de_nFet_drain)
@@ -33296,6 +34538,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 between nwells overlapping de_nFET_drain
 
@@ -33322,6 +34566,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements:
 de_nFet_source must be enclosed by nsdm by
@@ -33350,6 +34596,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: nvhv FETs
 must be enclosed by :drc_tag:`areaid.mt`
 
@@ -33376,6 +34624,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min width of
 de_pFet_source overlapping poly
@@ -33404,6 +34654,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max
 extension of de_pFet_source beyond nwell
 
@@ -33429,6 +34681,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: 90 degree
 angles are not permitted for nwell hole overlapping de_pFET_drain
@@ -33457,6 +34711,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of de_pFet_drain by nwell hole
 
@@ -33483,6 +34739,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 between n+ tap and (nwell hole enclosing de_pFET_drain)
@@ -33513,6 +34771,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements:
 de_pFet_source must be enclosed by psdm by
 
@@ -33541,6 +34801,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: pvhv fets(
 except those with W/L = 5.0/0.66) must be enclosed by :drc_tag:`areaid.mt`
 
@@ -33565,6 +34827,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Difftap
 cannot straddle areaid:en
@@ -33592,6 +34856,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: DiffTap must
 have 2 or 3 coincident edges with areaid:en if enclosed by areaid:en
 
@@ -33617,6 +34883,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Poly must not
 be entirely overlapping difftap in areaid:en
 
@@ -33641,6 +34909,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: High voltage
 source/drain regions must be tagged by diff:hv
@@ -33678,6 +34948,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case label_geometry (not_coded): The label-controlled geometric exception
 and its required feature membership are not implemented by the configured
 decks.
@@ -33705,6 +34977,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Any piece of
 layout that is shorted to hv_source/drain becomes a high voltage feature.
@@ -33734,6 +35008,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case label_geometry (not_coded): The label-controlled geometric exception
 and its required feature membership are not implemented by the configured
@@ -33765,6 +35041,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 of nwell tagged with text "shv_nwell" to any nwell on different nets
 
@@ -33794,6 +35072,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 hv_source/drain spacing to diff for edges of hv_source/drain and diff not
 butting tap
@@ -33822,6 +35102,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum
 spacing of (n+/p+ diff resistors and diodes) connected to hv_source/drain
@@ -33853,6 +35135,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 spacing of nwell connected to hv_source/drain to n+ diff
 
@@ -33879,6 +35163,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum n+
 hv_source/drain spacing to nwell
@@ -33908,6 +35194,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 spacing of (n+ diff resistors and diodes) connected to hv_source/drain to
 nwell
@@ -33935,6 +35223,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Hv poly
 feature hvPoly (including hv poly resistors) can be drawn over only one
@@ -33967,6 +35257,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 of hvPoly (including hv poly resistor) on field to diff (diff butting
 hvPoly are excluded)
@@ -33995,6 +35287,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 of hvPoly (including hv poly resistor) on field to n-well (exempt poly
@@ -34026,6 +35320,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Enclosure of
 hvPoly (including hv poly resistor) on field by n-well (exempt poly
 stradding nwell in a denmos/depmos)
@@ -34056,6 +35352,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min extension
 of poly beyond hvFET_gate (exempt poly extending beyond diff along the S/D
 direction in a denmos/depmos)
@@ -34085,6 +35383,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Extension of
 hv poly beyond FET_gate (including hvFET_gate; exempt poly extending
 beyond diff along the S/D direction in a denmos/depmos)
@@ -34110,6 +35410,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Any poly gate
 abutting hv_source/drain becomes a hvFET_gate
@@ -34137,6 +35439,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -34169,6 +35473,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
@@ -34197,6 +35503,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -34229,6 +35537,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
@@ -34257,6 +35567,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -34289,6 +35601,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
@@ -34317,6 +35631,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -34348,6 +35664,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
@@ -34377,6 +35695,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -34408,6 +35728,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -34441,6 +35763,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Diffusion
 that is not a part of a drain-extended device (i.e., diff not areaid:en)
 must not be on the same net as VHVSourceDrain. Only diffusion inside
@@ -34472,6 +35796,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min width of
 vhvi:dg
 
@@ -34497,6 +35823,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot overlap areaid:ce
 
@@ -34521,6 +35849,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: VHVGate must
 overlap hvi:dg
@@ -34548,6 +35878,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Poly
 connected to the same net as a VHVSourceDrain must be tagged with vhvi:dg
 layer
@@ -34574,6 +35906,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVSourceDrain
 
@@ -34599,6 +35933,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 overlapping VHVSourceDrain must not overlap poly
 
@@ -34623,6 +35959,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVPoly
@@ -34652,6 +35990,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min space
 between nwell tagged with vhvi:dg and deep nwell, nwell, or n+diff on a
@@ -34683,6 +36023,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of pwell resistor
 
@@ -34709,6 +36051,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min length of
 pwell resistor
@@ -34737,6 +36081,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max length of
 pwell resistor
 
@@ -34763,6 +36109,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min/Max
 spacing of tap inside the pwell resistor to nwell
@@ -34791,6 +36139,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside the pwell resistor
 
@@ -34815,6 +36165,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 licon1
@@ -34841,6 +36193,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 mcons if routed through metal1
 
@@ -34865,6 +36219,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Diff or poly
 is not allowed in the pwell resistor.
@@ -34893,6 +36249,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: The res layer
 must abut pwres_terminal on opposite and parallel edges
 
@@ -34918,6 +36276,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: The res layer
 must abut nwell on opposite and parallel edges not checked in Rule
@@ -34945,6 +36305,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Only 90
 degrees allowed for :drc_tag:`areaid.re`
 
@@ -34970,6 +36332,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements:
 :drc_tag:`areaid.re` must be coincident with nwell for the rf nwell diode
@@ -34997,6 +36361,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements:
 :drc_tag:`areaid.re` must be coincident with innwer edge of the nwell ring
@@ -35027,6 +36393,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: r326: 0.42
 min. enclosure of capm by moduleCutAREA; r328: 0.42 min. enclosure of
 cap2m by moduleCutAREA
@@ -35052,6 +36420,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: r327: 0.42
 min. spacing of moduleCutAREA & cap2m
@@ -35079,6 +36449,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -35116,6 +36488,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
 0.125 um
 
@@ -35150,6 +36524,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
 0.125 um
 
@@ -35182,6 +36558,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Drawn nsdm area (0.265 um^2)
 
 All required layers: nsdm (93/44), psdm (94/20).
@@ -35212,6 +36590,8 @@ identifies no antenna output for this rule.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
 um^2)
@@ -35244,6 +36624,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
@@ -35270,6 +36652,8 @@ identifies no antenna output for this rule.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
 0.125 um
@@ -35305,6 +36689,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
 0.125 um
 
@@ -35337,6 +36723,8 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Drawn psdm area (0.255 um^2)
 
 All required layers: nsdm (93/44), psdm (94/20).
@@ -35367,6 +36755,8 @@ identifies no antenna output for this rule.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
 um^2)
@@ -35399,6 +36789,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
@@ -35426,6 +36818,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: LVnwell and
 HnWell should not be on the same net (for the purposes of this check,
@@ -35464,6 +36858,8 @@ do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Dummy-poly L unchecked
 
@@ -35583,6 +36979,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
@@ -35614,6 +37012,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: r770:
 "licon1" in periphery must be enclosed by li1
 
@@ -35638,6 +37038,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
@@ -35664,6 +37066,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
@@ -35695,6 +37099,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
@@ -35724,6 +37130,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
@@ -35752,6 +37160,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
@@ -35783,6 +37193,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
@@ -35812,6 +37224,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
@@ -35840,6 +37254,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
@@ -35873,6 +37289,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pwdem:dg by deep nwell inside UHVI
 
@@ -35905,6 +37323,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -35941,6 +37361,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
@@ -35975,6 +37397,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The words define a Boolean containment,
 straddle or layer-prohibition predicate; no numeric figure is needed. No
@@ -36016,6 +37440,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of pwell resistor
 
@@ -36053,6 +37479,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max
 spacing of tap inside the pwell resistor to nwell
 
@@ -36087,6 +37515,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside the pwell resistor
 
@@ -36117,6 +37547,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 licon1
@@ -36149,6 +37581,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 mcons if routed through metal1
 
@@ -36179,6 +37613,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Diff or poly
 is not allowed in the pwell resistor.
@@ -36211,6 +37647,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Diff or poly
 is not allowed in the pwell resistor.
 
@@ -36241,6 +37679,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: The res layer
 must abut nwell on opposite and parallel edges not checked in Rule
@@ -36274,6 +37714,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: The res layer
 must abut pwres_terminal on opposite and parallel edges
 
@@ -36304,6 +37746,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Only 90
 degrees allowed for :drc_tag:`areaid.re`
@@ -36336,6 +37780,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements:
 :drc_tag:`areaid.re` must be coincident with nwell for the rf nwell diode
 
@@ -36367,6 +37813,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements:
 :drc_tag:`areaid.re` must be coincident with innwer edge of the nwell ring
@@ -36404,6 +37852,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Ncm
 overlapping core cannot overlap N+diff in periphery
 
@@ -36437,6 +37887,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
@@ -36464,6 +37916,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
@@ -36489,6 +37943,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
@@ -36516,6 +37972,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
@@ -36542,6 +38000,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
@@ -36567,6 +38027,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
@@ -36595,6 +38057,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
@@ -36625,6 +38089,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: r1047: 0.2
 min. enclosure of precResistor by rpm
 
@@ -36653,6 +38119,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Hvntm can be
 drawn inside HVI. Drawn layer will be OR-ed with the CL and rechecked for
@@ -36688,6 +38156,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min width of
 vhvi:dg
 
@@ -36719,6 +38189,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot overlap areaid:ce
 
@@ -36749,6 +38221,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: VHVGate must
 overlap hvi:dg
@@ -36782,6 +38256,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Poly
 connected to the same net as a VHVSourceDrain must be tagged with vhvi:dg
 layer
@@ -36814,6 +38290,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVSourceDrain
 
@@ -36845,6 +38323,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 overlapping VHVSourceDrain must not overlap poly
 
@@ -36875,6 +38355,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVPoly
@@ -36909,6 +38391,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min space
 between nwell tagged with vhvi:dg and deep nwell, nwell, or n+diff on a
 separate net (except for n+diff overlapping nwell tagged with vhvi:dg).
@@ -36941,6 +38425,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -36983,6 +38469,8 @@ do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case waffle_density (not_coded): The geometric density windows on met1 and
 its cmm1 waffle-drop layer are not coded. The RC flag requires the rule at
@@ -37036,6 +38524,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case waffle_density (not_coded): The geometric density windows on met2 and
 its cmm2 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -37087,6 +38577,8 @@ do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case waffle_density (not_coded): The geometric density windows on met3 and
 its cmm3 waffle-drop layer are not coded. The RC flag requires the rule at
@@ -37140,6 +38632,8 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case waffle_density (not_coded): The geometric density windows on met4 and
 its cmm4 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
@@ -37184,6 +38678,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The published block purposes are
 LI/metal datatype 10, and prohibited boundaries include datatype 4/60.
 KLayout reads drawing datatype 20 only. Magic imports block datatype 98
@@ -37226,6 +38722,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The published block purposes are
 LI/metal datatype 10, and prohibited boundaries include datatype 4/60.
 KLayout reads drawing datatype 20 only. Magic imports block datatype 98
@@ -37267,6 +38765,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The published block purposes are
 LI/metal datatype 10, and prohibited boundaries include datatype 4/60.
 KLayout reads drawing datatype 20 only. Magic imports block datatype 98
@@ -37298,6 +38798,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The published block purposes are
 LI/metal datatype 10, and prohibited boundaries include datatype 4/60.
@@ -37333,6 +38835,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): The published block purposes are
 LI/metal datatype 10, and prohibited boundaries include datatype 4/60.
@@ -37370,6 +38874,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): The published block purposes are
 LI/metal datatype 10, and prohibited boundaries include datatype 4/60.
 KLayout reads drawing datatype 20 only. Magic imports block datatype 98
@@ -37403,6 +38909,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37429,6 +38937,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37454,6 +38964,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
@@ -37482,6 +38994,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37508,6 +39022,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
@@ -37538,6 +39054,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37566,6 +39084,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37591,6 +39111,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
@@ -37618,6 +39140,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37643,6 +39167,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
@@ -37670,6 +39196,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
@@ -37695,6 +39223,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
@@ -37724,6 +39254,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: r1280: metal4
 fuse should be rectangular; r1281: 0.8 min. width of metal4 fuse; r1282:
@@ -37758,6 +39290,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Fuse_shields
 are only placed between periphery metal (i.e., without fuse:dg) and
@@ -37797,6 +39331,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Fuse_shields
 are only placed between periphery metal (i.e., without fuse:dg) and
 non-isolated edges of fuse as defined by mf.16
@@ -37835,6 +39371,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -37860,6 +39398,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -37887,6 +39427,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -37912,6 +39454,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -37942,6 +39486,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -37975,6 +39521,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38002,6 +39550,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38032,6 +39582,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38057,6 +39609,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38084,6 +39638,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38109,6 +39665,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38137,6 +39695,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38164,6 +39724,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38194,6 +39756,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38222,6 +39786,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38247,6 +39813,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38274,6 +39842,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38299,6 +39869,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38327,6 +39899,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38353,6 +39927,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38378,6 +39954,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38406,6 +39984,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38432,6 +40012,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38457,6 +40039,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38485,6 +40069,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38510,6 +40096,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38537,6 +40125,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38562,6 +40152,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38589,6 +40181,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38615,6 +40209,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38640,6 +40236,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38668,6 +40266,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38694,6 +40294,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38719,6 +40321,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38747,6 +40351,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38772,6 +40378,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38800,6 +40408,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38826,6 +40436,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
@@ -38854,6 +40466,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
@@ -38880,6 +40494,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): No configured check measures the
 specified areaid-to-ESDID keepout. These are geometric 50/150 um
 distances, not operating-voltage annotations.
@@ -38905,6 +40521,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): No configured check measures the
 specified areaid-to-ESDID keepout. These are geometric 50/150 um
@@ -38934,6 +40552,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): P-Well Block Mask | 0.84 |
@@ -38968,6 +40588,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): ONO Mask | 0.41 | 0.5 |
 ONOMCD | ONOMCDSP
@@ -39000,6 +40622,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Low Voltage Oxide | 0.6 |
@@ -39034,6 +40658,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): N-tip Implant | 0.84 | 0.7
 | NTMCD | NTMCDSP
@@ -39066,6 +40692,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Pad Via | 1.2 | 1.27 |
@@ -39100,6 +40728,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Inductor-TLM | 2.5 | 2.5 |
 INDMCD | INDMCDSP
@@ -39132,6 +40762,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Polyimide | 5 | 15 | PMMCD
@@ -39170,6 +40802,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Polyimide_ExtFab | 5 | 15
 | PMM[E]CD | PMM[E]CDSP
@@ -39207,6 +40841,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): DECA PBO | 10 | 10 | PBOCD
 | PBOCDSP
@@ -39243,6 +40879,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Serifs | 0.1 | 0.1 | SERCD
 | SERCDSP
@@ -39277,6 +40915,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min width of
 tip implant opening | 0.1 | minTip_impW
 
@@ -39307,6 +40947,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min MM* PD
 range | 0.3 | MMPDrange
@@ -39341,6 +40983,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Precision
 resistor width to accommodate 6 contacts across | 2.03 | PRECRESW
 
@@ -39373,6 +41017,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 for created dnwell to pnp.dg (more restrictive than dnwell.4 rule) | 5 |
@@ -39407,6 +41053,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of nwell by deep nwell (for photo diode) | 1.08 | PDNwmDnwEnc
 
@@ -39439,6 +41087,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside deep nwell (for photo diode) | 0.41 | PDTapCD
 
@@ -39470,6 +41120,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of tap by nwell inside deep nwell (for photo diode) | 0.215 |
@@ -39504,6 +41156,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min. spac. of
 laser spot to diffused junction to ensure jct integrity | 0.6 | XLASJUN
 
@@ -39535,6 +41189,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Max. width of
 a metal fuse line that can be removed reliably | 0.8 | FSW
@@ -39569,6 +41225,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min. L of
 met. fuse at which damage doesn't extend beyond ends | 6.605 | FSLE
 
@@ -39601,6 +41259,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max.
 extension of met2 beyond fuse boundary | 0.005 | FEXT
 
@@ -39631,6 +41291,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min. distance
 between laser spot and active junction | 0.545 | LASJCT
@@ -39664,6 +41326,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Max. increase
 in spot diameter at max. distance from focus (3 s) | 0.9 | LASCDTOL
@@ -39699,6 +41363,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min space
 between fuse and any feature not connected to it | 0.2 | MinFuseSpace
 
@@ -39731,6 +41397,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Enclosure of
 tap by nwell for pwell res | 0.22 | PTAP_NWL_SP
 
@@ -39761,6 +41429,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Huge metal X
 min. W and L | 3 | HugeM
@@ -39794,6 +41464,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min Nsdm area
 | 0.265 | MinNsdmArea
 
@@ -39824,6 +41496,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min Psdm area
 | 0.255 | MinPsdmArea
@@ -39856,6 +41530,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min N/Psdm
 hole area | 0.265 | MinNPsdmHole
 
@@ -39887,6 +41563,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Large waffle
 size must be divisible by 4 | 7.2 | waffle_large
 
@@ -39917,6 +41595,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pad by pmm for Cu inductor (JNET-80) | 0 | padPMMEncInd
@@ -39950,6 +41630,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pmm by cu1m for Cu inductor (JNET-80) | 10.75 | pmmCu1mEncInd
 
@@ -39980,6 +41662,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pbo by cu1m per DECA 000348 Rev S | 10 | pboCu1mEnc
@@ -40016,6 +41700,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pmm by pmm2 for radio flow in the die (JNET-80) | 13 | pmmPmm2EncInd
 
@@ -40049,6 +41735,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pmm by pmm2 inside frame | 7.5 | pmmPmm2EncIndFrame
@@ -40084,6 +41772,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min space
 between pmm2 and Inductor.dg | 7.5 | pmm2IndSpc
 
@@ -40114,6 +41804,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min cu1m PD
 across full chip | 0.35 | MinCU1Mpd
@@ -40148,6 +41840,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Max cu1m PD
 across full chip | 0.45 | MaxCU1Mpd
 
@@ -40180,6 +41874,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Enclosure of
 etest module in die by cpmm2 | 0 | EtestCpmm2Enc
@@ -40215,6 +41911,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Keepout of
 active, poly, li and metal to NSM (TCS-2253) | 1 | NSMKeepout
 
@@ -40246,6 +41944,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: 3 um keepout
 of active, poly, li and metal to areaid.dt/areaid.ft (TCS-2253) | 3 |
@@ -40286,6 +41986,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min NCM space
 to be used to preserve NCM CL algorithm (avoid LVL error) | 1.27 |
 NCM_0LVL
@@ -40319,6 +42021,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min space of
 NCM between core and periphery due to existing layout restriction | 0.96 |
 NcmCorePeriSP
@@ -40350,6 +42054,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Minimum
 scribe width | 50 | scribew
@@ -40383,6 +42089,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: spacing of
 p-well outside deep n-well to deep n-well mask edge | 0.12 | NWDNWENCL
 
@@ -40413,6 +42121,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min space
 between HV poly | 0.28 | HVPoly_SP
@@ -40445,6 +42155,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min size of
 HVTip | 0.1 | HVTipMinSize
 
@@ -40475,6 +42187,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Enclosure of
 fuses by polyimide | 12 | PimFuseEnc
@@ -40513,6 +42227,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Enclosure of
 bondpad by polyimide (YUY-165) | 0.5 | PimPadEnc
 
@@ -40548,6 +42264,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Enclosure of
 pad:dg by PBO inside inductor capture pad, with DECA online monitoring |
 4.5 | PBOPadEnc
@@ -40580,6 +42298,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Enclosure of
 pad:dg by PBO per standard DECA rules | 7.5 | PBOPadEncDECA
 
@@ -40611,6 +42331,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min Pim width
 over pad openings | 87 | PimOverPad_CD
 
@@ -40641,6 +42363,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of pad.dg inside M5RDL by pmm | 0 | pmmM5RDLpadEnc
@@ -40674,6 +42398,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 of pmm to (rdl NOT (pad.dg sized by 0.5)) | 19.16 | pmmRDLspc
 
@@ -40704,6 +42430,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Enclosure of
 laser targets in the die by polyimide | 30 | PimLaserEnc
@@ -40739,6 +42467,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min width of
 capacitor:dg | 4.38 | VppWidth
 
@@ -40769,6 +42499,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Max width of
 unit capacitor:dg | 8.58 | VppMaxWidth
@@ -40801,6 +42533,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 between two capacitor:dg | 1.5 | VppSpc
 
@@ -40832,6 +42566,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Min spacing
 of capacitor:dg to li1 or met1 or met2 or nwell | 1.5 | VppOtherSPc
@@ -40866,6 +42602,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of capacitor by nwell | 1.5 | VppNwmEnc
 
@@ -40898,6 +42636,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Min spacing
 of pmm to (rdl NOT (pad.dg sized by 0.5)) | 19.16 | pmmRDLspc
 
@@ -40927,6 +42667,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): This is a geometric dimension, and no
 complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
@@ -40953,6 +42695,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): This is a geometric dimension, and no
 complete predicate at the quoted figure and scope was identified. The
@@ -40982,6 +42726,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): This is a geometric dimension, and no
 complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
@@ -41008,6 +42754,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): This is a geometric dimension, and no
 complete predicate at the quoted figure and scope was identified. The
@@ -41039,6 +42787,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): This is a geometric dimension, and no
 complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
@@ -41065,6 +42815,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): This is a geometric dimension, and no
 complete predicate at the quoted figure and scope was identified. The
@@ -41094,6 +42846,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: The
 capacitors are fixed-size elements and must be used as-is; they can be
 used in multiples.
@@ -41121,6 +42875,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41152,6 +42908,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41181,6 +42939,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41212,6 +42972,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41242,6 +43004,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41270,6 +43034,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41301,6 +43067,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41330,6 +43098,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41361,6 +43131,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41390,6 +43162,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41421,6 +43195,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41450,6 +43226,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41481,6 +43259,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41510,6 +43290,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41541,6 +43323,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41570,6 +43354,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41601,6 +43387,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41630,6 +43418,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41661,6 +43451,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41691,6 +43483,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
@@ -41720,6 +43514,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
@@ -41753,6 +43549,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic's 0.5 um edge rules at 4818-4825
 list mvnfet/mvnfetesd/mvpfet, but omit native mvnnfet/nnfet. The raw POLY
 width is only 0.15 um in KLayout; neither the 0.5 um 3V-native nor 0.9 um
@@ -41783,6 +43581,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic's 0.5 um edge rules at 4818-4825
 list mvnfet/mvnfetesd/mvpfet, but omit native mvnnfet/nnfet. The raw POLY
 width is only 0.15 um in KLayout; neither the 0.5 um 3V-native nor 0.9 um
@@ -41811,6 +43611,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -41837,6 +43639,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -41862,6 +43666,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
@@ -41891,6 +43697,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -41917,6 +43725,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -41941,6 +43751,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: The resistors
 have 5 different fixed widths, plus a variable W/L option.
@@ -41968,6 +43780,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -41993,6 +43807,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
@@ -42020,6 +43836,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -42045,6 +43863,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
@@ -42075,6 +43895,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -42099,6 +43921,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: The resistors
 have 5 different fixed widths, plus a variable W/L option.
@@ -42126,6 +43950,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -42151,6 +43977,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
@@ -42178,6 +44006,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
@@ -42203,6 +44033,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
@@ -42232,6 +44064,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
@@ -42264,6 +44098,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: The SKY130
 process currently supports only single-port SRAM’s, which are contained in
@@ -42298,6 +44134,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Reliability
 performance:: a. VHV NMOS STI length = 1.585 um
 
@@ -42322,6 +44160,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Reliability
 performance:: b. VHV PMOS STI length = 1.190 um
@@ -42350,6 +44190,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: In addition,
 hv p-channel devices are required to be laid out as ring devices (also
@@ -42380,6 +44222,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Parasitic
 Isolation Field Leakage HV poly is prohibited from forming gates with
@@ -42413,6 +44257,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: The presence
 of the back bias cannot be checked by the CAD flow at this time.
 Exceptions pass clean through DRC with the presence of the “hv_bb” tag on
@@ -42444,6 +44290,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: hvpoly cannot
 form parasitic field isolation devices, unless this device is back-biased.
@@ -42477,6 +44325,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Poly
 resistors can become high voltage features if the poly is electrically
@@ -42513,6 +44363,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: The VHV
 devices need to be designed with drain extentions (DE) fabricated by
 lightly doped Nwells and Pwellsrespectively. Under no circumstances the
@@ -42544,6 +44396,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: Parasitic
 Isolation Field Leakage Poly from a drain extended device is prohibited
@@ -42577,6 +44431,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Reliability
 performance: In order to preserve the reliability performance of the VHV
 FETs the Field Oxide (STI) length may not be changed from the values
@@ -42608,6 +44464,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: A poly gate
 may never be directly connected to a VHV diffusion region.
 
@@ -42638,6 +44496,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: Poly
 connecting two VHV nodes over field must be routed through LI or metal.
 
@@ -42667,6 +44527,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: * Diff inside
 areaid.ed on the same net as VHVSourceDrain should be tagged with vhvi:dg.
@@ -42699,6 +44561,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: * Deep
 N-well, N-well, P-well, Diff, or Poly cannot be used as routing layers.
@@ -42735,6 +44599,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
@@ -42767,6 +44633,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
@@ -42797,6 +44665,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
@@ -42829,6 +44699,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
@@ -42860,6 +44732,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
@@ -42890,6 +44764,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The configured per-plane checks are recorded
 under the antenna table rows. No full equivalence of every EGAR, diode,
 poly and process-stack case is established.
@@ -42919,6 +44795,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (cpbo.-.-):
 wlcsp.1 | Min cpbo diameter over bond pad passivation opening | 20.00
@@ -42954,6 +44832,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (cpbo.-.-):
 wlcsp.2 | Min bond pad passivation opening to create cpbo | 35.00
 
@@ -42987,51 +44867,12 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (cpbo.-.-):
 wlcsp.3 | Min enclosure of cpbo over bond pad by pad:dg | 7.50
 
 All required layers: pad (76/20).
-
-Interpretation: The package does not run the DECA/Amkor assembly-specific
-mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
-independently of these predicates; Magic imports RDL but not every
-assembly layer.
-
-#### CSV record 8
-
-Entry: docs/rules/wlcsp/deca.csv:CSV record 8.
-
-> (rdl.-): x.1 | Polymer 1 via and RDL1 capture pad should be designed as
-> large as possible. The shape can be a circle, octagon, oblong, or a
-> square with rounded corners. The via is not required to be centered
-> within the passivation opening. Any offset is acceptable as long as the
-> minimum overlap design rules are met | exempt x.3a
-
-Source: deca.csv, CSV record 8.
-
-Published figure: exempt x.3a um, except fractions and recommendations as
-quoted.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case requirement (not_coded): No configured deck implements: (rdl.-): x.1
-| Polymer 1 via and RDL1 capture pad should be designed as large as
-possible. The shape can be a circle, octagon, oblong, or a square with
-rounded corners. The via is not required to be centered within the
-passivation opening. Any offset is acceptable as long as the minimum
-overlap design rules are met | exempt x.3a
-
-All required layers: pad (76/20), via (68/44), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -43064,6 +44905,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (rdl.-): x.2
 | Fillet or “teardrop” is required between the trace and the RDL1 UBM
@@ -43102,6 +44945,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (rdl.-):
 wlcsp.1 | Min rdl pad diameter over bond pad | 40.00
 
@@ -43135,6 +44980,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (rdl.-):
 wlcsp.3 | cpbo (with max width of 30x30 must be enclosed by rdl by at
@@ -43171,6 +45018,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 x.1 | Capture pads are identified by (rdl and bump) enclosing pmm2
 
@@ -43204,6 +45053,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.1 | Min spacing, no overlap, between cpbo and cpi2 on different nets
@@ -43240,6 +45091,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.2 | Min enclosure of cpbo by cpmm2 (no straddle) | 15.00
 
@@ -43272,6 +45125,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.3 | Min cpmm2 pad diameter | 155.00
@@ -43307,6 +45162,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.4 | Min diameter of rdl capture pad under cpmm2 | 235.00
 
@@ -43339,6 +45196,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.5 | Min enclosure of rdl by cpmm2 | 15.00
@@ -43373,6 +45232,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.6 | Minimum remaining fraction (polymer 2) size of full via
@@ -43409,6 +45270,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 1
 | Min width of ubm (for parallel opposite edges) | 215.00
 
@@ -43441,6 +45304,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 2
 | pmm2 must be enclosed by ubm by atleast | 15.00
@@ -43475,6 +45340,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (bump.-.-): 1
 | Min width of bump (for parallel opposite edges) | 264.00
 
@@ -43508,6 +45375,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (bump.-.-): 2
 | Min/Max pitch spacing between bump (center to center w/2x snapGrid
@@ -43545,6 +45414,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: : 400 um |
 500 um | s8p-5r\ns8p-10r*\ns8pf-10r*\ns8pfn-20r*\ns8p12-10r*\ns8spf-10r* |
 400 um | 500 um
@@ -43580,6 +45451,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (pi1.-.-): 1
 | 1 | Min width of pi1 (for parallel opposite edges) | 35.00 | 35.00
 
@@ -43612,6 +45485,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (pi1.-.-): 2
 | 2 | Min spacing between pi1 | 20.00 | 20.00
@@ -43646,6 +45521,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (pi1.-.-): 3
 | 3 | pi1 must be enclosed by pad by atleast | 7.50 | 7.50
 
@@ -43678,6 +45555,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (rdl.-): 3 |
 3 | pi1 must be enclosed by rdl by atleast | 10.00 | 10.00
@@ -43713,6 +45592,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (pi2.-.-): 1
 | 1 | Min width of pi2 (for parallel opposite edges) | 170.00 | 220.00
 
@@ -43746,6 +45627,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (pi2.-.-): 3
 | 3 | Min spacing, no overlap, between pi1 and pi2 | 25.00 | 25.00
@@ -43781,6 +45664,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 1
 | 1 | Min width of ubm (for parallel opposite edges) | 215.00 | 250.00
 
@@ -43814,6 +45699,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 3
 | 3 | pi2 must be enclosed by ubm by atleast | 15.00 | 15.00
@@ -43849,6 +45736,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 4
 | 4 | ubm must be enclosed by rdl by atleast | 10.00 | 10.00
 
@@ -43882,6 +45771,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 5
 | 5 | Min spacing, no overlap, between pi1 and ubm | 10.00 | 10.00
@@ -43917,6 +45808,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (bump.-.-): 1
 | 1 | Min width of bump (for parallel opposite edges) | 261.00 | 310.00
 
@@ -43951,6 +45844,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck implements: (bump.-.-): 2
 | 2 | Min/Max pitch spacing between bump (center to center) | 400.00 |
 500.00
@@ -43983,6 +45878,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck compares the (met5 AND
 pad AND rdl) footprint with the four published allowed sizes. This is a
 geometric footprint check, even though its purpose is LVS recognition.
@@ -44009,6 +45906,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck checks the 0.17 um
 distance from capacitor.dg to the cell edge. The required distance is
@@ -44038,6 +45937,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck checks the
 RDL-over-met5-Cu-inductor routing prohibition. The statement that this is
 not checkable by the published CAD flow does not make this geometric
@@ -44064,6 +45965,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): No configured deck checks that the
 identified structures are covered by UHVI or areaid.low_vt. This marker
@@ -44094,6 +45997,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): No configured deck checks the
 mrp1/capacitor.dg overlap prohibition with the named-cell exception. This
 Boolean geometry needs no numeric figure.
@@ -44122,6 +46027,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The marker-specific usage or exemption
 condition is not validated by the configured decks. Its quoted words
@@ -44152,6 +46059,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The marker-specific usage or exemption
 condition is not validated by the configured decks. Its quoted words
@@ -44185,6 +46094,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Case requirement (not_coded): The marker-specific usage or exemption
 condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
@@ -44215,6 +46126,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The marker-specific usage or exemption
 condition is not validated by the configured decks. Its quoted words
@@ -44247,6 +46160,8 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Case requirement (not_coded): The marker-specific usage or exemption
 condition is not validated by the configured decks. Its quoted words
@@ -44284,6 +46199,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44).
@@ -44312,6 +46229,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44342,6 +46261,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44).
@@ -44369,6 +46290,8 @@ rule; sky130A uses the aluminium back end.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Variant: This is a copper-only rule; sky130A uses the aluminium back end.
 
@@ -44398,6 +46321,8 @@ rule; sky130A uses the aluminium back end.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Variant: This is a copper-only rule; sky130A uses the aluminium back end.
 
 All required layers: capacitor (82/64), met2 (69/20).
@@ -44424,6 +46349,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44452,6 +46379,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met1 (68/20).
@@ -44478,6 +46407,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44506,6 +46437,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met1 (68/20).
@@ -44532,6 +46465,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44560,6 +46495,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), met1 (68/20).
@@ -44586,6 +46523,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44616,6 +46555,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: via (68/44).
@@ -44643,6 +46584,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: via (68/44).
@@ -44669,6 +46612,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44698,6 +46643,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via (68/44).
@@ -44725,6 +46672,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44754,6 +46703,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via (68/44).
@@ -44782,6 +46733,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via (68/44).
@@ -44808,6 +46761,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44836,6 +46791,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met2 (69/20).
@@ -44862,6 +46819,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44890,6 +46849,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met2 (69/20).
@@ -44916,6 +46877,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44944,6 +46907,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met2 (69/20).
@@ -44970,6 +46935,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -44998,6 +46965,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: value N/A in this flow; areaid.mt only
 
 All required layers: areaid.mt (81/10), via2 (69/44).
@@ -45023,6 +46992,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: value N/A in this flow; areaid.mt only
 
@@ -45051,6 +47022,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: value N/A in this flow; areaid.mt only
 
 All required layers: areaid.mt (81/10), via2 (69/44).
@@ -45076,6 +47049,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: value N/A in this flow (0.8/1.2 um via2s belong to another
 process variant)
@@ -45111,6 +47086,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: via2 (69/44).
@@ -45137,6 +47114,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45165,6 +47144,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: via2 (69/44).
@@ -45191,6 +47172,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45220,6 +47203,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via2 (69/44).
@@ -45247,6 +47232,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45276,6 +47263,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via2 (69/44).
@@ -45304,6 +47293,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via2 (69/44).
@@ -45329,6 +47320,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: value N/A in the manual; m3.3c carries the figure
 
@@ -45357,6 +47350,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: value N/A in the manual; m3.3d carries the figure
 
 All required layers: met3 (70/20).
@@ -45384,6 +47379,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: value N/A in the manual: no one-side met3 enclosure of via2 in
 this flow
@@ -45415,6 +47412,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: value N/A in the manual
 
 All required layers: met3 (70/20), via2 (69/44).
@@ -45445,6 +47444,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met3 (70/20).
@@ -45474,6 +47475,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met3 (70/20).
@@ -45499,6 +47502,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45526,6 +47531,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met3 (70/20).
@@ -45551,6 +47558,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45578,6 +47587,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met3 (70/20).
@@ -45603,6 +47614,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45632,6 +47645,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: via3 (70/44).
@@ -45657,6 +47672,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45686,6 +47703,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met3 (70/20), via3 (70/44).
@@ -45711,6 +47730,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45739,6 +47760,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via3 (70/44).
@@ -45765,6 +47788,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45793,6 +47818,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via3 (70/44).
@@ -45820,6 +47847,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via3 (70/44).
@@ -45844,6 +47873,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: value N/A in the manual; m4.4a carries the figure
 
@@ -45878,6 +47909,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met4 (71/20).
@@ -45907,6 +47940,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met4 (71/20).
@@ -45932,6 +47967,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -45960,6 +47997,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met4 (71/20).
@@ -45985,6 +48024,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -46012,6 +48053,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met4 (71/20).
@@ -46037,6 +48080,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -46066,6 +48111,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met4 (71/20), pad (76/20).
@@ -46092,6 +48139,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -46120,6 +48169,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via4 (71/44).
@@ -46146,6 +48197,8 @@ Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
 Deck own: not_applicable.
+
+Deck guidelines: none.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
@@ -46174,6 +48227,8 @@ do not implement this requirement.
 
 Deck own: not_applicable.
 
+Deck guidelines: none.
+
 Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via4 (71/44).
@@ -46200,6 +48255,8 @@ copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
@@ -46233,6 +48290,8 @@ copper back end, while sky130A uses aluminium.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
@@ -46264,6 +48323,8 @@ copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
@@ -46297,6 +48358,8 @@ copper back end, while sky130A uses aluminium.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
@@ -46328,6 +48391,8 @@ copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
+
+Deck guidelines: none.
 
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
@@ -46361,6 +48426,8 @@ copper back end, while sky130A uses aluminium.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
@@ -46393,6 +48460,8 @@ copper back end, while sky130A uses aluminium.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
+Deck guidelines: none.
+
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
@@ -46401,6 +48470,1120 @@ All required layers: met4 (71/20).
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
 biases and different back-end options are not silently substituted.
+
+## Guidelines
+
+These findings are advice rather than failures. A guideline can serve
+several purposes and therefore appear in several groups. Each entry states
+its coverage and the deck outputs that check it.
+
+### manufacturing_yield (7)
+
+#### x.18
+
+Entry: p018-x_dotdash.csv:34.
+
+> | Use redundant mcon, via, via2, via3 and via4 (Locations where
+> additional vias/contacts can be added to existing single vias/contacts
+> will be identified by this rule). | Single via under
+> :drc_tag:`areaid.core` and :drc_tag:`areaid.standarc` are excluded from
+> the single via check
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the x source context; this entry does not
+state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the x source context; this entry does not state that
+purpose.
+
+Source: p018-x_dotdash.csv, CSV record 34.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/guideline_test.py::test_x18_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: x.18. Source: sky130A/guideline_sections/redundant_cuts.drc:24.
+
+Case intent_or_terminals (needs_annotations): The GDS geometry does not
+identify current-path intent or resistor terminal routing excluded by this
+local reading.
+
+At least one of: mcon (67/44), via (68/44), via2 (69/44), via3 (70/44),
+via4 (71/44).
+
+Exemption contexts: single vias inside areaid.core or areaid.standarc.
+
+#### m1.pd.1
+
+Entry: p038-m1_dotdash.csv:12.
+
+> Min MM1_oxide_Pattern_density
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the m1 source context; this entry does
+not state that purpose.
+
+Source: p038-m1_dotdash.csv, CSV record 12.
+
+Published figure: 0.7 \-.
+
+Published flags: RR, AL.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (whole_chip): Oxide-pattern density is a chip or
+process-window metric; a block GDS lacks the die/window and foundry fill
+context needed for the published 0.7 figure.
+
+All required layers: met1 (68/20).
+
+#### m2.pd.1
+
+Entry: p040-m2_dotdash.csv:12.
+
+> Min MM2_oxide_Pattern_density
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the m2 source context; this entry does
+not state that purpose.
+
+Source: p040-m2_dotdash.csv, CSV record 12.
+
+Published figure: 0.7 \-.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (whole_chip): Oxide-pattern density is a chip or
+process-window metric; a block GDS lacks the die/window and foundry fill
+context needed for the published 0.7 figure.
+
+All required layers: met2 (69/20).
+
+#### m3.pd.1
+
+Entry: p042-m3_dotdash.csv:14.
+
+> Min MM3_oxide_Pattern_density
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the m3 source context; this entry does
+not state that purpose.
+
+Source: p042-m3_dotdash.csv, CSV record 14.
+
+Published figure: 0.7 \-.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: no density check
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (whole_chip): Oxide-pattern density is a chip or
+process-window metric; a block GDS lacks the die/window and foundry fill
+context needed for the published 0.7 figure.
+
+All required layers: met3 (70/20).
+
+#### m4.pd.1
+
+Entry: p044-m4_dotdash.csv:11.
+
+> Min MM4_oxide_Pattern_density
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the m4 source context; this entry does
+not state that purpose.
+
+Source: p044-m4_dotdash.csv, CSV record 11.
+
+Published figure: 0.7 \-.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: no density check
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (whole_chip): Oxide-pattern density is a chip or
+process-window metric; a block GDS lacks the die/window and foundry fill
+context needed for the published 0.7 figure.
+
+All required layers: met4 (71/20).
+
+#### CSV record 8
+
+Entry: docs/rules/wlcsp/deca.csv:CSV record 8.
+
+> (rdl.-): x.1 | Polymer 1 via and RDL1 capture pad should be designed as
+> large as possible. The shape can be a circle, octagon, oblong, or a
+> square with rounded corners. The via is not required to be centered
+> within the passivation opening. Any offset is acceptable as long as the
+> minimum overlap design rules are met | exempt x.3a
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the wlcsp source context; this entry does
+not state that purpose.
+
+Source: deca.csv, CSV record 8.
+
+Published figure: exempt x.3a um, except fractions and recommendations as
+quoted.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (not_coded): No configured deck implements: (rdl.-): x.1
+| Polymer 1 via and RDL1 capture pad should be designed as large as
+possible. The shape can be a circle, octagon, oblong, or a square with
+rounded corners. The via is not required to be centered within the
+passivation opening. Any offset is acceptable as long as the minimum
+overlap design rules are met | exempt x.3a
+
+All required layers: pad (76/20), via (68/44), rdl (74/20).
+
+Interpretation: The package does not run the DECA/Amkor assembly-specific
+mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
+independently of these predicates; Magic imports RDL but not every
+assembly layer.
+
+#### CSV record 10
+
+Entry: docs/rules/wlcsp/deca.csv:CSV record 10.
+
+> (rdl.-): x.3 | Trace width and spacing shall be made equal and maximized
+> where possible for optimized manufacturability, reliability and improved
+> electrical performance (minimum width and spacing shall be limited to a
+> localized area). | Best practice
+
+Purpose words: "manufacturability"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: manufacturability
+
+Purpose reliability: stated; manual phrase: reliability
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the wlcsp source context; this
+entry does not state that purpose.
+
+Source: deca.csv, CSV record 10.
+
+Published figure: Best practice um, except fractions and recommendations
+as quoted.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (no_figure): No configured deck implements: (rdl.-): x.3
+| Trace width and spacing shall be made equal and maximized where possible
+for optimized manufacturability, reliability and improved electrical
+performance (minimum width and spacing shall be limited to a localized
+area). | Best practice
+
+All required layers: pad (76/20), rdl (74/20).
+
+Interpretation: The package does not run the DECA/Amkor assembly-specific
+mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
+independently of these predicates; Magic imports RDL but not every
+assembly layer.
+
+### matching_variation (3)
+
+#### CSV record 60
+
+Entry: docs/rules/assumptions/04-physical.csv:CSV record 60.
+
+> Poly resistor width and spacing to reduce CD variation (um) | 0.33 |
+> POLYRCD
+
+Purpose words: "CD variation"
+
+Purpose matching_variation: stated; manual phrase: CD variation
+
+Source: 04-physical.csv, CSV record 60.
+
+Published figure: 0.33 .
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The criterion combines width and spacing and does not spell
+out every resistor class.
+
+Fixture references: sky130A/own_test.py::test_magic_poly3.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:20.
+
+- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+
+Deck guidelines: none.
+
+All required layers: poly (66/20), rpm (86/20), urpm (79/20).
+
+Interpretation: Mandatory poly.3 and poly.9 already hold these figures on
+resistor body geometry; no duplicate guideline marker is emitted.
+
+#### CSV record 61
+
+Entry: docs/rules/assumptions/04-physical.csv:CSV record 61.
+
+> Poly resistor width and spacing to reduce CD variation (um) | 0.48 |
+> POLYRSPC
+
+Purpose words: "CD variation"
+
+Purpose matching_variation: stated; manual phrase: CD variation
+
+Source: 04-physical.csv, CSV record 61.
+
+Published figure: 0.48 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_poly9.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+
+Deck guidelines: none.
+
+All required layers: poly (66/20), rpm (86/20), urpm (79/20), poly.res
+(66/13).
+
+Interpretation: Mandatory poly.3 and poly.9 already hold these figures on
+resistor body geometry; no duplicate guideline marker is emitted.
+
+#### precision-resistor routing line 19
+
+Entry: docs/rules/rcx.rst:precision-resistor routing line 19.
+
+> Routing and placement of devices over or under Precision resistors
+> (xhrpoly_X_X) should be avoided.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose matching_variation: package_reading; package reason: The package
+assigns matching variation from the rules source context; this entry does
+not state that purpose.
+
+Source: rcx.rst, precision-resistor routing line 19.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/guideline_test.py::test_precision_routing.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: partial.
+
+- Output: PRECISION_ROUTING. Source:
+sky130A/guideline_sections/precision_keepout.drc:5.
+
+Case intent_or_terminals (needs_annotations): The GDS geometry does not
+identify current-path intent or resistor terminal routing excluded by this
+local reading.
+
+All required layers: poly (66/20), rpm (86/20), urpm (79/20).
+
+### electrical_performance (6)
+
+#### m2.3c
+
+Entry: p040-m2_dotdash.csv:7.
+
+> Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B
+> =< 0.032, outside areaid:sc must be greater than
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the m2 source context; this
+entry does not state that purpose.
+
+Source: p040-m2_dotdash.csv, CSV record 7.
+
+Published figure: 0.145 µm.
+
+Published flags: RR.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: Table C3 leaves met2NotConnVia undefined.
+
+Deck klayout_drc: none. Its limits: not coded; FLOATING_MET's m2.x (1159)
+is a different check and is off
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: m2.3c. Source: sky130A/guideline_sections/floating_m2.drc:32.
+
+All required layers: met2 (69/20).
+
+Exemption contexts: outside areaid:sc.
+
+Interpretation: The package reads met2NotConnVia as drawn met2 polygons
+without a touching lower via (68/44), even if they have upper via2. For a
+floating net, met2GroundOrFloat is true through its
+not-connected-to-difftapn arm; met2GroundOrFloatVia is its met2 polygons
+touching more than two via2 shapes. Ratios sum area and perimeter by
+extracted net, and the 0.145 um recommendation is enforced inclusively.
+
+#### usage line 30
+
+Entry: docs/rules/device-details/cap_var/index.rst:usage line 30.
+
+> There is no equivalent varactor for 5V operation. The NHV or PHV devices
+> should be connected as capacitors for use at 5V.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the cap_var source context;
+this entry does not state that purpose.
+
+Source: index.rst, usage line 30.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (not_geometric): No configured deck implements: There is
+no equivalent varactor for 5V operation. The NHV or PHV devices should be
+connected as capacitors for use at 5V.
+
+At least one of: sky130_fd_pr__cap_var_lvt, sky130_fd_pr__cap_var_hvt.
+
+#### usage line 4
+
+Entry: docs/rules/device-details/res_generic/index.rst:usage line 4.
+
+> Generic resistors are supported in the PDK but are not recommended for
+> analog applications. Resistor values will be extracted from the layout
+> as long as the resistor layer is utilized, for LVS against schematic
+> elements.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the res_generic source
+context; this entry does not state that purpose.
+
+Source: index.rst, usage line 4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case unchecked_scope (flagged): This is a device-usage recommendation.
+Analog suitability and the resistor-model choice are not determined by
+geometric DRC.
+
+All required device classes: sky130_fd_pr__res_generic_po.
+
+#### operating range line 13
+
+Entry: docs/rules/device-details/res_high/index.rst:operating range line
+13.
+
+> Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the res_high source context; this entry does not state
+that purpose.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the res_high source context;
+this entry does not state that purpose.
+
+Source: index.rst, operating range line 13.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (not_geometric): This current or current-density
+operating limit requires device operating currents from circuit
+simulation, including their operating-state dependence. The terminals' net
+voltages alone do not establish these currents.
+
+All required device classes: sky130_fd_pr__res_high_po.
+
+#### operating range line 13
+
+Entry: docs/rules/device-details/res_xhigh/index.rst:operating range line
+13.
+
+> Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the res_xhigh source context; this entry does not state
+that purpose.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the res_xhigh source context;
+this entry does not state that purpose.
+
+Source: index.rst, operating range line 13.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (not_geometric): This current or current-density
+operating limit requires device operating currents from circuit
+simulation, including their operating-state dependence. The terminals' net
+voltages alone do not establish these currents.
+
+All required device classes: sky130_fd_pr__res_xhigh_po.
+
+#### CSV record 10
+
+Entry: docs/rules/wlcsp/deca.csv:CSV record 10.
+
+> (rdl.-): x.3 | Trace width and spacing shall be made equal and maximized
+> where possible for optimized manufacturability, reliability and improved
+> electrical performance (minimum width and spacing shall be limited to a
+> localized area). | Best practice
+
+Purpose words: "manufacturability"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: manufacturability
+
+Purpose reliability: stated; manual phrase: reliability
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the wlcsp source context; this
+entry does not state that purpose.
+
+Source: deca.csv, CSV record 10.
+
+Published figure: Best practice um, except fractions and recommendations
+as quoted.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (no_figure): No configured deck implements: (rdl.-): x.3
+| Trace width and spacing shall be made equal and maximized where possible
+for optimized manufacturability, reliability and improved electrical
+performance (minimum width and spacing shall be limited to a localized
+area). | Best practice
+
+All required layers: pad (76/20), rdl (74/20).
+
+Interpretation: The package does not run the DECA/Amkor assembly-specific
+mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
+independently of these predicates; Magic imports RDL but not every
+assembly layer.
+
+### reliability (7)
+
+#### x.4
+
+Entry: p018-x_dotdash.csv:12.
+
+> Electrical DR cover layout guidelines for electromigration
+
+Purpose words: "electromigration"
+
+Purpose reliability: stated; manual phrase: electromigration
+
+Source: p018-x_dotdash.csv, CSV record 12.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case operating_data (not_geometric): The rule needs operating current or
+other electrical data absent from GDS.
+
+No feature prerequisite: This general electrical-design guideline needs
+operating currents and limits, not a particular GDS layer, area or device
+class.
+
+#### x.18
+
+Entry: p018-x_dotdash.csv:34.
+
+> | Use redundant mcon, via, via2, via3 and via4 (Locations where
+> additional vias/contacts can be added to existing single vias/contacts
+> will be identified by this rule). | Single via under
+> :drc_tag:`areaid.core` and :drc_tag:`areaid.standarc` are excluded from
+> the single via check
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the x source context; this entry does not
+state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the x source context; this entry does not state that
+purpose.
+
+Source: p018-x_dotdash.csv, CSV record 34.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/guideline_test.py::test_x18_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: x.18. Source: sky130A/guideline_sections/redundant_cuts.drc:24.
+
+Case intent_or_terminals (needs_annotations): The GDS geometry does not
+identify current-path intent or resistor terminal routing excluded by this
+local reading.
+
+At least one of: mcon (67/44), via (68/44), via2 (69/44), via3 (70/44),
+via4 (71/44).
+
+Exemption contexts: single vias inside areaid.core or areaid.standarc.
+
+#### x.23f
+
+Entry: p018-x_dotdash.csv:44.
+
+> areaid:SubstrateCut (:drc_tag:`areaid.st`, local_sub) must not straddle
+> p+ tap
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the x source context; this entry does not state that
+purpose.
+
+Source: p018-x_dotdash.csv, CSV record 44.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/guideline_test.py::test_substrate_cut.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: x.23f. Source: sky130A/guideline_sections/substrate_cut.drc:3.
+
+All required layers: areaid.st (81/53), tap (65/44).
+
+All required areas: areaid.SubstrateCut.
+
+#### operating range line 13
+
+Entry: docs/rules/device-details/res_high/index.rst:operating range line
+13.
+
+> Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the res_high source context; this entry does not state
+that purpose.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the res_high source context;
+this entry does not state that purpose.
+
+Source: index.rst, operating range line 13.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (not_geometric): This current or current-density
+operating limit requires device operating currents from circuit
+simulation, including their operating-state dependence. The terminals' net
+voltages alone do not establish these currents.
+
+All required device classes: sky130_fd_pr__res_high_po.
+
+#### operating range line 13
+
+Entry: docs/rules/device-details/res_xhigh/index.rst:operating range line
+13.
+
+> Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the res_xhigh source context; this entry does not state
+that purpose.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the res_xhigh source context;
+this entry does not state that purpose.
+
+Source: index.rst, operating range line 13.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (not_geometric): This current or current-density
+operating limit requires device operating currents from circuit
+simulation, including their operating-state dependence. The terminals' net
+voltages alone do not establish these currents.
+
+All required device classes: sky130_fd_pr__res_xhigh_po.
+
+#### CSV record 10
+
+Entry: docs/rules/wlcsp/deca.csv:CSV record 10.
+
+> (rdl.-): x.3 | Trace width and spacing shall be made equal and maximized
+> where possible for optimized manufacturability, reliability and improved
+> electrical performance (minimum width and spacing shall be limited to a
+> localized area). | Best practice
+
+Purpose words: "manufacturability"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: manufacturability
+
+Purpose reliability: stated; manual phrase: reliability
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the wlcsp source context; this
+entry does not state that purpose.
+
+Source: deca.csv, CSV record 10.
+
+Published figure: Best practice um, except fractions and recommendations
+as quoted.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (no_figure): No configured deck implements: (rdl.-): x.3
+| Trace width and spacing shall be made equal and maximized where possible
+for optimized manufacturability, reliability and improved electrical
+performance (minimum width and spacing shall be limited to a localized
+area). | Best practice
+
+All required layers: pad (76/20), rdl (74/20).
+
+Interpretation: The package does not run the DECA/Amkor assembly-specific
+mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
+independently of these predicates; Magic imports RDL but not every
+assembly layer.
+
+#### CSV record 31
+
+Entry: docs/rules/layers/table-c4b-layer-description.csv:CSV record 31.
+
+> areaid.cr{81:51} | areaid critCorner | areaid.cri* | For portions of
+> layout that are not to be put in the critical side do to stress
+> constraints. Should be used sparingly and only over the portion of the
+> layout to remove DRC violations. Avoid using a blanket polygon over the
+> entire layout. This layer is to be used instead of using the
+> noCritSideReg verification option in Stress.\n“critical corner” area in
+> the DieSealR pcell (Seal Ring) for metal stress relief rule checks |
+> Tech | Stress
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the layers source context; this entry does not state that
+purpose.
+
+Source: table-c4b-layer-description.csv, CSV record 31.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (no_figure): The marker-specific usage or exemption
+condition is not validated by the configured decks. Its quoted words
+retain the review/bias conditions; a grid or angle check does not
+establish correct usage.
+
+All required layers: areaid.cr (81/51).
+
+### rf_noise (0)
+
+No entries.
+
+### other_purpose (3)
+
+#### x.27
+
+Entry: p018-x_dotdash.csv:48.
+
+> | If the sealring is present, then partnum is required. To exempt the
+> requirement, place text.dg saying "partnum_not_necessary". |
+> "partnum*block" pcell should be used instead of "partnum*" pcells
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the x source context; this entry does not state
+that purpose.
+
+Source: p018-x_dotdash.csv, CSV record 48.
+
+Published figure: N/A N/A.
+
+Published flags: RR.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: RR.
+
+All required layers: areaid.sl (81/1).
+
+#### RF library choice line 70
+
+Entry: docs/known_issues.rst:RF library choice line 70.
+
+> The :lib:`sky130_fd_pr_rf` library is provided for references purposes
+> only, all new designs should be based on the :lib:`sky130_fd_pr_rf2`
+> library.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the docs source context; this entry does not
+state that purpose.
+
+Source: known_issues.rst, RF library choice line 70.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Library selection is a published usage
+recommendation, not a geometric rule.
+
+At least one of: sky130_fd_pr_rf, sky130_fd_pr_rf2.
+
+#### verification recommendation line 124
+
+Entry: docs/known_issues.rst:verification recommendation line 124.
+
+> At the moment, if you are required to use Calibre as part of your design
+> flow, it is recommended that you also use the open source tool Magic to
+> check for errors and fix any issues reported.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the docs source context; this entry does not
+state that purpose.
+
+Source: known_issues.rst, verification recommendation line 124.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (other_check): The recommendation to use a verification
+flow is not a geometric predicate; the configured Magic DRC was retired.
+
+No feature prerequisite: This requirement concerns docs process or device
+information; its words define the feature prerequisite without a published
+GDS pair.
 
 ## Not yet read
 

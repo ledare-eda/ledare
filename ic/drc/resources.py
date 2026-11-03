@@ -73,6 +73,15 @@ def configuration(pdk: str) -> decks_pb2.Decks:
     return config
 
 
+def rule_configuration(pdk: str) -> decks_pb2.Decks:
+    """Select mandatory decks for tests of published and package rule checks."""
+    config = configuration(pdk)
+    return decks_pb2.Decks(
+        pdk=config.pdk,
+        decks=[deck for deck in config.decks if deck.id != "guidelines"],
+    )
+
+
 @dataclass(frozen=True)
 class Resources:
     """Paths supplied by Bazel; tool launchers keep their runfiles siblings."""

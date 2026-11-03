@@ -1,0 +1,63 @@
+# DFM.2 depicts multiple routed lines. Restrict the package reading to
+# distinct, straight, parallel rectangles with a shared run of at least
+# 1 um. An isolated stub and a notch in one polygon are not line routing.
+# Metal5 is MetalTop in this 5LM/11K variant (MT.1 and MT.2a).
+def room_outside_pair(first, second, all_bodies, vertical, minimum)
+  a, b = [first.bbox, second.bbox].sort_by { |box| vertical ? box.left : box.bottom }
+  low = vertical ? [a.bottom, b.bottom].max : [a.left, b.left].max
+  high = vertical ? [a.top, b.top].min : [a.right, b.right].min
+  all_bodies.none? do |body|
+    next false if body.equal?(first) || body.equal?(second)
+    box = body.bbox
+    across = vertical ? box.top > low && box.bottom < high :
+                        box.right > low && box.left < high
+    next false unless across
+    if vertical
+      (box.right <= a.left && a.left - box.right < minimum + 5) ||
+        (box.left >= b.right && box.left - b.right < minimum + 5)
+    else
+      (box.top <= a.bottom && a.bottom - box.top < minimum + 5) ||
+        (box.bottom >= b.top && box.bottom - b.top < minimum + 5)
+    end
+  end
+end
+
+minimum_metal_pairs = polygon_layer
+[[metal1, 230, 230], [metal2, 280, 280], [metal3, 280, 280],
+ [metal4, 280, 280], [metal5, 440, 460]].each do |metal, min_width, min_gap|
+  all_bodies = metal.data.each.to_a
+  bodies = all_bodies.select { |body| body.area == body.bbox.area }
+  [true, false].each do |vertical|
+    lines = bodies.select do |body|
+      box = body.bbox
+      vertical ? box.height >= 1000 && box.height > box.width :
+                 box.width >= 1000 && box.width > box.height
+    end.sort_by { |body| vertical ? body.bbox.left : body.bbox.bottom }
+    lines.each do |first|
+      a = first.bbox
+      end_at = vertical ? a.right : a.top
+      target = end_at + min_gap
+      index = lines.bsearch_index do |body|
+        vertical ? body.bbox.left >= target : body.bbox.bottom >= target
+      end
+      next if index.nil?
+      while index < lines.length
+        second = lines[index]
+        b = second.bbox
+        start_at = vertical ? b.left : b.bottom
+        break if start_at >= target + 5
+        common = vertical ? [a.top, b.top].min - [a.bottom, b.bottom].max :
+                            [a.right, b.right].min - [a.left, b.left].max
+        widths = vertical ? [a.width, b.width] : [a.height, b.height]
+        if common >= 1000 &&
+           widths.any? { |width| width >= min_width && width < min_width + 5 } &&
+           room_outside_pair(first, second, all_bodies, vertical, min_gap)
+          minimum_metal_pairs.data.insert(first)
+          minimum_metal_pairs.data.insert(second)
+        end
+        index += 1
+      end
+    end
+  end
+end
+minimum_metal_pairs.output("DFM.2", "DFM.2, guideline: package reading of two distinct parallel metal lines with minimum width and gap along a 1 um run and one-grid-step room on both outside edges")

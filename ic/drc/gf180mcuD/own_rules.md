@@ -1,12 +1,13 @@
-# GF180MCU gap checks
+# GF180MCU rule-gap checks
 
-`own.drc` runs after the pinned `gf180mcu.drc` on variant D. Each
+`own.drc` runs after the pinned `gf180mcu.drc` on variant D. Its
+guideline readings now run in [their own deck](guideline_rules.md). Each
 output uses the published GF rule ID and says it is the package's
 coding. The rule ledger gives the pinned manual row, source code line,
 selected geometry and remaining cases. These checks do not replace the
 PDK deck. The fixtures are drawn with gdstk in `fixtures.py`; a bad
 fixture reaches only its named own output and a meeting fixture passes
-both decks.
+the rule decks.
 
 The source reading used the GF design manual at
 `de3240d7529a6970437ac3344820aaae7839f215` and the KLayout
@@ -74,27 +75,7 @@ as external data under isolated Python.
   own deck checks Via3 on the joined Metal4 bottom plate outside
   FuseTop. `test_mimtm10` also checks the in-top PDK case.
 
-## D7: selected guidelines and dummy rows
-
-- `PL.3b_LV/MV` is a guideline for low active sheet resistance.
-  `test_pl3b` checks two gates on one COMP at 255/260 nm and
-  395/400 nm; PL.3a's 240 nm case stays with the PDK.
-- `SH.3`, `SH.4`, `SH.6` to `SH.9` are chapter 5 shape
-  guidelines. `test_shape_figures` isolates the shoulder, taper,
-  loop, contact appendix and resistor kink; `test_sh6` checks a
-  995/1000 nm U mouth. The own descriptions state that each figure
-  is from the GF manual. These geometric readings do not claim to
-  cover every visual form of the guideline. The SH.8 appendix neck
-  threshold, 500 nm, is the PDK's 360 nm contact landing plus twice
-  its 70 nm enclosure. A cut must lie wholly on the appendix, so a
-  main-strip cut or one crossing the step is excluded. Gmcell covers
-  each forbidden shape in the test. SH.9 uses a broader concave-corner
-  proxy because its resistor-section figure gives no section boundary;
-  the output and ledger say that contact-free kinks are included.
-- The SH.6 selector requires both U walls to be at least as long as
-  the mouth is wide. An earlier notch selector also marked 40 to
-  70 nm boundary jogs in standard cells; `test_sh6` now rules those
-  out with an independent step fixture.
+## D7: dummy rows
 - `DCF.8b` and `DCF.11b` are marked "For DRC". A RES_MK or NDMY
   polygon with both dimensions above 80 um needs an intervening
   dummy COMP row or contacted substrate tie before the nearest
@@ -115,23 +96,17 @@ checks. No G16 MIM rule was added.
 ## Physical libraries
 
 The pinned `gf180mcu_fd_pr` archive has 11 GDS physical tops. The
-own deck reports zero on all 11. `library_findings.txtpb` pins every
-file hash and top; `library_test.py` reruns the deck. A preliminary
-SH.8 scan marked contacts beside holes in BJT COMP rings. SH.8 now
-selects only exterior appendices, excluding hole borders and
-main-strip cuts.
+rule-gap deck reports zero on all 11. `library_findings.txtpb` pins
+every file hash and top; `library_test.py` reruns the deck.
 
 The pin lacks the `gf180mcu_fd_sc_mcu7t5v0` and
 `gf180mcu_fd_sc_mcu9t5v0` GDS. Their source submodules at
 `43beb45e4d323a76239de436db2df6732e9a689b` and
 `3781fd2951da6e3dc4600e52d997398a9463caeb` were measured
 from separate scratch checkouts: 249 physical tops each. The final
-own deck reported 980 `PL.3b_MV`, 137 `SH.8`, 54 `SH.6`, and
-3 `PP.5dii` markers. The first three are layout guidelines in the
-cells. For SH.8, `dffnq_1` has cuts
-at x 3.34-3.56, y 0.85-1.07 on a 0.36 um COMP branch. The
-removed SH.8 markers included `and3_1`'s main-strip cut and an
-`addf_1` cut crossing a small COMP step. The `PP.5dii` markers are
+rule-gap deck reports 3 `PP.5dii` markers. The guideline deck's
+standard-cell findings are recorded separately in
+`stdcell_findings.txtpb`. The `PP.5dii` markers are
 in the 7t endcap and both filltie variants: Pplus extends 80 nm
 beyond COMP while its edge is 400 nm from Nwell, under the literal
 160 nm case. No exemption was found in the rule words.

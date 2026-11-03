@@ -46,23 +46,35 @@ class LibraryTest(unittest.TestCase):
         layout.read(str(path))
         tops = sorted(cell.name for cell in layout.top_cells())
         self.assertEqual(len(tops), expected.top_cells)
-        deck = next(d for d in configuration("sky130A").decks if d.id == "own")
-        actual: dict[tuple[str, str], list[str]] = {}
+        decks = [
+            deck
+            for deck in configuration("sky130A").decks
+            if deck.id in ("own", "guidelines")
+        ]
+        actual: dict[tuple[str, str, str], list[str]] = {}
         with tempfile.TemporaryDirectory() as directory:
             # A library has multiple tops; check each without fabricating
             # interactions between unrelated cells in an aggregate layout.
             for cell in tops:
-                rules = runner._klayout(
-                    resources, deck.klayout_drc, path, cell, Path(directory) / cell
-                )
-                for rule in rules:
-                    if rule.violations:
-                        actual[cell, rule.name] = sorted(
-                            place.value
-                            for error in rule.violations
-                            for place in error.places
-                        )
-        pinned = {(f.cell, f.rule): sorted(f.markers) for f in expected.findings}
+                for deck in decks:
+                    rules = runner._klayout(
+                        resources,
+                        deck.klayout_drc,
+                        path,
+                        cell,
+                        Path(directory) / deck.id / cell,
+                    )
+                    for rule in rules:
+                        if rule.violations:
+                            actual[deck.id, cell, rule.name] = sorted(
+                                place.value
+                                for error in rule.violations
+                                for place in error.places
+                            )
+        pinned = {
+            (f.deck or "own", f.cell, f.rule): sorted(f.markers)
+            for f in expected.findings
+        }
         added = {key: value for key, value in actual.items() if key not in pinned}
         self.assertFalse(added, f"new library findings: {added}")
         vanished = {key: value for key, value in pinned.items() if key not in actual}

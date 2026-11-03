@@ -33,6 +33,10 @@ LAYERS: dict[str, tuple[int, int]] = {
     "cap_mk": (117, 5),
     "dummy_comp": (22, 4),
     "gmcell": (108, 5),
+    "pad": (37, 0),
+    "esd_mk": (24, 5),
+    "ind_mk": (151, 5),
+    "lvpwell": (204, 0),
 }
 
 
@@ -164,6 +168,16 @@ def mim_bottom_via(outside_top: bool = True) -> gdstk.Cell:
     x = 8 if outside_top else 4
     box(cell, "via3", (x, 4, x + 0.26, 4.26))
     box(cell, "m3", (x - 0.50, 3.50, x + 0.76, 4.76))
+    return cell
+
+
+def poly_contact_line(pad: bool = False, pad_excess: float | None = None) -> gdstk.Cell:
+    cell = gdstk.Cell("poly_contact_line")
+    box(cell, "poly", (0, 0, 0.36, 0.75))
+    excess = pad_excess if pad_excess is not None else (0.10 if pad else 0)
+    box(cell, "poly", (-excess, 0.30, 0.36 + excess, 0.89))
+    box(cell, "contact", (0.07, 0.60, 0.29, 0.82))
+    box(cell, "m1", (-0.10, 0.40, 0.46, 1.02))
     return cell
 
 
@@ -533,4 +547,23 @@ def high_res_body(kind: str, value: float = 0.0) -> gdstk.Cell:
         box(cell, "sab", (left + 0.22, -0.3, left + 2.78, 1.3))
     if kind == "overlap":
         box(cell, "poly", (1.785, 2, 2.185, 3))
+    return cell
+
+
+def via_line(
+    level: int, pad_width: float | None = None, pad_shift: float = 0.0
+) -> gdstk.Cell:
+    cell = gdstk.Cell("via_line")
+    lower, upper = ("m1", "m2", "m3", "m4", "m5")[level - 1 : level + 1]
+    box(cell, lower, (0, 0, 0.4, 0.75))
+    if pad_width is not None:
+        box(
+            cell,
+            lower,
+            (0.46 - pad_width + pad_shift, 0.3, 0.46 + pad_shift, 0.92),
+        )
+    else:
+        box(cell, lower, (0, 0.3, 0.4, 0.92))
+    box(cell, upper, (-0.4, 0.3, 0.8, 1.2))
+    box(cell, f"via{level}", (0.07, 0.60, 0.33, 0.86))
     return cell

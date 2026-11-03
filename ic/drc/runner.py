@@ -14,14 +14,16 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+from functools import lru_cache
 from pathlib import Path
 
 import gdstk
 import klayout.db as kdb
+from google.protobuf import text_format
 from klayout.rdb import RdbItemValue
 
-from ic.drc import decks_pb2, magic_rules, report_pb2
-from ic.drc.resources import Resources, validate
+from ic.drc import decks_pb2, magic_rules, report_pb2, rules_pb2
+from ic.drc.resources import Resources, locate, validate
 
 _MARK = "DRC_PACKAGE"
 
@@ -324,7 +326,8 @@ def _klayout(
     (work / "klayout.log").write_text(result.stdout + result.stderr)
     if result.returncode or not report.exists():
         raise ToolError(
-            f"KLayout failed or wrote no report; see {work / 'klayout.log'}"
+            f"KLayout failed or wrote no report; see {work / 'klayout.log'}: "
+            + (result.stdout + result.stderr)[-1200:]
         )
     # Native reports remain useful without paths specific to this run.
     content = report.read_text()
@@ -465,6 +468,41 @@ puts "{_MARK} AFTER [feedback count]"
     return [rules[why] for why in sorted(rules)]
 
 
+@lru_cache(maxsize=2)
+def _output_kinds(
+    pdk: str,
+) -> dict[
+    tuple[str, str],
+    tuple[rules_pb2.RuleKind, tuple[rules_pb2.GuidelinePurpose, ...]],
+]:
+    """Classify configured outputs from the pinned source reading.
+
+    Several ledger entries can cite one output. A mandatory rule takes
+    precedence if one output serves both kinds; otherwise purposes are
+    collected across the cited guideline entries.
+    """
+    data = text_format.Parse(
+        locate(f"_main/ic/drc/{pdk}/rules.txtpb").read_text(),
+        rules_pb2.RuleLedger(),
+    )
+    kinds: dict[tuple[str, str], set[rules_pb2.RuleKind]] = {}
+    purposes: dict[tuple[str, str], set[rules_pb2.GuidelinePurpose]] = {}
+    for entry in data.rules:
+        for deck in entry.decks:
+            for output in deck.outputs:
+                key = (deck.deck, output.name)
+                kinds.setdefault(key, set()).add(entry.kind)
+                if entry.kind == rules_pb2.guideline:
+                    purposes.setdefault(key, set()).update(entry.purposes)
+    return {
+        key: (
+            rules_pb2.rule if rules_pb2.rule in values else rules_pb2.guideline,
+            () if rules_pb2.rule in values else tuple(sorted(purposes[key])),
+        )
+        for key, values in kinds.items()
+    }
+
+
 def check(
     config: decks_pb2.Decks,
     gds: Path,
@@ -487,6 +525,7 @@ def check(
         pdk=config.pdk,
         gds_sha256=hashlib.sha256(gds.read_bytes()).hexdigest(),
     )
+    classifications = _output_kinds(config.pdk)
     for deck in config.decks:
         directory = work / deck.id
         kind = deck.WhichOneof("runner")
@@ -496,7 +535,23 @@ def check(
             rules = _klayout(resources, deck.klayout_drc, gds, cell, directory)
         else:
             rules = _antenna(resources, deck.magic_antenna, gds, cell, directory)
-        count = sum(len(rule.violations) for rule in rules)
-        report.decks.add(configuration=deck, violations=count, rules=rules)
-        report.violations += count
+        for rule in rules:
+            rule.kind, purposes = classifications.get(
+                (deck.id, rule.name or rule.description), (rules_pb2.rule, ())
+            )
+            rule.purposes.extend(purposes)
+        rule_count = sum(
+            len(rule.violations) for rule in rules if rule.kind == rules_pb2.rule
+        )
+        guide_count = sum(
+            len(rule.violations) for rule in rules if rule.kind == rules_pb2.guideline
+        )
+        report.decks.add(
+            configuration=deck,
+            violations=rule_count,
+            guideline_findings=guide_count,
+            rules=rules,
+        )
+        report.violations += rule_count
+        report.guideline_findings += guide_count
     return report
