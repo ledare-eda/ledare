@@ -435,6 +435,7 @@ bugs {
   finding: "The deck uses 0.5 um where Magic uses 1.34 um. The decks disagree and the periphery rules publish no applicable figure."
   code_location: "capm.11 output"
   confidence: interpretation
+  reproducer: "//ic/drc/sky130A:deck_beol_test --test_arg=DeckBeolTest.test_capm_11"
   status: not_reported
   deck_outputs: "capm.11"
 }
