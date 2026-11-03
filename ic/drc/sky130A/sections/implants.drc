@@ -1,6 +1,6 @@
 # n/psd.7: "Spacing of NSDM/PSDM to opposite implant diff or tap (for
 # non-abutting diff/tap edges)", 0.130 um (p032-n_psd_dotdash.csv).
-# Neither running deck checks the drawn implant's spacing. Merging
+# KLayout does not check the drawn implant's spacing. Merging
 # diff and tap first removes their shared (abutting) edges.
 n_active_edges = (active & nsdm).edges.and(active.edges)
 p_active_edges = (active & psdm).edges.and(active.edges)
@@ -10,14 +10,13 @@ p_active_edges = (active & psdm).edges.and(active.edges)
 
 # n/psd.8: "Nsdm and psdm cannot overlap diff/tap regions of opposite
 # doping" (p032-n_psd_dotdash.csv). KLayout checks overlap on diff;
-# Magic discards the NSDM where PSDM is also over a P+ tap. It does
-# report the reverse case in N-well as diff/tap.11, and a singly wrong
-# implant as diff/tap.10/11. Fill only the double-implant P+ tap gap.
-(tap & nsdm & psdm).not(nwell | diff).output(
-  "n/psd.8", "n/psd.8, the package's coding: NSDM overlaps P+ tap also covered by PSDM outside N-well")
+# Both tap dopings must keep opposite drawn implants out. The PDK deck
+# owns diffusion; this check owns the whole tap geometry.
+(tap & nsdm & psdm).not(diff).output(
+  "n/psd.8", "n/psd.8, the package's coding: NSDM and PSDM overlap a tap")
 
-# difftap.8: Magic catches P+ diffusion crossing the nwell boundary but
-# reinterprets a shape wholly outside nwell as a tap. Check that missing
+# difftap.8: Magic caught P+ diffusion crossing the nwell boundary but
+# reinterpreted a shape wholly outside nwell as a tap. Check that missing
 # case on the drawn diffusion and PSDM, excluding the stated UHVI area.
 # Diff with both implants already fails KLayout's nsdm_psdm_overlap;
 # leave that whole shape to the PDK deck.
@@ -45,17 +44,19 @@ n_tap = tap & nwell
  n_tap.inside(nsdm).edges.not(diff.edges).enclosed(nsdm.edges, 0.125, euclidian)).output(
   "n/psd.5b", "n/psd.5b, the package's coding: drawn implant enclosure of tap < 0.125 um away from a butt")
 
-# n/psd.9: the PDK already catches unimplanted diffusion outside nwell
-# through its derived P+ diffusion/N-well rule. Check the missing
-# inside-nwell diffusion and N+ tap on the original masks. Magic reads
-# unimplanted P+ tap outside nwell as P+ diffusion and reports difftap.8.
+# n/psd.9: check each drawn active against its corresponding implant.
+# Exclude the wrong opposite implant here: n/psd.8 and the well/active
+# rules own that case. The named areaid.zr exemption remains.
 implant_exempt = input(81, 18)
 (p_diff_in_well.not_inside(psdm) |
- n_tap.not_inside(nsdm)).not(implant_exempt).output(
-  "n/psd.9", "n/psd.9, the package's coding: diffusion or tap lacks its drawn implant outside areaid.zr")
+ n_tap.not_inside(nsdm) |
+ n_diff.not_inside(nsdm) |
+ p_tap.not_inside(psdm)).not(implant_exempt).output(
+  "n/psd.9", "n/psd.9, the package's coding: diff or tap lacks its drawn implant outside areaid.zr")
 
-# difftap.4/5: Magic's extend and edge4way see opposite-doped butts
-# only. P+ diffusion/tap of the same doping can abut in UHVI, where
+# difftap.4/5: the former Magic extend and edge4way checks saw
+# opposite-doped butts only. P+ diffusion/tap of the same doping can
+# abut in UHVI, where
 # difftap.8 exempts the diffusion. Count adjacent diff regions to
 # distinguish one-sided and sandwiched taps before checking width.
 same_p_diff = diff.not(nwell).interacting(psdm).not_interacting(nsdm).interacting(input(74, 22))
@@ -65,8 +66,8 @@ same_p_tap.interacting(same_p_diff, 1, 1).width(0.290, euclidian).output(
 same_p_tap.interacting(same_p_diff, 2).width(0.400, euclidian).output(
   "difftap.5", "difftap.5, the package's coding: same-doped tap between diffusions is shorter than 0.400 um")
 
-# difftap.6: the PDK's corner check sees opposite-doped butts. For a
-# same-doped P+ butt, take the part of the joined active boundary that
+# difftap.6: the former Magic corner check saw opposite-doped butts.
+# For a same-doped P+ butt, take the joined active boundary that
 # continues a shared diff/tap edge. Any nonzero continuation is an
 # extension past the butt. This also subsumes difftap.7's 0.130 um
 # distance on that same geometry, so no second marker is emitted.
@@ -75,6 +76,19 @@ same_p_boundary = (same_p_diff | same_p_tap).edges
 (same_p_boundary.with_angle(90).interacting(same_p_shared.with_angle(90)) +
  same_p_boundary.with_angle(0).interacting(same_p_shared.with_angle(0))).output(
   "difftap.6", "difftap.6, the package's coding: same-doped diff/tap extends past its shared edge")
+
+# n/psd.6: a drawn implant must reach the common diff/tap edge. Use
+# each side's drawn doping outside N-well, reverse it inside N-well,
+# and use the same P+ implant on both sides in the UHVI P+ context.
+outside_butt = diff.not(nwell | uhvi).edges & tap.not(nwell | uhvi).edges
+inside_butt = (diff & nwell).edges & (tap & nwell).edges
+same_p_butt = same_p_diff.edges & (tap & uhvi).edges
+(outside_butt.not_interacting(nsdm) +
+ outside_butt.not_interacting(psdm) +
+ inside_butt.not_interacting(psdm) +
+ inside_butt.not_interacting(nsdm) +
+ same_p_butt.not_interacting(psdm)).output(
+  "n/psd.6", "n/psd.6, the package's coding: drawn implant stops before a diff/tap butt")
 
 # n/psd.10a/b and .11 measure the drawn implant, which Magic folds
 # into its derived active types. KLayout has no corresponding checks.
@@ -88,13 +102,9 @@ psdm.with_area(nil, 0.255).output(
 end
 
 # rpm.6: "Min spacing, no overlap, of rpm and nsdm", 0.200 um
-# (p029-rpm_dotdash.csv). Magic checks RPM against N+ active at
-# 0.325 um, not against drawn NSDM. Leave those error places to Magic,
-# retaining independent pairs on another side of the same RPM shape.
-rpm_covered_places =
-  rpm.separation(active & nsdm, 0.325, euclidian).polygons(0.001) |
-  (active & nsdm)
-rpm.separation(nsdm, 0.200, euclidian).not_interacting(rpm_covered_places).output(
+# (p029-rpm_dotdash.csv). Check drawn NSDM whether or not it covers
+# active. Magic's old 0.325 um active proxy was wider than the rule.
+rpm.separation(nsdm, 0.200, euclidian).output(
   "rpm.6", "rpm.6, the package's coding: RPM to drawn NSDM < 0.200 um")
-(rpm & nsdm).not_interacting(rpm_covered_places).output(
+(rpm & nsdm).output(
   "rpm.6", "rpm.6, the package's coding: RPM overlaps drawn NSDM")

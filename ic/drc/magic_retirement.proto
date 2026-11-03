@@ -1,0 +1,30 @@
+// Exhaustive mapping from the pinned Magic full-style DRC declarations.
+syntax = "proto3";
+
+package drc;
+
+message MagicRetirement {
+  string tech_sha256 = 1;
+  repeated MagicCheck checks = 2;
+}
+
+message MagicCheck {
+  uint32 line = 1;
+  string declaration = 2;
+  string message = 3;
+  repeated MagicHolder held_by = 4;
+}
+
+message MagicHolder {
+  oneof holder {
+    MagicOutput own = 1;
+    MagicOutput klayout = 2;
+    string reason = 3;
+  }
+}
+
+message MagicOutput {
+  string name = 1;
+  string file = 2;
+  uint32 line = 3;
+}

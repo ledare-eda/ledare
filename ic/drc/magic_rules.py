@@ -8,16 +8,34 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 
 def section(tech: Path, name: str, style: str = "") -> Iterator[str]:
     """Logical lines in a section, with the requested style's variants."""
+    for _, line in section_with_lines(tech, name, style):
+        yield line
+
+
+def section_with_lines(
+    tech: Path, name: str, style: str = ""
+) -> Iterator[tuple[int, str]]:
+    """Active logical lines with the starting physical tech-file line."""
     inside = False
     active = True
     base, _, variant = style.partition("(")
     variant = "(" + variant if variant else ""
-    for raw in tech.read_text().replace("\\\n", " ").splitlines():
+    pending = ""
+    first = 0
+    for number, raw in enumerate(tech.read_text().splitlines(), 1):
+        if not pending:
+            first = number
+        pending += raw
+        if pending.endswith("\\"):
+            pending = pending[:-1] + " "
+            continue
+        raw, pending = pending, ""
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -33,9 +51,46 @@ def section(tech: Path, name: str, style: str = "") -> Iterator[str]:
         elif words[0] == "variants" and style:
             active = words[1] == "*" or variant in words[1].split(",")
         elif active:
-            yield line
+            yield first, line
     if not inside:
         raise ValueError(f"no {name} section in {tech}")
+
+
+@dataclass(frozen=True)
+class DrcDeclaration:
+    line: int
+    text: str
+    message: str
+
+
+def drc_declarations(tech: Path, style: str) -> list[DrcDeclaration]:
+    """Every active explicit rule in a Magic DRC style, including repeats."""
+    controls = {"scalefactor", "cifstyle", "exact_overlap"}
+    commands = {
+        "width",
+        "spacing",
+        "surround",
+        "extend",
+        "edge4way",
+        "area",
+        "angles",
+        "overhang",
+        "widespacing",
+        "rect_only",
+        "cifwidth",
+        "cifspacing",
+        "cifmaxwidth",
+    }
+    found: list[DrcDeclaration] = []
+    for number, line in section_with_lines(tech, "drc", style):
+        before, quote, message = line.partition('"')
+        command = before.split()[0]
+        if command in controls:
+            continue
+        if command not in commands or not quote:
+            raise ValueError(f"unrecognized Magic rule at {number}: {line}")
+        found.append(DrcDeclaration(number, line, message.split('"', 1)[0]))
+    return found
 
 
 def drc_rules(tech: Path, style: str, grid_um: float | None = None) -> list[str]:

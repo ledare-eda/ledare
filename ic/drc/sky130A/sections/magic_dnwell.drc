@@ -1,0 +1,17 @@
+vhvi = input(74, 21)
+# dnwell.3: the PDK operation removes VHVI as well as the published UHVI
+# exemption. Check full DNWELL polygons inside VHVI; the PDK has removed
+# them entirely, while outside polygons remain the PDK's responsibility.
+dnwell_vhvi = dnwell.inside(vhvi).not_interacting(uhvi)
+dnwell_vhvi.space(6.300, euclidian).output(
+  "dnwell.3", "dnwell.3, the package's coding: DNWELL spacing < 6.300 um in VHVI outside UHVI")
+
+# dnwell.5: a drawn P+ diffusion polygon must not cross a deep N-well
+# boundary. Magic tested a CIF-derived device class, so a malformed or
+# unrecognized P+ diffusion could escape. The drawn PSDM and DIFF masks
+# define this check; touching without area on both sides is permitted.
+dnwell_pdiff = diff & psdm
+dnwell_pdiff_in = dnwell_pdiff & dnwell
+dnwell_pdiff_out = dnwell_pdiff.not(dnwell)
+dnwell_pdiff_in.interacting(dnwell_pdiff_out).output(
+  "dnwell.5", "dnwell.5, the package's coding: drawn P+ diffusion straddles deep N-well")

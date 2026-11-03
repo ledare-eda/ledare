@@ -1,0 +1,23 @@
+# The four direct HugeM-boundary cases at the inclusive 3.000 um
+# threshold. KLayout's strict 1.500 um opening drops those boundaries;
+# its mN.3ab output owns every larger HugeM boundary. The existing own
+# mN.3a outputs own attached features, not the direct boundary.
+def magic_huge_boundary(metal, reach, plain)
+  radius = 1.500 - 1.dbu
+  huge = metal.sized(-radius).sized(radius) & metal
+  pdk_huge = metal.sized(-1.500).sized(1.500) & metal
+  exact_huge = huge.not_interacting(pdk_huge)
+  direct_edges = exact_huge.edges.and(metal.edges)
+  others = metal.not_interacting(exact_huge).edges
+  direct_edges.separation(others, reach, euclidian).not_interacting(
+    metal.space(plain, euclidian).polygons(0.001))
+end
+
+magic_huge_boundary(m1, 0.280, 0.140).output(
+  "m1.3b", "m1.3b: direct boundary of exactly 3.000 um HugeM to metal1 < 0.280 um")
+magic_huge_boundary(m2, 0.280, 0.140).output(
+  "m2.3b", "m2.3b: direct boundary of exactly 3.000 um HugeM to metal2 < 0.280 um")
+magic_huge_boundary(m3, 0.400, 0.300).output(
+  "m3.3d", "m3.3d: direct boundary of exactly 3.000 um HugeM to metal3 < 0.400 um")
+magic_huge_boundary(m4, 0.400, 0.300).output(
+  "m4.5b", "m4.5b: direct boundary of exactly 3.000 um HugeM to metal4 < 0.400 um")

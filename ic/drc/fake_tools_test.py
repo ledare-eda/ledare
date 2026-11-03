@@ -55,6 +55,14 @@ env > environment.log
 
     def _config(self, kind: str, pdk: str = "sky130A") -> decks_pb2.Decks:
         full = configuration(pdk)
+        if kind == "magic_drc":
+            antenna = next(d for d in full.decks if d.HasField("magic_antenna"))
+            deck = decks_pb2.Deck(id="magic_drc")
+            deck.magic_drc.setup.CopyFrom(antenna.magic_antenna.setup)
+            deck.magic_drc.style = "drc(full)"
+            deck.magic_drc.mask_hints.append("RPM")
+            deck.magic_drc.euclidean = True
+            return decks_pb2.Decks(pdk=pdk, decks=[deck])
         return decks_pb2.Decks(
             pdk=pdk,
             decks=[
@@ -63,7 +71,7 @@ env > environment.log
         )
 
     def _magic(self, *lines: str, tech: str | None = None) -> str:
-        setup = configuration("sky130A").decks[0].magic_drc.setup
+        setup = self._config("magic_drc").decks[0].magic_drc.setup
         path = tech or str(Resources.for_pdk("sky130A").pdk_root / setup.tech)
         output = ["DRC_PACKAGE TECH " + path, "DRC_PACKAGE CELL metal", *lines]
         return "printf '%s\\n' " + " ".join(shlex.quote(line) for line in output) + "\n"

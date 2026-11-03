@@ -1,0 +1,12 @@
+# The second MiM plate is CAP2M on met4. Magic's via3 object is a
+# drawn via3 grown 0.040 um; its 0.080 um separation is therefore
+# 0.120 um on the drawn cuts. The contact-crossing arm is independent
+# of the separation arm and catches a via3 entering the plate.
+cap2m = input(97, 44)
+via3 = input(70, 44)
+cap2m.not(cap2m.rectangles).output(
+  "cap2m.7", "cap2m.7: second MiM plate is not rectangular")
+via3.separation(cap2m, 0.120, euclidian).output(
+  "cap2m.8", "cap2m.8: drawn via3 to second MiM plate < 0.120 um")
+(via3 & cap2m).output(
+  "cap2m.8", "cap2m.8: via3 contact crosses the second MiM plate")

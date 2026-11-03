@@ -16,7 +16,7 @@ class ActionTest(unittest.TestCase):
         report = report_pb2.Report.FromString(locate(REPORT).read_bytes())
         self.assertEqual((report.cell, report.pdk), ("metal", "sky130A"))
         by_id = {d.configuration.id: d for d in report.decks}
-        self.assertGreater(by_id["magic_drc"].violations, 0)
+        self.assertNotIn("magic_drc", by_id)
         self.assertGreater(by_id["klayout_drc"].violations, 0)
         self.assertEqual(by_id["magic_antenna"].violations, 0)
 

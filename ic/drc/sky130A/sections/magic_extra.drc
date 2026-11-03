@@ -1,0 +1,30 @@
+# Additional geometric predicates found by enumerating the Magic tech
+# declarations rather than starting from the published-rule ledger.
+extra_hvi = input(75, 20)
+extra_nwell_hv = nwell.interacting(diff & extra_hvi)
+extra_lv_pdiff = (diff & psdm).not_interacting(extra_hvi)
+extra_lv_ntap = (tap & nsdm).not_interacting(extra_hvi)
+(extra_lv_pdiff | extra_lv_ntap).interacting(extra_nwell_hv).output(
+  "difftap.21.magic_proxy", "Magic difftap.21 geometric proxy: LV P+ diff or N+ tap lies in a well containing HVI diffusion")
+
+# Magic's four directional LV/MV diffusion checks use 0.360 um.
+# The generic 0.270 um diffusion check owns its lower interval.
+extra_mv_n = (diff & nsdm).interacting(extra_hvi)
+extra_lv_n = (diff & nsdm).not_interacting(extra_hvi)
+extra_mv_p = (diff & psdm).interacting(extra_hvi)
+extra_lv_p = (diff & psdm).not_interacting(extra_hvi)
+(extra_mv_n.separation(extra_lv_n, 0.360, euclidian).with_distance(0.270, nil) +
+ extra_mv_p.separation(extra_lv_p, 0.360, euclidian).with_distance(0.270, nil)).output(
+  "difftap.22_23.magic_proxy", "Magic difftap.22/23 geometric proxy: like-doped LV/MV diffusion spacing >= 0.270 and < 0.360 um")
+
+# The 1.070 um Magic diode spacing is measured between MV N+ diode
+# diffusion pieces, not between the drawn HVNTM marker outlines.
+extra_mv_n_diode = (diff & nsdm & input(81, 23)).interacting(extra_hvi)
+extra_mv_n_diode.space(1.070, euclidian).with_distance(0.270, nil).output(
+  "hvntm.3.magic_proxy", "Magic hvntm.2 + 2*hvntm.3 geometric proxy: MV N+ diode spacing >= 0.270 and < 1.070 um")
+
+# PDK MR_licon.SP.1 sees only periphery. Core licon.c3 owns gaps below
+# 0.165 um; Magic's licon.2 also rejects the 0.165-0.170 um interval.
+extra_core_licon = licon.rectangles.with_bbox_min(0.170).with_bbox_max(0.170) & input(81, 2)
+extra_core_licon.space(0.170, euclidian).with_distance(0.165, nil).output(
+  "licon.2.magic_proxy", "Magic licon.2 geometric proxy: core square licon spacing >= 0.165 and < 0.170 um")

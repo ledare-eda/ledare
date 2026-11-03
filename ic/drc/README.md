@@ -24,11 +24,12 @@ data and runfiles. No host installation or host PDK path is needed.
 
 ## What runs
 
-`sky130A/decks.txtpb` selects Magic's `drc(full)` with the PDK's magicrc,
-the RPM mask hint and Euclidean measurements; `sky130A_mr.drc` with
-`feol`, `beol` and `offgrid` true, `seal` false and `thr=1`; and Magic's
-antenna check with extraction style `ngspice()`; and `sky130A/own.drc`,
-the package's KLayout gap checks.
+`sky130A/decks.txtpb` selects `sky130A_mr.drc` with `feol`, `beol` and
+`offgrid` true, `seal` false and `thr=1`; Magic's separate antenna
+check with extraction style `ngspice()`; and `sky130A/own.drc`, the
+package's KLayout checks. Magic's `drc(full)` is no longer configured.
+The runner still supports a Magic DRC deck when a configuration wants
+one, and its protocol and real-tool tests remain.
 
 `gf180mcuD/decks.txtpb` selects `gf180mcu.drc` with `variant=D` and
 `decks=all,-density`, then `gf180mcuD/own.drc`. KLayout runs on one
@@ -50,17 +51,12 @@ The deck-file hashes in `upstream_bugs.txtpb` identify files as pinned,
 with the repository's patch applied where there is one. Manual defects
 cite the manual's repository, commit and file instead of a deck file.
 
-The own SKY130 deck adds 46 gap checks: licon.9, licon.2c, npc.5,
-poly.9, capm.10, capm.6, m1.3a, m2.3a, m3.3c, m4.5a, n/psd.7,
-n/psd.8, rpm.6, x.5, x.10, capm.3, n/psd.10a, n/psd.10b,
-n/psd.11, licon.1b, licon.1c, licon.4, licon.15, licon.18,
-npc.4, poly.12, difftap.8, licon.16, licon.2b, licon.2d,
-x.1b, x.3, x.3a, rpm.1b, rpm.1g, rpm.3, rpm.4, rpm.5,
-n/psd.5a, n/psd.5b, n/psd.9, difftap.4, difftap.5, difftap.6
-and m2.3c, plus a partial poly.X.1 model-bin check.
-[Its rule notes](sky130A/own_rules.md) describe their
-scope, figures, per-rule fixtures and physical-library findings. Own
-outputs name the PDK rule and say they are the package's coding.
+The own SKY130 deck checks gaps and drawn-layer cases transferred from
+Magic. [Its rule notes](sky130A/own_rules.md) describe their scope,
+figures, fixtures and physical-library findings. Own outputs name the
+PDK rule and say they are the package's coding. The
+[retirement inventory](sky130A/magic_retirement.md) lists the prior
+Magic-dependent readings and the cases still not coded.
 The ledger records source readings. Both PDKs' pinned design-manual
 tables and rule-bearing prose have been inventoried.
 Passing these decks does not establish that every published PDK rule
@@ -94,8 +90,8 @@ containing the PDK subdirectories; the default is this package in the
 Bazel workspace. Each PDK's `rules_test` checks the generated document
 against the checked-in file.
 
-The SKY130 inventory has 1,349 read entries: 200 full, 229 partial,
-843 none and 77 not applicable. These include all 601 periphery-table
+The SKY130 inventory has 1,349 read entries: 171 full, 138 partial,
+963 none and 77 not applicable. These include all 601 periphery-table
 records, 266 additional exact names from `errors.csv`, and 482 criteria,
 device-range and prose requirements. GF has 1,175 entries from 85 manual
 CSV tables and rule-bearing prose: 321 full, 254 partial, 546 none and
@@ -119,8 +115,9 @@ a GDS with the wrong database unit, which the inventory test also runs.
 
 Each PDK's test checks required fields, named cases and reasons, the
 unread list, configured switches, SHA-256 of the exact decks and Ruby
-helpers read, active Magic messages in `drc(full)` and KLayout categories
-from running the configured deck. Every read entry must name layers,
+helpers read and KLayout categories from running the configured decks.
+The Magic DRC runner's synthetic configuration still tests its active
+messages. Every read entry must name layers,
 areas or device classes in its needs, or explicitly explain why it has
 no particular feature prerequisite. The GF test pins the published-ID
 and source-row counts of each rule-bearing table from the pinned manual.
@@ -190,7 +187,7 @@ parsing and bug-file hashes. These include per-rule fixtures of all own
 checks; the PDK decks do not yet have fixtures of every rule. Fake tools
 check failure paths, configured commands and the isolated run environment.
 Real Magic checks the declaration list's area and fractional-distance
-message expansions.
+message expansions through that synthetic configuration.
 
 The ledger tests also reproduce selected scope gaps: GF's dummy and
 slotted metal purposes escape grid and angle checks, SKY's capm purpose

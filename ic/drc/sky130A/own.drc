@@ -7,6 +7,7 @@ report("sky130A: the package's coding", $report)
 threads(1)
 
 nwell = input(64, 20)
+dnwell = input(64, 18)
 diff = input(65, 20)
 tap = input(65, 44)
 poly = input(66, 20)
@@ -18,17 +19,19 @@ m2 = input(69, 20)
 m3 = input(70, 20)
 m4 = input(71, 20)
 capm = input(89, 44)
+via2 = input(69, 44)
 nsdm = input(93, 44)
 psdm = input(94, 20)
 npc = input(95, 20)
 rpm = input(86, 20)
 urpm = input(79, 20)
 active = diff | tap
+uhvi = input(74, 22)
 
 # Includes share the layer vocabulary above. Adding a rule family only
 # needs a new section and an include here; all are runfile inputs.
 deck_binding = binding
-%w[geometry contacts resistors capacitors huge_metal implants floating_m2 fet_bins].each do |section|
+%w[geometry contacts resistors capacitors huge_metal implants floating_m2 fet_bins magic_takeover magic_capm magic_cap2m magic_latchup magic_extra magic_rpm magic_metal magic_licon magic_poly magic_res_high magic_nwell magic_photo magic_x magic_difftap magic_dnwell magic_hvi magic_varac magic_hvtp magic_lvtn magic_hvpoly magic_hvdifftap magic_denmos magic_depmos magic_criteria magic_assumptions magic_pwres].each do |section|
   path = File.join(File.dirname(__FILE__), "sections", section + ".drc")
   eval(File.read(path), deck_binding, path)
 end

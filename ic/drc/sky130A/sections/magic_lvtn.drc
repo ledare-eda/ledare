@@ -1,0 +1,43 @@
+# Reconstruct transistor gates and varactor channels from drawn masks.
+# A gate covered by LVTN is its own low-Vt device, while a nearby gate
+# without LVTN is the spacing neighbor. The explicit UHVI exception is
+# applied to the raw marker and gate shapes.
+lvtn_marker = input(125, 44)
+lvtn_hvtp = input(78, 44)
+lvtn_hvi = input(75, 20)
+lvtn_core = input(81, 4)
+lvtn_outside_uhvi = lvtn_marker.not(uhvi)
+lvtn_all_gate = poly & diff
+lvtn_gate = lvtn_all_gate.not(uhvi)
+lvtn_other_gate = lvtn_gate.not_interacting(lvtn_marker)
+lvtn_outside_uhvi.separation(lvtn_other_gate, 0.180, euclidian).output(
+  "lvtn.3a", "lvtn.3a, the package's coding: drawn LVTN to ordinary gate < 0.180 um outside UHVI")
+
+# The edges inherited from POLY run along channel width; their normal
+# is the source/drain direction. The 0.180 um interval is owned by .3a.
+lvtn_pfet = lvtn_all_gate.not_interacting(lvtn_marker) & nwell
+lvtn_sd_edges = lvtn_pfet.edges & poly.edges
+lvtn_sd_pairs = (lvtn_marker.edges.with_angle(0).separation(lvtn_sd_edges.with_angle(0), 0.235, euclidian) +
+  lvtn_marker.edges.with_angle(90).separation(lvtn_sd_edges.with_angle(90), 0.235, euclidian))
+lvtn_sd_pairs.with_distance(0.180, nil).output(
+  "lvtn.3b", "lvtn.3b, the package's coding: LVTN to P-FET gate in S/D direction >= 0.180 and < 0.235 um")
+
+# The same drawn LVTN purpose identifies native 20 V gates inside HVI.
+# They are not the low-Vt gate class governed by this enclosure rule.
+lvtn_marked_gate = lvtn_gate.interacting(lvtn_marker).not(lvtn_hvi)
+lvtn_marked_gate.not_inside(lvtn_marker.sized(-0.180)).output(
+  "lvtn.4b", "lvtn.4b, the package's coding: LVTN enclosure of its drawn gate < 0.180 um outside UHVI")
+
+lvtn_marker.separation(lvtn_hvtp, 0.380, euclidian).output(
+  "lvtn.9", "lvtn.9, the package's coding: LVTN to HVTP spacing < 0.380 um")
+(lvtn_marker & lvtn_hvtp).output(
+  "lvtn.9", "lvtn.9, the package's coding: LVTN overlaps HVTP")
+
+# The source well for this rule is one without a Var_channel. Remove
+# exactly coincident well/marker edges before testing the 0.380 margin.
+lvtn_var_channel = (poly & tap & nwell).not(lvtn_hvi | lvtn_core)
+lvtn_nonvar_well = nwell.not_interacting(lvtn_var_channel)
+lvtn_nonvar_marker = lvtn_marker.not_interacting(lvtn_var_channel)
+lvtn_inside_well_edges = lvtn_nonvar_marker.inside(lvtn_nonvar_well).edges.not(lvtn_nonvar_well.edges)
+lvtn_inside_well_edges.enclosed(lvtn_nonvar_well.edges, 0.380, euclidian).output(
+  "lvtn.10", "lvtn.10, the package's coding: noncoincident N-well enclosure of LVTN < 0.380 um")

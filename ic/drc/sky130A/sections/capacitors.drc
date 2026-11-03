@@ -2,7 +2,7 @@
 # (p036-capm_dotdash.csv). N/A in the published periphery table. Use
 # sky130A.lydrc's edge construction, also on met2 for the decks' reading
 # one metal up. An enclosed shape violates; a plate wholly covered by
-# the other layer does not. Neither running deck checks this rule.
+# the other layer does not. KLayout does not check this rule.
 [nwell, diff, tap, poly, li, m1, m2].each do |under|
   capm.and(under).edges.not(capm.edges).output(
     "capm.10", "capm.10, the package's coding: plate straddles lower layer; decks' reading one metal up, published N/A")

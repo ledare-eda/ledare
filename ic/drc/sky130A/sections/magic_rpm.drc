@@ -1,0 +1,22 @@
+# rpm.7: distance from the drawn RPM edge to unrelated drawn poly.
+# The existing poly.9 owns close poly near a resistor body. A wide RPM
+# margin can create a distinct RPM-edge failure beyond that 0.480 um halo.
+resistor_poly = poly.interacting(poly_rs)
+other_poly = poly.not_inside(rpm).not_interacting(poly & rpm)
+rpm.separation(other_poly, 0.200, euclidian).not_interacting(resistor_poly.sized(0.480)).output(
+  "rpm.7", "rpm.7: drawn RPM to unrelated poly < 0.200 um, outside poly.9")
+
+# rpm.8: an unrelated poly polygon may not cross the drawn RPM edge.
+# Require positive-area overlap so an edge touch belongs to rpm.7.
+straddling_poly = poly.interacting(poly & rpm).not_inside(rpm).not_interacting(poly_rs)
+straddling_poly.not_interacting(resistor_poly.sized(0.480)).output(
+  "rpm.8", "rpm.8: unrelated poly straddles drawn RPM outside poly.9")
+
+# rpm.9: the resistor is the drawn resistor-purpose poly within RPM.
+# HVNTM is a drawn mask, not Magic's generated MV device class.
+hvntm = input(125, 20)
+precision_body = poly & poly_rs & rpm
+precision_body.separation(hvntm, 0.185, euclidian).output(
+  "rpm.9", "rpm.9: precision resistor to drawn HVNTM < 0.185 um")
+(precision_body & hvntm).output(
+  "rpm.9", "rpm.9: precision resistor overlaps drawn HVNTM")

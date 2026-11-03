@@ -1,0 +1,12 @@
+# Use raw POLY/DIFF/HVI masks. The rectangular, model-classified gates
+# already checked by poly.13 are excluded from the complementary width
+# check, so a short gate has one owner.
+hvpoly_gate = poly & diff
+hvpoly_inside_gate = hvpoly_gate.inside(input(75, 20))
+hvpoly_unowned_gate = hvpoly_inside_gate.not_interacting(fet_gate)
+(hvpoly_unowned_gate.edges & diff.edges).with_length(nil, 0.499).output(
+  "hvpoly.13", "hvpoly.13, the package's coding: raw HVI gate length < 0.500 um outside poly.13 scope")
+
+hvpoly_in_hvi = hvpoly_gate & input(75, 20)
+hvpoly_gate.interacting(hvpoly_in_hvi).not_inside(input(75, 20)).output(
+  "hvpoly.14", "hvpoly.14, the package's coding: POLY and DIFF gate straddles HVI")

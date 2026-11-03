@@ -9,6 +9,7 @@ exports_files([
     "decks.txtpb",
     "rules.txtpb",
     "not_yet_read.txtpb",
+    "magic_retirement.txtpb",
     "own.drc",
 ])
 
@@ -26,6 +27,20 @@ filegroup(
 )
 
 py_test(
+    name = "magic_retirement_test",
+    size = "medium",
+    srcs = ["magic_retirement_test.py"],
+    data = ["magic_retirement.txtpb"],
+    deps = [
+        "//ic/drc:magic_retirement_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "//tools/python:protobuf",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
     name = "rules_test",
     # Runs the configured decks; GF also needs a wrong-DBU inventory fixture.
     size = "medium",
@@ -33,6 +48,34 @@ py_test(
     args = ["sky130A"],
     data = [
         "coverage.md",
+        "own_magic_assumptions_test.py",
+        "own_magic_cap2m_test.py",
+        "own_magic_capm_test.py",
+        "own_magic_criteria_test.py",
+        "own_magic_denmos_test.py",
+        "own_magic_depmos_test.py",
+        "own_magic_difftap_test.py",
+        "own_magic_dnwell_test.py",
+        "own_magic_extra_test.py",
+        "own_magic_hvdifftap_test.py",
+        "own_magic_hvi_test.py",
+        "own_magic_hvpoly_test.py",
+        "own_magic_hvtp_test.py",
+        "own_magic_latchup_test.py",
+        "own_magic_li_test.py",
+        "own_magic_licon_test.py",
+        "own_magic_lvtn_test.py",
+        "own_magic_metal_test.py",
+        "own_magic_nsd_test.py",
+        "own_magic_nwell_test.py",
+        "own_magic_photo_test.py",
+        "own_magic_poly_test.py",
+        "own_magic_psd_test.py",
+        "own_magic_pwres_test.py",
+        "own_magic_res_high_test.py",
+        "own_magic_rpm_test.py",
+        "own_magic_varac_test.py",
+        "own_magic_x_test.py",
         "own_test.py",
         "//ic/drc:upstream_bugs.txtpb",
     ],
@@ -56,9 +99,207 @@ py_library(
     deps = ["@pypi//gdstk"],
 )
 
+py_library(
+    name = "fixtures_magic_latchup",
+    testonly = True,
+    srcs = ["fixtures_magic_latchup.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_latchup_test",
+    size = "large",
+    srcs = ["own_magic_latchup_test.py"],
+    deps = [
+        ":fixtures_magic_latchup",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_cap2m",
+    testonly = True,
+    srcs = ["fixtures_magic_cap2m.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_extra",
+    testonly = True,
+    srcs = ["fixtures_magic_extra.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_extra_test",
+    size = "medium",
+    srcs = ["own_magic_extra_test.py"],
+    deps = [
+        ":fixtures_magic_extra",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_cap2m_test",
+    size = "large",
+    srcs = ["own_magic_cap2m_test.py"],
+    deps = [
+        ":fixtures_magic_cap2m",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "magic_test_support",
+    testonly = True,
+    srcs = ["magic_test_support.py"],
+    deps = [
+        ":fixtures",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_nwell",
+    testonly = True,
+    srcs = ["fixtures_magic_nwell.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_nwell_test",
+    size = "large",
+    srcs = ["own_magic_nwell_test.py"],
+    deps = [
+        ":fixtures_magic_nwell",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_nsd",
+    testonly = True,
+    srcs = ["fixtures_magic_nsd.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_nsd_test",
+    size = "large",
+    srcs = ["own_magic_nsd_test.py"],
+    deps = [
+        ":fixtures_magic_nsd",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_photo",
+    testonly = True,
+    srcs = ["fixtures_magic_photo.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_photo_test",
+    size = "large",
+    srcs = ["own_magic_photo_test.py"],
+    deps = [
+        ":fixtures_magic_photo",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_psd",
+    testonly = True,
+    srcs = ["fixtures_magic_psd.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_psd_test",
+    size = "large",
+    srcs = ["own_magic_psd_test.py"],
+    deps = [
+        ":fixtures_magic_psd",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_x",
+    testonly = True,
+    srcs = ["fixtures_magic_x.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_x_test",
+    size = "large",
+    srcs = ["own_magic_x_test.py"],
+    deps = [
+        ":fixtures_magic_x",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_difftap",
+    testonly = True,
+    srcs = ["fixtures_magic_difftap.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_difftap_test",
+    size = "large",
+    srcs = ["own_magic_difftap_test.py"],
+    deps = [
+        ":fixtures_magic_difftap",
+        ":magic_test_support",
+    ],
+)
+
 py_test(
     name = "own_test",
-    # Rule cases run all four decks, including Magic, sequentially.
+    # Rule cases run all three configured decks sequentially.
     size = "large",
     srcs = ["own_test.py"],
     deps = [
@@ -67,6 +308,465 @@ py_test(
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_dnwell_test",
+    size = "large",
+    srcs = ["own_magic_dnwell_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_dnwell",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_dnwell",
+    testonly = True,
+    srcs = ["fixtures_magic_dnwell.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvi_test",
+    size = "large",
+    srcs = ["own_magic_hvi_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvi",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvi",
+    testonly = True,
+    srcs = ["fixtures_magic_hvi.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_varac_test",
+    size = "large",
+    srcs = ["own_magic_varac_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_varac",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_varac",
+    testonly = True,
+    srcs = ["fixtures_magic_varac.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvtp_test",
+    size = "large",
+    srcs = ["own_magic_hvtp_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvtp",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvtp",
+    testonly = True,
+    srcs = ["fixtures_magic_hvtp.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_lvtn_test",
+    size = "large",
+    srcs = ["own_magic_lvtn_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_lvtn",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_lvtn",
+    testonly = True,
+    srcs = ["fixtures_magic_lvtn.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvpoly_test",
+    size = "large",
+    srcs = ["own_magic_hvpoly_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvpoly",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvpoly",
+    testonly = True,
+    srcs = ["fixtures_magic_hvpoly.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvdifftap_test",
+    size = "large",
+    srcs = ["own_magic_hvdifftap_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvdifftap",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvdifftap",
+    testonly = True,
+    srcs = ["fixtures_magic_hvdifftap.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_denmos_test",
+    size = "large",
+    srcs = ["own_magic_denmos_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_denmos",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_denmos",
+    testonly = True,
+    srcs = ["fixtures_magic_denmos.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_depmos_test",
+    size = "large",
+    srcs = ["own_magic_depmos_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_depmos",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_depmos",
+    testonly = True,
+    srcs = ["fixtures_magic_depmos.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_criteria_test",
+    size = "large",
+    srcs = ["own_magic_criteria_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_criteria",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_criteria",
+    testonly = True,
+    srcs = ["fixtures_magic_criteria.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_assumptions_test",
+    size = "large",
+    srcs = ["own_magic_assumptions_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_assumptions",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_assumptions",
+    testonly = True,
+    srcs = ["fixtures_magic_assumptions.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_pwres_test",
+    size = "large",
+    srcs = ["own_magic_pwres_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_pwres",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_pwres",
+    testonly = True,
+    srcs = ["fixtures_magic_pwres.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_capm",
+    testonly = True,
+    srcs = ["fixtures_magic_capm.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_capm_test",
+    size = "large",
+    srcs = ["own_magic_capm_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_capm",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_rpm",
+    testonly = True,
+    srcs = ["fixtures_magic_rpm.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_rpm_test",
+    size = "large",
+    srcs = ["own_magic_rpm_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_rpm",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_metal",
+    testonly = True,
+    srcs = ["fixtures_magic_metal.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_metal_test",
+    size = "large",
+    srcs = ["own_magic_metal_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_metal",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_licon",
+    testonly = True,
+    srcs = ["fixtures_magic_licon.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_licon_test",
+    size = "large",
+    srcs = ["own_magic_licon_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_licon",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_li",
+    testonly = True,
+    srcs = ["fixtures_magic_li.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_li_test",
+    size = "large",
+    srcs = ["own_magic_li_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_li",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_poly",
+    testonly = True,
+    srcs = ["fixtures_magic_poly.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_poly_test",
+    size = "large",
+    srcs = ["own_magic_poly_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_poly",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_res_high",
+    testonly = True,
+    srcs = ["fixtures_magic_res_high.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_res_high_test",
+    size = "large",
+    srcs = ["own_magic_res_high_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_res_high",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
     ],
 )
 

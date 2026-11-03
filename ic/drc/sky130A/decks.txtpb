@@ -1,17 +1,5 @@
 pdk: "sky130A"
 decks {
-  id: "magic_drc"
-  magic_drc {
-    setup {
-      magicrc: "sky130A/libs.tech/magic/sky130A.magicrc"
-      tech: "sky130A/libs.tech/magic/sky130A.tech"
-    }
-    style: "drc(full)"
-    mask_hints: "RPM"
-    euclidean: true
-  }
-}
-decks {
   id: "klayout_drc"
   klayout_drc {
     deck: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"

@@ -1,0 +1,105 @@
+# Drawn cuts and conductors, independent of Magic's device CIF classes.
+# licon.4 already reports cuts missing either conductor. These contacts
+# overlap their intended conductor, so only the enclosure rule owns them.
+diff_contacts = licon.interacting(diff).not_interacting(poly | tap)
+diff_contacts.not_inside(diff.sized(-0.040)).output(
+  "licon.5a", "licon.5a: diffusion encloses its licon by < 0.040 um")
+
+# Directional enclosure asks for one of the two margins at every cut
+# corner. A corner short on both axes lies outside both eroded masks.
+diff_directional = diff.sized(-0.060, 0) | diff.sized(0, -0.060)
+diff_contacts.inside(diff.sized(-0.040)).not_inside(diff_directional).output(
+  "licon.5c", "licon.5c: diffusion has two adjacent licon margins < 0.060 um")
+
+# Measure only the common diff/tap boundary, not an unrelated nearby
+# diffusion edge. The two cuts remain distinct drawn cut polygons.
+butt_edges = diff.edges & tap.edges
+tap_near_butt = licon.interacting(tap).not_interacting(poly | diff)
+tap_near_butt.edges.separation(butt_edges, 0.060, euclidian).output(
+  "licon.5b", "licon.5b: tap licon to abutting diffusion edge < 0.060 um")
+
+# A tap cut that partly escapes the tap has positive-area overlap but
+# crosses its edge. Its minimum side margin belongs to licon.7.
+tap_contacts = licon.interacting(tap).not_interacting(poly | diff)
+tap_contacts.not_inside(tap).output(
+  "licon.6", "licon.6: licon straddles drawn tap")
+
+isolated_tap = tap.not_interacting(diff)
+isolated_tap_contacts = tap_contacts.interacting(isolated_tap).inside(isolated_tap)
+tap_directional = isolated_tap.sized(-0.120, 0) | isolated_tap.sized(0, -0.120)
+isolated_tap_contacts.not_inside(tap_directional).output(
+  "licon.7", "licon.7: isolated tap has two adjacent licon margins < 0.120 um")
+
+poly_contacts = licon.interacting(poly).not_interacting(active)
+poly_contacts.not_inside(poly.sized(-0.050)).output(
+  "licon.8", "licon.8: poly encloses its licon by < 0.050 um")
+
+poly_directional = poly.sized(-0.080, 0) | poly.sized(0, -0.080)
+poly_contacts.inside(poly.sized(-0.050)).not_inside(poly_directional).output(
+  "licon.8a", "licon.8a: poly has two adjacent licon margins < 0.080 um")
+
+# The core-only c4 prohibition has no RPM exception. Outside RPM the
+# existing licon.9 overlap output owns the same geometry.
+core = input(81, 2)
+(poly_contacts & psdm & core & rpm).output(
+  "licon.c4", "licon.c4: core poly licon overlaps PSDM inside RPM")
+
+# A core FET uses the 50 nm gate-to-diffusion-contact figure. HVTP
+# identifies the phighvt branch; keep the two table outputs disjoint.
+core_gate = (poly & diff).inside(input(81, 4))
+core_hvtp_gate = core_gate.interacting(input(78, 44)).with_bbox_min(0.150)
+core_regular_gate = core_gate.not_interacting(core_hvtp_gate)
+diff_contacts.separation(core_regular_gate, 0.050, euclidian).output(
+  "licon.11a", "licon.11a: core diff licon to regular FET gate < 0.050 um")
+diff_contacts.separation(core_hvtp_gate, 0.050, euclidian).output(
+  "licon.11b", "licon.11b: core diff licon to phighvt gate < 0.050 um")
+
+# A varactor channel is the drawn POLY/TAP/NWELL overlap. Its tap
+# contact has no poly under the cut; HVI excludes only the contact.
+var_channel = poly & tap & nwell
+var_tap_contacts = tap_contacts.interacting(nwell).not_interacting(input(75, 20))
+var_tap_contacts.separation(var_channel, 0.250, euclidian).output(
+  "licon.10", "licon.10: N-well tap licon to varactor channel < 0.250 um")
+
+# The 55 nm periphery contact rule excludes SRAM and the two named
+# switch/decoder classes, whose own figures follow below.
+special_licon_source = source($input, $topcell).select(
+  "-*s8fs_gwdlvx4", "-*s8fs_gwdlvx8", "-*s8fs_hvrsw_x4",
+  "-*s8fs_hvrsw8", "-*s8fs_hvrsw264", "-*s8fs_hvrsw520",
+  "-*s8fs_rdecdrv", "-*s8fs_rdec8", "-*s8fs_rdec32",
+  "-*s8fs_rdec264", "-*s8fs_rdec520")
+general_diff = special_licon_source.input(65, 20)
+general_tap = special_licon_source.input(65, 44)
+general_poly = special_licon_source.input(66, 20)
+general_licon = special_licon_source.input(66, 44)
+general_gate = (general_poly & general_diff).not_inside(input(81, 4))
+general_contacts = general_licon.interacting(general_diff | general_tap).not_interacting(general_poly)
+general_contacts.separation(general_gate, 0.055, euclidian).output(
+  "licon.11", "licon.11: periphery active licon to drawn gate < 0.055 um")
+
+# Named lower figures are selected from their child drawings. The
+# transistor is distinguished by its drawn HVI/NWELL or 0.15 um gate.
+phv_source = source($input, $topcell).select(
+  "*s8fs_gwdlvx4", "*s8fs_gwdlvx8", "*s8fs_hvrsw_x4",
+  "*s8fs_hvrsw8", "*s8fs_hvrsw264", "*s8fs_hvrsw520")
+phv_gate = phv_source.input(66, 20) & phv_source.input(65, 20) &
+  phv_source.input(64, 20) & phv_source.input(75, 20)
+phv_contacts = phv_source.input(66, 44).interacting(
+  phv_source.input(65, 20) | phv_source.input(65, 44)).not_interacting(phv_source.input(66, 20))
+phv_contacts.separation(phv_gate, 0.040, euclidian).output(
+  "licon.11c", "licon.11c: named 0.5 um phv active licon to gate < 0.040 um")
+
+nshort_source = source($input, $topcell).select(
+  "*s8fs_rdecdrv", "*s8fs_rdec8", "*s8fs_rdec32",
+  "*s8fs_rdec264", "*s8fs_rdec520")
+nshort_gate = (nshort_source.input(66, 20) & nshort_source.input(65, 20)).rectangles.with_bbox_min(0.150)
+nshort_contacts = nshort_source.input(66, 44).interacting(
+  nshort_source.input(65, 20) | nshort_source.input(65, 44)).not_interacting(nshort_source.input(66, 20))
+nshort_contacts.separation(nshort_gate, 0.045, euclidian).output(
+  "licon.11d", "licon.11d: named 0.15 um nshort active licon to gate < 0.045 um")
+
+# Core square cuts have a separate 165 nm spacing/notch minimum.
+# Rectangular slots and malformed cuts belong to existing outputs.
+core_licon = licon.rectangles.with_bbox_min(0.170).with_bbox_max(0.170) & input(81, 2)
+core_licon.space(0.165, euclidian).output(
+  "licon.c3", "licon.c3: core square licon spacing/notch < 0.165 um")

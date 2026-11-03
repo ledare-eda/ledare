@@ -65,6 +65,16 @@ py_proto_library(
     deps = [":rules_proto"],
 )
 
+proto_library(
+    name = "magic_retirement_proto",
+    srcs = ["magic_retirement.proto"],
+)
+
+py_proto_library(
+    name = "magic_retirement_py_pb2",
+    deps = [":magic_retirement_proto"],
+)
+
 # Ask Bazel for apparent-repository runfile paths instead of guessing the
 # canonical names of the external repositories.
 genrule(
