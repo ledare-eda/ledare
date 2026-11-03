@@ -1,0 +1,35 @@
+# The manual's Var_channel is the drawn POLY AND TAP AND NWELL outside
+# HVI and core. It includes the HVT identifier and does not depend on
+# Magic's NSDM-based varactor recognition.
+var_hvi = input(75, 20)
+var_core = input(81, 4)
+var_hvtp = input(78, 44)
+var_psdm = input(94, 20)
+var_channel = (poly & tap & nwell).not(var_hvi | var_core)
+var_channel.width(0.180, euclidian).output(
+  "varac.1", "varac.1, the package's coding: drawn varactor channel length < 0.180 um")
+
+# The two edges inherited from POLY run along the channel width. Their
+# lengths test the TAP width independently of the channel length.
+(var_channel.edges & poly.edges).with_length(nil, 0.999).output(
+  "varac.2", "varac.2, the package's coding: drawn varactor channel width < 1.000 um")
+
+# A marker over its own HVT varactor is intentional. Other channels must
+# be at least 0.180 um from the drawn HVTP marker.
+var_hvtp.separation(var_channel.not_interacting(var_hvtp), 0.180, euclidian).output(
+  "varac.3", "varac.3, the package's coding: HVTP to ordinary varactor channel < 0.180 um")
+
+(licon & tap).separation(var_channel, 0.250, euclidian).output(
+  "varac.4", "varac.4, the package's coding: tap licon to varactor channel < 0.250 um")
+
+# Check the entire POLY polygon that forms a channel, including the HVT
+# varactor Magic omitted. A 0.150 um inward well offset is inclusive.
+var_poly = poly.interacting(var_channel)
+var_poly.not_inside(nwell.sized(-0.150)).output(
+  "varac.5", "varac.5, the package's coding: N-well enclosure of varactor poly < 0.150 um")
+
+# varac.6 is already the PDK's difftap.3 spacing on raw DIFF|TAP.
+# It is deliberately not duplicated here.
+
+(nwell.interacting(var_channel) & diff & var_psdm).output(
+  "varac.7", "varac.7, the package's coding: P+ diffusion in a varactor N-well")

@@ -599,6 +599,8 @@ def fet_model_bin(
             support_tap(cell, -2, -2, False)
         if length > 15:
             support_tap(cell, length + 1.5, -2, False)
+            for x in range(10, int(length) - 5, 10):
+                support_tap(cell, float(x), -2, False)
     if kind.endswith("lvt"):
         box(cell, "lvtn", (-0.4, -0.4, length + 1, width + 0.4))
     if kind.endswith("hvt"):
@@ -771,4 +773,72 @@ def diff_implant_overlap() -> gdstk.Cell:
     for polygon in cell.polygons:
         if polygon.layer == 65 and polygon.datatype == 44:
             polygon.datatype = 20
+    return cell
+
+
+def well_active_distance(rule: str, distance: float) -> gdstk.Cell:
+    """One drawn active shape at a rule's well boundary."""
+    cell = gdstk.Cell("well_active_distance")
+    if rule == "difftap.9":
+        box(cell, "diff", (0, 0, 1, 1))
+        box(cell, "nsdm", (-0.125, -0.125, 1.125, 1.125))
+        support_tap(cell, -2, -2, False)
+        box(cell, "well", (1 + distance, -1, 4, 3))
+        support_tap(cell, 2, 1, True)
+    elif rule == "difftap.10":
+        box(cell, "well", (-distance, -distance, 3, 3))
+        support_tap(cell, 0, 0, True)
+    elif rule == "difftap.11":
+        support_tap(cell, 0, 0, False)
+        box(cell, "well", (1 + distance, -1, 4, 3))
+        support_tap(cell, 2, 1, True)
+    else:
+        raise ValueError(rule)
+    return cell
+
+
+def resistor_body_width(width: float) -> gdstk.Cell:
+    """A generic resistor body, with its identification drawn exactly."""
+    cell = gdstk.Cell("resistor_body_width")
+    box(cell, "poly", (0, 0, width, 2))
+    box(cell, "res", (0, 0, width, 2))
+    return cell
+
+
+def well_contacted(contact: bool, uhvi: bool = False) -> gdstk.Cell:
+    """A drawn N-well, optionally containing a contacted N+ tap."""
+    cell = gdstk.Cell("well_contacted")
+    box(cell, "well", (0, 0, 2, 2))
+    if contact:
+        support_tap(cell, 0.5, 0.5, True)
+    if uhvi:
+        box(cell, "uhvi", (-0.5, -0.5, 2.5, 2.5))
+    return cell
+
+
+def poly_licon_active(space: float, tap: bool = False) -> gdstk.Cell:
+    """A poly contact beside diffusion or an N+ tap in N-well."""
+    cell = gdstk.Cell("poly_licon_active")
+    box(cell, "poly", (-0.08, -0.08, 0.25, 0.5))
+    box(cell, "npc", (-0.18, -0.18, 0.35, 0.6))
+    box(cell, "licon", (0, 0, 0.17, 0.17))
+    box(cell, "li", (-0.08, -0.08, 0.25, 0.5))
+    x = 0.17 + space
+    if tap:
+        box(cell, "well", (x - 0.2, -1, x + 1.2, 1))
+        support_tap(cell, x, -0.5, True)
+    else:
+        box(cell, "diff", (x, -0.5, x + 1, 0.5))
+        box(cell, "nsdm", (x - 0.125, -0.625, x + 1.125, 0.625))
+        support_tap(cell, x + 2, -2, False)
+    return cell
+
+
+def capacitor_shape(rectangular: bool) -> gdstk.Cell:
+    """A rectangular plate or an L, both enclosed by met3."""
+    cell = gdstk.Cell("capacitor_shape")
+    box(cell, "m3", (-0.2, -0.2, 3.2, 3.2))
+    box(cell, "cap", (0, 0, 2, 2))
+    if not rectangular:
+        box(cell, "cap", (2, 0, 3, 1))
     return cell

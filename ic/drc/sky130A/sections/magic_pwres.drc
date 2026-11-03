@@ -1,0 +1,12 @@
+# A P-well resistor needs three nested closed rings. The TAP and M1
+# rings must share a real LICON/LI/MCON path; a nearby metal shape or
+# uncontacted N-well does not satisfy the strapped-ring requirement.
+pwres_marker = input(64, 13)
+pwres_li_path = li.interacting(licon & tap).interacting(input(67, 44) & m1)
+pwres_contacted_tap = tap.interacting(pwres_li_path)
+pwres_strapped_m1 = m1.interacting(pwres_li_path)
+pwres_missing_nwell = pwres_marker.not_inside(nwell.merged.holes)
+pwres_missing_tap = pwres_marker.not_inside(pwres_contacted_tap.merged.holes)
+pwres_missing_m1 = pwres_marker.not_inside(pwres_strapped_m1.merged.holes)
+(pwres_missing_nwell | pwres_missing_tap | pwres_missing_m1).output(
+  "pwres.9", "P-well resistor lacks a closed N-well and contacted TAP/M1 guard ring")

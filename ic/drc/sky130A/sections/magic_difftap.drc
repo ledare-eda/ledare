@@ -1,0 +1,40 @@
+# difftap.2/.2b: the channel width is the gate edge inherited from
+# POLY, not the gate length along DIFF. The two published limits split
+# at areaid.sc. An excluded SP8 cell has no numeric limit in .2a.
+difftap_gate = poly & diff
+difftap_width_edges = difftap_gate.edges & poly.edges
+difftap_width_edges.not_inside(input(81, 4)).with_length(nil, 0.419).output(
+  "difftap.2", "difftap.2, the package's coding: channel width < 0.420 um outside areaid.sc")
+difftap_width_edges.inside(input(81, 4)).with_length(nil, 0.359).output(
+  "difftap.2b", "difftap.2b, the package's coding: channel width < 0.360 um inside areaid.sc")
+
+# difftap.4/.5: ordinary N+/P+ butts were checked by Magic, while
+# implants.drc handles the same-doped UHVI case. Count the diffusion
+# neighbours of each drawn tap, then measure the tap's narrow width.
+ordinary_butting_tap = tap.not(same_p_tap)
+ordinary_butting_tap.interacting(diff, 1, 1).width(0.290, euclidian).output(
+  "difftap.4", "difftap.4, the package's coding: one-sided tap width < 0.290 um")
+ordinary_butting_tap.interacting(diff, 2).width(0.400, euclidian).output(
+  "difftap.5", "difftap.5, the package's coding: sandwiched tap width < 0.400 um")
+
+# difftap.6: a joined active boundary cannot continue along a diff/tap
+# butt past its end. The same-doped UHVI case is in implants.drc.
+ordinary_shared = diff.edges & ordinary_butting_tap.edges
+ordinary_boundary = (diff | ordinary_butting_tap).edges
+(ordinary_boundary.with_angle(90).interacting(ordinary_shared.with_angle(90)) +
+ ordinary_boundary.with_angle(0).interacting(ordinary_shared.with_angle(0))).output(
+  "difftap.6", "difftap.6, the package's coding: ordinary diff/tap extends past its shared edge")
+
+# difftap.8: check the required 0.180 um NWELL around P+ DIFF where
+# the shape intersects the well. The wholly missing-well arm is already
+# emitted by implants.drc, so do not repeat that marker.
+p_diff_near_well = p_diff.not(uhvi).interacting(nwell)
+p_diff_near_well.not_inside(nwell.sized(-0.180)).output(
+  "difftap.8", "difftap.8, the package's coding: P+ diffusion lacks 0.180 um N-well enclosure outside UHVI")
+
+# difftap.c11: KLayout checks all raw core DIFF at 0.140 um. The
+# errors.csv Hdiff split raises this to 0.150 um. Keep only the width
+# band not already emitted by KLayout.
+core_hdiff = diff.inside(input(81, 2)).inside(input(75, 20))
+core_hdiff.width(0.150, euclidian).with_distance(0.140, 0.150).output(
+  "difftap.c11", "difftap.c11, the package's coding: core Hdiff width is 0.140 to under 0.150 um")

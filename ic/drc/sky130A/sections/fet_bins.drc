@@ -4,11 +4,11 @@
 # union is a continuous rectangle. The ranges are in drawn um here;
 # this geometric reading is limited to rectangular gates.
 #
-# Magic already checks L >= 0.150 um and W >= 0.420 um outside core.
-# The own deck checks only the additional model-bin bounds: L <= 100
-# um and W <= 100 um for these classes. Magic checks the low-Vt
-# pFET's 0.350 um minimum as poly.1b and the 5 V models' 0.500 um
-# minimum as poly.13. Core, pruned transistors, named
+# The own deck checks the model-bin upper bounds: L <= 100 um and
+# W <= 100 um for these classes, and the low-Vt pFET's 0.350 um
+# minimum as poly.1b and the 5 V models' 0.500 um minimum as
+# poly.13. Other lower bounds remain uncoded. Core, pruned
+# transistors, named
 # decap cells, and devices with other HV/ESD identification are left
 # to their published exemptions or to other model-specific rules.
 fet_source = source($input, $topcell).select("-scs8*decap*")
@@ -48,3 +48,11 @@ fet_errors = model_bin_extremes(fet_n.not_interacting(fet_hvi | fet_lvtn), fet_p
   model_bin_extremes(fet_p.inside(fet_hvi).not_interacting(fet_lvtn | fet_hvtp), fet_poly, fet_diff)
 fet_errors.output(
   "poly.X.1", "poly.X.1, the package's reading of pinned TT model-bin ranges: rectangular FET drawn W or L exceeds 100 um; not the unpublished MRGA list")
+
+# poly.1b and poly.13: the drawn gate's edges inherited from diff have
+# length L. The 1 nm working DBU makes the last failing 5 nm grid value
+# 0.345 or 0.495 um; the published 0.350 and 0.500 um pass.
+(fet_p.interacting(fet_lvtn).edges & fet_diff.edges).with_length(nil, 0.349).output(
+  "poly.1b", "poly.1b, the package's coding: low-Vt pFET channel length < 0.350 um")
+((fet_n | fet_p).inside(fet_hvi).edges & fet_diff.edges).with_length(nil, 0.499).output(
+  "poly.13", "poly.13, the package's coding: periphery HVI gate length < 0.500 um")

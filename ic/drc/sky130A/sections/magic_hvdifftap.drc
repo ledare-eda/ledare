@@ -1,0 +1,51 @@
+# High-voltage active is identified by the drawn HVI mask. Retain
+# the generic KLayout 0.150 um width and 0.270 um spacing ownership;
+# this section reports only the stricter HV intervals.
+hvdt_hvi = input(75, 20)
+hvdt_diff = diff.inside(hvdt_hvi)
+hvdt_tap = tap.inside(hvdt_hvi)
+hvdt_res = (diff & input(65, 13) & psdm & nwell).inside(hvdt_hvi)
+hvdt_nonres = hvdt_diff.not_interacting(hvdt_res)
+hvdt_nonres.width(0.290, euclidian).with_distance(0.150, nil).output(
+  "hvdifftap.14", "hvdifftap.14, the package's coding: nonresistor HVI DIFF width >= 0.150 and < 0.290 um")
+hvdt_diff.space(0.300, euclidian).with_distance(0.270, nil).output(
+  "hvdifftap.15a", "hvdifftap.15a, the package's coding: HVI DIFF spacing >= 0.270 and < 0.300 um")
+hvdt_ndiff = (diff & nsdm).inside(hvdt_hvi)
+hvdt_ptap = (tap & psdm).inside(hvdt_hvi)
+hvdt_ndiff.separation(hvdt_ptap, 0.370, euclidian).with_distance(0.270, nil).output(
+  "hvdifftap.15b", "hvdifftap.15b, the package's coding: HVI N+ DIFF to nonabutting P+ TAP >= 0.270 and < 0.370 um")
+hvdt_tap.interacting(diff).not(uhvi).width(0.700, euclidian).with_distance(0.150, nil).output(
+  "hvdifftap.16", "hvdifftap.16, the package's coding: HVI TAP butting DIFF width >= 0.150 and < 0.700 um outside UHVI")
+
+# HVI also appears on the deep-well VHV RF devices. Those use the VHV
+# active class. HV N-well is the HVI/NWELL intersection or an N-well
+# tagged by areaid.hl, outside DNWELL. The pinned 20 V RF cells exercise
+# this distinction.
+hvdt_hl = input(81, 63)
+hvdt_well = ((nwell & hvdt_hvi) | nwell.interacting(hvdt_hl)).not(dnwell)
+hvdt_pdiff = ((diff & psdm).inside(hvdt_hvi) |
+  (diff & psdm).inside(nwell.interacting(hvdt_hl))).not(uhvi).not(dnwell)
+hvdt_pdiff.interacting(hvdt_well).not_inside(hvdt_well.sized(-0.330)).output(
+  "hvdifftap.17", "hvdifftap.17, the package's coding: HV N-well enclosure of P+ DIFF < 0.330 um outside UHVI")
+hvdt_nplus = (diff & nsdm).not(uhvi)
+hvdt_nplus.not(hvdt_hvi).separation(hvdt_well, 0.430, euclidian).with_distance(0.340, nil).output(
+  "hvdifftap.18", "hvdifftap.18, the package's coding: N+ DIFF to HV N-well < 0.430 um outside UHVI")
+hvdt_ntap = (tap & nsdm).inside(hvdt_hvi).not(uhvi).not(dnwell)
+hvdt_ntap.interacting(hvdt_well).not_inside(hvdt_well.sized(-0.330)).output(
+  "hvdifftap.19", "hvdifftap.19, the package's coding: HV N-well enclosure of N+ HVI TAP < 0.330 um outside UHVI")
+hvdt_pwell_res = input(64, 13)
+hvdt_ptap.not(uhvi).not(dnwell).not_interacting(hvdt_pwell_res).separation(hvdt_well, 0.430, euclidian).output(
+  "hvdifftap.20", "hvdifftap.20, the package's coding: P+ TAP to HV N-well < 0.430 um outside UHVI and PWELL resistor")
+
+# A straddle is a connected DIFF or TAP polygon with area on both
+# sides of HVI, not a coincident edge or an unrelated neighbor.
+hvdt_diff_straddle = diff.interacting(diff & hvdt_hvi).not_inside(hvdt_hvi)
+hvdt_tap_straddle = tap.interacting(tap & hvdt_hvi).not_inside(hvdt_hvi)
+(hvdt_diff_straddle | hvdt_tap_straddle).output(
+  "hvdifftap.21", "hvdifftap.21, the package's coding: DIFF or TAP straddles HVI")
+hvdt_inside_active = (hvdt_diff | hvdt_tap).not(uhvi)
+hvdt_inside_active.not_inside(hvdt_hvi.sized(-0.180)).output(
+  "hvdifftap.22", "hvdifftap.22, the package's coding: HVI enclosure of Hdiff or Htap < 0.180 um outside UHVI")
+hvdt_outside_active = diff.outside(hvdt_hvi) | tap.outside(hvdt_hvi)
+hvdt_outside_active.separation(hvdt_hvi, 0.180, euclidian).output(
+  "hvdifftap.23", "hvdifftap.23, the package's coding: outside DIFF or TAP to HVI < 0.180 um")

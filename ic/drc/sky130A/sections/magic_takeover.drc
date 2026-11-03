@@ -1,0 +1,45 @@
+# Rules formerly checked only by the SKY130 Magic DRC style. Work on
+# drawing layers, not derived device types, so a wrong implant cannot
+# turn a diffusion into a different device and hide its geometry.
+
+# difftap.9/10/11: the three well-to-active distances outside UHVI.
+# NSDM and PSDM identify the drawn doping; n/psd.9 separately checks
+# a missing implant. Do not assign both dopings to the same active.
+n_plus_diff = diff.not(nwell).interacting(nsdm).not_interacting(psdm)
+n_plus_tap = tap.interacting(nsdm).not_interacting(psdm)
+p_plus_tap = tap.interacting(psdm).not_interacting(nsdm)
+n_plus_diff.separation(nwell, 0.340, euclidian).not_interacting(uhvi).output(
+  "difftap.9", "difftap.9, the package's coding: N+ diffusion to N-well < 0.340 um outside UHVI")
+n_plus_tap.interacting(nwell).not_inside(nwell.sized(-0.180)).not_interacting(uhvi).output(
+  "difftap.10", "difftap.10, the package's coding: N-well enclosure of N+ tap < 0.180 um outside UHVI")
+p_plus_tap.separation(nwell, 0.130, euclidian).not_interacting(uhvi).output(
+  "difftap.11", "difftap.11, the package's coding: P+ tap to N-well < 0.130 um outside UHVI")
+
+# poly.3: the resistor identification purpose is the body to size.
+# A poly contact head outside that purpose is not part of its width.
+(poly & poly_rs).width(0.330, euclidian).output(
+  "poly.3", "poly.3, the package's coding: poly resistor width < 0.330 um")
+
+# capm.7: a plate must be exactly one rectangle. Rectangles are found
+# after merging touching pieces, so a joined L is still nonrectangular.
+capm.not(capm.rectangles).output(
+  "capm.7", "capm.7, the package's coding: MiM plate is not rectangular")
+
+# nwell.4: each drawn N-well outside UHVI needs a tap with a licon.
+# The manual explicitly says the check sees licon on tap; LI1 need
+# not be inferred from Magic's contacted-active device classes.
+nwell.not_inside(uhvi).not_interacting((tap & nwell).interacting(licon)).output(
+  "nwell.4", "nwell.4, the package's coding: N-well has no licon on a tap outside UHVI")
+
+# licon.14 and licon.c1 use drawn poly cuts and active masks. Core
+# areaid.ce has the published 0.130 um allowance; periphery needs
+# 0.190 um. Neither wording exempts a poly contact inside RPM.
+poly_licon = licon.interacting(poly)
+core_poly_licon = poly_licon.inside(input(81, 2))
+periphery_poly_licon = poly_licon.not_inside(input(81, 2))
+periphery_poly_licon.separation(active, 0.190, euclidian).output(
+  "licon.14", "licon.14, the package's coding: poly licon to diff or tap < 0.190 um")
+core_poly_licon.separation(active, 0.130, euclidian).output(
+  "licon.c1", "licon.c1, the package's coding: core poly licon to diff or tap < 0.130 um")
+# The configured PDK deck's licon.17 reports a cut that overlaps both
+# poly and active; reporting it here too would duplicate that finding.

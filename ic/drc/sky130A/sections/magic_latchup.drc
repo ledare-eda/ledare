@@ -1,0 +1,37 @@
+# LU.2, LU.2.1 and LU.3: a nearby tap counts only when it has a
+# drawn licon. The two P-well regions are separated by the DNWELL
+# boundary, so an outside tap cannot satisfy the inside check.
+p_tap_contact = (tap & psdm).not(nsdm) & licon
+n_tap_contact = (tap & nsdm).not(psdm) & nwell & licon
+n_diff = (diff & nsdm).not(psdm)
+p_diff = (diff & psdm).not(nsdm)
+pwell_outside = n_diff.not(nwell | dnwell)
+pwell_inside = (n_diff & dnwell).not(nwell)
+outside_domain = nwell | dnwell
+inside_domain = dnwell.not(nwell)
+outside_reach = p_tap_contact.not(outside_domain)
+inside_reach = p_tap_contact & inside_domain
+nwell_reach = n_tap_contact
+# Grow within each well region. A 15 um straight line through an
+# intervening N-well is not a valid path to a substrate tap.
+17.times do
+  outside_reach = outside_reach.sized(0.840).not(outside_domain)
+  inside_reach = inside_reach.sized(0.840) & inside_domain
+  nwell_reach = nwell_reach.sized(0.840) & nwell
+end
+outside_reach = outside_reach.sized(0.720).not(outside_domain)
+inside_reach = inside_reach.sized(0.720) & inside_domain
+nwell_reach = nwell_reach.sized(0.720) & nwell
+pwell_outside.not(outside_reach).output(
+  "LU.2", "LU.2: N-diff has no contacted P-tap within 15.000 um outside DNWELL")
+pwell_inside.not(inside_reach).output(
+  "LU.2.1", "LU.2.1: N-diff has no contacted P-tap within 15.000 um inside DNWELL")
+(p_diff & nwell).not(nwell_reach).output(
+  "LU.3", "LU.3: P-diff has no contacted N-tap within 15.000 um")
+
+# The same Magic-only group checks the minimum area of each tap
+# itself, distinct from the minimum NSDM/PSDM mask area.
+(tap & nsdm).with_area(nil, 0.07011).output(
+  "nsd.10b", "nsd.10b: contacted or bare N-tap area < 0.07011 um2")
+(tap & psdm).with_area(nil, 0.07011).output(
+  "psd.10b", "psd.10b: contacted or bare P-tap area < 0.07011 um2")

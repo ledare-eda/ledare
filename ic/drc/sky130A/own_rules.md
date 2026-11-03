@@ -1,37 +1,35 @@
 # SKY130 gap checks
 
-`own.drc` reads drawing masks, with a section per rule family. Both PDK
-DRC decks and Magic's antenna check still run. No PDK deck is copied,
+`own.drc` reads drawing masks, with a section per rule family. The PDK's
+KLayout DRC deck and Magic's separate antenna check still run. No PDK
+deck is copied,
 loaded by this deck, or changed. `sky130A.lydrc` was read as a reference;
 it is not an input of a check.
 
 The sources below are SkyWater's periphery tables and errors.csv,
 and the pinned `sky130A.tech` and `sky130A_mr.drc`. Rule fixtures in
-`own_test.py` draw their own GDS. Each breaking fixture has just its
-intended own-rule output; each meeting fixture passes all four decks.
+`own_test.py` draw their own GDS. Each breaking fixture has only its
+expected own-rule outputs; each meeting fixture passes all three decks.
 Additional covered-case fixtures require PDK errors and no own errors.
 
 - `licon.9`: drawn PSDM, 0.110 um and no overlap, against poly licons
-  outside RPM. Magic checks 0.235 um to P+ active instead. Only error
-  places covered by that check stay with Magic. Tests cover 105/110 nm,
-  Euclidean corners, touching, overlap, RPM, PDK coverage, rotations,
-  reflection and child cells. Two-sided cases retain an independent
-  PSDM pair on a contact whose other side already fails Magic's check.
+  outside RPM, including contacts beside P+ active. The retired Magic
+  check used 0.235 um to P+ active. Tests cover 105/110 nm, Euclidean
+  corners, touching, overlap, RPM, rotations, reflection and child
+  cells. Two-sided cases check each PSDM pair independently.
 - `licon.2c`: slotted contacts, 0.510 um, except parallel short edges
-  (`licon.2b`). Neither running deck checks it. Slots are the fixed
+  (`licon.2b`). KLayout does not check it. Slots are the fixed
   0.190 by 2.000 um rectangles. Tests cover 505/510 nm in both
   orientations and the 350 nm short-edge exception.
 - `npc.5`: maximum 0.095 um NPC enclosure of slotted-contact poly.
-  Neither running deck checks it. Adjacent short-end NPC is allowed to
+  KLayout does not check it. Adjacent short-end NPC is allowed to
   merge where the gap between the maximum enclosures is below npc.2's
   0.270 um. Tests cover 95/100 nm, both orientations and end merging,
   including 455/460 nm poly-end gaps at the strict merge cut-off.
-- `poly.9`: 0.480 um between poly resistor strips, neighbouring
-  strips included, by the manual's words. Magic holds these strips at
-  0.210 um and already checks other poly and active at 0.480 um. The
-  own deck fills the missing strip-to-strip intervals for generic,
-  precision and mixed pairs. Magic holds mixed pairs at 0.400 um.
-  Tests cover 475/480 nm, orientations and PDK-covered cases.
+- `poly.9`: 0.480 um from drawn poly resistor to another strip,
+  unrelated poly, diff or tap; overlap with active is forbidden. The
+  retired Magic deck held precision strips at 0.210 um. Tests cover
+  475/480 nm, generic, precision, mixed and ordinary poly pairs.
 - `capm.10`: the PDK reference's `capm.and(X).edges.not(capm.edges)`
   for nwell, diff, tap, poly, li1, met1 and met2. No running deck checks
   it. This is the decks' reading one metal up, published N/A. Tests on
@@ -39,34 +37,31 @@ Additional covered-case fixtures require PDK errors and no own errors.
   and touching, in a rotated and mirrored child.
 - `capm.6`: rectangular plate length/width above 20. The figure is the
   criteria page's MiM_AR, not a periphery figure (published N/A).
-  Neither running deck checks it. Tests cover 20 and one grid step
+  KLayout does not check it. Tests cover 20 and one grid step
   longer, both orientations and a mirrored child.
 - `m1.3a` and `m2.3a`: 0.280 um, and `m3.3c` and `m4.5a`: 0.400 um,
   from an attached huge-metal feature's first stated distance to metal
-  beyond the huge halo. KLayout checks the huge boundary; Magic checks
-  pairs inside its halo. The own deck fills the corner case between
-  an attached feature and metal outside that halo, excluding ordinary
+  beyond the huge halo. KLayout checks the huge boundary; the own deck
+  checks attached pairs inside and beyond that halo, excluding ordinary
   spacing errors. The assumptions' HugeM minimum W and L is read as
-  inclusive: 3.000 um is huge, 2.995 um is not. Both PDK decks use a
+  inclusive: 3.000 um is huge, 2.995 um is not. The PDK DRC uses a
   strict opening that loses exactly 3.000 um. A 1 nm working grid keeps
   that boundary independent of the source DBU. Every layer tests those
   thresholds in 1 nm and 5 nm source units, the spacing boundary,
   rotated/reflected children, Euclidean corners, a same-polygon notch,
-  a longer stub, the case Magic checks, and 45-degree metal.
+  a longer stub, the case the former Magic deck checked, and
+  45-degree metal.
 - `n/psd.7`: 0.130 um from drawn implant to opposite-implant active.
-  Neither running deck checks it. Shared diff/tap edges disappear from
+  KLayout does not check it. Shared diff/tap edges disappear from
   the merged active boundary. Tests cover 125/130 nm, both implant
   types on diff and tap, N-well context, rotation and reflection.
-- `n/psd.8`: NSDM and PSDM both over a P+ tap outside N-well. KLayout
-  checks overlap over diff only. Magic misses this tap case but catches
-  the opposite implant on an N-well tap as `diff/tap.11`; the own deck
-  leaves that case to Magic. Tests cover the missed case, the caught
-  case, and meeting cases with and without N-well.
-- `rpm.6`: drawn NSDM to RPM, 0.200 um and no overlap. Magic checks
-  N+ active at 0.325 um instead; the own deck excludes those error places.
+- `n/psd.8`: NSDM and PSDM both over a tap in either well context.
+  KLayout checks overlap over diff. Tests cover both tap dopings,
+  the diffusion case, and meeting cases with and without N-well.
+- `rpm.6`: drawn NSDM to RPM, 0.200 um and no overlap, including NSDM
+  on N+ active. The retired Magic deck used a 0.325 um active proxy.
   Tests cover 195/200 nm, touching, overlap, child transforms, a
-  45-degree implant and the case Magic checks. Two-sided cases retain
-  a separate NSDM pair on an RPM whose other side fails Magic's check.
+  45-degree implant and independent pairs on opposite sides of RPM.
 - `x.5`: each pin purpose must fit within its drawing purpose. Magic
   imports pins as drawing, so it cannot check this relationship.
   Fixtures put pins one grid step outside and inside drawn li, poly,
@@ -121,8 +116,17 @@ Additional covered-case fixtures require PDK errors and no own errors.
   NPC, RPM and poly resistor ID use the 45-degree rule name. The check
   measures edge direction and leaves sharp corners to KLayout.
   Fixtures use slopes between legal corners and 45-degree controls.
-- `rpm.1b`: Magic checks the 0.350 um minimum. The own deck checks
-  widths above it on bodies below 0.520 um, the midpoint to the next
+- `x.2` and the remaining `x.3a` edges: drawn diff, tap, poly and
+  periphery LI need Manhattan edges outside their stated areas.
+  Module via cuts get the same test where the PDK skips rectangles.
+  All other drawn non-WLCSP purposes get the 45-degree edge test;
+  text and net annotations are not mask geometry. Fixtures cover
+  chamfers, rectangles, 45-degree boundaries, named area markers,
+  metal and an unlisted marker purpose. Fourteen RF device tops
+  draw a chamfered tap outside areaid.en; these real x.2 findings
+  are pinned. No standard-cell finding is added.
+- `rpm.1b`: the own deck checks the 0.350 um minimum and widths above
+  it on bodies below 0.520 um, the midpoint to the next
   0.690 um variant. The drawn geometry cannot identify a wider strip
   as the 0.350 um variant. Tests include 345, 350 and 355 nm widths.
 - `rpm.1g`: each joined LI head on a 0.350 um high resistor holds one
@@ -134,21 +138,38 @@ Additional covered-case fixtures require PDK errors and no own errors.
   margins around diffusion and tap, except at a shared edge. The
   diffusion cases include P+ diffusion inside UHVI. Both well
   contexts and transformed child cells are tested.
-- `n/psd.9`: checks diffusion inside nwell and N+ tap there for a
-  missing drawn implant, outside areaid.zr. Magic reports the tested
-  missing-implant cases outside nwell; an unimplanted areaid.zr
-  control is exempt. Partial coverage remains for
+- `n/psd.9`: checks N+ diffusion, P+ diffusion inside nwell, and
+  both tap dopings for a missing drawn implant outside areaid.zr.
+  A missing-implant case for each type reproduces the former Magic
+  check; an unimplanted areaid.zr control is exempt. Partial coverage
+  remains for
   named diffusion exemptions and other active-typing contexts.
-- `difftap.4` and `difftap.5`: same-doped P+ tap in UHVI, abutting
-  one or two P+ diffusions, has a 290 or 400 nm minimum length.
-  Fixtures test each figure and one 5 nm step below it; Magic handles
-  opposite-doped butts.
-- `difftap.6`: a same-doped diff/tap boundary cannot continue past
-  the shared edge. Flush, 5 nm and 125 nm offset cases are tested.
-  The 125 nm case also meets `difftap.7`, but emits one marker.
-  Opposite-doped `difftap.7` offsets from 125 to under 130 nm remain
-  unverified. An implant short at a butt already fails Magic in both
-  tested contexts, so `n/psd.6` emits no duplicate marker.
+- `nsd.9` is the N+ diffusion/tap split of `n/psd.9` in errors.csv.
+  Separate N+ diffusion and tap fixtures show the existing drawn
+  implant output catches both missing-NSDM cases. No second marker
+  is emitted. The physical libraries need no additional pin for
+  this alias.
+- `psd.9` is the P+ diffusion/tap split of the same output.
+  Missing and complete PSDM cases for both masks prove that the
+  existing check owns the former Magic geometry without a second
+  marker. The physical libraries need no additional pin.
+- `difftap.2` and `.2b` measure the gate width along drawn DIFF,
+  at 420 nm outside areaid.sc and 360 nm inside it. The tests vary
+  width without changing gate length.
+- `difftap.4` and `.5`: one- and two-sided drawn diff/tap butts
+  have 290 and 400 nm minimum tap widths. The existing UHVI
+  same-doped check and new ordinary-butt check share each output.
+- `difftap.6`: neither ordinary nor same-doped diff/tap can extend
+  past its shared edge. Flush, 5 nm and 125 nm offsets are tested.
+  The zero-overhang predicate also catches the `difftap.7` 130 nm
+  offset case, so it emits one marker. `n/psd.6` checks a drawn
+  implant short at a butt in both doping contexts.
+- `difftap.8` checks 180 nm drawn N-well enclosure of P+ diffusion
+  outside UHVI, including partial and wholly absent N-well. The RF
+  pFET library has two real P+ DIFF strips flush with an N-well notch.
+  The c5, c8, c10, c12, c13 and c14 core error splits inherit the
+  stronger periphery checks. For c11, KLayout owns core Hdiff below
+  140 nm and the own deck owns 140 to under 150 nm.
 - `m2.3c`: a floating met2 net has no path to diffusion or tap
   through the conductive stack. Table C3 leaves `met2NotConnVia`
   undefined; the package reads it as a drawn met2 polygon with no
@@ -162,12 +183,59 @@ Additional covered-case fixtures require PDK errors and no own errors.
   Cartesian grid of contiguous L and W bins, ending at 100 um in
   both dimensions. The own deck reads that upper bound on
   rectangular drawn gates, using poly edges for W and diffusion
-  edges for L. Magic already checks the lower bounds, including
-  the 350 nm low-Vt pFET L and 500 nm 5 V FET L. Tests cover
-  100/100.005 um in both dimensions, rotated and reflected cells,
+  edges for L. The own deck also checks the 350 nm low-Vt pFET L
+  (`poly.1b`) and 500 nm 5 V FET L (`poly.13`). Tests cover their
+  breaking and meeting boundaries, and 100/100.005 um in both
+  dimensions, rotated and reflected cells,
   pruned and core exemptions, and a named decap cell. This is the
   package's reading of model applicability, not the unpublished
   MRGA list. Other device classes and nonrectangular gates remain.
+- `difftap.9`, `difftap.10` and `difftap.11`: drawn N+ diffusion
+  to N-well at 340 nm, N-well enclosure of drawn N+ tap at 180 nm,
+  and drawn P+ tap to N-well at 130 nm, outside UHVI. Each has a
+  Magic-caught case 5 nm below the figure, a meeting boundary, and
+  a mirrored child. Drawn NSDM and PSDM select the active doping;
+  missing implants remain under `n/psd.9`.
+- `poly.3`: the drawn resistor body, poly intersected with its
+  resistor purpose, has 330 nm minimum width. A 325 nm body
+  reproduces Magic's case; 330 nm in a rotated child passes.
+- `capm.7`: a joined L-shaped MiM plate is nonrectangular, while
+  a rectangular plate with the same legal met3 support passes.
+  The L reproduces Magic's shape case in a mirrored child.
+- `nwell.4`: each drawn N-well outside UHVI needs a tap with a
+  licon. An uncontacted well reproduces the former Magic case; a
+  contacted tap and an uncontacted well inside UHVI pass.
+- `nwell.5` through `nwell.8`: the drawn DNWELL outer band needs
+  0.400 um N-well enclosure, N-well holes need 1.030 um DNWELL
+  enclosure, separate well nets need 4.500 um clearance, and an
+  HVI-tagged N-well needs 2.000 um from ordinary N-well. Boundary
+  fixtures check one 5 nm step, equality, each stated exemption,
+  a detached hole, and a pair joined through contacted metal.
+  The device library has 15 genuine `nwell.5` findings on RF cells:
+  their DNWELL outer band lacks N-well and carries no exemption.
+  The device library result is pinned; the standard-cell archive is
+  absent from the current PDK cache.
+- `photo.2` through `photo.4`: the drawn PHOTO mask has exactly
+  3.000 um width, 5.000 um spacing to another PHOTO shape, and
+  5.300 um spacing to a foreign DNWELL. Fixtures test both sides
+  of the width, each spacing boundary, and a local overlapping
+  deep well. The device library adds no photo finding.
+- `PDDnwSpc`, `PDDnwSpc1` and `PDNwmCD`: the deep well carrying PHOTO
+  has 5.000 um clearance to another marked deep well and 5.300 um to
+  an unmarked deep well. Its enclosed N-well stripe is exactly 0.840
+  um wide. Tests move the deep-well edge one 5 nm step across each
+  spacing figure and the stripe width one step on either side.
+- `PFDSE` and `PFTSE`: standalone field POLY and the field overhang of
+  a gate-shaped POLY polygon need 0.065 um to DIFF and 0.005 um to TAP.
+  Fixtures check one 5 nm step under each figure, equality, and the
+  gate's own DIFF overlap, with rotation and reflection.
+- `licon.14`: a poly licon must be at least 0.190 um from drawn diff
+  and tap. Both active masks have 185/190 nm boundary fixtures.
+  Overlap also reports this rule; the same fixture separately fails
+  the published NPC gate and PDK contact checks.
+- `licon.c1`: inside COREID, the corresponding clearance is 0.130
+  um. A fixture checks 125/130 nm on the core side and 185/190 nm
+  outside it, so the periphery limit cannot reject a legal core cut.
 
 The fixtures cover boundaries and topology according to each rule;
 there is no fixed number per rule. In the NPC short-end merge fixture,
@@ -178,9 +246,12 @@ that gap isolates the forbidden merge as npc.5 alone.
 
 The test `sky130_fd_pr_test` runs the own deck separately on all 266
 physical top cells of the pinned device library (290 cells including
-children). Thirteen top cells have findings, with every marker pinned in
-`sky130_fd_pr_findings.txtpb`. These are findings under the manual's
-huge-metal reading; they are not exemptions or suppressed outputs:
+children). Forty-one top cells have findings, with every marker pinned
+in `sky130_fd_pr_findings.txtpb`. These are findings under the stated
+rule readings; they are not exemptions or suppressed outputs:
+
+Selected cell/rule pairs are shown below; the findings file gives
+every cell, place and explanation.
 
 | Cell suffix after sky130_fd_pr__ | Rule | Markers |
 |---|---|---:|
@@ -192,12 +263,31 @@ huge-metal reading; they are not exemptions or suppressed outputs:
 | rf_npn_11v0_W1p00L1p00 | poly.12 | 1 |
 | rf_pfet_20v0_withptap | poly.12 | 2 |
 | rf_pfet_20v0_withptap | licon.16 | 2 |
+| rf_pfet_20v0_withptap | difftap.8 | 2 |
 | rf_nfet_01v8_hcM04W3p00L0p15 | x.1b | 4 |
 | rf_nfet_01v8_mcM04W3p00L0p15 | x.1b | 4 |
 | rf_pnp_05v5_W0p68L0p68 | x.1b | 13 |
 | rf_test_coil1 | x.1b | 8 |
 | rf_test_coil2 | x.1b | 8 |
 | rf_test_coil3 | x.1b | 8 |
+| rf_nfet_20v0_aup | difftap.10 | 1 |
+| rf_nfet_20v0_noptap_iso | difftap.10 | 1 |
+| rf_nfet_20v0_nvt_aup | difftap.10 | 1 |
+| rf_nfet_20v0_nvt_noptap_iso | difftap.10 | 1 |
+| rf_nfet_20v0_nvt_withptap | difftap.10 | 1 |
+| rf_nfet_20v0_nvt_withptap_iso | difftap.10 | 1 |
+| rf_nfet_20v0_withptap | difftap.10 | 1 |
+| rf_nfet_20v0_withptap_iso | difftap.10 | 1 |
+| rf_nfet_20v0_zvt_withptap | difftap.10 | 1 |
+| rf_pfet_20v0_withptap | difftap.11 | 2 |
+| cap_vpp_02p7x06p1_m1m2m3m4_shieldl1_fingercap | n/psd.9 | 2 |
+| cap_vpp_02p7x11p1_m1m2m3m4_shieldl1_fingercap | n/psd.9 | 2 |
+| cap_vpp_02p7x21p1_m1m2m3m4_shieldl1_fingercap | n/psd.9 | 2 |
+| cap_vpp_02p7x41p1_m1m2m3m4_shieldl1_fingercap | n/psd.9 | 2 |
+| cap_vpp_02p9x06p1_m1m2m3m4_shieldl1_fingercap2 | n/psd.9 | 2 |
+| cap_vpp_05p9x05p9_m1m2m3m4_shieldl1_wafflecap | n/psd.9 | 4 |
+| cap_vpp_11p3x11p3_m1m2m3m4_shieldl1_wafflecap | n/psd.9 | 4 |
+| rf_npn_11v0_W1p00L1p00 | n/psd.6 | 4 |
 
 The VPP cells have 0.300 um corner gaps where the first part of an
 attached feature needs 0.400 um. For example the x8 marker joins
@@ -215,14 +305,32 @@ The RF NFET cells have off-grid met2 pin vertices; the RF PNP and coil
 cells have off-grid text-purpose polygons. These purposes have no PDK
 grid check, and the seal-ring exemption does not apply. The exact
 positions are pinned in the library findings file.
+Nine RF NMOS cells have drawn N+ taps only about 0.05 um inside
+N-well, below the 0.180 um enclosure. An RF PMOS cell has P+ tap
+edges at the N-well boundary, below 0.130 um spacing. They have HVI,
+not UHVI, so neither published exemption applies. These findings are
+recorded without waivers.
+Twelve isolated RF pFET tops and one RF nFET top contain N-wells
+without a licon on tap. `nwell.4` gives no RF-cell exemption; their
+exact polygons and the standalone-cell context are recorded.
+Seven VPP cap variants contain an unimplanted drawn P+ tap;
+the missing-implant rule has no capacitor exemption. The RF NPN has
+one diff/tap butt where its drawn implant stops before the shared
+edge. Its NPN name grants no exemption to the butt rule.
 
 The same ciel revision's `sky130_fd_sc_hd` archive was measured in an
 empty scratch directory, outside the build's pinned inputs. Its archive
 SHA-256 is
 `47ad968db10c1bd776ce1bff72f2f3103668b0a606e62f6f1d531d58d9646c79`.
 The expanded deck was measured on all 442 physical top cells (446
-cells including children). It reported 37 markers in 22 cell/rule
-pairs. Four off-grid vertices occur in `a2111oi_1`. Thirteen sequential
+cells including children). It reported 472 markers in 453 cell/rule
+pairs across 435 tops. Of these, 435 markers in 431 pairs are
+`nwell.4` findings on
+standalone cells whose N-well stripe has no contacted tap. An
+abutted row may merge those wells with a tapped neighbour, so these
+isolated-cell findings do not prove a placed-row violation. The rule
+has no per-cell exemption. Four off-grid vertices occur in
+`a2111oi_1`. Thirteen sequential
 cells have drawn NPC margins below 0.100 um at poly licon contacts;
 the 13 cell/rule pairs have 25 markers. Four tap-cell variants each
 have a 0.1748 um2 NSDM and PSDM rectangle, below their 0.265 and
@@ -243,8 +351,8 @@ The pinned `//ic/drc:check` binary checked every SKY130 block GDS
 present in `bazel-bin` after the repository tests (28 distinct files).
 Every configured deck reported zero violations on each layout. Thus each
 new own-deck output has count zero in every row below. `n/psd.6` and
-`difftap.7` add no separate output; the ledger records what remains
-uncovered. The two authored voltage-divider target pairs produce the
+`difftap.7` adds no separate output because difftap.6 catches its
+butt offsets. The two authored voltage-divider target pairs produce the
 same GDS but were each checked. Reports are binary protos in the
 measurement's temporary output directory.
 

@@ -120,6 +120,18 @@ SKY130 sections document the source expressions behind each exclusion,
 with covered-case fixtures. Repeating a full rule would inflate counts
 and hide which engine establishes each part of its coverage.
 
+**The sky130A configuration retires Magic's `drc(full)` and records
+every remaining loss of coverage in the ledger.**
+
+The own deck takes over the drawn-layer cases it codes; the ledger
+marks cases still absent with `not_coded`. Magic's separate antenna
+deck remains configured, and the runner still accepts a Magic DRC
+deck for another configuration. The user chose this direction:
+"Moving away from Magic is a good thing imo". Continuing to run both
+DRC engines would retain the contact-model and device-typing defects
+of the old deck and make the same finding appear twice. Retiring the
+DRC style without making losses explicit would overstate coverage.
+
 **Huge-metal attached features follow the manual beyond the PDK halo.**
 
 The manual spaces the first stated length of an attached feature to

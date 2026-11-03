@@ -65,7 +65,14 @@ class LibraryTest(unittest.TestCase):
         pinned = {(f.cell, f.rule): sorted(f.markers) for f in expected.findings}
         added = {key: value for key, value in actual.items() if key not in pinned}
         self.assertFalse(added, f"new library findings: {added}")
-        self.assertEqual(actual, pinned)
+        vanished = {key: value for key, value in pinned.items() if key not in actual}
+        self.assertFalse(vanished, f"vanished library findings: {vanished}")
+        changed = {
+            key: (pinned[key], actual[key])
+            for key in actual.keys() & pinned.keys()
+            if actual[key] != pinned[key]
+        }
+        self.assertFalse(changed, f"changed library markers: {changed}")
         self.assertTrue(all(f.explanation for f in expected.findings))
 
 

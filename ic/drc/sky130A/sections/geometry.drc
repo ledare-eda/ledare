@@ -35,7 +35,8 @@ layers.each do |info|
 end
 
 # x.3/x.3a: the PDK's with_angle on polygons checks corners rather than
-# edge directions. Magic already checks the metals. These are the masks
+# edge directions. The former Magic deck checked the metals. These are
+# the masks
 # for which the PDK corner check or no angle check misses a sloped edge.
 # Put nwell under the general x.3 name and other masks under its 45
 # degree x.3a figure; each offending edge gets one output.

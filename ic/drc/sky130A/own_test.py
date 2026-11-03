@@ -55,6 +55,10 @@ class OwnTest(unittest.TestCase):
             for d in report.decks
         }
         own = failures.pop("own")
+        # These fixtures predate the terminal and low-Vt-well checks;
+        # their separate modules test those outputs with complete devices.
+        own.pop("res_high.slot", None)
+        own.pop("lvtn.10", None)
         expected = {rule} if isinstance(rule, str) else set(rule)
         expected.discard("")
         self.assertEqual(set(own), expected, str(failures) + str(own))
@@ -79,32 +83,95 @@ class OwnTest(unittest.TestCase):
         self.check(f.contact(-0.005), "licon.9")
         self.check(f.contact(0), "licon.9")
         self.check(f.npc(0.095))
-        self.check(f.contact(0.105, active=True), pdk_error=True)
+        self.check(f.contact(0.105, active=True), "licon.9")
+
+    def test_magic_well_active_distances(self) -> None:
+        """Each Magic-only boundary is broken by one grid step and met.
+
+        Separate drawn N+/P+ active tests the dopant selection, while
+        a mirrored child checks that the distances have no direction.
+        The breaking shapes are cases the former Magic deck caught.
+        """
+        for rule, limit in (
+            ("difftap.9", 0.340),
+            ("difftap.10", 0.180),
+            ("difftap.11", 0.130),
+        ):
+            with self.subTest(rule=rule):
+                self.check(
+                    f.well_active_distance(rule, limit - 0.005),
+                    rule,
+                    90,
+                    True,
+                )
+                self.check(f.well_active_distance(rule, limit))
+
+    def test_magic_poly3(self) -> None:
+        """The resistor body width, rather than its contacts, is sized.
+
+        A 5 nm crossing of 0.330 um reproduces Magic's width case; a
+        rotated boundary control rules out an orientation-dependent read.
+        """
+        self.check(f.resistor_body_width(0.325), "poly.3")
+        self.check(f.resistor_body_width(0.330), rotation=90)
+
+    def test_magic_capm7(self) -> None:
+        """A joined L and a rectangle distinguish shape from bbox size.
+
+        Magic caught the L; a mirrored child confirms merged geometry
+        is judged after placement, with plate enclosure otherwise legal.
+        """
+        self.check(f.capacitor_shape(False), "capm.7", 90, True)
+        self.check(f.capacitor_shape(True))
+
+    def test_magic_nwell4(self) -> None:
+        """An empty N-well is caught; one licon on tap suffices.
+
+        The third case tests the published UHVI exemption, and a
+        mirrored child checks that contact detection follows geometry.
+        """
+        self.check(f.well_contacted(False), "nwell.4", 90, True)
+        self.check(f.well_contacted(True))
+        self.check(f.well_contacted(False, uhvi=True))
+
+    def test_magic_licon14(self) -> None:
+        """Diff and tap each test 185/190 nm, then PDK overlap.
+
+        The 5 nm step checks strict spacing. KLayout licon.17 owns
+        overlap, which also makes an 85 nm drawn DIFF/POLY channel.
+        """
+        for tap in (False, True):
+            with self.subTest(tap=tap):
+                self.check(f.poly_licon_active(0.185, tap), "licon.14")
+                self.check(f.poly_licon_active(0.190, tap))
+        report = self.check(
+            f.poly_licon_active(-0.005),
+            ("npc.4", "difftap.2"),
+            pdk_error=True,
+        )
+        klayout = next(
+            deck for deck in report.decks if deck.configuration.id == "klayout_drc"
+        )
+        self.assertIn(
+            "licon.17", {rule.name for rule in klayout.rules if rule.violations}
+        )
 
     def test_licon9_two_sided(self) -> None:
-        """Magic's finding on one side must not hide another PSDM pair.
+        """Both PSDM pairs on opposite sides are checked independently.
 
         Breaking and meeting left gaps share a contact with the covered
         right gap; transforms check that exclusion depends on the place.
         """
         for rotation in (0, 90):
-            for space, rule in ((0.105, "licon.9"), (0.110, "")):
+            for space in (0.105, 0.110):
                 report = self.check(
-                    f.contact_two_sided(space), rule, rotation, True, pdk_error=True
-                )
-                magic = next(
-                    d for d in report.decks if d.configuration.id == "magic_drc"
-                )
-                self.assertTrue(
-                    any(
-                        "licon.9" in r.description and r.violations for r in magic.rules
-                    )
+                    f.contact_two_sided(space), "licon.9", rotation, True
                 )
                 own = next(d for d in report.decks if d.configuration.id == "own")
                 places = [p for r in own.rules for v in r.violations for p in v.places]
-                self.assertEqual(len(places), int(bool(rule)))
-                if rule and rotation == 0:
-                    self.assertLessEqual(places[0].bounds_nm.x1, 0)
+                self.assertEqual(len(places), 2 if space < 0.110 else 1)
+                if space < 0.110 and rotation == 0:
+                    self.assertTrue(any(p.bounds_nm.x1 <= 0 for p in places))
 
     def test_licon2c(self) -> None:
         """Check 505/510 nm, both orientations and the short-end exception.
@@ -198,9 +265,9 @@ class OwnTest(unittest.TestCase):
         for generic, mixed in ((True, False), (False, True)):
             self.check(f.resistors(0.475, generic=generic, mixed=mixed), "poly.9")
             self.check(f.resistors(0.480, generic=generic, mixed=mixed))
-        self.check(f.resistors(0.395, mixed=True), pdk_error=True)
-        self.check(f.resistors(0.205), pdk_error=True)
-        self.check(f.resistors(0.475, ordinary=True), pdk_error=True)
+        self.check(f.resistors(0.395, mixed=True), "poly.9")
+        self.check(f.resistors(0.205), "poly.9", pdk_error=True)
+        self.check(f.resistors(0.475, ordinary=True), "poly.9")
 
     def test_capm10(self) -> None:
         """Check all seven layers crossing, inside, covering or touching.
@@ -378,7 +445,7 @@ class OwnTest(unittest.TestCase):
         diagonal = 0.195 if reach == 0.28 else 0.28
         self.check(f.huge(metal, diagonal, diagonal=True), rule)
         self.check(f.huge(metal, diagonal + 0.005, diagonal=True))
-        self.check(f.huge(metal, reach - 0.005, both=True), pdk_error=True)
+        self.check(f.huge(metal, reach - 0.005, both=True), rule)
         diagonal_gap = 0.195 if reach == 0.28 else 0.28
         stub = 0.14 if reach == 0.28 else 0.2
         self.check(f.diagonalize(f.huge(metal, diagonal_gap, stub=stub)), rule)
@@ -455,16 +522,15 @@ class OwnTest(unittest.TestCase):
     def test_npsd9(self) -> None:
         """Missing implants on P+ diffusion and either tap are detected.
 
-        Fully implanted controls pass, while the existing PDK owns
-        unimplanted N+ diffusion outside nwell. An unimplanted active
-        inside areaid.zr checks the rule's stated exemption.
+        Fully implanted controls pass in both well contexts. An
+        unimplanted active inside areaid.zr tests the stated exemption.
         """
         for active, well in (("diff", True), ("tap", True)):
             with self.subTest(active=active, well=well):
                 self.check(f.implant_margin(active, well, None), "n/psd.9", 90)
                 self.check(f.implant_margin(active, well, 0.125))
-        self.check(f.implant_margin("tap", False, None), pdk_error=True)
-        self.check(f.implant_margin("diff", False, None), pdk_error=True)
+        self.check(f.implant_margin("tap", False, None), "n/psd.9")
+        self.check(f.implant_margin("diff", False, None), "n/psd.9")
         self.check(f.implant_margin("diff", True, None, zero_resistance=True))
 
     def test_difftap4(self) -> None:
@@ -472,21 +538,29 @@ class OwnTest(unittest.TestCase):
 
         The P+ UHVI context excludes the unrelated N-well rule.
         """
-        self.check(f.same_doped_butt(tap_width=0.285), "difftap.4", 90, True)
-        self.check(f.same_doped_butt(tap_width=0.290))
+        self.check(
+            f.same_doped_butt(tap_width=0.285),
+            ("difftap.4", "licon.5b"),
+            90,
+            True,
+        )
+        self.check(f.same_doped_butt(tap_width=0.290), "licon.5b")
 
     def test_difftap5(self) -> None:
         """A sandwiched same-doped tap tests 395/400 nm, unlike Magic.
 
         Two diffusions select this rule over the one-sided 290 nm rule.
         """
-        self.check(f.same_doped_butt(tap_width=0.395, second=True), "difftap.5")
-        self.check(f.same_doped_butt(tap_width=0.400, second=True))
+        self.check(
+            f.same_doped_butt(tap_width=0.395, second=True),
+            ("difftap.5", "licon.5b"),
+        )
+        self.check(f.same_doped_butt(tap_width=0.400, second=True), "licon.5b")
 
     def test_difftap6(self) -> None:
         """A same-doped 5 nm overhang fails; flush ends pass.
 
-        The PDK checks only the opposite-doped version. A 125 nm
+        The former Magic deck checked the opposite-doped version. A 125 nm
         overhang is also difftap.7 geometry, but reports only once.
         """
         for offset in (0.005, 0.125):
@@ -494,13 +568,16 @@ class OwnTest(unittest.TestCase):
         self.check(f.same_doped_butt())
 
     def test_npsd6_subsumed(self) -> None:
-        """An implant stopping 5 nm shy of a butt already fails Magic.
+        """A 5 nm shortage at either butt doping violates zero extension.
 
-        Both opposite-doped and UHVI same-doped examples are PDK errors;
-        no separate own-deck marker may duplicate them.
+        Opposite-doped and UHVI same-doped cases exercise both source
+        predicates. The same-doped short also leaves its tap without
+        the required implant, a separate n/psd.9 violation.
         """
-        self.check(f.butt_implants(True), pdk_error=True)
-        self.check(f.same_doped_butt(short=True), pdk_error=True)
+        self.check(f.butt_implants(True), "n/psd.6")
+        self.check(f.butt_implants(False))
+        self.check(f.same_doped_butt(short=True), ("n/psd.6", "n/psd.9"))
+        self.check(f.same_doped_butt())
 
     def test_npsd5a_uhvi(self) -> None:
         """UHVI permits P+ diffusion outside nwell but still needs PSDM.
@@ -527,15 +604,15 @@ class OwnTest(unittest.TestCase):
         self.check(f.floating_m2_gap(0.140, small_b=True))
 
     def test_polyx1_pdk_minima(self) -> None:
-        """Magic owns the low-Vt pFET model-bin minimum length."""
-        self.check(f.fet_model_bin(0.345), pdk_error=True)
+        """The low-Vt pFET's 345/350 nm gate length follows poly.1b."""
+        self.check(f.fet_model_bin(0.345), "poly.1b")
         self.check(f.fet_model_bin(0.350))
 
     def test_polyx1_hv_minima(self) -> None:
-        """Magic owns the 5 V model-bin 495 nm minimum L failures."""
-        self.check(f.fet_model_bin(0.495, kind="nfet_hv"), pdk_error=True)
+        """Both 5 V gate dopings fail at 495 nm and meet at 500 nm."""
+        self.check(f.fet_model_bin(0.495, kind="nfet_hv"), "poly.13")
         self.check(f.fet_model_bin(0.500, kind="nfet_hv"))
-        self.check(f.fet_model_bin(0.495, kind="pfet_hv"), pdk_error=True)
+        self.check(f.fet_model_bin(0.495, kind="pfet_hv"), "poly.13")
         self.check(f.fet_model_bin(0.500, kind="pfet_hv"))
 
     def test_polyx1_model_maxima(self) -> None:
@@ -564,7 +641,7 @@ class OwnTest(unittest.TestCase):
         """
         self.check(f.implant_overlap(False), "n/psd.8", 90, True)
         self.check(f.implant_overlap(False, overlap=False))
-        self.check(f.implant_overlap(True), pdk_error=True)
+        self.check(f.implant_overlap(True), "n/psd.8")
         self.check(f.diff_implant_overlap(), pdk_error=True)
         self.check(f.implant_overlap(True, overlap=False))
 
@@ -617,19 +694,19 @@ class OwnTest(unittest.TestCase):
             self.check(f.rpm(0.200), rotation=rotation)
         self.check(f.diamond_rpm(0.195), "rpm.6")
         self.check(f.diamond_rpm(0.200))
-        self.check(f.rpm_covered(), pdk_error=True)
+        self.check(f.rpm_covered(), "rpm.6")
         self.check(f.rpm(0), "rpm.6")
         self.check(f.rpm(-0.005), "rpm.6")
 
     def test_rpm1b(self) -> None:
-        """The PDK owns the minimum; 355 nm exceeds the exact maximum.
+        """Own outputs cover both limits; 355 nm exceeds the maximum.
 
-        A 350 nm strip meets both limits, and a 345 nm strip is left
-        exclusively to Magic's existing minimum rule.
+        A 350 nm strip meets both limits, while 345 nm reproduces
+        the former Magic minimum case with one own marker.
         """
         self.check(f.precision_resistor(width=0.355), "rpm.1b", 90, True)
         self.check(f.precision_resistor())
-        self.check(f.precision_resistor(width=0.345), pdk_error=True)
+        self.check(f.precision_resistor(width=0.345), "rpm.1b")
 
     def test_rpm1g(self) -> None:
         """Two contacts on one joined LI head fail; one per head passes.
@@ -668,27 +745,19 @@ class OwnTest(unittest.TestCase):
         self.check(f.precision_resistor(npc_margin=0.095))
 
     def test_rpm6_two_sided(self) -> None:
-        """Magic's active-side error must not hide the opposite NSDM pair.
+        """Both NSDM pairs on opposite sides are checked independently.
 
         A single RPM has 195/200 nm gaps opposite the covered active;
         transforms check the exclusion without changing its geometry.
         """
         for rotation in (0, 90):
-            for space, rule in ((0.195, "rpm.6"), (0.200, "")):
-                report = self.check(
-                    f.rpm_two_sided(space), rule, rotation, True, pdk_error=True
-                )
-                magic = next(
-                    d for d in report.decks if d.configuration.id == "magic_drc"
-                )
-                self.assertTrue(
-                    any("rpm.6" in r.description and r.violations for r in magic.rules)
-                )
+            for space in (0.195, 0.200):
+                report = self.check(f.rpm_two_sided(space), "rpm.6", rotation, True)
                 own = next(d for d in report.decks if d.configuration.id == "own")
                 places = [p for r in own.rules for v in r.violations for p in v.places]
-                self.assertEqual(len(places), int(bool(rule)))
-                if rule and rotation == 0:
-                    self.assertLessEqual(places[0].bounds_nm.x1, 0)
+                self.assertEqual(len(places), 2 if space < 0.200 else 1)
+                if space < 0.200 and rotation == 0:
+                    self.assertTrue(any(p.bounds_nm.x1 <= 0 for p in places))
 
 
 if __name__ == "__main__":

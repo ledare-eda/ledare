@@ -1,0 +1,69 @@
+# Field poly has no drawn active under it. Magic classified this with
+# device CIF types; use the drawn poly, diffusion and tap masks here.
+field_poly = poly.not_interacting(active).not_interacting(poly_rs)
+field_poly.separation(diff, 0.075, projection).output(
+  "poly.4", "poly.4: parallel field-poly to diffusion edges < 0.075 um")
+field_poly.separation(tap, 0.055, euclidian).output(
+  "poly.5", "poly.5: field poly to tap < 0.055 um")
+
+# The drawn gate is the poly/diff overlap. After merging touching
+# polygons, any orthogonal bent gate is nonrectangular; x.2 already
+# owns non-orthogonal poly, so this output covers the 90 degree turn.
+gate = poly & diff
+# The table gives periphery FET dimensions. A gate crosses the active
+# boundary along one axis and the poly boundary along the other. Keep
+# either orientation, then require the active (drain/source) and poly
+# (endcap) extension at each end. Core transistors have their own rules.
+periphery_gate = gate.rectangles.interacting(diff.not(poly), 2..).not_interacting(input(81, 4) | input(84, 44))
+butting_tap = tap.interacting(diff.edges & tap.edges)
+periphery_gate.separation(butting_tap, 0.300, euclidian).output(
+  "poly.6", "poly.6: gate to abutting source tap < 0.300 um")
+diff_extension = diff.sized(-0.250, 0) | diff.sized(0, -0.250)
+periphery_gate.not_inside(diff_extension).output(
+  "poly.7", "poly.7: diffusion extends < 0.250 um beyond drawn gate")
+poly_extension = poly.sized(-0.130, 0) | poly.sized(0, -0.130)
+periphery_gate.not_inside(poly_extension).output(
+  "poly.8", "poly.8: poly extends < 0.130 um beyond drawn gate")
+
+bent_poly = poly.not(poly.rectangles)
+(gate.not(gate.rectangles) & bent_poly).output(
+  "poly.11", "poly.11: poly on diffusion has a 90 degree turn")
+
+# A straight poly strip can cross a concave diffusion corner and leave
+# a bent gate even though the strip itself has no turn. poly.11 owns
+# bends in the poly drawing; this output owns the diffusion corner.
+(gate.not(gate.rectangles) & poly.rectangles & diff.not(diff.rectangles)).output(
+  "poly.10", "poly.10: straight poly overlaps an inner diffusion corner")
+
+# HVI may contain a gate or miss it altogether; only a gate crossing
+# the drawn HVI boundary is the prohibited straddle.
+hvi = input(75, 20)
+gate.interacting(gate & hvi).not_inside(hvi).output(
+  "poly.14", "poly.14: drawn gate straddles HVI boundary")
+
+# PDK poly.3 addresses the special 0.16 um core gap selected by an
+# at-most-0.15 um narrow feature. Ordinary core poly has a 0.175 um
+# spacing minimum, including a notch in one merged polygon.
+core_poly = poly.inside(input(81, 2))
+core_gap = core_poly.drc(width(projection) <= 0.150).polygons
+core_poly.not_interacting(core_gap).space(0.175, euclidian).output(
+  "poly.c3", "poly.c3: ordinary core poly spacing/notch < 0.175 um")
+
+# Field poly unattached to active belongs to the existing poly.4/5
+# outputs. A strip that also forms a gate is excluded there; compare
+# that strip with separate drawn diffusion/tap polygons in the core.
+core_attached_poly = poly.inside(input(81, 2)).interacting(active)
+other_core_active = active.inside(input(81, 2)).not_interacting(poly)
+core_attached_poly.separation(other_core_active, 0.030, euclidian).output(
+  "poly.c1", "poly.c1: core gate-attached poly to separate active < 0.030 um")
+
+# The model-bin reader omits pruned and otherwise specially marked
+# rectangles. The geometric 0.35/0.50 um gate rules do not state that
+# exemption, so check those drawn gates without repeating its outputs.
+unbinned_gate = (fet_poly & fet_diff).rectangles.not_interacting(fet_gate)
+unbinned_lvt_p = unbinned_gate.inside(fet_nwell).interacting(fet_lvtn).not_inside(input(81, 4))
+(unbinned_lvt_p.edges & fet_diff.edges).with_length(nil, 0.349).output(
+  "poly.1b", "poly.1b: marked low-Vt pFET gate length < 0.350 um")
+unbinned_hvi = unbinned_gate.inside(fet_hvi).not_inside(input(81, 4))
+(unbinned_hvi.edges & fet_diff.edges).with_length(nil, 0.499).output(
+  "poly.13", "poly.13: marked HVI periphery gate length < 0.500 um")

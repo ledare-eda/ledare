@@ -1,0 +1,36 @@
+# The HV well is the drawn N-well selected by HVI or areaid.hl. The
+# generic N-well rule owns gaps below 1.270 um; this is its 2 um extension.
+assumptions_hvi = input(75, 20)
+assumptions_hl = input(81, 63)
+assumptions_hv_marker = assumptions_hvi | assumptions_hl
+assumptions_hv_well = nwell.interacting(assumptions_hv_marker).not(dnwell)
+assumptions_lv_well = nwell.not_interacting(assumptions_hv_well).not(dnwell)
+assumptions_hv_well.space(2.000, euclidian).with_distance(1.270, nil).output(
+  "assumptions.HVNwell_Nwell_SP", "HV N-well to HV N-well spacing >= 1.270 and < 2.000 um")
+# Magic sky130A.tech:4202-4205 selected MV wells from MV diffusion,
+# including ones in DNWELL. This extra drawn-marker arm retains its
+# 2 um geometric proxy in the VHV region, not the net-voltage rule.
+assumptions_vhv_well = nwell.interacting(assumptions_hv_marker).inside(dnwell)
+assumptions_vhv_well.space(2.000, euclidian).with_distance(1.270, nil).output(
+  "assumptions.HVNwell_Nwell_SP.magic_proxy", "Magic nwell.8 geometric proxy: VHV marked N-well spacing >= 1.270 and < 2.000 um")
+# nwell.8 owns HVI-to-LV gaps. Add only areaid.hl wells that lack HVI.
+assumptions_hl_only = assumptions_hv_well.not_interacting(assumptions_hvi)
+assumptions_hl_only.separation(assumptions_lv_well, 2.000, euclidian).with_distance(1.270, nil).output(
+  "assumptions.HVNwell_Nwell_SP", "areaid.hl N-well to LV N-well spacing >= 1.270 and < 2.000 um")
+
+# The first branch selects poly wholly on field. The attached branch
+# below checks gate overhang without measuring its own DIFF overlap.
+assumptions_field_poly = poly.not_interacting(diff | tap)
+assumptions_field_poly.separation(diff, 0.065, euclidian).output(
+  "assumptions.PFDSE", "Field POLY to DIFF spacing < 0.065 um")
+poly.not_interacting(diff).separation(tap, 0.005, euclidian).output(
+  "assumptions.PFTSE", "Field POLY to TAP spacing < 0.005 um")
+
+# A gate-shaped POLY polygon also has field overhang. Its own DIFF
+# overlaps it and is not a separated pair; compare the whole drawn
+# polygon to other DIFF and TAP shapes at the field figures.
+assumptions_attached_poly = poly.interacting(diff)
+assumptions_attached_poly.separation(diff, 0.065, euclidian).output(
+  "assumptions.PFDSE", "Gate-attached field POLY to other DIFF < 0.065 um")
+assumptions_attached_poly.separation(tap, 0.005, euclidian).output(
+  "assumptions.PFTSE", "Gate-attached field POLY to TAP < 0.005 um")

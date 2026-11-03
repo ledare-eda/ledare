@@ -1,0 +1,33 @@
+# photo.2: the drawn photo-diode identification mask has both the
+# published minimum and maximum width of 3.000 um. Magic checked only
+# the minimum after intersecting PHOTO with DNWELL.
+photo = input(81, 81)
+photo.width(3.000, euclidian).output(
+  "photo.2", "photo.2, the package's coding: photo-diode width < 3.000 um")
+photo.sized(-1.500).output(
+  "photo.2", "photo.2, the package's coding: photo-diode width > 3.000 um")
+
+# photo.3: use the drawn PHOTO mask, including misplaced marks Magic's
+# reconstructed PHOTO/DNWELL tile did not see.
+photo.space(5.000, euclidian).output(
+  "photo.3", "photo.3, the package's coding: photo-diode spacing < 5.000 um")
+
+# photo.4: the photodiode's own DNWELL can overlap its PHOTO mark.
+# Compare the mark to other drawn deep wells at the published figure.
+foreign_dnwell = dnwell.not_interacting(photo)
+photo.separation(foreign_dnwell, 5.300, euclidian).output(
+  "photo.4", "photo.4, the package's coding: photo diode to other DNWELL < 5.300 um")
+
+# The physical criteria also constrain the DNWELL carrying a PHOTO
+# marker. An inset PHOTO mark can meet photo.3/.4 while its deeper
+# wells are too close, so these are distinct drawn-mask checks.
+photo_dnwell = dnwell.interacting(photo)
+photo_dnwell.space(5.000, euclidian).output(
+  "PDDnwSpc", "PDDnwSpc: photo-diode DNWELL spacing < 5.000 um")
+photo_dnwell.separation(foreign_dnwell, 5.300, euclidian).output(
+  "PDDnwSpc1", "PDDnwSpc1: photo-diode DNWELL to other DNWELL < 5.300 um")
+photo_nwell = nwell.inside(photo_dnwell)
+photo_nwell.width(0.840, euclidian).output(
+  "PDNwmCD", "PDNwmCD: photo-diode NWELL width < 0.840 um")
+photo_nwell.sized(-0.420).output(
+  "PDNwmCD", "PDNwmCD: photo-diode NWELL width > 0.840 um")

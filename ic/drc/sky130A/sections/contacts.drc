@@ -1,20 +1,15 @@
 # licon.9: "Spacing, no overlap, between poly_licon and psdm", 0.110 um,
 # outside RPM in this flow (p034-licon_dotdash.csv; errors.csv r746/747).
-# Magic already checks 0.235 um to P+ active (licon.9 + psdm.5a).
-# Exclude only error markers at those places, not entire contacts.
+# The drawn PSDM is the rule's operand even when it covers active.
 poly_contacts = licon.interacting(poly).not(rpm)
-p_active = active & psdm
-covered_contact_places =
-  poly_contacts.separation(p_active, 0.235, euclidian).polygons(0.001) |
-  p_active
-poly_contacts.separation(psdm, 0.110, euclidian).not_interacting(covered_contact_places).output(
+poly_contacts.separation(psdm, 0.110, euclidian).output(
   "licon.9", "licon.9, the package's coding: poly licon outside RPM to PSDM < 0.110 um")
-(poly_contacts & psdm).not_interacting(covered_contact_places).output(
+(poly_contacts & psdm).output(
   "licon.9", "licon.9, the package's coding: poly licon outside RPM under PSDM")
 
 # x.10: licon must not touch the resistor identification purpose on
-# either diffusion or poly (p018-x_dotdash.csv). Neither running deck
-# checks the drawn identification masks.
+# either diffusion or poly (p018-x_dotdash.csv). KLayout does not
+# check the drawn identification masks.
 (licon & (poly_rs | input(65, 13))).output(
   "x.10", "x.10, the package's coding: licon overlaps resistor identification")
 
@@ -72,7 +67,7 @@ slot_candidates.without_bbox_max(2.000).output(
 # licon.2c: "Min spacing between two slotted_licon (except for rule
 # licon.2b)", 0.510 um (p034-licon_dotdash.csv). Slots have the fixed
 # 0.190 by 2.000 um dimensions of licon.1b/c. Short-to-short parallel
-# edges belong to licon.2b, not this rule. Neither running deck checks it.
+# edges belong to licon.2b, not this rule. KLayout does not check it.
 slots = licon.rectangles.with_bbox_min(0.190).with_bbox_max(2.000)
 slot_short = slots.edges.with_length(0.190)
 slot_long = slots.edges.with_length(2.000)

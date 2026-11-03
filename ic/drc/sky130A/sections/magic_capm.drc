@@ -1,0 +1,17 @@
+# MiM in this variant uses CAPM over met3, via3 on the top plate, and
+# via2 below it. The published table names the preceding metal stack.
+# The PDK's enclosing checks omit a shape crossing the enclosing edge;
+# the existing own capm.3 handles a plate with no met3 at all.
+capm.interacting(m3).not_inside(m3).output(
+  "capm.3", "capm.3: MiM top plate crosses its met3 bottom-plate edge")
+via3 = input(70, 44)
+via3.interacting(capm).not_inside(capm).output(
+  "capm.4", "capm.4: via3 crosses the MiM top-plate edge")
+
+# Magic checks 0.100 um between its grown via2 and the plate. The via2
+# cut is grown by 0.040 um there, so the drawn-layer clearance is 0.140.
+via2 = input(69, 44)
+via2.separation(capm, 0.140, euclidian).output(
+  "capm.8", "capm.8: drawn via2 to MiM top plate < 0.140 um")
+(via2 & capm).output(
+  "capm.8", "capm.8: drawn via2 overlaps MiM top plate")

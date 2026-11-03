@@ -1,0 +1,27 @@
+# SkyWater defines de_nFET_gate from drawn POLY and areaid.en touching
+# source DIFF outside DNWELL. The drain is isolated TAP under NWELL;
+# no imported Magic device type participates in these predicates.
+den_id = input(81, 57)
+den_gate = (poly & den_id).interacting(diff.not(dnwell))
+den_source = (diff & den_id).interacting(den_gate)
+den_drain = (tap & den_id & nwell).not_interacting(diff)
+# A gate failing the 5 um channel-width check belongs to .7 first;
+# suppress its second .1 marker until channel width is corrected.
+den_short_channel = den_gate.rectangles.with_bbox_max(nil, 4.999)
+den_gate.not_interacting(den_short_channel).width(1.055, euclidian).with_distance(0.150, nil).output(
+  "denmos.1", "denmos.1, the package's coding: drawn drain-extended N-FET gate width >= 0.150 and < 1.055 um")
+den_source.not(poly).width(0.280, euclidian).with_distance(0.150, nil).output(
+  "denmos.2", "denmos.2, the package's coding: drain-extended N-FET source outside POLY width >= 0.150 and < 0.280 um")
+den_drain.width(0.170, euclidian).with_distance(0.150, nil).output(
+  "denmos.4", "denmos.4, the package's coding: drain-extended N-FET drain width >= 0.150 and < 0.170 um")
+den_source.separation(den_drain, 1.585, euclidian).with_distance(0.270, nil).output(
+  "denmos.6", "denmos.6, the package's coding: drain-extended N-FET source/drain spacing >= 0.270 and < 1.585 um")
+# Magic sky130A.tech:4305-4306 combined denmos.6 and denmos.3 at
+# 2.510 um. Keep its extra interval distinct from the published .6.
+den_source.separation(den_drain, 2.510, euclidian).with_distance(1.585, nil).output(
+  "denmos.6.magic_proxy", "Magic denmos.6 + denmos.3 geometric proxy: drawn N-FET source/drain spacing >= 1.585 and < 2.510 um")
+# The gate edges inherited from POLY cross the active channel. Their
+# lengths are its width in either orientation, including jogged gates.
+den_channel = den_gate & diff
+((den_channel.edges & poly.edges) - diff.edges).with_length(nil, 4.999).output(
+  "denmos.7", "denmos.7, the package's coding: drain-extended N-FET channel width < 5.000 um")

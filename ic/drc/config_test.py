@@ -13,17 +13,14 @@ class ConfigurationTest(unittest.TestCase):
         config = configuration("sky130A")
         self.assertEqual(
             [d.id for d in config.decks],
-            ["magic_drc", "klayout_drc", "magic_antenna", "own"],
+            ["klayout_drc", "magic_antenna", "own"],
         )
-        magic, klayout, antenna, own = config.decks
+        klayout, antenna, own = config.decks
         self.assertEqual(own.klayout_drc.package_deck, "sky130A/own.drc")
-        self.assertEqual(magic.magic_drc.style, "drc(full)")
-        self.assertEqual(list(magic.magic_drc.mask_hints), ["RPM"])
-        self.assertTrue(magic.magic_drc.euclidean)
         self.assertEqual(
-            magic.magic_drc.setup.magicrc, "sky130A/libs.tech/magic/sky130A.magicrc"
+            antenna.magic_antenna.setup.magicrc,
+            "sky130A/libs.tech/magic/sky130A.magicrc",
         )
-        self.assertEqual(antenna.magic_antenna.setup, magic.magic_drc.setup)
         self.assertEqual(antenna.magic_antenna.style, "ngspice()")
         self.assertEqual(
             klayout.klayout_drc.deck, "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"

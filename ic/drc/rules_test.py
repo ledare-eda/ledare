@@ -425,6 +425,7 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(aspect.cases[0].reason, pb.UncheckedCase.not_coded)
         poly_spacing = next(rule for rule in data.rules if "POLYRSPC" in rule.words)
         self.assertEqual(poly_spacing.coverage, pb.full)
+        self.assertNotIn("magic_retired", {case.name for case in poly_spacing.cases})
         for rule in data.rules:
             if rule.source.file.startswith("docs/rules/antenna/table-"):
                 # A declared antenna parameter does not prove the EGAR equation

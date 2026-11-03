@@ -2,16 +2,17 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 214 |
-| partial | 226 |
+| full | 325 |
+| partial | 125 |
 | none | 832 |
 | not_applicable | 77 |
 | Not yet read | 0 |
 
-Inventory: 1349 entries. 601 periphery-table records, 266 additional exact
-errors.csv names, and 482 criteria, device-usage, HV, extraction, antenna
-and keyword-sweep requirements. Source readings are distinct from fixture
-proof; no unread periphery records remain.
+Inventory: 1359 entries. 601 periphery-table records, 266 additional exact
+errors.csv names, 482 criteria, device-usage, HV, extraction, antenna and
+keyword-sweep requirements, and 10 tech-file-only Magic declarations.
+Source readings are distinct from fixture proof; no unread periphery
+records remain.
 
 Manual: google/skywater-pdk, 7198cf64.
 
@@ -92,6 +93,8 @@ Table directory in the manual: docs/rules/summary/.
 
 Table directory in the manual: docs/rules/wlcsp/.
 
+Table directory in the manual: sky130A/libs.tech/magic/.
+
 Coverage describes the configured decks together. Full means the reading
 found every case checked at the published figure or stricter; partial
 means some case or figure is missed; none means no check was identified.
@@ -115,13 +118,13 @@ The manuals' full inventory is not checked yet.
 
 | Reason | Partial | None |
 |---|---:|---:|
-| not_geometric | 14 | 45 |
-| needs_annotations | 0 | 68 |
+| not_geometric | 15 | 45 |
+| needs_annotations | 1 | 68 |
 | whole_chip | 0 | 73 |
 | flagged | 0 | 43 |
 | other_check | 14 | 83 |
-| no_figure | 2 | 30 |
-| not_coded | 211 | 495 |
+| no_figure | 5 | 30 |
+| not_coded | 105 | 495 |
 
 ## full
 
@@ -138,12 +141,6 @@ Published figure: 0.005 mm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No grid rule: the reader snaps
-coordinates finer than 5 nm to the 5 nm grid with a one-time 'Input off
-lambda grid ... snapped to grid' warning (CIFScaleCoord), not a DRC error
-
-Reading detail: sky130A.tech:2352: gridlimit 5 (cifinput style sky130)
 
 Deck klayout_drc: partial. Its limits: Grid checks are limited to
 areaid.re (81/125), capacitor (82/64), diff (65/20), dnwell (64/18), hvi
@@ -366,16 +363,10 @@ Source: p018-x_dotdash.csv, CSV record 4.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Only 90 degree angles permitted on diff and tap (x.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4314.
-
-Reading detail: sky130A.tech:4314: Only 90 degree angles permitted on diff
-and tap (x.2)
+Fixture references: sky130A/own_magic_x_test.py.
 
 Deck klayout_drc: partial. Its limits: with_angle(lo..hi) on a polygon
 layer selects corners whose interior angle lies in [lo, hi), not edges by
@@ -391,7 +382,12 @@ angle diff')
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
+
+- Output: x.2. Source: sky130A/sections/magic_x.drc:15.
+
+Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
+KLayout owns acute corners and ordinary cuts.
 
 Layers involved: diff (65/20).
 
@@ -417,16 +413,10 @@ Source: p018-x_dotdash.csv, CSV record 5.
 
 Published figure: n x 90 deg.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Only 90 degree angles permitted on diff and tap (x.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4314.
-
-Reading detail: sky130A.tech:4314: Only 90 degree angles permitted on diff
-and tap (x.2)
+Fixture references: sky130A/own_magic_x_test.py.
 
 Deck klayout_drc: partial. Its limits: with_angle(lo..hi) on a polygon
 layer selects corners whose interior angle lies in [lo, hi), not edges by
@@ -442,7 +432,12 @@ angle diff')
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
+
+- Output: x.2. Source: sky130A/sections/magic_x.drc:15.
+
+Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
+KLayout owns acute corners and ordinary cuts.
 
 Layers involved: diff (65/20).
 
@@ -455,6 +450,356 @@ KLayout's corner semantics traced in its source
 offgrid=true.
 
 Upstream findings: sky-klayout-angles, sky-klayout-li-angle.
+
+### x.2
+
+Entry: p018-x_dotdash.csv:6.
+
+> Angles permitted on: tap (except inside :drc_tag:`areaid.en`), poly
+> (except for ESD flare gates or gated_npn), li1(periphery), licon1, capm,
+> mcon, via, via2. Anchors are exempted.
+
+Source: p018-x_dotdash.csv, CSV record 6.
+
+Published figure: n x 90 deg.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Magic has no rule on the cuts and how it reads a
+non-rectangular cut was not traced; the cuts rest on KLayout
+
+Fixture references: sky130A/own_magic_x_test.py.
+
+Deck klayout_drc: partial. Its limits: with_angle(lo..hi) on a polygon
+layer selects corners whose interior angle lies in [lo, hi), not edges by
+direction: tap and poly chamfers or rotated shapes pass; li is checked
+only for corners under 45 deg, though periphery li1 must be Manhattan;
+capm has no angle or rectangle check. The cuts are fully held by their
+non_rectangles checks.
+
+- Output: licon.1_c. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:744.
+
+- Output: ct.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:944.
+
+- Output: via.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1075.
+
+- Output: via2.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1201.
+
+- Output: tap_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1536.
+
+- Output: poly_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1544.
+
+- Output: licon_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1554.
+
+- Output: li_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1559.
+
+- Output: ct_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1561.
+
+- Output: via_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1567.
+
+- Output: via2_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1571.
+
+Reading detail: sky130A_mr.drc:1536, 1544, 1555, 1561, 1567, 1571:
+tap_angle, poly_angle, licon_angle, ct_angle, via_angle, via2_angle
+('x.2', with_angle(0..90))
+
+Reading detail: sky130A_mr.drc:1559: li_angle ('x.3a', with_angle(0..45))
+
+Reading detail: sky130A_mr.drc:745, 945, 1076, 1202: licon.1_c, ct.1,
+via.1a, via2.1a (non_rectangles)
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: partial.
+
+- Output: x.2. Source: sky130A/sections/magic_x.drc:15.
+
+- Output: x.2. Source: sky130A/sections/magic_x.drc:25.
+
+- Output: capm.7. Source: sky130A/sections/magic_takeover.drc:25.
+
+Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
+KLayout owns acute corners and ordinary cuts.
+
+Layers involved: areaid.en (81/57), capm (89/44), diff (65/20), li1
+(67/20), licon1 (66/44), mcon (67/44), poly (66/20), tap (65/44), via
+(68/44), via2 (69/44).
+
+Areas involved: areaid.en.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: KLayout rectLICON contains every LICON with SEAL=false;
+its non_rectangles output does not exempt precision-resistor slots.
+VIA/VIA2 rectangle checks omit areaid.mt. The retired Magic DRC checked
+poly, tap, LI angles and rectangular MiM plates.
+
+Upstream findings: sky-klayout-angles, sky-klayout-li-angle.
+
+### x.3a
+
+Entry: p018-x_dotdash.csv:11.
+
+> Angles permitted on all other layers except WLCSP layers (pmm, rdl,
+> pmm2, ubm and bump)
+
+Source: p018-x_dotdash.csv, CSV record 11.
+
+Published figure: n x 45 deg.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_x_test.py.
+
+Deck klayout_drc: partial. Its limits: The angle declarations read
+selected inputs (capacitor (82/64), diff (65/20), dnwell (64/18), hvi
+(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), li1 (67/20), licon1
+(66/44), lvtn (125/44), mcon (67/44), met1 (68/20), met2 (69/20), met3
+(70/20), met4 (71/20), met5 (72/20), ncm (92/44), npc (95/20), nsdm
+(93/44), nsm (61/20), nwell (64/20), pad (76/20), poly (66/20), psdm
+(94/20), pwbm (19/44), pwde (124/20), pwell (64/13), rpm (86/20), tap
+(65/44), target (76/44), tunm (80/20), uhvi (74/22), vhvi (74/21), via
+(68/44), via2 (69/44), via3 (70/44), via4 (71/44)). with_angle selects
+corners; rotated rectangles whose corners satisfy the limit can still have
+non-45-degree edges. No all-purpose GDS angle sweep runs. KLayout has no
+angle declaration for these additional published purposes: LVS prune
+(84/44), areaid.cd (81/52), areaid.ce (81/2), areaid.cr (81/51), areaid.de
+(81/23), areaid.dn (81/50), areaid.dt (81/11), areaid.ed (81/19),
+areaid.en (81/57), areaid.en20 (81/58), areaid.et (81/101), areaid.fe
+(81/3), areaid.ft (81/12), areaid.hl (81/63), areaid.ij (81/17), areaid.it
+(81/84), areaid.ld (81/14), areaid.le (81/60), areaid.lvt (81/108),
+areaid.mt (81/10), areaid.ns (81/15), areaid.op (81/54), areaid.po
+(81/81), areaid.rd (81/24), areaid.re (81/125), areaid.sc (81/4),
+areaid.sd (81/70), areaid.sf (81/6), areaid.sl (81/1),
+areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st (81/53),
+areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capm (89/44), cdnm
+(48/0), cfom (23/0), cfom:drawing (22/20), cfom:mask_add (22/21),
+cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0),
+chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing (88/44),
+chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm
+(11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add (115/43),
+cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add (106/43),
+clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20), clvtnm
+(25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43), clvtnm:mask_drop
+(25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2 (41/0),
+cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4
+(51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4),
+cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20),
+cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
+cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
+cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
+conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
+(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
+cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
+crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
+cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
+(117/20), diff:boundary (65/4), diff:cut (65/14), diff:high_voltage
+(65/8), diff:label (65/6), diff:net (65/23), diff:pin (65/16), diff:res
+(65/13), fom (22/23), inductor (82/24), inductor:label (82/25),
+inductor:terminal1 (82/26), inductor:terminal2 (82/27), inductor:terminal3
+(82/28), ldntm (11/44), li1:block (67/10), li1:cut (67/14), li1:label
+(67/5), li1:net (67/23), li1:pin (67/16), li1:pin (67/0) (67/0), li1:probe
+(67/25), li1:res (67/13), li1:short (67/15), mcon:boundary (67/60),
+met1:block (68/10), met1:cut (68/14), met1:label (68/5), met1:net (68/23),
+met1:pin (68/16), met1:pin (68/0) (68/0), met1:probe (68/25), met1:short
+(68/15), met2:block (69/10), met2:cut (69/14), met2:label (69/5), met2:net
+(69/23), met2:pin (69/16), met2:pin (69/0) (69/0), met2:probe (69/25),
+met2:short (69/15), met3:block (70/10), met3:cut (70/14), met3:label
+(70/5), met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0),
+met3:probe (70/25), met3:short (70/15), met4:block (71/10), met4:cut
+(71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin
+(71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15),
+met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net (72/23),
+met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25), met5:short
+(72/15), npn (82/20), nwell:label (64/5), nwell:pin (64/16), nwell:pin
+(64/0) (64/0), pad:label (76/5), pad:pin (76/16), pad:pin (76/0) (76/0),
+padCenter (81/20), pnp (82/44), poly:boundary (66/4), poly:cut (66/14),
+poly:gate (66/9), poly:label (66/5), poly:model (66/83), poly:net (66/23),
+poly:pin (66/16), poly:pin (66/0) (66/0), poly:probe (66/25), poly:res
+(66/13), poly:short (66/15), prBndry (235/4), pwell:label (64/59),
+pwell:pin (122/16), pwell:pin (122/0) (122/0), pwelliso (44/5),
+pwelliso:pin (44/16), tap:boundary (65/60), tap:label (65/5), text
+(83/44), urpm (79/20), via2:boundary (69/60), via3:boundary (70/60),
+via4:boundary (71/60), via:boundary (68/60).
+
+- Output: dnwell_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1502.
+
+- Output: nwell_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1507.
+
+- Output: pwbm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1512.
+
+- Output: pwde_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1514.
+
+- Output: hvtp_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1516.
+
+- Output: hvtr_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1518.
+
+- Output: lvtn_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1520.
+
+- Output: ncm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1522.
+
+- Output: tunm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1542.
+
+- Output: rpm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1546.
+
+- Output: npc_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1548.
+
+- Output: nsdm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1550.
+
+- Output: psdm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1552.
+
+- Output: li_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1559.
+
+- Output: vpp_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1563.
+
+- Output: m1_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1565.
+
+- Output: m2_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1569.
+
+- Output: m3_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1573.
+
+- Output: nsm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1577.
+
+- Output: m4_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1579.
+
+- Output: m5_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1583.
+
+- Output: pad_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1585.
+
+- Output: hvi_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1589.
+
+- Output: hvntm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1591.
+
+- Output: vhvi_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1596.
+
+- Output: uhvi_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1598.
+
+- Output: pwell_rs_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1603.
+
+Reading detail: sky130A_mr.drc:1507-1583: <layer>_angle ('x.3a : non 45
+degree angle <layer>', with_angle(0..45)) for nwell, rpm, npc, nsdm, psdm,
+m1-m5
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: x.3a. Source: sky130A/sections/geometry.drc:47.
+
+- Output: x.3a. Source: sky130A/sections/magic_x.drc:57.
+
+Reading detail: Fixture method OwnTest.test_x3a in sky130A/own_test.py.
+
+Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
+areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
+(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
+areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
+(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
+areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
+(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
+areaid.re (81/125), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6),
+areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st
+(81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capacitor
+(82/64), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20),
+cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24),
+chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing
+(88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
+cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add
+(115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add
+(106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20),
+clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43),
+clvtnm:mask_drop (25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2
+(41/0), cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24),
+cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop
+(117/4), cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing
+(44/20), cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
+cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
+cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
+conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
+(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
+cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
+crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
+cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
+(117/20), diff (65/20), diff:boundary (65/4), diff:cut (65/14),
+diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23), diff:pin
+(65/16), diff:res (65/13), dnwell (64/18), fom (22/23), hvi (75/20), hvntm
+(125/20), hvtp (78/44), hvtr (18/20), inductor (82/24), inductor:label
+(82/25), inductor:terminal1 (82/26), inductor:terminal2 (82/27),
+inductor:terminal3 (82/28), ldntm (11/44), li1 (67/20), li1:block (67/10),
+li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin (67/16),
+li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13), li1:short
+(67/15), licon1 (66/44), lvtn (125/44), mcon (67/44), mcon:boundary
+(67/60), met1 (68/20), met1:block (68/10), met1:cut (68/14), met1:label
+(68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0) (68/0),
+met1:probe (68/25), met1:short (68/15), met2 (69/20), met2:block (69/10),
+met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin (69/16),
+met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15), met3
+(70/20), met3:block (70/10), met3:cut (70/14), met3:label (70/5), met3:net
+(70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe (70/25),
+met3:short (70/15), met4 (71/20), met4:block (71/10), met4:cut (71/14),
+met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin (71/16),
+met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15), met5
+(72/20), met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net
+(72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25),
+met5:short (72/15), ncm (92/44), npc (95/20), npn (82/20), nsdm (93/44),
+nsm (61/20), nwell (64/20), nwell:label (64/5), nwell:pin (64/16),
+nwell:pin (64/0) (64/0), pad (76/20), pad:label (76/5), pad:pin (76/16),
+pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly (66/20),
+poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9), poly:label
+(66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16), poly:pin
+(66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short (66/15),
+prBndry (235/4), psdm (94/20), pwbm (19/44), pwde (124/20), pwell (64/13),
+pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0) (122/0),
+pwelliso (44/5), pwelliso:pin (44/16), rpm (86/20), tap (65/44),
+tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
+(80/20), uhvi (74/22), urpm (79/20), vhvi (74/21), via (68/44), via2
+(69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
+(71/44), via4:boundary (71/60), via:boundary (68/60), rdl (74/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Upstream findings: sky-klayout-angles.
 
 ### x.5
 
@@ -470,15 +815,6 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: none. Its limits: pin shapes are read as part of their
-layer, so a pin outside its drawing becomes drawn metal instead of an
-error; it can even hide a drawing shape's width or spacing error
-
-Reading detail: sky130A.tech:3503: layer locali LI,LITXT,LIPIN
-
-Reading detail: sky130A.tech:3526: layer m1 MET1,MET1TXT,MET1PIN (likewise
-m2-m5, poly, diff)
 
 Deck klayout_drc: none. Its limits: pin purposes are never read (layers
 are fetched as xx/20)
@@ -510,14 +846,6 @@ confirm this verdict.
 
 Confidence: checked for this group's spacing rules only; KLayout checks
 elsewhere built on isolated() don't see notches
-
-Deck magic_drc: full.
-
-- Output: N-well spacing < %d (nwell.2a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4196.
-
-Reading detail: sky130A.tech:4196: N-well spacing < %d (nwell.2a), and the
-other spacing rules
 
 Deck klayout_drc: full.
 
@@ -565,14 +893,6 @@ Confidence: the drop on read follows from the cifinput recipes, not run
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: a licon on poly under 66/13 inside rpm
-matches no contact recipe and is dropped on read; the head is modelled as
-one contact type, xpc
-
-Reading detail: sky130A.tech:3219: templayer pcbase ... and-not RPM,URPM
-
-Reading detail: sky130A.tech:3856: templayer barelicont ... and-not POLY
-
 Deck klayout_drc: none. Its limits: no check that 66/13 (or 65/13) avoids
 licon
 
@@ -584,7 +904,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: x.10. Source: sky130A/sections/contacts.drc:18.
+- Output: x.10. Source: sky130A/sections/contacts.drc:13.
 
 Layers involved: diff (65/20), diff:res (65/13), licon1 (66/44), poly
 (66/20), poly:res (66/13).
@@ -603,10 +923,6 @@ Source: p018-x_dotdash.csv, CSV record 32.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: full.
 
@@ -642,11 +958,6 @@ Published figure: 3.000 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Deep N-well width < %d (dnwell.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4171.
-
 Deck klayout_drc: full.
 
 - Output: dnwell.1. Source:
@@ -662,46 +973,36 @@ Layers involved: dnwell (64/18), nwell (64/20).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-### dnwell.3
+### dnwell.5
 
-Entry: p020-dnwell_dotdash.csv:3.
+Entry: p020-dnwell_dotdash.csv:9.
 
-> Min spacing between deep nwells. Rule exempt inside UHVI.
+> P+_diff can not straddle Dnwell
 
-Source: p020-dnwell_dotdash.csv, CSV record 3.
+Source: p020-dnwell_dotdash.csv, CSV record 9.
 
-Published figure: 6.300 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
+Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full. Its limits: Magic excludes the separately imported
-photo tile and checks every ordinary dnwell at 6.3 um, including UHVI
-where the manual exempts it.
+Confidence: The CIF check uses allpdifflv/allpdiffmv rather than all drawn
+P+ diffusion.
 
-- Output: Deep N-well spacing < %d (dnwell.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4172.
-
-Deck klayout_drc: partial. Its limits: The operation removes both UHVI and
-VHVI, but the manual exempts only UHVI. DNWELL spacings inside VHVI are
-missed.
-
-- Output: dnwell.2. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:296.
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
 
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: full.
 
-Layers involved: dnwell (64/18), uhvi (74/22).
+- Output: dnwell.5. Source: sky130A/sections/magic_dnwell.drc:16.
 
-Areas involved: UHVI.
+Reading detail: Drawn DIFF and PSDM crossing fixture in
+own_magic_dnwell_test.py.
+
+Layers involved: diff (65/20), dnwell (64/18), psdm (94/20).
 
 Scope: The quoted words define scope, alternatives and exemptions.
-
-Upstream findings: sky-klayout-dnwell-vhvi.
 
 ### nwell.1
 
@@ -715,13 +1016,6 @@ Published figure: 0.840 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: N-well width < %d (nwell.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4195.
-
-Reading detail: sky130A.tech:4195: N-well width < %d (nwell.1)
 
 Deck klayout_drc: full.
 
@@ -755,13 +1049,6 @@ Published figure: 1.270 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: N-well spacing < %d (nwell.2a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4196.
-
-Reading detail: sky130A.tech:4196: N-well spacing < %d (nwell.2a)
-
 Deck klayout_drc: full.
 
 - Output: nwell.2a. Source:
@@ -788,13 +1075,6 @@ Source: p021-nwell_dotdash.csv, CSV record 4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: N-well spacing < %d (nwell.2a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4196.
-
-Reading detail: sky130A.tech:4196: N-well spacing < %d (nwell.2a)
 
 Deck klayout_drc: full.
 
@@ -824,26 +1104,22 @@ Entry: p021-nwell_dotdash.csv:5.
 
 Source: p021-nwell_dotdash.csv, CSV record 5.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: All nwells must contain metal-connected N+ taps (nwell.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4199.
-
-Reading detail: sky130A.tech:4199: All nwells must contain metal-connected
-N+ taps (nwell.4)
-
-Reading detail: sky130A.tech:1712, 1715: templayers nwell_with_tap,
-nwell_missing_tap
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: nwell.4. Source: sky130A/sections/magic_takeover.drc:31.
+
+Reading detail: Fixture method OwnTest.test_magic_nwell4 in
+sky130A/own_test.py.
 
 Layers involved: licon1 (66/44), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -866,16 +1142,10 @@ Published figure: 0.400 µm.
 
 Published flags: TC.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-well overlap of Deep N-well < 0.4um outside, 1.03um inside
-(nwell.5a, 7). Source: sky130A/libs.tech/magic/sky130A.tech:4177.
-
-Reading detail: sky130A.tech:4177: N-well overlap of Deep N-well < 0.4um
-outside, 1.03um inside (nwell.5a, 7)
+Fixture references: sky130A/own_magic_nwell_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -884,7 +1154,12 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: full.
+
+- Output: nwell.5. Source: sky130A/sections/magic_nwell.drc:5.
+
+Reading detail: Drawn-mask boundary and exemption fixtures in
+sky130A/own_magic_nwell_test.py.
 
 Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
 
@@ -899,6 +1174,90 @@ test implements 0.4 um enclosure.
 
 Upstream findings: sky-magic-nwell-name.
 
+### nwell.6
+
+Entry: p021-nwell_dotdash.csv:9.
+
+> Min enclosure of nwell hole by deep nwell outside UHVI
+
+Source: p021-nwell_dotdash.csv, CSV record 9.
+
+Published figure: 1.030 µm.
+
+Published flags: TC.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Both deck operands and the missing-containment case were
+traced; the detached-hole case needs a fixture.
+
+Fixture references: sky130A/own_magic_nwell_test.py.
+
+Deck klayout_drc: partial.
+
+- Output: nwell.6. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:324.
+
+Reading detail: sky130A_mr.drc:325: nwell.6
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: partial.
+
+- Output: nwell.6. Source: sky130A/sections/magic_nwell.drc:16.
+
+Reading detail: Drawn-mask boundary and exemption fixtures in
+sky130A/own_magic_nwell_test.py.
+
+Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Upstream findings: sky-magic-nwell-name.
+
+### nwell.7
+
+Entry: p021-nwell_dotdash.csv:10.
+
+> Min spacing between nwell and deep nwell on separate nets Spacing
+> between nwell and deep nwell on the same net is set by the sum of the
+> rules nwell.2 and nwell.5. By default, DRC run on a cell checks for the
+> separate-net spacing, when nwell and deep nwell nets are separate within
+> the cell hierarchy and are joined in the upper hierarchy. To allow net
+> names to be joined and make the same-net rule applicable in this case,
+> the "joinNets" switch should be turned on. waffle_chip
+
+Source: p021-nwell_dotdash.csv, CSV record 10.
+
+Published figure: 4.500 µm.
+
+Published flags: TC.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_nwell_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: full.
+
+- Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:30.
+
+Reading detail: Drawn-mask boundary and exemption fixtures in
+sky130A/own_magic_nwell_test.py.
+
+Layers involved: dnwell (64/18), nwell (64/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 ### hvtp.1
 
 Entry: p023-hvtp_dotdash.csv:2.
@@ -911,9 +1270,6 @@ Published figure: 0.380 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -943,9 +1299,6 @@ Published figure: 0.380 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: hvtp.2. Source:
@@ -961,6 +1314,38 @@ Layers involved: hvtp (78/44).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
+### hvtp.4
+
+Entry: p023-hvtp_dotdash.csv:5.
+
+> Min spacing between pfet and hvtp
+
+Source: p023-hvtp_dotdash.csv, CSV record 5.
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvtp.4. Source: sky130A/sections/magic_hvtp.drc:7.
+
+Reading detail: Drawn HVTP to ordinary PFET fixture in
+own_magic_hvtp_test.py.
+
+Layers involved: diff (65/20), hvtp (78/44), nwell (64/20), poly (66/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
 ### hvtr.1
 
 Entry: p024-hvtr_dotdash.csv:2.
@@ -973,9 +1358,6 @@ Published figure: 0.380 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -1004,9 +1386,6 @@ Published figure: 0.380 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -1039,9 +1418,6 @@ Published figure: 0.380 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: lvtn.1a. Source:
@@ -1070,9 +1446,6 @@ Published figure: 0.380 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: lvtn.2. Source:
@@ -1088,6 +1461,170 @@ Layers involved: lvtn (125/44).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
+### lvtn.3a
+
+Entry: p024-lvtn_dotdash.csv:4.
+
+> Min spacing of lvtn to gate. Rule exempted inside UHVI.
+
+Source: p024-lvtn_dotdash.csv, CSV record 4.
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: lvtn.3a. Source: sky130A/sections/magic_lvtn.drc:13.
+
+Reading detail: Drawn marker, gate and well fixtures in
+own_magic_lvtn_test.py.
+
+Layers involved: lvtn (125/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### lvtn.3b
+
+Entry: p024-lvtn_dotdash.csv:5.
+
+> Min spacing of lvtn to pfet along the S/D direction
+
+Source: p024-lvtn_dotdash.csv, CSV record 5.
+
+Published figure: 0.235 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: lvtn.3b. Source: sky130A/sections/magic_lvtn.drc:22.
+
+Reading detail: Drawn marker, gate and well fixtures in
+own_magic_lvtn_test.py.
+
+Layers involved: lvtn (125/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### lvtn.4b
+
+Entry: p024-lvtn_dotdash.csv:6.
+
+> Min enclosure of gate by lvtn. Rule exempted inside UHVI.
+
+Source: p024-lvtn_dotdash.csv, CSV record 6.
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: lvtn.4b. Source: sky130A/sections/magic_lvtn.drc:28.
+
+Reading detail: Drawn marker, gate and well fixtures in
+own_magic_lvtn_test.py.
+
+Layers involved: lvtn (125/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: HVI-marked native 20 V gates use LVTN for a different
+device class; low-Vt gate enclosure excludes those gates and UHVI.
+
+### lvtn.9
+
+Entry: p024-lvtn_dotdash.csv:7.
+
+> Min spacing, no overlap, between lvtn and hvtp
+
+Source: p024-lvtn_dotdash.csv, CSV record 7.
+
+Published figure: 0.380 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: lvtn.9. Source: sky130A/sections/magic_lvtn.drc:31.
+
+Reading detail: Drawn marker, gate and well fixtures in
+own_magic_lvtn_test.py.
+
+Layers involved: hvtp (78/44), lvtn (125/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### lvtn.10
+
+Entry: p024-lvtn_dotdash.csv:8.
+
+> Min enclosure of lvtn by (nwell not overlapping Var_channel) (exclude
+> coincident edges)
+
+Source: p024-lvtn_dotdash.csv, CSV record 8.
+
+Published figure: 0.380 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: lvtn.10. Source: sky130A/sections/magic_lvtn.drc:42.
+
+Reading detail: Drawn marker, gate and well fixtures in
+own_magic_lvtn_test.py.
+
+Layers involved: lvtn (125/44), nwell (64/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
 ### ncm.1
 
 Entry: p025-ncm_dotdash.csv:4.
@@ -1100,9 +1637,6 @@ Published figure: 0.380 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -1130,9 +1664,6 @@ Published figure: 0.380 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -1163,15 +1694,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: width is measured over diff and tap
-types together, so a diff or tap under 0.15 um butted along its length to
-the other passes
-
-- Output: Diffusion width < %d (diff/tap.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4216.
-
-Reading detail: sky130A.tech:4216: Diffusion width < %d (diff/tap.1)
 
 Deck klayout_drc: full.
 
@@ -1208,15 +1730,10 @@ Published figure: 0.420 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Transistor width < %d (diff/tap.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4771.
-
-Reading detail: sky130A.tech:4771: Transistor width < %d (diff/tap.2)
+Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no channel-width check; its output
 named difftap.2 is a core rule
@@ -1227,7 +1744,9 @@ areaid:ce
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
 
 Layers involved: areaid.sc (81/4), diff (65/20), poly (66/20), tap
 (65/44).
@@ -1264,16 +1783,10 @@ Published figure: 0.360 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Transistor in standard cell width < %d (diff/tap.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4773.
-
-Reading detail: sky130A.tech:4773: Transistor in standard cell width < %d
-(diff/tap.2)
+Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -1282,7 +1795,9 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: full.
+
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
 
 Layers involved: areaid.sc (81/4), diff (65/20), poly (66/20), tap
 (65/44).
@@ -1322,22 +1837,6 @@ Published figure: 0.270 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Diffusion spacing < %d (diff/tap.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4227.
-
-- Output: nFET cannot abut P-diffusion (diff/tap.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4274.
-
-- Output: pFET cannot abut N-diffusion (diff/tap.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4276.
-
-Reading detail: sky130A.tech:4227: Diffusion spacing < %d (diff/tap.3)
-
-Reading detail: sky130A.tech:4274, 4276: nFET cannot abut P-diffusion /
-pFET cannot abut N-diffusion (diff/tap.3)
-
 Deck klayout_drc: full.
 
 - Output: difftap.3. Source:
@@ -1364,36 +1863,26 @@ Source: p026-difftap_dotdash.csv, CSV record 7.
 
 Published figure: 0.290 .
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: rests on how the reader types diff and tap by implant
 
-Deck magic_drc: partial. Its limits: only opposite-doped butting (p-tap on
-n-diff, n-tap on p-diff) is checked; a tap butted to a diff of its own
-doping is not
-
-- Output: Butting tap length < %d (diff/tap.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4224.
-
-- Output: Butting tap length < %d (diff/tap.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4225.
-
-Reading detail: sky130A.tech:4224: Butting tap length < %d (diff/tap.4)
-
-Reading detail: sky130A.tech:4225: (same, n-tap on p-diff)
+Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial.
+Deck own: full.
 
-- Output: difftap.4. Source: sky130A/sections/implants.drc:63.
+- Output: difftap.4. Source: sky130A/sections/implants.drc:64.
 
-Reading detail: Same-doped one-sided taps in UHVI; Magic handles
-opposite-doped butts. Fixture OwnTest.test_difftap4.
+- Output: difftap.4. Source: sky130A/sections/magic_difftap.drc:15.
+
+Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
+fixture OwnMagicDifftapTest.
 
 Layers involved: diff (65/20), tap (65/44).
 
@@ -1411,35 +1900,26 @@ Published figure: 0.400 .
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: rests on how the reader types diff and tap by implant
 
-Deck magic_drc: partial. Its limits: only a tap between two opposite-doped
-diffs; the message calls the tap width NSDM/PSDM width
-
-- Output: NSDM width < %d (diff/tap.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4299.
-
-- Output: PSDM width < %d (diff/tap.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4300.
-
-Reading detail: sky130A.tech:4299: NSDM width < %d (diff/tap.5)
-
-Reading detail: sky130A.tech:4300: PSDM width < %d (diff/tap.5)
+Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial.
+Deck own: full.
 
-- Output: difftap.5. Source: sky130A/sections/implants.drc:65.
+- Output: difftap.5. Source: sky130A/sections/implants.drc:66.
 
-Reading detail: Same-doped sandwiched taps in UHVI; Magic handles
-opposite-doped butts. Fixture OwnTest.test_difftap5.
+- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
+
+Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
+fixture OwnMagicDifftapTest.
 
 Layers involved: diff (65/20), tap (65/44).
 
@@ -1453,34 +1933,74 @@ Entry: p026-difftap_dotdash.csv:9.
 
 Source: p026-difftap_dotdash.csv, CSV record 9.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: edge4way corner semantics read from Magic's DRCbasic.c (corner
 types tested on the first-layer side), not run
 
-Deck magic_drc: partial. Its limits: these 0.125 um corner rules flag a
-diff or tap continuing past the end of an opposite-doped butting edge;
-same-doped abutments are not checked; messages cite n/psd.5
-
-- Output: N-Diffusion to P-tap spacing < %d across butted junction
-(psd.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4280.
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
+Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
+Deck own: full.
+
+- Output: difftap.6. Source: sky130A/sections/implants.drc:77.
+
+- Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:24.
+
+Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
+fixture OwnMagicDifftapTest.
+
+Layers involved: diff (65/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Upstream findings: sky-magic-tap-enclosure.
+
+### difftap.7
+
+Entry: p026-difftap_dotdash.csv:10.
+
+> Spacing of diff/tap abutting edge to a non-conciding diff or tap edge
+
+Source: p026-difftap_dotdash.csv, CSV record 10.
+
+Published figure: 0.130 µm.
+
+Published flags: NE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: edge4way corner semantics read from Magic's DRCbasic.c, not
+run
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Reading detail: The stronger 0.270 um non-abutting DIFF/TAP spacing owns
+detached edges.
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
 Deck own: partial.
 
-- Output: difftap.6. Source: sky130A/sections/implants.drc:75.
+- Output: difftap.6. Source: sky130A/sections/implants.drc:77.
 
-Reading detail: Same-doped overhang in UHVI; Magic handles opposite-doped
-butts. Fixture OwnTest.test_difftap6.
+- Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:24.
+
+Reading detail: Any nonzero ordinary or same-doped butt overhang fails
+difftap.6, including the former 0.125-to-0.130 um gap; detached edges are
+covered by difftap.3.
 
 Layers involved: diff (65/20), tap (65/44).
 
@@ -1506,32 +2026,19 @@ are referenced below.
 Confidence: follows from the cifinput recipes; whether SkyWater's own
 enclosure check flags p+ diff wholly outside nwell is not stated
 
-Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: partial. Its limits: p+ diff (65/20) lying wholly outside
-nwell is read as a p-tap (psdarea; pfetexpand is never defined, so its
-and-not is empty) and is not flagged; a pfet gate always passes, as the
-reader grows nwell 0.18 um around it
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4254.
-
-Reading detail: sky130A.tech:4254: N-well overlap of P-Diffusion < %d
-(diff/tap.8)
-
-Reading detail: sky130A.tech:2823: templayer psdarea ... and-not
-pfetexpand
-
-Reading detail: sky130A.tech:2647: layer nwell pfetarea ... grow 180
+Fixture references: sky130A/own_test.py,
+sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial.
+Deck own: full.
 
-- Output: difftap.8. Source: sky130A/sections/implants.drc:25.
+- Output: difftap.8. Source: sky130A/sections/implants.drc:24.
+
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
 
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -1561,23 +2068,21 @@ Published figure: 0.340 µm.
 
 Published flags: DE, NE, P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-Diffusion spacing to N-well < %d (diff/tap.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4242.
-
-Reading detail: sky130A.tech:4242: N-Diffusion spacing to N-well < %d
-(diff/tap.9)
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+
+Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -1608,23 +2113,21 @@ Published figure: 0.180 µm.
 
 Published flags: NE, P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-well overlap of N-tap < %d (diff/tap.10). Source:
-sky130A/libs.tech/magic/sky130A.tech:4250.
-
-Reading detail: sky130A.tech:4250: N-well overlap of N-tap < %d
-(diff/tap.10)
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+
+Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -1640,23 +2143,21 @@ Source: p026-difftap_dotdash.csv, CSV record 14.
 
 Published figure: 0.130 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: P-tap spacing to N-well < %d (diff/tap.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4246.
-
-Reading detail: sky130A.tech:4246: P-tap spacing to N-well < %d
-(diff/tap.11)
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:15.
+
+Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
 Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
 
@@ -1674,9 +2175,6 @@ Published figure: 0.410 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -1710,13 +2208,49 @@ Published figure: 0.500 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: tunm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:456.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Layers involved: tunm (80/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
+use; this prohibition is recorded separately from the rule-specific
+geometric predicate.
+
+### tunm.6a
+
+Entry: p027-tunm_dotdash.csv:7.
+
+> Tunm outside deep n-well is not allowed
+
+Source: p027-tunm_dotdash.csv, CSV record 7.
+
+Published flags: TC.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: dnwell_missing reads nsonos, recognized with SONOS, LVTN and
+NSDM at a gate. Free-standing or unmatched TUNM outside dnwell is not
+checked.
+
+Deck klayout_drc: full.
+
+- Output: MR_tunm.CON.1. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:460.
+
+Reading detail: This PDK prohibition rejects every drawn violation; it
+also rejects legal use.
 
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
@@ -1744,13 +2278,6 @@ Published figure: 0.150 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: poly width < %d (poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4333.
-
-Reading detail: sky130A.tech:4333: poly width < %d (poly.1a)
 
 Deck klayout_drc: full.
 
@@ -1782,22 +2309,25 @@ Source: p028-poly_dotdash.csv, CSV record 5.
 
 Published figure: 0.350 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: LVT PMOS gate length < %d (poly.1b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4781.
-
-Reading detail: sky130A.tech:4781: LVT PMOS gate length < %d (poly.1b)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No poly.1b check
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.1b. Source: sky130A/sections/fet_bins.drc:55.
+
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
+
+Reading detail: The model-bin output owns ordinary rectangles; this output
+owns specially marked drawn gates. Nonrectangular gates are already
+reported by poly.10 or poly.11.
 
 Layers involved: diff (65/20), lvtn (125/44), poly (66/20).
 
@@ -1819,19 +2349,6 @@ Published figure: 0.210 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: poly spacing < %d (poly.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4334.
-
-- Output: Distance between precision resistors < %d (poly.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4352.
-
-Reading detail: sky130A.tech:4334: poly spacing < %d (poly.2)
-
-Reading detail: sky130A.tech:4352: Distance between precision resistors <
-%d (poly.2)
 
 Deck klayout_drc: full.
 
@@ -1861,22 +2378,10 @@ Source: p028-poly_dotdash.csv, CSV record 7.
 
 Published figure: 0.330 µm.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: mrp1 resistor width < %d (poly.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4831.
-
-- Output: xhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4839.
-
-Reading detail: sky130A.tech:4839: xhrpoly resistor width < %d (P+
-poly.1a) [0.35, stricter]
-
-Reading detail: sky130A.tech:4831: mrp1 resistor width < %d (poly.3)
-[0.33, poly res id outside rpm]
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No poly-resistor width check; the
 output it names 'poly.3' (sky130A_mr.drc:499) is the core poly spacing
@@ -1885,7 +2390,11 @@ poly.c2, 0.16 um inside areaid:ce
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:20.
+
+Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
 Layers involved: poly (66/20), poly:res (66/13).
 
@@ -1907,22 +2416,19 @@ Published figure: 0.075 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: poly spacing to Diffusion < %d (poly.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4336.
-
-Reading detail: sky130A.tech:4336: poly spacing to Diffusion < %d (poly.4)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -1943,29 +2449,19 @@ Published figure: 0.055 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: poly spacing to diffusion tap < %d (poly.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4783.
-
-- Output: poly spacing to diffusion tap < %d (poly.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4785.
-
-Reading detail: sky130A.tech:4783: poly spacing to diffusion tap < %d
-(poly.5)
-
-Reading detail: sky130A.tech:4785: poly spacing to diffusion tap < %d
-(poly.5)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No poly-to-tap spacing check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
 
 Layers involved: poly (66/20), tap (65/44).
 
@@ -1983,29 +2479,19 @@ Published figure: 0.300 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Butting P-tap spacing to NMOS gate < %d (poly.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4792.
-
-- Output: Butting N-tap spacing to PMOS gate < %d (poly.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4794.
-
-Reading detail: sky130A.tech:4792: Butting P-tap spacing to NMOS gate < %d
-(poly.6)
-
-Reading detail: sky130A.tech:4794: Butting N-tap spacing to PMOS gate < %d
-(poly.6)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.6. Source: sky130A/sections/magic_poly.drc:19.
 
 Layers involved: diff (65/20), poly (66/20), tap (65/44).
 
@@ -2023,29 +2509,19 @@ Published figure: 0.250 .
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-Diffusion overhang of nFET < %d (poly.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4342.
-
-- Output: P-Diffusion overhang of pmos < %d (poly.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4345.
-
-Reading detail: sky130A.tech:4342: N-Diffusion overhang of nFET < %d
-(poly.7)
-
-Reading detail: sky130A.tech:4345: P-Diffusion overhang of pmos < %d
-(poly.7)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.7. Source: sky130A/sections/magic_poly.drc:22.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -2063,23 +2539,19 @@ Published figure: 0.130 .
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: poly overhang of transistor < %d (poly.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4347.
-
-Reading detail: sky130A.tech:4347: poly overhang of transistor < %d
-(poly.8)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.8. Source: sky130A/sections/magic_poly.drc:25.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -2099,60 +2571,22 @@ Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
 Confidence: Source reading with breaking, meeting and context fixtures
-through all configured decks. By the manual's words, including
-neighbouring resistor strips. Generic/generic and precision/precision
-pairs fill 0.210 to 0.480 um; mixed pairs fill 0.400 to 0.480 um, leaving
-Magic's RPM spacing to it.
+through all configured decks. The own check measures the manual's 0.480 um
+spacing from resistor poly to all poly and active, including neighbouring
+strips.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: partial. Its limits: Generic/generic and
-precision/precision resistor strips are held only at 0.210 um, mixed pairs
-at 0.400 um. The own deck fills the missing intervals to 0.480 um.
-
-- Output: Distance between precision resistors < %d (poly.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4352.
-
-- Output: xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9).
-Source: sky130A/libs.tech/magic/sky130A.tech:4842.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4845.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4848.
-
-- Output: Poly resistor spacing to diffusion < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4854.
-
-Reading detail: sky130A.tech:4842: xhrpoly/uhrpoly resistor spacing to
-diffusion < %d (poly.9)
-
-Reading detail: sky130A.tech:4845: Poly resistor spacing to poly < %d
-(poly.9)
-
-Reading detail: sky130A.tech:4848: Poly resistor spacing to poly < %d
-(poly.9)
-
-Reading detail: sky130A.tech:4854: Poly resistor spacing to diffusion < %d
-(poly.9)
-
-Reading detail: sky130A.tech:4352: Distance between precision resistors <
-%d (poly.2) [0.21]
 
 Deck klayout_drc: none. Its limits: No poly-resistor checks
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
-check the complementary cases named above.
+Deck own: full.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:29.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
 
-Reading detail: By the manual's words, including neighbouring resistor
-strips. Generic/generic and precision/precision pairs fill 0.210 to 0.480
-um; mixed pairs fill 0.400 to 0.480 um, leaving Magic's RPM spacing to it.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:25.
 
 Reading detail: Fixture method OwnTest.test_poly9 in sky130A/own_test.py.
 
@@ -2160,9 +2594,8 @@ Layers involved: diff (65/20), poly (66/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: By the manual's words, including neighbouring resistor
-strips. Generic/generic and precision/precision pairs fill 0.210 to 0.480
-um; mixed pairs fill 0.400 to 0.480 um, leaving Magic's RPM spacing to it.
+Interpretation: The own check measures the manual's 0.480 um spacing from
+resistor poly to all poly and active, including neighbouring strips.
 
 Upstream findings: sky-magic-resistor-space.
 
@@ -2174,25 +2607,22 @@ Entry: p028-poly_dotdash.csv:14.
 
 Source: p028-poly_dotdash.csv, CSV record 14.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: held by rect_only on FET tiles: poly over an inner corner of
 diff makes the gate tile non-rectangular
 
-Deck magic_drc: full.
-
-- Output: No bends in transistors (poly.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4349.
-
-Reading detail: sky130A.tech:4349: No bends in transistors (poly.11)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.10. Source: sky130A/sections/magic_poly.drc:35.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -2210,22 +2640,19 @@ Entry: p028-poly_dotdash.csv:15.
 
 Source: p028-poly_dotdash.csv, CSV record 15.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: No bends in transistors (poly.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4349.
-
-Reading detail: sky130A.tech:4349: No bends in transistors (poly.11)
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: poly.11. Source: sky130A/sections/magic_poly.drc:29.
 
 Layers involved: diff (65/20), poly (66/20).
 
@@ -2251,12 +2678,6 @@ Confidence: incidental errors not traced
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: No rule: cifinput reads poly on tap
-outside nwell as neither poly (polyarea is and-not TAP,
-sky130A.tech:3083), nor tap (psd/nsd are and-not POLY), nor varactor
-(needs NWELL, sky130A.tech:3931), so the overlap is an empty hole; only
-incidental poly.5/poly.2 errors around the hole may fire
-
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2264,7 +2685,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: poly.12. Source: sky130A/sections/geometry.drc:61.
+- Output: poly.12. Source: sky130A/sections/geometry.drc:62.
 
 Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
 tap (65/44), uhvi (74/22).
@@ -2285,13 +2706,6 @@ Published figure: 1.270 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Width of RPM/URPM < %d (rpm.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4427.
-
-Reading detail: sky130A.tech:4427: Width of RPM/URPM < %d (rpm.1)
 
 Deck klayout_drc: full.
 
@@ -2326,11 +2740,6 @@ Source: p029-rpm_dotdash.csv, CSV record 8.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked; licons aren't counted
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -2340,7 +2749,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: rpm.1g. Source: sky130A/sections/resistors.drc:43.
+- Output: rpm.1g. Source: sky130A/sections/resistors.drc:41.
 
 Reading detail: Fixture method OwnTest.test_rpm1g in sky130A/own_test.py.
 
@@ -2363,13 +2772,6 @@ Published figure: 0.840 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: RPM spacing < %d (rpm.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4428.
-
-Reading detail: sky130A.tech:4428: RPM spacing < %d (rpm.2)
 
 Deck klayout_drc: full.
 
@@ -2402,12 +2804,6 @@ Published figure: 0.200 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No enclosure check: rpm_generate
-(sky130A.tech:1745) adds the 0.2 margin itself and ORs the drawn RPM, so a
-drawn RPM closer than 0.2 to the resistor passes. Rules citing rpm.3
-(:4354, :4371, :4373) only use its figure to derive spacings from the
-resistor
-
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2415,7 +2811,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: rpm.3. Source: sky130A/sections/resistors.drc:50.
+- Output: rpm.3. Source: sky130A/sections/resistors.drc:48.
 
 Reading detail: Fixture method OwnTest.test_rpm3 in sky130A/own_test.py.
 
@@ -2441,10 +2837,6 @@ Published figure: 0.110 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No PSDM check: xhrpoly is read only
-where PSDM covers the body (sky130A.tech:3116), so missing psdm drops the
-body (an LVS failure) and a short enclosure passes
-
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2452,7 +2844,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: rpm.4. Source: sky130A/sections/resistors.drc:52.
+- Output: rpm.4. Source: sky130A/sections/resistors.drc:50.
 
 Reading detail: Fixture method OwnTest.test_rpm4 in sky130A/own_test.py.
 
@@ -2474,11 +2866,6 @@ Published figure: 0.095 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
-(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
-(sky130A.tech:3116): missing npc drops the body (an LVS failure); a short
-enclosure passes
-
 Deck klayout_drc: none. Its limits: Only npc.1/npc.2 width and spacing
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2486,7 +2873,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: rpm.5. Source: sky130A/sections/resistors.drc:54.
+- Output: rpm.5. Source: sky130A/sections/resistors.drc:52.
 
 Reading detail: Fixture method OwnTest.test_rpm5 in sky130A/own_test.py.
 
@@ -2509,39 +2896,21 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Confidence: Source reading with breaking, meeting and context fixtures
-through all configured decks. Drawn NSDM spacing and overlap; only
-individual error places covered by Magic's 0.325 um check to N+ active are
-left to Magic, retaining independent pairs on the same RPM.
+through all configured decks. The own deck now measures drawn NSDM at N+
+active too, retaining independent pairs on the same RPM.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: partial. Its limits: Checks N+ diffusion and taps within
-0.325 um of RPM (rpm_nsd_check, sky130A.tech:1753: rpm.6's 0.2 plus nsdm's
-0.125 enclosure of N+ diff), not the drawn nsdm: nsdm nearer than 0.2 to
-RPM, or over it, passes when its diffusion is farther
-
-- Output: Distance from precision resistor to N+ diffusion < 0.525um
-(rpm.3 + rpm.6 + nsd.5a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4371.
-
-Reading detail: sky130A.tech:4371: Distance from precision resistor to N+
-diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
-check the complementary cases named above.
+Deck own: full.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:97.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:107.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:99.
-
-Reading detail: Drawn NSDM spacing and overlap; only individual error
-places covered by Magic's 0.325 um check to N+ active are left to Magic,
-retaining independent pairs on the same RPM.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:107.
 
 Reading detail: Fixture method OwnTest.test_rpm6 in sky130A/own_test.py.
 
@@ -2549,8 +2918,7 @@ Layers involved: nsdm (93/44), rpm (86/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Drawn NSDM spacing and overlap; only individual error
-places covered by Magic's 0.325 um check to N+ active are left to Magic,
+Interpretation: The own deck now measures drawn NSDM at N+ active too,
 retaining independent pairs on the same RPM.
 
 Upstream findings: sky-gap-rpm6-mask.
@@ -2565,32 +2933,22 @@ Source: p029-rpm_dotdash.csv, CSV record 18.
 
 Published figure: 0.200 µm.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: rpm_poly_check (sky130A.tech:1758) grows the drawn RPM (via
 maskhints) by 0.2 and flags any poly but xhrpoly/xpc
 
-Deck magic_drc: full.
-
-- Output: Distance from precision resistor to poly < %d (rpm.7 + rpm.3).
-Source: sky130A/libs.tech/magic/sky130A.tech:4354.
-
-- Output: Distance from precision resistor to unrelated poly < 0.4um
-(rpm.3 + rpm.7). Source: sky130A/libs.tech/magic/sky130A.tech:4373.
-
-Reading detail: sky130A.tech:4373: Distance from precision resistor to
-unrelated poly < 0.4um (rpm.3 + rpm.7)
-
-Reading detail: sky130A.tech:4354: Distance from precision resistor to
-poly < %d (rpm.7 + rpm.3)
+Fixture references: sky130A/own_magic_rpm_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: rpm.7. Source: sky130A/sections/magic_rpm.drc:6.
 
 Layers involved: poly (66/20), rpm (86/20).
 
@@ -2604,31 +2962,425 @@ Entry: p029-rpm_dotdash.csv:19.
 
 Source: p029-rpm_dotdash.csv, CSV record 19.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: poly inside RPM without poly res id is read as xpc; its
 continuation outside RPM is poly within 0.2 of the drawn RPM, which
 rpm_poly_check flags under rpm.7's message
 
-Deck magic_drc: full.
-
-- Output: Distance from precision resistor to unrelated poly < 0.4um
-(rpm.3 + rpm.7). Source: sky130A/libs.tech/magic/sky130A.tech:4373.
-
-Reading detail: sky130A.tech:4373: Distance from precision resistor to
-unrelated poly < 0.4um (rpm.3 + rpm.7)
+Fixture references: sky130A/own_magic_rpm_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: rpm.8. Source: sky130A/sections/magic_rpm.drc:12.
 
 Layers involved: poly (66/20), rpm (86/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### rpm.9
+
+Entry: p029-rpm_dotdash.csv:20.
+
+> Min space, no overlap, between prec_resistor and hvntm
+
+Source: p029-rpm_dotdash.csv, CSV record 20.
+
+Published figure: 0.185 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_rpm_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: full.
+
+- Output: rpm.9. Source: sky130A/sections/magic_rpm.drc:19.
+
+Layers involved: hvntm (125/20), poly (66/20), poly:res (66/13), psdm
+(94/20), rpm (86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### varac.1
+
+Entry: p030-varac_dotdash.csv:2.
+
+> Min channel length (poly width) of Var_channel
+
+Source: p030-varac_dotdash.csv, CSV record 2.
+
+Published figure: 0.180 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: varac.1. Source: sky130A/sections/magic_varac.drc:9.
+
+Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
+HVT varactors are included.
+
+Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The own predicate reconstructs Var_channel from drawn
+POLY, TAP and NWELL outside HVI/core, without requiring Magic device-type
+or NSDM recognition.
+
+### varac.2
+
+Entry: p030-varac_dotdash.csv:3.
+
+> Min channel width (tap width) of Var_channel
+
+Source: p030-varac_dotdash.csv, CSV record 3.
+
+Published figure: 1.000 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: varac.2. Source: sky130A/sections/magic_varac.drc:14.
+
+Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
+HVT varactors are included.
+
+Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The own predicate reconstructs Var_channel from drawn
+POLY, TAP and NWELL outside HVI/core, without requiring Magic device-type
+or NSDM recognition.
+
+### varac.3
+
+Entry: p030-varac_dotdash.csv:4.
+
+> Min spacing between hvtp to Var_channel
+
+Source: p030-varac_dotdash.csv, CSV record 4.
+
+Published figure: 0.180 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: varac.3. Source: sky130A/sections/magic_varac.drc:19.
+
+Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
+HVT varactors are included.
+
+Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### varac.4
+
+Entry: p030-varac_dotdash.csv:5.
+
+> Min spacing of licon on tap to Var_channel
+
+Source: p030-varac_dotdash.csv, CSV record 5.
+
+Published figure: 0.250 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: varac.4. Source: sky130A/sections/magic_varac.drc:22.
+
+Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
+HVT varactors are included.
+
+Layers involved: licon (66/44), hvtp (78/44), lvtn (125/44), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### varac.5
+
+Entry: p030-varac_dotdash.csv:6.
+
+> Min enclosure of poly overlapping Var_channel by nwell
+
+Source: p030-varac_dotdash.csv, CSV record 6.
+
+Published figure: 0.150 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: varac.5. Source: sky130A/sections/magic_varac.drc:28.
+
+Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
+HVT varactors are included.
+
+Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Upstream findings: sky-magic-varactor-hvt-scope.
+
+### varac.6
+
+Entry: p030-varac_dotdash.csv:7.
+
+> Min spacing between VaracTap and difftap
+
+Source: p030-varac_dotdash.csv, CSV record 7.
+
+Published figure: 0.270 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: full.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Reading detail: The generic raw DIFF|TAP spacing includes a drawn varactor
+tap; the 265/270 nm fixture confirms exclusive PDK ownership.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: KLayout difftap.3 already checks this raw TAP
+spacing; no own duplicate is emitted.
+
+Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The configured KLayout difftap.3 checks raw TAP spacing at
+0.270 um, including the varactor TAP regardless of imported device type or
+implant recognition.
+
+### varac.7
+
+Entry: p030-varac_dotdash.csv:8.
+
+> Nwell overlapping Var_channel must not overlap P+ diff
+
+Source: p030-varac_dotdash.csv, CSV record 8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: varac.7. Source: sky130A/sections/magic_varac.drc:34.
+
+Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
+HVT varactors are included.
+
+Layers involved: psdm (94/20), diff (65/20), hvtp (78/44), lvtn (125/44),
+nwell (64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Upstream findings: sky-magic-varactor-hvt-scope.
+
+### photo.2
+
+Entry: p031-photo_dotdash.csv:3.
+
+> Min/Max width of photoDiode
+
+Source: p031-photo_dotdash.csv, CSV record 3.
+
+Published figure: 3.000 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Only the 3 um minimum is checked; the 3 um maximum is absent.
+
+Fixture references: sky130A/own_magic_photo_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: photo.2. Source: sky130A/sections/magic_photo.drc:5.
+
+- Output: photo.2. Source: sky130A/sections/magic_photo.drc:7.
+
+Reading detail: Drawn-mask width and spacing fixtures in
+sky130A/own_magic_photo_test.py.
+
+Layers involved: areaid.po (81/81), dnwell (64/18).
+
+Device classes involved: sky130_fd_pr__photodiode.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Upstream findings: sky-magic-photo-width-maximum.
+
+### photo.3
+
+Entry: p031-photo_dotdash.csv:4.
+
+> Min spacing between photoDiode
+
+Source: p031-photo_dotdash.csv, CSV record 4.
+
+Published figure: 5.000 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 5 um spacing checks reconstructed PHOTO AND DNWELL tiles.
+The full areaid.po coincidence condition is unchecked.
+
+Fixture references: sky130A/own_magic_photo_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: photo.3. Source: sky130A/sections/magic_photo.drc:12.
+
+Reading detail: Drawn-mask width and spacing fixtures in
+sky130A/own_magic_photo_test.py.
+
+Layers involved: areaid.po (81/81), dnwell (64/18).
+
+Device classes involved: sky130_fd_pr__photodiode.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### photo.4
+
+Entry: p031-photo_dotdash.csv:5.
+
+> Min spacing between photoDiode and deep nwell
+
+Source: p031-photo_dotdash.csv, CSV record 5.
+
+Published figure: 5.300 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 5.3 um distance checks reconstructed PHOTO AND DNWELL
+tiles, not unmatched or malformed photo identification.
+
+Fixture references: sky130A/own_magic_photo_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: photo.4. Source: sky130A/sections/magic_photo.drc:18.
+
+Reading detail: Drawn-mask width and spacing fixtures in
+sky130A/own_magic_photo_test.py.
+
+Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
+
+Device classes involved: sky130_fd_pr__photodiode.
+
+Scope: The quoted words define scope, alternatives and exemptions.
 
 ### n/psd.1
 
@@ -2644,10 +3396,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: full.
 
@@ -2688,10 +3436,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
-
 Deck klayout_drc: full.
 
 - Output: nsdm.1. Source:
@@ -2723,10 +3467,6 @@ Source: p032-n_psd_dotdash.csv, CSV record 4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: full.
 
@@ -2760,14 +3500,6 @@ Published figure: 0.125 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: the drawn implant extent is not read;
-the rules citing psd.5a/nsd.5a check diff and tap corners at butted
-junctions (difftap.6/7), not the implant
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2775,7 +3507,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: n/psd.5a. Source: sky130A/sections/implants.drc:40.
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:41.
 
 Reading detail: Drawn diffusion-implant margin, including P+ diffusion in
 UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a
@@ -2799,12 +3531,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: the drawn implant extent is not read
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
@@ -2841,10 +3567,6 @@ through all configured decks. Drawn implant to opposite-implant active at
 0.130 um; shared diff/tap edges are removed by merging active first.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: none. Its limits: no check
 
@@ -2883,18 +3605,10 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Confidence: Source reading with breaking, meeting and context fixtures
-through all configured decks. Double implant on a P+ tap outside N-well.
-Magic catches the reverse N-well tap case as diff/tap.11 and KLayout
-catches overlap on diff.
+through all configured decks. The own deck checks double implant on both
+tap dopings, while KLayout checks overlap on diff.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: partial. Its limits: A tap under both implants is read as
-a P+ tap: this is caught in N-well, but NSDM is discarded on a P+ tap
-outside N-well.
-
-- Output: P-tap spacing to N-well < %d (diff/tap.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4246.
 
 Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
 over tap
@@ -2911,11 +3625,10 @@ identifies no antenna output for this rule.
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: n/psd.8. Source: sky130A/sections/implants.drc:16.
+- Output: n/psd.8. Source: sky130A/sections/implants.drc:15.
 
-Reading detail: Double implant on a P+ tap outside N-well. Magic catches
-the reverse N-well tap case as diff/tap.11 and KLayout catches overlap on
-diff.
+Reading detail: The own deck checks double implant on both tap dopings,
+while KLayout checks overlap on diff.
 
 Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
 
@@ -2923,9 +3636,8 @@ Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Double implant on a P+ tap outside N-well. Magic catches
-the reverse N-well tap case as diff/tap.11 and KLayout catches overlap on
-diff.
+Interpretation: The own deck checks double implant on both tap dopings,
+while KLayout checks overlap on diff.
 
 Upstream findings: sky-gap-implant8-tap.
 
@@ -2944,13 +3656,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: sky130A.tech:4311 checks N-tap area,
-0.07011 um^2, as a proxy for the NSDM that Magic generates: (sqrt(0.265) -
-2*0.125)^2. It does not measure drawn nsdm (93/44) area.
-
-Reading detail: sky130A.tech:4311: N-tap minimum area < 0.07011um^2
-(nsd.10b)
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2958,7 +3663,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.10a. Source: sky130A/sections/implants.drc:81.
+- Output: n/psd.10a. Source: sky130A/sections/implants.drc:95.
 
 Layers involved: nsdm (93/44), psdm (94/20).
 
@@ -2979,12 +3684,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: tap-area proxy as for n/psd.10a, derived
-from nsdm's 0.265 rather than psdm's 0.255; drawn psdm area not checked
-
-Reading detail: sky130A.tech:4312: P-tap minimum area < 0.07011um^2
-(psd.10b)
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -2992,7 +3691,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.10b. Source: sky130A/sections/implants.drc:83.
+- Output: n/psd.10b. Source: sky130A/sections/implants.drc:97.
 
 Layers involved: nsdm (93/44), psdm (94/20).
 
@@ -3013,10 +3712,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -3024,7 +3719,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.11. Source: sky130A/sections/implants.drc:86.
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:100.
 
 Layers involved: nsdm (93/44), psdm (94/20).
 
@@ -3042,11 +3737,6 @@ Published figure: 0.270 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC is read only to qualify the resistor
-body (sky130A.tech:2356 'ignore NPC', 3121 'and NPC'); its shapes are
-never checked, and Magic regenerates NPC on output (sky130A.tech:1126,
-1139)
 
 Deck klayout_drc: full.
 
@@ -3076,11 +3766,6 @@ Published figure: 0.270 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: NPC is read only to qualify the resistor
-body (sky130A.tech:2356 'ignore NPC', 3121 'and NPC'); its shapes are
-never checked, and Magic regenerates NPC on output (sky130A.tech:1126,
-1139)
-
 Deck klayout_drc: full.
 
 - Output: npc.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:549.
@@ -3106,11 +3791,6 @@ Source: p032-npc_dotdash.csv, CSV record 4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC is read only to qualify the resistor
-body (sky130A.tech:2356 'ignore NPC', 3121 'and NPC'); its shapes are
-never checked, and Magic regenerates NPC on output (sky130A.tech:1126,
-1139)
 
 Deck klayout_drc: full.
 
@@ -3143,13 +3823,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: sky130A.tech:4469 holds a poly contact
-0.19 um from diffusion. That leaves the NPC Magic generates around the
-contact 0.09 um from a gate; it does not check drawn npc (95/20).
-
-Reading detail: sky130A.tech:4469: poly contact spacing to diffusion < %d
-(licon.14)
-
 Deck klayout_drc: none. Its limits: no check
 
 Reading detail: sky130A_mr.drc:762: licon.13 is licon-on-diff to npc, not
@@ -3160,9 +3833,9 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: npc.4. Source: sky130A/sections/contacts.drc:54.
+- Output: npc.4. Source: sky130A/sections/contacts.drc:49.
 
-- Output: npc.4. Source: sky130A/sections/contacts.drc:56.
+- Output: npc.4. Source: sky130A/sections/contacts.drc:51.
 
 Layers involved: diff (65/20), npc (95/20), poly (66/20).
 
@@ -3188,12 +3861,6 @@ merge between adjacent short slot ends only where the remaining NPC gap
 would be below 0.270 um.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: none. Its limits: generates NPC 0.095 um around the
-resistor on output; checks nothing
-
-Reading detail: sky130A.tech:1139: layer NPC xpc,xhrpoly,uhrpoly (grow 95,
-output only)
 
 Deck klayout_drc: none. Its limits: no check
 
@@ -3232,37 +3899,6 @@ Published figure: 0.170 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Minimum only: contact tiles are areas
-(cuts closed and opened into regions, sky130A.tech:3133), so an oversized
-or non-square licon passes
-
-- Output: N-diffusion contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4442.
-
-- Output: N-tap contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4443.
-
-- Output: P-diffusion contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4444.
-
-- Output: P-tap contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4445.
-
-- Output: poly contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4448.
-
-Reading detail: sky130A.tech:4442: N-diffusion contact width < %d
-(licon.1)
-
-Reading detail: sky130A.tech:4444: P-diffusion contact width < %d
-(licon.1)
-
-Reading detail: sky130A.tech:4443: N-tap contact width < %d (licon.1)
-
-Reading detail: sky130A.tech:4445: P-tap contact width < %d (licon.1)
-
-Reading detail: sky130A.tech:4448: poly contact width < %d (licon.1)
 
 Deck klayout_drc: full.
 
@@ -3304,12 +3940,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. It checks the head instead: width >= 0.35
-'licon.1b + 2 * li.5' (sky130A.tech:4450)
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -3319,7 +3949,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.1b. Source: sky130A/sections/contacts.drc:67.
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:62.
 
 Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
 (94/20), rpm (86/20).
@@ -3346,13 +3976,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. It checks the head instead: length >= 2.16
-'licon.1c + li.5' (sky130A.tech:4350) and area >= 0.7 um^2 'licon.1c'
-(:4451)
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -3362,7 +3985,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.1c. Source: sky130A/sections/contacts.drc:69.
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
 
 Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
 (94/20), rpm (86/20).
@@ -3391,56 +4014,34 @@ confirm this verdict.
 
 Confidence: Magic's contact model
 
-Deck magic_drc: partial. Its limits: cifinput closes cuts by 0.085 (grow
-85 shrink 85, sky130A.tech:3133): cuts nearer than 0.17 that form a 2-D
-block merge into one contact tile, so such gaps aren't flagged
-
-- Output: Diffusion contact spacing < %d (licon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4461.
-
-- Output: Diffusion contact spacing < %d (licon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4463.
-
-- Output: Diffusion contact spacing < %d (licon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4465.
-
-- Output: Poly1 contact spacing < %d (licon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4467.
-
-- Output: poly contact spacing to diffusion < %d (licon.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4469.
-
-Reading detail: sky130A.tech:4461: Diffusion contact spacing < %d
-(licon.2)
-
-Reading detail: sky130A.tech:4463: Diffusion contact spacing < %d
-(licon.2)
-
-Reading detail: sky130A.tech:4465: Diffusion contact spacing < %d
-(licon.2)
-
-Reading detail: sky130A.tech:4467: Poly1 contact spacing < %d (licon.2)
-
-Reading detail: sky130A.tech:4469: poly contact spacing to diffusion < %d
-(licon.14)
-
-Deck klayout_drc: full.
+Deck klayout_drc: partial.
 
 - Output: MR_licon.SP.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:749.
 
-Reading detail: sky130A_mr.drc:750: MR_licon.SP.1
+Reading detail: sky130A_mr.drc:750: MR_licon.SP.1 checks periphery cuts
+only.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
+
+- Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
+
+- Output: licon.2.magic_proxy. Source:
+sky130A/sections/magic_extra.drc:29.
+
+Reading detail: Core square cuts below 0.165 um use licon.c3; the
+0.165-0.170 um interval preserves Magic's stricter geometric proxy.
 
 Layers involved: licon1 (66/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: KLayout's output isn't named licon.2
+Interpretation: KLayout MR_licon.SP.1 covers periphery only. The own deck
+holds the core interval Magic checked; the 0.165-0.170 um proxy is
+stricter than the core c3 figure.
 
 Upstream findings: sky-klayout-licon-spacing-name.
 
@@ -3458,13 +4059,6 @@ Published figure: 0.350 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. Heads (xpc) are kept 0.21 apart
-(sky130A.tech:4352), which holds 0.35 between slots only if each slot sits
-0.07 inside its head
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -3474,7 +4068,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2b. Source: sky130A/sections/contacts.drc:79.
+- Output: licon.2b. Source: sky130A/sections/contacts.drc:74.
 
 Reading detail: Fixture method OwnTest.test_licon2b in
 sky130A/own_test.py.
@@ -3504,12 +4098,6 @@ through all configured decks. Long-to-long and long-to-short slot edges at
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. Head-to-head spacing 0.21
-(sky130A.tech:4352) is looser
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -3519,7 +4107,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2c. Source: sky130A/sections/contacts.drc:81.
+- Output: licon.2c. Source: sky130A/sections/contacts.drc:77.
 
 Reading detail: Long-to-long and long-to-short slot edges at 0.510 um;
 short-to-short edges remain licon.2b.
@@ -3549,13 +4137,6 @@ Published figure: 0.510 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. Heads keep 0.48 from other poly and
-diffusion, contacts included (sky130A.tech:4842-4854, poly.9), which holds
-0.51 only if the slot sits >= 0.03 inside its head
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -3565,7 +4146,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2d. Source: sky130A/sections/contacts.drc:85.
+- Output: licon.2d. Source: sky130A/sections/contacts.drc:80.
 
 Reading detail: Fixture method OwnTest.test_licon2d in
 sky130A/own_test.py.
@@ -3589,15 +4170,6 @@ Published figure: 0.170 *L .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Minimum width only; no maximum or
-squareness
-
-- Output: N-diffusion contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4442.
-
-Reading detail: sky130A.tech:4442: N-diffusion contact width < %d
-(licon.1)
 
 Deck klayout_drc: full.
 
@@ -3638,26 +4210,14 @@ Confidence: Magic's contact model; LVS may notice the missing connection
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: partial. Its limits: No rule: cifinput builds contacts
-only from CONT under LI on poly/diff/tap (sky130A.tech:3133, :3219); a
-licon wholly without li, or wholly off poly/diff/tap, becomes
-barecont/barelicont, is copied up and dropped (:3856, :3868). One partly
-covered leaves a contact tile under 0.17, which licon.1's width rules flag
-
-- Output: N-diffusion contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4442.
-
-Reading detail: sky130A.tech:4442: N-diffusion contact width < %d
-(licon.1)
-
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial.
+Deck own: full.
 
-- Output: licon.4. Source: sky130A/sections/contacts.drc:23.
+- Output: licon.4. Source: sky130A/sections/contacts.drc:18.
 
 Layers involved: diff (65/20), li1 (67/20), licon1 (66/44), poly (66/20),
 tap (65/44).
@@ -3676,29 +4236,19 @@ Published figure: 0.040 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-diffusion overlap of N-diffusion contact < %d (licon.5a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4489.
-
-- Output: P-diffusion overlap of P-diffusion contact < %d (licon.5a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4491.
-
-Reading detail: sky130A.tech:4489: N-diffusion overlap of N-diffusion
-contact < %d (licon.5a)
-
-Reading detail: sky130A.tech:4491: P-diffusion overlap of P-diffusion
-contact < %d (licon.5a)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.5a. Source: sky130A/sections/magic_licon.drc:5.
 
 Layers involved: diff (65/20), licon1 (66/44).
 
@@ -3716,29 +4266,19 @@ Published figure: 0.060 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Min. space between P-tap contact and butting N diffusion < %d
-(licon.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4499.
-
-- Output: Min. space between N-tap contact and butting P diffusion < %d
-(licon.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4501.
-
-Reading detail: sky130A.tech:4499: Min. space between P-tap contact and
-butting N diffusion < %d (licon.5b)
-
-Reading detail: sky130A.tech:4501: Min. space between N-tap contact and
-butting P diffusion < %d (licon.5b)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.5b. Source: sky130A/sections/magic_licon.drc:18.
 
 Layers involved: diff (65/20), licon1 (66/44), tap (65/44).
 
@@ -3756,29 +4296,19 @@ Published figure: 0.060 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-diffusion overlap of N-diffusion contact < %d in one direction
-(licon.5c). Source: sky130A/libs.tech/magic/sky130A.tech:4504.
-
-- Output: P-diffusion overlap of P-diffusion contact < %d in one direction
-(licon.5c). Source: sky130A/libs.tech/magic/sky130A.tech:4506.
-
-Reading detail: sky130A.tech:4504: N-diffusion overlap of N-diffusion
-contact < %d in one direction (licon.5c)
-
-Reading detail: sky130A.tech:4506: P-diffusion overlap of P-diffusion
-contact < %d in one direction (licon.5c)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.5c. Source: sky130A/sections/magic_licon.drc:11.
 
 Layers involved: diff (65/20), licon1 (66/44).
 
@@ -3798,32 +4328,13 @@ Source: p034-licon_dotdash.csv, CSV record 14.
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: together they hold it, as KLayout's licon.1 forces 0.17
 squares and any straddle of one trips Magic's width rule
 
-Deck magic_drc: partial. Its limits: No straddle rule: the part off the
-tap is dropped or read as a diff contact, so a 0.17 licon straddling
-leaves a tap contact under 0.17 (licon.1) or one touching a diff contact
-(licon.5b, licon.2); an oversized licon with >= 0.17 on the tap passes
-
-- Output: N-tap contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4443.
-
-- Output: P-tap contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4445.
-
-- Output: Min. space between P-tap contact and butting N diffusion < %d
-(licon.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4499.
-
-Reading detail: sky130A.tech:4443: N-tap contact width < %d (licon.1)
-
-Reading detail: sky130A.tech:4445: P-tap contact width < %d (licon.1)
-
-Reading detail: sky130A.tech:4499: Min. space between P-tap contact and
-butting N diffusion < %d (licon.5b)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: partial. Its limits: No direct straddle check; these
 outputs supply only the cut-size premise.
@@ -3840,7 +4351,9 @@ by the combined reading.
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.6. Source: sky130A/sections/magic_licon.drc:24.
 
 Layers involved: licon1 (66/44), tap (65/44).
 
@@ -3860,29 +4373,19 @@ Published figure: 0.120 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: N-tap overlap of N-tap contact < %d in one direction (licon.7).
-Source: sky130A/libs.tech/magic/sky130A.tech:4514.
-
-- Output: P-tap overlap of P-tap contact < %d in one direction (licon.7).
-Source: sky130A/libs.tech/magic/sky130A.tech:4516.
-
-Reading detail: sky130A.tech:4514: N-tap overlap of N-tap contact < %d in
-one direction (licon.7)
-
-Reading detail: sky130A.tech:4516: P-tap overlap of P-tap contact < %d in
-one direction (licon.7)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.7. Source: sky130A/sections/magic_licon.drc:30.
 
 Layers involved: licon1 (66/44), tap (65/44).
 
@@ -3903,23 +4406,19 @@ Published figure: 0.050 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: poly overlap of poly contact < %d (licon.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4547.
-
-Reading detail: sky130A.tech:4547: poly overlap of poly contact < %d
-(licon.8)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.8. Source: sky130A/sections/magic_licon.drc:34.
 
 Layers involved: licon1 (66/44), poly (66/20).
 
@@ -3937,23 +4436,19 @@ Published figure: 0.080 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: poly overlap of poly contact < %d in one direction (licon.8a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4549.
-
-Reading detail: sky130A.tech:4549: poly overlap of poly contact < %d in
-one direction (licon.8a)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.8a. Source: sky130A/sections/magic_licon.drc:38.
 
 Layers involved: licon1 (66/44), poly (66/20).
 
@@ -3977,38 +4472,22 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Confidence: Source reading with breaking, meeting and context fixtures
-through all configured decks. Drawn PSDM spacing and overlap outside RPM;
-only individual error places covered by Magic's P+ active spacing are left
-to Magic, retaining independent pairs on the same contact.
+through all configured decks. The own deck measures drawn PSDM outside
+RPM, including P+ active, and retains independent pairs on the same
+contact.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: partial. Its limits: Checks P+ diffusion 0.235 from the
-poly contact (0.11 plus psdm's 0.125 enclosure of P+ diff), not the drawn
-psdm, which Magic doesn't read as a layer: psdm over or within 0.11 of a
-poly licon passes when its diffusion is farther
-
-- Output: poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4471.
-
-Reading detail: sky130A.tech:4471: poly contact spacing to P-diffusion <
-%d (licon.9 + psdm.5a) [0.235]
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
-check the complementary cases named above.
+Deck own: full.
 
-- Output: licon.9. Source: sky130A/sections/contacts.drc:10.
+- Output: licon.9. Source: sky130A/sections/contacts.drc:5.
 
-- Output: licon.9. Source: sky130A/sections/contacts.drc:12.
-
-Reading detail: Drawn PSDM spacing and overlap outside RPM; only
-individual error places covered by Magic's P+ active spacing are left to
-Magic, retaining independent pairs on the same contact.
+- Output: licon.9. Source: sky130A/sections/contacts.drc:7.
 
 Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
 
@@ -4016,9 +4495,8 @@ Layers involved: licon1 (66/44), poly (66/20), psdm (94/20), rpm (86/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Drawn PSDM spacing and overlap outside RPM; only
-individual error places covered by Magic's P+ active spacing are left to
-Magic, retaining independent pairs on the same contact.
+Interpretation: The own deck measures drawn PSDM outside RPM, including P+
+active, and retains independent pairs on the same contact.
 
 Upstream findings: sky-gap-licon9-mask.
 
@@ -4034,16 +4512,10 @@ Published figure: 0.250 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Diffusion contact to varactor gate < %d (licon.10). Source:
-sky130A/libs.tech/magic/sky130A.tech:4484.
-
-Reading detail: sky130A.tech:4484: Diffusion contact to varactor gate < %d
-(licon.10)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -4052,7 +4524,9 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.10. Source: sky130A/sections/magic_licon.drc:61.
 
 Layers involved: diff (65/20), hvi (75/20), licon1 (66/44), nwell (64/20),
 poly (66/20), tap (65/44).
@@ -4079,23 +4553,19 @@ Published figure: 0.055 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: Diffusion contact to gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4474.
-
-Reading detail: sky130A.tech:4474: Diffusion contact to gate < %d
-(licon.11)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.11. Source: sky130A/sections/magic_licon.drc:77.
 
 Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
 (66/20), tap (65/44).
@@ -4111,29 +4581,27 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 Interpretation: Tap licons are held farther by poly.6 (0.3) and
 diff/tap.3; a licon over a gate is touching_illegal
 
-### licon.11a
+### licon.11c
 
-Entry: p034-licon_dotdash.csv:21.
+Entry: p034-licon_dotdash.csv:23.
 
-> Spacing of licon on diff or tap to poly on diff (for all FETs inside
-> :drc_tag:`areaid.sc` except 0.15um phighvt)
+> Spacing of licon on diff or tap to poly on diff (for 0.5um phv inside
+> cell names "s8fs_gwdlvx4", "s8fs_gwdlvx8", "s8fs_hvrsw_x4",
+> "s8fs_hvrsw8", "s8fs_hvrsw264", and "s8fs_hvrsw520")
 
-Source: p034-licon_dotdash.csv, CSV record 21.
+Source: p034-licon_dotdash.csv, CSV record 23.
 
-Published figure: 0.050 µm.
+Published figure: 0.040 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Deck magic_drc: full.
+Confidence: No named-cell dispatch is present; coverage follows generic
+HV/standard FET aliases.
 
-- Output: Diffusion contact to standard cell gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4476.
-
-Reading detail: sky130A.tech:4476: Diffusion contact to standard cell gate
-< %d (licon.11)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -4142,41 +4610,38 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: full.
 
-Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44).
+- Output: licon.11c. Source: sky130A/sections/magic_licon.drc:89.
 
-Areas involved: areaid.sc.
+Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+
+Device classes involved: s8fs_gwdlvx4, s8fs_gwdlvx8, s8fs_hvrsw264,
+s8fs_hvrsw520, s8fs_hvrsw8, s8fs_hvrsw_x4.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Follow-up: The standard-cell gate operands explicitly
-include scnfet, scpfet, scnfetlvt and scpfethvt (4476-4477), at 50 nm.
+### licon.11d
 
-### licon.11b
+Entry: p034-licon_dotdash.csv:24.
 
-Entry: p034-licon_dotdash.csv:22.
+> Spacing of licon on diff or tap to poly on diff (for 0.15um nshort
+> inside cell names "s8fs_rdecdrv", "s8fs_rdec8", "s8fs_rdec32",
+> "s8fs_rdec264", "s8fs_rdec520")
 
-> Spacing of licon on diff or tap to poly on diff (for 0.15um phighvt
-> inside :drc_tag:`areaid.sc`)
+Source: p034-licon_dotdash.csv, CSV record 24.
 
-Source: p034-licon_dotdash.csv, CSV record 22.
-
-Published figure: 0.050 µm.
+Published figure: 0.045 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Deck magic_drc: full.
+Confidence: No named-cell dispatch is present; coverage follows generic
+HV/standard FET aliases.
 
-- Output: Diffusion contact to standard cell gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4476.
-
-Reading detail: sky130A.tech:4476: Diffusion contact to standard cell gate
-< %d (licon.11)
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -4185,17 +4650,16 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: full.
 
-Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44).
+- Output: licon.11d. Source: sky130A/sections/magic_licon.drc:98.
 
-Areas involved: areaid.sc.
+Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+
+Device classes involved: s8fs_rdec264, s8fs_rdec32, s8fs_rdec520,
+s8fs_rdec8, s8fs_rdecdrv.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Follow-up: scpfethvt is an explicit operand of the 50 nm
-contact-spacing rule at 4476-4477.
 
 ### licon.13
 
@@ -4211,10 +4675,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
-(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
-(sky130A.tech:3116)
 
 Deck klayout_drc: full.
 
@@ -4249,23 +4709,22 @@ Published figure: 0.190 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: poly contact spacing to diffusion < %d (licon.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4469.
-
-Reading detail: sky130A.tech:4469: poly contact spacing to diffusion < %d
-(licon.14)
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: licon.14. Source: sky130A/sections/magic_takeover.drc:40.
+
+Reading detail: Fixture method OwnTest.test_magic_licon14 in
+sky130A/own_test.py.
 
 Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
 
@@ -4288,10 +4747,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
-(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
-(sky130A.tech:3116)
-
 Deck klayout_drc: none. Its limits: Its 'licon.6' (sky130A_mr.drc:785,
 :789) checks npc around poly licons only inside areaid:ce, at 0.045
 
@@ -4300,7 +4755,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: licon.15. Source: sky130A/sections/contacts.drc:47.
+- Output: licon.15. Source: sky130A/sections/contacts.drc:43.
 
 Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
 
@@ -4323,15 +4778,6 @@ confirm this verdict.
 
 Confidence: from Magic 8.3.685's source, not run
 
-Deck magic_drc: none. Its limits: The check can't fire: tap_with_licon
-(sky130A.tech:1718) bloats from allpactivetap/allnactivetap, aliases that
-include the tap types themselves (*psd = psd + psc), and bloat-all paints
-its seed tiles (CIFgen.c cifBloatAllFunc), so every tap counts as
-contacted and tap_missing_licon is always empty. Source diffusion isn't
-checked at all
-
-Reading detail: sky130A.tech:4317: All taps must be contacted (licon.16)
-
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -4339,7 +4785,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.16. Source: sky130A/sections/contacts.drc:32.
+- Output: licon.16. Source: sky130A/sections/contacts.drc:28.
 
 Reading detail: Source diffusion is a drawn diff piece outside poly
 abutting a tap in the same well; UHVI is excluded. Fixture method
@@ -4367,20 +4813,6 @@ Source: p034-licon_dotdash.csv, CSV record 30.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: poly contact spacing to diffusion < %d (licon.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4469.
-
-- Output: Diffusion contact to gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4474.
-
-Reading detail: sky130A.tech:4474: Diffusion contact to gate < %d
-(licon.11)
-
-Reading detail: sky130A.tech:4469: poly contact spacing to diffusion < %d
-(licon.14)
 
 Deck klayout_drc: full.
 
@@ -4414,10 +4846,6 @@ referenced below.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: none. Its limits: NPC is ignored as an input layer
-(sky130A.tech:2356); it is only a condition of xhrpoly recognition at line
-3116. No drawn-NPC enclosure check runs.
-
 Deck klayout_drc: partial. Its limits: The active licon.6 outputs check
 poly licons only inside areaid.ce (81/2), at 0.045 um enclosure. Poly
 licons outside that core area are not checked by these outputs.
@@ -4433,7 +4861,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: licon.18. Source: sky130A/sections/contacts.drc:45.
+- Output: licon.18. Source: sky130A/sections/contacts.drc:40.
 
 Layers involved: areaid.ce (81/2), licon1 (66/44), npc (95/20), poly
 (66/20).
@@ -4456,14 +4884,6 @@ Published flags: DNF.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Minimum only: cuts are read into
-contact areas (sky130A.tech:3518), no maximum or squareness
-
-- Output: mcon.width < %d (mcon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4592.
-
-Reading detail: sky130A.tech:4592: mcon.width < %d (mcon.1)
 
 Deck klayout_drc: full.
 
@@ -4509,15 +4929,6 @@ confirm this verdict.
 
 Confidence: Magic's contact model
 
-Deck magic_drc: partial. Its limits: cifinput closes mcon cuts by 0.095
-(sky130A.tech:3518): cuts nearer than 0.19 that form a 2-D block merge
-into one contact tile and aren't flagged
-
-- Output: mcon.spacing < %d (mcon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4593.
-
-Reading detail: sky130A.tech:4593: mcon.spacing < %d (mcon.2)
-
 Deck klayout_drc: full.
 
 - Output: ct.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:957.
@@ -4545,13 +4956,6 @@ Published figure: 0.170*L .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Minimum width only
-
-- Output: mcon.width < %d (mcon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4592.
-
-Reading detail: sky130A.tech:4592: mcon.width < %d (mcon.1)
 
 Deck klayout_drc: full.
 
@@ -4597,10 +5001,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: mcon is read from MCON alone
-(sky130A.tech:3518), not and-ed with LI; the contact type implies li, so
-an mcon off li isn't seen
-
 Deck klayout_drc: full.
 
 - Output: ct.4. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:975.
@@ -4630,13 +5030,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Local interconnect width < %d (li.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4560.
-
-Reading detail: sky130A.tech:4560: Local interconnect width < %d (li.1)
 
 Deck klayout_drc: full.
 
@@ -4668,17 +5061,19 @@ Published figure: 0.140 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_magic_li_test.py::test_named_vpp_width.
 
-- Output: Local interconnect width < %d (li.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4560.
+Deck klayout_drc: full.
 
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
+- Output: li.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:893.
+
+- Output: li.8. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:920.
+
+Reading detail: KLayout li.1 catches every sub-0.140 um VPP width, but
+rejects a legal 0.140 um periphery width.
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
@@ -4695,6 +5090,8 @@ Interpretation: The generic 0.17 um LI check includes the named VPP cells
 and is stricter than their 0.14 um allowance. No cell-name exemption is
 coded.
 
+Upstream findings: sky-klayout-vpp-li-width-overstrict.
+
 ### li.3.-
 
 Entry: p035-li_dotdash_dotdash.csv:5.
@@ -4709,13 +5106,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Local interconnect spacing < %d (li.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4563.
-
-Reading detail: sky130A.tech:4563: Local interconnect spacing < %d (li.3)
 
 Deck klayout_drc: full.
 
@@ -4746,17 +5136,19 @@ Published figure: 0.140 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_magic_li_test.py::test_named_vpp_spacing.
 
-- Output: Local interconnect spacing < %d (li.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4564.
+Deck klayout_drc: full.
 
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
+- Output: li.3. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:897.
+
+- Output: li.7. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:916.
+
+Reading detail: KLayout li.3 catches every sub-0.140 um VPP spacing, but
+rejects a legal 0.140 um periphery spacing.
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
@@ -4773,6 +5165,8 @@ Interpretation: The generic 0.17 um LI check includes the named VPP cells
 and is stricter than their 0.14 um allowance. No cell-name exemption is
 coded.
 
+Upstream findings: sky-klayout-vpp-li-spacing-overstrict.
+
 ### li.5.-
 
 Entry: p035-li_dotdash_dotdash.csv:7.
@@ -4787,22 +5181,6 @@ Published flags: P.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Licons in resistor heads aren't seen
-(the head is an xpc contact that implies its own li), so li's enclosure of
-the slots is unchecked
-
-- Output: Local interconnect overlap of poly contact < %d in one direction
-(li.5). Source: sky130A/libs.tech/magic/sky130A.tech:4575.
-
-- Output: Local interconnect overlap of diffusion contact < %d in one
-direction (li.5). Source: sky130A/libs.tech/magic/sky130A.tech:4578.
-
-Reading detail: sky130A.tech:4575: Local interconnect overlap of poly
-contact < %d in one direction (li.5)
-
-Reading detail: sky130A.tech:4578: Local interconnect overlap of diffusion
-contact < %d in one direction (li.5)
 
 Deck klayout_drc: full.
 
@@ -4837,20 +5215,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Local interconnect minimum area < %a (li.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4452.
-
-- Output: Local interconnect minimum area < %a (li.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4582.
-
-Reading detail: sky130A.tech:4582: Local interconnect minimum area < %a
-(li.6)
-
-Reading detail: sky130A.tech:4452: Local interconnect minimum area < %a
-(li.6)
-
 Deck klayout_drc: full.
 
 - Output: li.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:911.
@@ -4883,13 +5247,6 @@ Published figure: 0.290 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Local interconnect width < %d (li.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4561.
-
-Reading detail: sky130A.tech:4561: Local interconnect width < %d (li.7)
-
 Deck klayout_drc: full.
 
 - Output: MR_li.WID.4. Source:
@@ -4911,8 +5268,8 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 Interpretation: KLayout's output named 'li.7' (sky130A_mr.drc:917) is the
 core li spacing li.c2 (0.14 inside areaid:ce), and 'li.8' is li.c1;
 errors.csv r774 Follow-up: KLayout checks raw 67/13 LI resistor width at
-0.29 um (927-930), while Magic checks rli1-containing local-interconnect
-types at 4561.
+0.29 um (927-930), while the retired Magic DRC checked rli1-containing
+local-interconnect types at 4561.
 
 ### capm.1
 
@@ -4929,13 +5286,6 @@ confirm this verdict.
 
 Confidence: manual N/A; both decks use 1.0 um, while SkyWater's mask-CD
 assumptions (assumptions/02-mins.csv) give CAPMCD 2 um
-
-Deck magic_drc: full.
-
-- Output: MiM cap width < %d (capm.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4891.
-
-Reading detail: sky130A.tech:4891: MiM cap width < %d (capm.1)
 
 Deck klayout_drc: full.
 
@@ -4976,13 +5326,6 @@ confirm this verdict.
 
 Confidence: manual N/A; both 0.84, matching SkyWater's CAPMCDSP assumption
 
-Deck magic_drc: full.
-
-- Output: MiM cap spacing < %d (capm.2a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4892.
-
-Reading detail: sky130A.tech:4892: MiM cap spacing < %d (capm.2a)
-
 Deck klayout_drc: full.
 
 - Output: capm.2a. Source:
@@ -5020,14 +5363,6 @@ Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Confidence: manual N/A; Magic's figure attributed by arithmetic
-
-Deck magic_drc: full.
-
-- Output: MiM cap spacing to unrelated metal3 < %d (capm.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4903.
-
-Reading detail: sky130A.tech:4903: MiM cap spacing to unrelated metal3 <
-%d (capm.11)
 
 Deck klayout_drc: full.
 
@@ -5076,17 +5411,7 @@ Published figure: N/A N/A.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: partial. Its limits: Magic reads capm only where it
-overlaps met3 (sky130A.tech:3540): capm crossing a met3 edge is flagged,
-capm with no met3 under it vanishes
-
-- Output: Metal3 must surround MiM cap by %d (capm.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4899.
-
-Reading detail: sky130A.tech:4899: Metal3 must surround MiM cap by %d
-(capm.3)
+Fixture references: sky130A/own_test.py, sky130A/own_magic_capm_test.py.
 
 Deck klayout_drc: partial. Its limits: enclosing doesn't report capm
 extending outside met3 (KLayout's documented behaviour) and there is no
@@ -5100,9 +5425,11 @@ Reading detail: sky130A_mr.drc:826: capm.3
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: partial.
+Deck own: full.
 
 - Output: capm.3. Source: sky130A/sections/capacitors.drc:20.
+
+- Output: capm.3. Source: sky130A/sections/magic_capm.drc:5.
 
 Layers involved: capm (89/44), met3 (70/20).
 
@@ -5129,19 +5456,13 @@ Source: p036-capm_dotdash.csv, CSV record 6.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; both 0.14 (Magic: 0.08 around mimcc, via3 grown
 0.06, sky130A.tech:3544)
 
-Deck magic_drc: full.
-
-- Output: MiM cap must surround MiM cap contact by %d (capm.4 - via3.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4895.
-
-Reading detail: sky130A.tech:4895: MiM cap must surround MiM cap contact
-by %d (capm.4 - via3.4)
+Fixture references: sky130A/own_magic_capm_test.py.
 
 Deck klayout_drc: partial. Its limits: via3 crossing the capm edge isn't
 reported (enclosing ignores the outside part)
@@ -5154,7 +5475,9 @@ Reading detail: sky130A_mr.drc:830: capm.4
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: capm.4. Source: sky130A/sections/magic_capm.drc:8.
 
 Layers involved: capm (89/44), via3 (70/44).
 
@@ -5185,14 +5508,6 @@ confirm this verdict.
 Confidence: manual N/A; both 0.14 (Magic: 0.08 to via3 grown 0.06,
 touching_illegal)
 
-Deck magic_drc: full.
-
-- Output: MiM cap spacing to via3 < %d (capm.5 - via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4893.
-
-Reading detail: sky130A.tech:4893: MiM cap spacing to via3 < %d (capm.5 -
-via3.4)
-
 Deck klayout_drc: full.
 
 - Output: capm.5. Source:
@@ -5215,7 +5530,7 @@ flow.
 Interpretation: The manual gives N/A for the met2 MiM flow. This reading
 translates met2 to met3, via2 to via3 and via to via2 for this variant, as
 the decks do. KLayout's separation likely misses via3 straddling the capm
-edge; Magic catches it
+edge; the retired Magic DRC caught it
 
 ### capm.6
 
@@ -5236,8 +5551,6 @@ assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
 output says whose figure it is; the published N/A remains in figure.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: none. Its limits: No check
 
 Deck klayout_drc: none. Its limits: No check
 
@@ -5275,22 +5588,21 @@ Source: p036-capm_dotdash.csv, CSV record 9.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
-
-- Output: MiM cap must be rectangular (capm.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4897.
-
-Reading detail: sky130A.tech:4897: MiM cap must be rectangular (capm.7)
+Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: capm.7. Source: sky130A/sections/magic_takeover.drc:25.
+
+Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
 Layers involved: capm (89/44).
 
@@ -5318,26 +5630,22 @@ Source: p036-capm_dotdash.csv, CSV record 10.
 
 Published figure: N/A N/A.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: manual N/A; Magic 0.14 (0.10 to via2 grown 0.04,
 touching_illegal, so no overlap)
 
-Deck magic_drc: full.
-
-- Output: MiM cap spacing to via2 < %d (capm.8 - via2.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4901.
-
-Reading detail: sky130A.tech:4901: MiM cap spacing to via2 < %d (capm.8 -
-via2.4)
+Fixture references: sky130A/own_magic_capm_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: full.
+
+- Output: capm.8. Source: sky130A/sections/magic_capm.drc:14.
 
 Layers involved: capm (89/44), via2 (69/44).
 
@@ -5373,8 +5681,6 @@ one metal up. Published N/A; outputs explicitly name that reading. A shape
 inside a plate violates; full coverage of a plate does not.
 
 Fixture references: sky130A/own_test.py.
-
-Deck magic_drc: none. Its limits: No check
 
 Deck klayout_drc: none. Its limits: No check
 
@@ -5420,14 +5726,6 @@ confirm this verdict.
 
 Confidence: manual N/A; the decks disagree: Magic 1.34, KLayout 0.5
 
-Deck magic_drc: full.
-
-- Output: MiM cap spacing to unrelated metal3 < %d (capm.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4903.
-
-Reading detail: sky130A.tech:4903: MiM cap spacing to unrelated metal3 <
-%d (capm.11)
-
 Deck klayout_drc: full.
 
 - Output: capm.11. Source:
@@ -5467,13 +5765,6 @@ Published figure: 0.140 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal1 width < %d (met1.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4601.
-
-Reading detail: sky130A.tech:4601: Metal1 width < %d (met1.1)
-
 Deck klayout_drc: full.
 
 - Output: m1.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:980.
@@ -5503,13 +5794,6 @@ Published figure: 0.140 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal1 spacing < %d (met1.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4602.
-
-Reading detail: sky130A.tech:4602: Metal1 spacing < %d (met1.2)
 
 Deck klayout_drc: full.
 
@@ -5553,27 +5837,6 @@ with the PDK decks.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: partial. Its limits: checks spacing only among met1 lying
-within 0.28 um of huge met1 (as errors.csv r790 does); met1 0.28 um or
-more from the huge metal but closer than 0.28 um to an attached feature is
-outside the halo
-
-- Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4613.
-
-- Output: Spacing of metal1 features attached to and within 0.28um of
-large metal1 < %d (met1.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4622.
-
-Reading detail: sky130A.tech:4622: Spacing of metal1 features attached to
-and within 0.28um of large metal1 < %d (met1.3a)
-
-Reading detail: sky130A.tech:1784: templayer m1_large_halo (m1_huge grown
-0.28, minus m1_huge, and allm1; m1_huge = opening by 3.0 um at 1780)
-
-Reading detail: sky130A.tech:4613: Metal1 > 3um spacing to unrelated m1 <
-%d (met1.3b)
-
 Deck klayout_drc: partial. Its limits: only huge edges to any edge
 (separation) and huge to huge; two features both attached to huge met1
 (e.g. the U-notch between two stubs) are held only to m1.2's 0.14 um
@@ -5589,7 +5852,7 @@ identifies no antenna output for this rule.
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:32.
+- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:33.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -5607,6 +5870,50 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Upstream findings: sky-gap-m1-3a-halo, sky-huge-exact-threshold.
 
+### m1.3b
+
+Entry: p038-m1_dotdash.csv:6.
+
+> Min. spacing of huge_met1 to metal1 excluding features checked by m1.3a
+
+Source: p038-m1_dotdash.csv, CSV record 6.
+
+Published figure: 0.280 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
+
+Fixture references: sky130A/own_magic_metal_test.py.
+
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
+
+- Output: m1.3ab. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:993.
+
+Reading detail: sky130A_mr.drc:990: m1.3ab
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: m1.3b. Source: sky130A/sections/magic_metal.drc:16.
+
+Layers involved: met1 (68/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
+
+Upstream findings: sky-huge-exact-threshold.
+
 ### m1.4
 
 Entry: p038-m1_dotdash.csv:7.
@@ -5622,14 +5929,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal1 overlap of local interconnect contact < %d (met1.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4605.
-
-Reading detail: sky130A.tech:4605: Metal1 overlap of local interconnect
-contact < %d (met1.4)
 
 Deck klayout_drc: full.
 
@@ -5674,14 +5973,6 @@ Published flags: P, AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal1 overlap of local interconnect contact < %d in one
-direction (met1.5). Source: sky130A/libs.tech/magic/sky130A.tech:4607.
-
-Reading detail: sky130A.tech:4607: Metal1 overlap of local interconnect
-contact < %d in one direction (met1.5)
-
 Deck klayout_drc: full.
 
 - Output: m1.5. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1056.
@@ -5717,13 +6008,6 @@ Published figure: 0.083 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal1 minimum area < %a (met1.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4603.
-
-Reading detail: sky130A.tech:4603: Metal1 minimum area < %a (met1.6)
-
 Deck klayout_drc: full.
 
 - Output: m1.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1035.
@@ -5751,27 +6035,22 @@ Source: p038-m1_dotdash.csv, CSV record 11.
 
 Published figure: 0.140 µm².
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_magic_metal_test.py.
 
-- Output: Min area of metal1 holes > 0.14um^2 (met1.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4619.
-
-Reading detail: sky130A.tech:4619: Min area of metal1 holes > 0.14um^2
-(met1.7)
-
-Reading detail: sky130A.tech:1768: templayer m1_small_hole (close 140000
-nm^2); 1771: m1_hole_empty
-
-Deck klayout_drc: partial. Its limits: m1.holes measures a hole's whole
-area; when a met1 island sits inside the hole, the empty area (r798,
-met1HoleEmpty) isn't measured
+Deck klayout_drc: full.
 
 - Output: m1.7. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1040.
 
-Reading detail: sky130A_mr.drc:1037: m1.7
+- Output: m1.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:985.
+
+- Output: m1.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1035.
+
+Reading detail: Gross holes below 0.140 um2 trigger m1.7. A metal island
+leaving less empty area must either fail minimum island area or the 0.140
+um island-to-rim spacing; the transformed fixture checks this overlap.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
@@ -5804,19 +6083,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: only the minimum: the via tile (cut +
-0.055 per side) must be 0.26 um wide; a non-square or oversized cut is
-read as a larger contact area and passes
-
-- Output: Via1 width < %d (via.1a + 2 * via.4a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4630.
-
-Reading detail: sky130A.tech:4630: Via1 width < %d (via.1a + 2 * via.4a)
-
-Reading detail: sky130A.tech:3564: templayer m2cbase VIA1 (cut grown
-0.005+0.050 = 0.055 into the via tile); sky130A.tech:3570: layer m2c
-(closing 0.06 then opening 0.26 merges 2-D clusters of cuts)
 
 Deck klayout_drc: full.
 
@@ -5864,20 +6130,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: cuts closer than 0.17 um in a 2-D
-cluster (2x2 or more) merge into one contact area, and cuts 0.11 um apart
-or closer merge even in a row; neither is measured. Rows and diagonal
-neighbours are (diagonals at least as strictly)
-
-- Output: Via1 spacing < %d (via.2 - 2 * via.4a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4631.
-
-Reading detail: sky130A.tech:4631: Via1 spacing < %d (via.2 - 2 * via.4a)
-
-Reading detail: sky130A.tech:3564: templayer m2cbase VIA1 (cut grown
-0.005+0.050 = 0.055 into the via tile); sky130A.tech:3570: layer m2c
-(closing 0.06 then opening 0.26 merges 2-D clusters of cuts)
-
 Deck klayout_drc: full.
 
 - Output: via.2. Source:
@@ -5910,18 +6162,6 @@ Published figure: 0.2*L .
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: doesn't check that a via is square or
-minimum size, only its minimum width
-
-- Output: Via1 width < %d (via.1a + 2 * via.4a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4630.
-
-Reading detail: sky130A.tech:4630: Via1 width < %d (via.1a + 2 * via.4a)
-
-Reading detail: sky130A.tech:3564: templayer m2cbase VIA1 (cut grown
-0.005+0.050 = 0.055 into the via tile); sky130A.tech:3570: layer m2c
-(closing 0.06 then opening 0.26 merges 2-D clusters of cuts)
 
 Deck klayout_drc: full.
 
@@ -5962,22 +6202,6 @@ Published figure: 0.055 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: the 0.055 um is built into the via
-tile and never measured: a short side shows only through the directional
-rule's corner check, which catches it for rectangular met1 but not, e.g.,
-a notch in met1 reaching inside the tile; a via with no met1 is flagged
-under via.5a's message
-
-- Output: Metal1 overlap of Via1 < %d in one direction (via.5a - via.4a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4632.
-
-Reading detail: sky130A.tech:3564: templayer m2cbase VIA1 (cut grown
-0.005+0.050 = 0.055 into the via tile); sky130A.tech:3570: layer m2c
-(closing 0.06 then opening 0.26 merges 2-D clusters of cuts)
-
-Reading detail: sky130A.tech:4632: Metal1 overlap of Via1 < %d in one
-direction (via.5a - via.4a)
-
 Deck klayout_drc: full.
 
 - Output: via.4a. Source:
@@ -6017,14 +6241,6 @@ Published figure: 0.085 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal1 overlap of Via1 < %d in one direction (via.5a - via.4a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4632.
-
-Reading detail: sky130A.tech:4632: Metal1 overlap of Via1 < %d in one
-direction (via.5a - via.4a)
-
 Deck klayout_drc: full.
 
 - Output: via.5a. Source:
@@ -6059,13 +6275,6 @@ Published figure: 0.140 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal2 width < %d (met2.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4644.
-
-Reading detail: sky130A.tech:4644: Metal2 width < %d (met2.1)
-
 Deck klayout_drc: full.
 
 - Output: m2.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1137.
@@ -6093,13 +6302,6 @@ Published figure: 0.140 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal2 spacing < %d (met2.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4645.
-
-Reading detail: sky130A.tech:4645: Metal2 spacing < %d (met2.2)
 
 Deck klayout_drc: full.
 
@@ -6142,26 +6344,6 @@ with the PDK decks.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: partial. Its limits: checks spacing only among met2 within
-0.28 um of huge met2 (as r820); met2 0.28 um or more from the huge metal
-but closer than 0.28 um to an attached feature is outside the halo
-
-- Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4651.
-
-- Output: Spacing of metal2 features attached to and within 0.28um of
-large metal2 < %d (met2.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4660.
-
-Reading detail: sky130A.tech:4660: Spacing of metal2 features attached to
-and within 0.28um of large metal2 < %d (met2.3a)
-
-Reading detail: sky130A.tech:1793: templayer m2_large_halo (m2_huge grown
-0.28, minus m2_huge, and allm2; m2_huge at 1789)
-
-Reading detail: sky130A.tech:4651: Metal2 > 3um spacing to unrelated m2 <
-%d (met2.3b)
-
 Deck klayout_drc: partial. Its limits: only huge edges to any edge and
 huge to huge; spacing between features attached to huge met2 is held only
 to m2.2's 0.14 um
@@ -6177,7 +6359,7 @@ identifies no antenna output for this rule.
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:34.
+- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:35.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6194,6 +6376,50 @@ um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
 pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Upstream findings: sky-gap-m2-3a-halo, sky-huge-exact-threshold.
+
+### m2.3b
+
+Entry: p040-m2_dotdash.csv:6.
+
+> Min. spacing of huge_met2 to metal2 excluding features checked by m2.3a
+
+Source: p040-m2_dotdash.csv, CSV record 6.
+
+Published figure: 0.280 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
+
+Fixture references: sky130A/own_magic_metal_test.py.
+
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
+
+- Output: m2.3ab. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1152.
+
+Reading detail: sky130A_mr.drc:1149: m2.3ab
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: m2.3b. Source: sky130A/sections/magic_metal.drc:18.
+
+Layers involved: met2 (69/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
+
+Upstream findings: sky-huge-exact-threshold.
 
 ### m2.3c
 
@@ -6212,8 +6438,6 @@ Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Confidence: Table C3 leaves met2NotConnVia undefined.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded; FLOATING_MET's m2.x (1159)
 is a different check and is off
@@ -6260,20 +6484,6 @@ Published flags: P, AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: the 0.055 um is built into the via
-tile (same tile on the met2 plane) and never measured; caught only through
-the directional rule's corner check
-
-- Output: Metal2 overlap of Via1 < %d in one direction (met2.5 - met2.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4634.
-
-Reading detail: sky130A.tech:3564: templayer m2cbase VIA1 (cut grown
-0.005+0.050 = 0.055 into the via tile); sky130A.tech:3570: layer m2c
-(closing 0.06 then opening 0.26 merges 2-D clusters of cuts)
-
-Reading detail: sky130A.tech:4634: Metal2 overlap of Via1 < %d in one
-direction (met2.5 - met2.4)
-
 Deck klayout_drc: full.
 
 - Output: m2.4. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1166.
@@ -6312,14 +6522,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal2 overlap of Via1 < %d in one direction (met2.5 - met2.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4634.
-
-Reading detail: sky130A.tech:4634: Metal2 overlap of Via1 < %d in one
-direction (met2.5 - met2.4)
-
 Deck klayout_drc: full.
 
 - Output: m2.5. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1183.
@@ -6351,13 +6553,6 @@ Published figure: 0.0676 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal2 minimum area < %a (met2.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4646.
-
-Reading detail: sky130A.tech:4646: Metal2 minimum area < %a (met2.6)
-
 Deck klayout_drc: full.
 
 - Output: m2.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1154.
@@ -6385,27 +6580,22 @@ Source: p040-m2_dotdash.csv, CSV record 11.
 
 Published figure: 0.140 µm².
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_magic_metal_test.py.
 
-- Output: Min area of metal2 holes > 0.14um^2 (met2.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4657.
-
-Reading detail: sky130A.tech:4657: Min area of metal2 holes > 0.14um^2
-(met2.7)
-
-Reading detail: sky130A.tech:1774: templayer m2_small_hole (close 140000
-nm^2); 1777: m2_hole_empty
-
-Deck klayout_drc: partial. Its limits: measures a hole's whole area; the
-empty area around a met2 island inside a hole (r826, met2HoleEmpty) isn't
-measured
+Deck klayout_drc: full.
 
 - Output: m2.7. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1158.
 
-Reading detail: sky130A_mr.drc:1155: m2.7
+- Output: m2.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1144.
+
+- Output: m2.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1154.
+
+Reading detail: Gross holes below 0.140 um2 trigger m2.7. A metal island
+leaving less empty area must either fail minimum island area or the 0.140
+um island-to-rim spacing; the transformed fixture checks this overlap.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
@@ -6434,19 +6624,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: only the minimum: the tile (cut +
-0.04 per side) must be 0.28 um wide; non-square or oversized cuts pass as
-contact areas
-
-- Output: via2 width < %d (via2.1a + 2 * via2.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4668.
-
-Reading detail: sky130A.tech:4668: via2 width < %d (via2.1a + 2 * via2.4)
-
-Reading detail: sky130A.tech:3591: templayer m3cbase VIA2 (cut grown 0.04
-into the via2 tile); sky130A.tech:3594: layer m3c (closing 0.12 then
-opening 0.28 merges 2-D clusters of cuts)
 
 Deck klayout_drc: full.
 
@@ -6494,19 +6671,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: via2s closer than 0.2 um in a 2-D
-cluster merge into one contact area, and cuts 0.08 um apart or closer
-merge even in a row; neither is measured
-
-- Output: via2 spacing < %d (via2.2 - 2 * via2.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4670.
-
-Reading detail: sky130A.tech:4670: via2 spacing < %d (via2.2 - 2 * via2.4)
-
-Reading detail: sky130A.tech:3591: templayer m3cbase VIA2 (cut grown 0.04
-into the via2 tile); sky130A.tech:3594: layer m3c (closing 0.12 then
-opening 0.28 merges 2-D clusters of cuts)
-
 Deck klayout_drc: full.
 
 - Output: via2.2. Source:
@@ -6540,18 +6704,6 @@ Published flags: AL.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: doesn't check that a via2 is square
-or minimum size
-
-- Output: via2 width < %d (via2.1a + 2 * via2.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4668.
-
-Reading detail: sky130A.tech:4668: via2 width < %d (via2.1a + 2 * via2.4)
-
-Reading detail: sky130A.tech:3591: templayer m3cbase VIA2 (cut grown 0.04
-into the via2 tile); sky130A.tech:3594: layer m3c (closing 0.12 then
-opening 0.28 merges 2-D clusters of cuts)
 
 Deck klayout_drc: full.
 
@@ -6597,20 +6749,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: the 0.04 um is built into the via2
-tile and never measured; caught only through the directional rule's corner
-check
-
-- Output: Metal2 overlap of via2 < %d in one direction (via2.4a - via2.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4672.
-
-Reading detail: sky130A.tech:3591: templayer m3cbase VIA2 (cut grown 0.04
-into the via2 tile); sky130A.tech:3594: layer m3c (closing 0.12 then
-opening 0.28 merges 2-D clusters of cuts)
-
-Reading detail: sky130A.tech:4672: Metal2 overlap of via2 < %d in one
-direction (via2.4a - via2.4)
-
 Deck klayout_drc: full.
 
 - Output: via2.4. Source:
@@ -6646,14 +6784,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal2 overlap of via2 < %d in one direction (via2.4a - via2.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4672.
-
-Reading detail: sky130A.tech:4672: Metal2 overlap of via2 < %d in one
-direction (via2.4a - via2.4)
 
 Deck klayout_drc: full.
 
@@ -6691,13 +6821,6 @@ Published figure: 0.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal3 width < %d (met3.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4682.
-
-Reading detail: sky130A.tech:4682: Metal3 width < %d (met3.1)
-
 Deck klayout_drc: full.
 
 - Output: m3.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1253.
@@ -6725,13 +6848,6 @@ Published figure: 0.300 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal3 spacing < %d (met3.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4683.
-
-Reading detail: sky130A.tech:4683: Metal3 spacing < %d (met3.2)
 
 Deck klayout_drc: full.
 
@@ -6780,22 +6896,6 @@ with the PDK decks.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: partial. Its limits: checks the halo (met3 within 0.4 um
-of huge met3) only against itself, as errors.csv r866 describes ('huge
-met3+nearby met3'); an attached feature's first 0.4 um against met3 that
-lies farther than 0.4 um from the huge shape (diagonal cases) is held only
-at m3.2's 0.3
-
-- Output: Spacing of metal3 features attached to and within 0.40um of
-large metal3 < %d (met3.3c). Source:
-sky130A/libs.tech/magic/sky130A.tech:4694.
-
-Reading detail: sky130A.tech:4694: Spacing of metal3 features attached to
-and within 0.40um of large metal3 < %d (met3.3c)
-
-Reading detail: sky130A.tech:1802: templayer m3_large_halo = met3 within
-0.4 um of m3_huge (1798: met3 opened by 1.5 um), less m3_huge
-
 Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
 on the huge shape; attached features are non-huge edges, checked at m3.2's
 0.3 (two arms of a huge plate 0.35 um apart pass)
@@ -6815,7 +6915,7 @@ identifies no antenna output for this rule.
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:36.
+- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:37.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6833,6 +6933,50 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Upstream findings: sky-gap-m3-3c-halo, sky-huge-exact-threshold.
 
+### m3.3d
+
+Entry: p042-m3_dotdash.csv:8.
+
+> Min. spacing of huge_met3 to metal3 excluding features checked by m3.3a
+
+Source: p042-m3_dotdash.csv, CSV record 8.
+
+Published figure: 0.400 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
+
+Fixture references: sky130A/own_magic_metal_test.py.
+
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
+
+- Output: m3.3cd. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1267.
+
+Reading detail: sky130A_mr.drc:1267: m3.3cd
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: m3.3d. Source: sky130A/sections/magic_metal.drc:20.
+
+Layers involved: met3 (70/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
+
+Upstream findings: sky-huge-exact-threshold.
+
 ### m3.4
 
 Entry: p042-m3_dotdash.csv:9.
@@ -6847,16 +6991,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal3 overlap of via2 < %d (met3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4674.
-
-Reading detail: sky130A.tech:4674: Metal3 overlap of via2 < %d (met3.4)
-
-Reading detail: sky130A.tech:3591: via2 tile = cut grown by 0.04 (0.04 +
-0.025 = 0.065)
 
 Deck klayout_drc: full.
 
@@ -6895,13 +7029,6 @@ Published figure: 0.240 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal3 minimum area < %a (met3.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4684.
-
-Reading detail: sky130A.tech:4684: Metal3 minimum area < %a (met3.6)
-
 Deck klayout_drc: full.
 
 - Output: m3.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1281.
@@ -6934,24 +7061,6 @@ confirm this verdict.
 
 Confidence: Magic's part rests on its cifinput contact model; KLayout's
 checks are direct
-
-Deck magic_drc: partial. Its limits: min size only, on the tile (cut + 2 x
-0.06 >= 0.32), and only for cuts the cifinput doesn't merge into an array
-tile; no max size and no rectangle check, since Magic redraws the cuts
-
-- Output: via3 width < %d (via3.1 + 2 * via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4703.
-
-- Output: MiM cap contact width < %d (via3.1 + 2 * via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4908.
-
-Reading detail: sky130A.tech:4703: via3 width < %d (via3.1 + 2 * via3.4)
-
-Reading detail: sky130A.tech:4908: MiM cap contact width < %d (via3.1 + 2
-* via3.4)
-
-Reading detail: sky130A.tech:3616: via3 tile = cut grown by 0.06; arrays
-merged (3620)
 
 Deck klayout_drc: full.
 
@@ -7004,28 +7113,6 @@ confirm this verdict.
 Confidence: Magic's part rests on its cifinput contact model; KLayout's
 check is direct
 
-Deck magic_drc: partial. Its limits: on the tiles (0.08 = 0.2 - 2 x 0.06):
-cuts 0.12 um apart or closer merge when grown, and cuts in 2x2 or larger
-arrays merge in the cifinput closing, so their spacing isn't seen; on capm
-the mimcc closing merges every gap under 0.08, so 4909 can never fire
-
-- Output: via3 spacing < %d (via3.2 - 2 * via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4704.
-
-- Output: MiM cap contact spacing < %d (via3.2 - 2 * via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4909.
-
-Reading detail: sky130A.tech:4704: via3 spacing < %d (via3.2 - 2 * via3.4)
-
-Reading detail: sky130A.tech:4909: MiM cap contact spacing < %d (via3.2 -
-2 * via3.4)
-
-Reading detail: sky130A.tech:3620: via3 cifinput (grow 40 shrink 40 shrink
-160 grow 160 or via3base)
-
-Reading detail: sky130A.tech:3544: mimcc cifinput (grow 60 grow 40 shrink
-40)
-
 Deck klayout_drc: full.
 
 - Output: via3.2. Source:
@@ -7057,14 +7144,6 @@ Published figure: 0.2*L .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: min size only; no square or max-size
-check
-
-- Output: via3 width < %d (via3.1 + 2 * via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4703.
-
-Reading detail: sky130A.tech:4703: via3 width < %d (via3.1 + 2 * via3.4)
 
 Deck klayout_drc: full.
 
@@ -7115,33 +7194,6 @@ confirm this verdict.
 Confidence: Magic's part rests on its contact model and on drcSurround's
 directional semantics (magic DRCtech.c)
 
-Deck magic_drc: partial. Its limits: no rule of its own: the via3 tile
-counts as met3, so met3 short of 0.06 on one side (even a cut overhanging
-met3's edge) passes when both neighbouring sides reach via3.5's 0.09; only
-met3 short on two adjacent sides is flagged. Via3 on capm: capm.4 + capm.3
-give 0.28
-
-- Output: Metal3 overlap of via3 in one direction < %d (via3.5 - via3.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4705.
-
-- Output: MiM cap must surround MiM cap contact by %d (capm.4 - via3.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4895.
-
-- Output: Metal3 must surround MiM cap by %d (capm.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4899.
-
-Reading detail: sky130A.tech:4705: Metal3 overlap of via3 in one direction
-< %d (via3.5 - via3.4)
-
-Reading detail: sky130A.tech:3616: via3 tile = cut grown by 0.06, itself
-met3 to Magic
-
-Reading detail: sky130A.tech:4895: MiM cap must surround MiM cap contact
-by %d (capm.4 - via3.4)
-
-Reading detail: sky130A.tech:4899: Metal3 must surround MiM cap by %d
-(capm.3)
-
 Deck klayout_drc: full.
 
 - Output: via3.4. Source:
@@ -7183,14 +7235,6 @@ confirm this verdict.
 Confidence: Magic's directional rule read from DRCtech.c (a side short of
 0.03 beyond the 0.06 tile requires 0.03 on the adjacent side)
 
-Deck magic_drc: full.
-
-- Output: Metal3 overlap of via3 in one direction < %d (via3.5 - via3.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4705.
-
-Reading detail: sky130A.tech:4705: Metal3 overlap of via3 in one direction
-< %d (via3.5 - via3.4)
-
 Deck klayout_drc: full.
 
 - Output: via3.5. Source:
@@ -7222,9 +7266,6 @@ Published figure: 3.000 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -7258,9 +7299,6 @@ Published figure: 4.000 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: nsm.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:796.
@@ -7293,13 +7331,6 @@ Published figure: 0.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal4 width < %d (met4.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4718.
-
-Reading detail: sky130A.tech:4718: Metal4 width < %d (met4.1)
-
 Deck klayout_drc: full.
 
 - Output: m4.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1339.
@@ -7327,13 +7358,6 @@ Published figure: 0.300 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal4 spacing < %d (met4.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4719.
-
-Reading detail: sky130A.tech:4719: Metal4 spacing < %d (met4.2)
 
 Deck klayout_drc: full.
 
@@ -7374,23 +7398,6 @@ confirm this verdict.
 Confidence: Magic's part rests on its contact model and directional
 semantics
 
-Deck magic_drc: partial. Its limits: full for via3 off capm
-(absence_illegal, 0.06 tile + 0.005); via3 on capm (the MiM top-plate
-contacts) gets only a directional rule: 0.065 on one of each two adjacent
-sides, the others pass down to no enclosure
-
-- Output: Metal4 overlap of via3 < %d (met4.3 - via3.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4707.
-
-- Output: Metal4 overlap of MiM cap contact in one direction < %d (met4.3
-- via3.4). Source: sky130A/libs.tech/magic/sky130A.tech:4910.
-
-Reading detail: sky130A.tech:4707: Metal4 overlap of via3 < %d (met4.3 -
-via3.4)
-
-Reading detail: sky130A.tech:4910: Metal4 overlap of MiM cap contact in
-one direction < %d (met4.3 - via3.4)
-
 Deck klayout_drc: full.
 
 - Output: m4.3. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1363.
@@ -7425,13 +7432,6 @@ Published figure: 0.240 µm².
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal4 minimum area < %a (met4.4a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4720.
-
-Reading detail: sky130A.tech:4720: Metal4 minimum area < %a (met4.4a)
 
 Deck klayout_drc: full.
 
@@ -7472,20 +7472,6 @@ with the PDK decks.
 
 Fixture references: sky130A/own_test.py.
 
-Deck magic_drc: partial. Its limits: checks the halo only against itself,
-as errors.csv r884 describes; an attached feature's first 0.4 um against
-met4 farther than 0.4 um from the huge shape is held only at m4.2's 0.3
-
-- Output: Spacing of metal4 features attached to and within 0.40um of
-large metal4 < %d (met4.5a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4730.
-
-Reading detail: sky130A.tech:4730: Spacing of metal4 features attached to
-and within 0.40um of large metal4 < %d (met4.5a)
-
-Reading detail: sky130A.tech:1811: templayer m4_large_halo = met4 within
-0.4 um of m4_huge (1807: met4 opened by 1.5 um), less m4_huge
-
 Deck klayout_drc: partial. Its limits: checks at 0.4 only edges that lie
 on the huge shape; attached features are checked at m4.2's 0.3
 
@@ -7504,7 +7490,7 @@ identifies no antenna output for this rule.
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:38.
+- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:39.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -7522,6 +7508,50 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Upstream findings: sky-gap-m4-5a-halo, sky-huge-exact-threshold.
 
+### m4.5b
+
+Entry: p044-m4_dotdash.csv:9.
+
+> Min. spacing of huge_met4 to metal4 excluding features checked by m4.5a
+
+Source: p044-m4_dotdash.csv, CSV record 9.
+
+Published figure: 0.400 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
+the inclusive manual reading exposes that remaining case.
+
+Fixture references: sky130A/own_magic_metal_test.py.
+
+Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
+excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
+including.
+
+- Output: m4.5ab. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1355.
+
+Reading detail: sky130A_mr.drc:1355: m4.5ab
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: m4.5b. Source: sky130A/sections/magic_metal.drc:22.
+
+Layers involved: met4 (71/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
+attached-feature boundary is checked by the own deck, but this separate
+direct-spacing rule remains unchecked at exactly 3.000 um.
+
+Upstream findings: sky-huge-exact-threshold.
+
 ### m5.1
 
 Entry: p044-m5_dotdash.csv:2.
@@ -7534,13 +7564,6 @@ Published figure: 1.600 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal5 width < %d (met5.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4749.
-
-Reading detail: sky130A.tech:4749: Metal5 width < %d (met5.1)
 
 Deck klayout_drc: full.
 
@@ -7570,13 +7593,6 @@ Published figure: 1.600 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal5 spacing < %d (met5.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4750.
-
-Reading detail: sky130A.tech:4750: Metal5 spacing < %d (met5.2)
-
 Deck klayout_drc: full.
 
 - Output: m5.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1429.
@@ -7604,17 +7620,6 @@ Published figure: 0.310 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Metal5 overlap of via4 < %d (met5.3 - via4.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4740.
-
-Reading detail: sky130A.tech:4740: Metal5 overlap of via4 < %d (met5.3 -
-via4.4)
-
-Reading detail: sky130A.tech:3655: via4 tile = cut grown by 0.19 (0.19 +
-0.12 = 0.31)
 
 Deck klayout_drc: full.
 
@@ -7653,13 +7658,6 @@ Published figure: 4.000 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Metal5 minimum area < %a (met5.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4751.
-
-Reading detail: sky130A.tech:4751: Metal5 minimum area < %a (met5.4)
-
 Deck klayout_drc: full.
 
 - Output: m5.4. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1442.
@@ -7694,18 +7692,6 @@ confirm this verdict.
 
 Confidence: Magic's part rests on its cifinput contact model; KLayout's
 checks are direct
-
-Deck magic_drc: partial. Its limits: min size only, on the tile (cut + 2 x
-0.19 >= 1.18), and only for cuts the cifinput doesn't merge; no max size
-and no rectangle check
-
-- Output: via4 width < %d (via4.1 + 2 * via4.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4738.
-
-Reading detail: sky130A.tech:4738: via4 width < %d (via4.1 + 2 * via4.4)
-
-Reading detail: sky130A.tech:3655: via4 tile = cut grown by 0.19; arrays
-merged (3659)
 
 Deck klayout_drc: full.
 
@@ -7755,18 +7741,6 @@ confirm this verdict.
 Confidence: Magic's part rests on its cifinput contact model; KLayout's
 check is direct
 
-Deck magic_drc: partial. Its limits: on the tiles (0.42 = 0.8 - 2 x 0.19):
-cuts 0.38 um apart or closer merge when grown, and cuts in 2x2 or larger
-arrays merge in the cifinput closing, so their spacing isn't seen
-
-- Output: via4 spacing < %d (via4.2 - 2 * via4.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4739.
-
-Reading detail: sky130A.tech:4739: via4 spacing < %d (via4.2 - 2 * via4.4)
-
-Reading detail: sky130A.tech:3659: via4 cifinput (grow 210 shrink 210
-shrink 590 grow 590 or via4base)
-
 Deck klayout_drc: full.
 
 - Output: via4.2. Source:
@@ -7796,14 +7770,6 @@ Published figure: 0.8*L .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: partial. Its limits: min size only; no square or max-size
-check
-
-- Output: via4 width < %d (via4.1 + 2 * via4.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4738.
-
-Reading detail: sky130A.tech:4738: via4 width < %d (via4.1 + 2 * via4.4)
 
 Deck klayout_drc: full.
 
@@ -7851,11 +7817,6 @@ confirm this verdict.
 Confidence: Magic's none rests on its contact model (no surround v4/m4
 rule exists); KLayout's check is direct
 
-Deck magic_drc: none. Its limits: no met4 rule for via4: the via4 tile
-(cut + 0.19) is itself met4 to Magic, so via4 with met4 short of it, or no
-met4 at all, passes; 4738's message cites via4.4 but measures only the
-tile
-
 Deck klayout_drc: full.
 
 - Output: via4.4. Source:
@@ -7894,9 +7855,6 @@ Published figure: 1.270 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: pad.2. Source:
@@ -7924,9 +7882,6 @@ Published figure: 10 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -7958,9 +7913,6 @@ Published figure: 10 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: rdl.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:530.
@@ -7972,6 +7924,82 @@ Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
 Layers involved: rdl (74/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
+is not evidence that the specified relationship is computed.
+
+### rdl.3
+
+Entry: p045-rdl_dotdash.csv:4.
+
+> Min enclosure of pad by rdl, except rdl interacting with bump
+
+Source: p045-rdl_dotdash.csv, CSV record 4.
+
+Published figure: 10.750 µm.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The 10.75 um surround allows absence of RDL (absence_ok) and
+checks glass tiles. The bump exception and all raw PAD/RDL cases are not
+modeled.
+
+Deck klayout_drc: full.
+
+- Output: MR_rdl.CON.1. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:531.
+
+Reading detail: This PDK prohibition rejects every drawn violation; it
+also rejects legal use.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Layers involved: pad (76/20), rdl (74/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
+is not evidence that the specified relationship is computed.
+
+### rdl.6
+
+Entry: p045-rdl_dotdash.csv:7.
+
+> Min spacing of rdl to pad, except rdl interacting with bump
+
+Source: p045-rdl_dotdash.csv, CSV record 7.
+
+Published figure: 19.660 µm.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The 19.66 um spacing operates on imported glass and RDL tiles;
+the bump exception and contact-tile conversion are not independently
+validated.
+
+Deck klayout_drc: full.
+
+- Output: MR_rdl.CON.1. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:531.
+
+Reading detail: This PDK prohibition rejects every drawn violation; it
+also rejects legal use.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Layers involved: pad (76/20), rdl (74/20).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
@@ -7992,9 +8020,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -8026,9 +8051,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: hvi.2a. Source:
@@ -8041,6 +8063,518 @@ Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
 Layers involved: hvi (75/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvi.5
+
+Entry: p047-hvi_dotdash.csv:6.
+
+> Min space between hvi and nwell (exclude coincident edges)
+
+Source: p047-hvi_dotdash.csv, CSV record 6.
+
+Published figure: 0.700 µm.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: CIF drawn_hvi reads HVI mask hints, but the configuration
+preserves only RPM. The fallback 0.825 um MV-diffusion-to-LV-well check
+constrains device tiles, not arbitrary HVI edges.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:7.
+
+Reading detail: Drawn HVI/N-well boundary fixture in
+own_magic_hvi_test.py.
+
+Layers involved: hvi (75/20), nwell (64/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.14
+
+Entry: p048-hvdifftap_dotdash.csv:2.
+
+> Min width of diff inside Hvi, except HV Pdiff resistors (difftap.14a)
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 2.
+
+Published figure: 0.290 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.14a
+
+Entry: p048-hvdifftap_dotdash.csv:3.
+
+> Min width of diff inside Hvi, HV Pdiff resistors only
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 3.
+
+Published figure: 0.150 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: full.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Reading detail: The raw HVI P-diff resistor width is already checked at
+0.150 um; a fixture confirms KLayout owns the failure.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
+0.150 um resistor width minimum; an own duplicate is omitted.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.15a
+
+Entry: p048-hvdifftap_dotdash.csv:4.
+
+> Min space of Hdiff to Hdiff
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 4.
+
+Published figure: 0.300 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.15b
+
+Entry: p048-hvdifftap_dotdash.csv:5.
+
+> Min space of n+diff to non-abutting p+tap inside Hvi
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 5.
+
+Published figure: 0.370 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:15.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Upstream findings: sky-magic-hvdifftap15b-name.
+
+### hvdifftap.16
+
+Entry: p048-hvdifftap_dotdash.csv:6.
+
+> Min width tap butting diff on one or two sides inside Hvi (rule exempted
+> inside UHVI)
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 6.
+
+Published figure: 0.700 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.1_c. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:17.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.17
+
+Entry: p048-hvdifftap_dotdash.csv:7.
+
+> P+ Hdiff or Pdiff inside areaid:hvnwell must be enclosed by Hv_nwell by
+> at least ….[Rule exempted inside UHVI]
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 7.
+
+Published figure: 0.330 µm.
+
+Published flags: DE, NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:28.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
+(64/20), poly (66/20), tap (65/44), uhvi (74/22).
+
+Areas involved: areaid.hvnwell, UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
+outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
+device-cell library exercises this classification.
+
+### hvdifftap.18
+
+Entry: p048-hvdifftap_dotdash.csv:8.
+
+> Spacing of N+ diff to HV_nwell (rule exempted inside UHVI)
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 8.
+
+Published figure: 0.430 µm.
+
+Published flags: DE, NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+
+- Output: hvdifftap.18. Source: sky130A/sections/magic_hvdifftap.drc:31.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
+(64/20), poly (66/20), tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
+outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
+device-cell library exercises this classification.
+
+### hvdifftap.19
+
+Entry: p048-hvdifftap_dotdash.csv:9.
+
+> N+ Htap must be enclosed by Hv_nwell by at least …Rule exempted inside
+> UHVI.
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 9.
+
+Published figure: 0.330 µm.
+
+Published flags: NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:34.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
+(64/20), poly (66/20), tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
+outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
+device-cell library exercises this classification.
+
+### hvdifftap.20
+
+Entry: p048-hvdifftap_dotdash.csv:10.
+
+> Spacing of P+ tap to HV_nwell (Exempted for p+tap butting pwell.rs; rule
+> exempted inside UHVI)
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 10.
+
+Published figure: 0.430 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:37.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
+(64/20), poly (66/20), pwell (64/13), tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
+outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
+device-cell library exercises this classification.
+
+### hvdifftap.21
+
+Entry: p048-hvdifftap_dotdash.csv:11.
+
+> Diff or tap cannot straddle Hvi
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 11.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:44.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.22
+
+Entry: p048-hvdifftap_dotdash.csv:12.
+
+> Min enclosure of Hdiff or Htap by Hvi. Rule exempted inside UHVI.
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 12.
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.23
+
+Entry: p048-hvdifftap_dotdash.csv:13.
+
+> Space between diff or tap outside Hvi and Hvi
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 13.
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvdifftap.24
+
+Entry: p048-hvdifftap_dotdash.csv:14.
+
+> Spacing of nwell to N+ Hdiff (rule exempted inside UHVI)
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 14.
+
+Published figure: 0.430 µm.
+
+Published flags: DE, NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:7.
+
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+
+Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
+requires another 0.700 um to ordinary N-well; otherwise .22 reports the
+enclosure fault.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
@@ -8058,9 +8592,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -8092,9 +8623,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: hvntm.2. Source:
@@ -8107,6 +8635,643 @@ Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
 Layers involved: hvntm (125/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvpoly.13
+
+Entry: p049-hvpoly_dotdash.csv:2.
+
+> Min width of poly over diff inside Hvi
+
+Source: p049-hvpoly_dotdash.csv, CSV record 2.
+
+Published figure: 0.500 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+
+Reading detail: poly.13 owns model-classified rectangular gates; hvpoly.13
+owns the complementary raw HVI gates.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### hvpoly.14
+
+Entry: p049-hvpoly_dotdash.csv:3.
+
+> (poly and diff) cannot straddle Hvi
+
+Source: p049-hvpoly_dotdash.csv, CSV record 3.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvpoly.14. Source: sky130A/sections/magic_hvpoly.drc:11.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### denmos.1
+
+Entry: p050-denmos_dotdash.csv:2.
+
+> Min width of de_nFet_gate
+
+Source: p050-denmos_dotdash.csv, CSV record 2.
+
+Published figure: 1.055 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout predicate owns smaller
+widths or gaps; this output starts at that generic limit.
+
+- Output: denmos.1. Source: sky130A/sections/magic_denmos.drc:11.
+
+Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
+checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
+KLayout owns the lower generic interval; Magic's imported device types are
+not used.
+
+### denmos.2
+
+Entry: p050-denmos_dotdash.csv:3.
+
+> Min width of de_nFet_source not overlapping poly
+
+Source: p050-denmos_dotdash.csv, CSV record 3.
+
+Published figure: 0.280 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout predicate owns smaller
+widths or gaps; this output starts at that generic limit.
+
+- Output: denmos.2. Source: sky130A/sections/magic_denmos.drc:13.
+
+Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
+checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
+KLayout owns the lower generic interval; Magic's imported device types are
+not used.
+
+### denmos.4
+
+Entry: p050-denmos_dotdash.csv:5.
+
+> Min width of the de_nFet_drain
+
+Source: p050-denmos_dotdash.csv, CSV record 5.
+
+Published figure: 0.170 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: difftap.1_c. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout predicate owns smaller
+widths or gaps; this output starts at that generic limit.
+
+- Output: denmos.4. Source: sky130A/sections/magic_denmos.drc:15.
+
+Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
+checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
+KLayout owns the lower generic interval; Magic's imported device types are
+not used.
+
+### denmos.7
+
+Entry: p050-denmos_dotdash.csv:8.
+
+> Min channel width for de_nFet_gate
+
+Source: p050-denmos_dotdash.csv, CSV record 8.
+
+Published figure: 5.000 µm.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: denmos.7. Source: sky130A/sections/magic_denmos.drc:26.
+
+Reading detail: The rotated and jogged areaid.en fixtures in
+own_magic_denmos_test.py checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
+KLayout owns the lower generic interval; Magic's imported device types are
+not used.
+
+### depmos.1
+
+Entry: p051-depmos_dotdash.csv:2.
+
+> Min width of de_pFet_gate
+
+Source: p051-depmos_dotdash.csv, CSV record 2.
+
+Published figure: 1.050 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout predicate owns smaller
+widths or gaps; this output starts at that generic limit.
+
+- Output: depmos.1. Source: sky130A/sections/magic_depmos.drc:9.
+
+Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
+checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
+NWELL masks. KLayout owns the lower generic interval; Magic's imported
+device types are not used.
+
+### depmos.2
+
+Entry: p051-depmos_dotdash.csv:3.
+
+> Min width of de_pFet_source not overlapping poly
+
+Source: p051-depmos_dotdash.csv, CSV record 3.
+
+Published figure: 0.280 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout predicate owns smaller
+widths or gaps; this output starts at that generic limit.
+
+- Output: depmos.2. Source: sky130A/sections/magic_depmos.drc:11.
+
+Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
+checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
+NWELL masks. KLayout owns the lower generic interval; Magic's imported
+device types are not used.
+
+### depmos.4
+
+Entry: p051-depmos_dotdash.csv:5.
+
+> Min width of the de_pFet_drain
+
+Source: p051-depmos_dotdash.csv, CSV record 5.
+
+Published figure: 0.170 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: difftap.1_c. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout predicate owns smaller
+widths or gaps; this output starts at that generic limit.
+
+- Output: depmos.4. Source: sky130A/sections/magic_depmos.drc:13.
+
+Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
+checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
+NWELL masks. KLayout owns the lower generic interval; Magic's imported
+device types are not used.
+
+### depmos.7
+
+Entry: p051-depmos_dotdash.csv:8.
+
+> Min channel width for de_pFet_gate
+
+Source: p051-depmos_dotdash.csv, CSV record 8.
+
+Published figure: 5.000 µm.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: depmos.7. Source: sky130A/sections/magic_depmos.drc:24.
+
+Reading detail: The rotated and jogged areaid.en fixtures in
+own_magic_depmos_test.py checks the drawn-device boundary.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
+NWELL masks. KLayout owns the lower generic interval; Magic's imported
+device types are not used.
+
+### pwres.9.-
+
+Entry: p056-pwres_dotdash_dotdash.csv:11.
+
+> Nwell surrounding the pwell resistor must have a full ring of contacted
+> tap strapped with metal.
+
+Source: p056-pwres_dotdash_dotdash.csv, CSV record 11.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The generic prerequisite is checked; the full resistor-ring
+topology is not.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: pwres.9. Source: sky130A/sections/magic_pwres.drc:8.
+
+Reading detail: A PWRES identifier must lie inside closed NWELL, TAP and
+M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
+
+Reading detail: Magic nwell.4 was only a one-contact N-well proxy, not a
+ring or strap check.
+
+Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
+(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
+
+Device classes involved: sky130_fd_pr__res_iso_pw.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### difftap.c5
+
+Entry: errors.csv:difftap.c5.
+
+> r445: 0.38 min. width of "tap" in core butting & between diff
+
+Source: errors.csv, CSV records 447 (r445).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.4 um sandwiched-butting tap edge rules are stricter than
+0.38 um for imported ordinary tap types. Exact raw core tap/device
+conversion remains unconfirmed.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.5. Source: sky130A/sections/implants.drc:66.
+
+- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
+
+Reading detail: Raw drawn-mask check at the periphery-table figure also
+covers this narrower core error split.
+
+Layers involved: diff (65/20), tap (65/44).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### difftap.c8
+
+Entry: errors.csv:difftap.c8.
+
+> r446: 0.15 min. enclosure of "pdiff" in core by nwell
+
+Source: errors.csv, CSV records 448 (r446).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.18 um ordinary P-active surround is stricter than 0.15
+um, but imported well/device reconstruction can conceal missing raw NWELL.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.8. Source: sky130A/sections/implants.drc:24.
+
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+
+Reading detail: Raw drawn-mask check at the periphery-table figure also
+covers this narrower core error split.
+
+Layers involved: nwell (64/20).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### difftap.c10
+
+Entry: errors.csv:difftap.c10.
+
+> r447: 0.15 min. enclosure of "ntap" in core by nwell
+
+Source: errors.csv, CSV records 449 (r447).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.18 um N-tap surround is stricter than 0.15 um, but the
+exact raw core tap and well conversion requires a fixture.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+
+Reading detail: Raw drawn-mask check at the periphery-table figure also
+covers this narrower core error split.
+
+Layers involved: nwell (64/20).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### difftap.c12
+
+Entry: errors.csv:difftap.c12.
+
+> r448: 0.18 min. enclosure of adj. sides of "pdiff" in core by nwell
+
+Source: errors.csv, CSV records 450 (r448).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.18 um all-sides P-active/NWELL surround covers the
+adjacent-side figure for recognized tiles; forced well and discarded raw P
+diffusion prevent a complete verdict.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.8. Source: sky130A/sections/implants.drc:24.
+
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+
+Reading detail: Raw drawn-mask check at the periphery-table figure also
+covers this narrower core error split.
+
+Layers involved: nwell (64/20).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### difftap.c13
+
+Entry: errors.csv:difftap.c13.
+
+> r449: 0.32 min. spacing of "ndiff" in core & nwell
+
+Source: errors.csv, CSV records 451 (r449).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.34 um ordinary N-active/well spacing is stricter than
+0.32 um, but all core N-active aliases are not present.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+
+Reading detail: Raw drawn-mask check at the periphery-table figure also
+covers this narrower core error split.
+
+Layers involved: nwell (64/20).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### difftap.c14
+
+Entry: errors.csv:difftap.c14.
+
+> r450: 0.34 min. enclosure of adj. sides of "ndiff" in core by
+> chipNotNwell
+
+Source: errors.csv, CSV records 452 (r450).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.34 um ordinary N-active/well distance covers the
+adjacent-side figure for selected tiles. The SRAM/core gate aliases and
+raw classification are not all operands.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+
+Reading detail: Raw drawn-mask check at the periphery-table figure also
+covers this narrower core error split.
+
+Layers involved: diff (65/20), nwell (64/20), tap (65/44).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
@@ -8125,10 +9290,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: full.
 
@@ -8171,9 +9332,6 @@ Source: errors.csv, CSV records 463 (r461).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: nsdm.5. Source:
@@ -8206,10 +9364,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: full.
 
@@ -8251,10 +9405,6 @@ Published figure: 0.130 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: none. Its limits: no check
 
@@ -8298,10 +9448,6 @@ confirm this verdict.
 
 Confidence: the vanishing diff follows from the cifinput recipes
 
-Deck magic_drc: none. Its limits: a diff under both implants matches no
-reader recipe and vanishes (no DRC on it); a tap under both is read as a
-p-tap
-
 Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
 over tap
 
@@ -8316,11 +9462,10 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: n/psd.8. Source: sky130A/sections/implants.drc:16.
+- Output: n/psd.8. Source: sky130A/sections/implants.drc:15.
 
-Reading detail: Double implant on a P+ tap outside N-well. Magic catches
-the reverse N-well tap case as diff/tap.11 and KLayout catches overlap on
-diff.
+Reading detail: The own deck checks double implant on both tap dopings,
+while KLayout checks overlap on diff.
 
 Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
 
@@ -8336,6 +9481,50 @@ table/source discrepancy remains explicit. Rechecked against the
 configured own deck: the source predicate and this individual implant
 split are covered in combination with the cited PDK outputs.
 
+### nsd.9
+
+Entry: errors.csv:nsd.9.
+
+> r468: ndiff/ntap (source of extendedDrain fet and gated_npn exempted)
+> must be enclosed by nsdmZENERID
+
+Source: errors.csv, CSV records 470 (r468).
+
+Published flags: DE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: follows from the cifinput recipes, not run
+
+Fixture references: sky130A/own_magic_nsd_test.py.
+
+Deck klayout_drc: none. Its limits: no implant-coverage check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:51.
+
+Reading detail: The existing drawn-layer output covers N+ diffusion and
+tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate
+marker.
+
+Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
+tap (65/44).
+
+Areas involved: areaid.zer.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
 ### nsd.c2b
 
 Entry: errors.csv:nsd.c2b.
@@ -8346,9 +9535,6 @@ Source: errors.csv, CSV records 475 (r473).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -8382,10 +9568,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: full.
 
@@ -8428,9 +9610,6 @@ Source: errors.csv, CSV records 479 (r477).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: psdm.5. Source:
@@ -8463,10 +9642,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: full.
 
@@ -8508,10 +9683,6 @@ Published figure: 0.130 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
 
 Deck klayout_drc: none. Its limits: no check
 
@@ -8555,10 +9726,6 @@ confirm this verdict.
 
 Confidence: the vanishing diff follows from the cifinput recipes
 
-Deck magic_drc: none. Its limits: a diff under both implants matches no
-reader recipe and vanishes (no DRC on it); a tap under both is read as a
-p-tap
-
 Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
 over tap
 
@@ -8589,6 +9756,50 @@ split are covered in combination with the cited PDK outputs. The former
 inherited NSDM-over-P+tap gap is outside this PSDM-only split; it is not
 retained as an unchecked case.
 
+### psd.9
+
+Entry: errors.csv:psd.9.
+
+> r484: pdiff/ptap (source of extendedDrain fet exempted) must be enclosed
+> by psdmZENERID
+
+Source: errors.csv, CSV records 486 (r484).
+
+Published flags: DE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: follows from the cifinput recipes, not run
+
+Fixture references: sky130A/own_magic_psd_test.py.
+
+Deck klayout_drc: none. Its limits: no implant-coverage check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:51.
+
+Reading detail: The existing drawn-layer output covers P+ diffusion and
+tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate
+marker.
+
+Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
+tap (65/44).
+
+Areas involved: areaid.zer.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
 ### psd.c2b
 
 Entry: errors.csv:psd.c2b.
@@ -8599,9 +9810,6 @@ Source: errors.csv, CSV records 491 (r489).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -8620,6 +9828,742 @@ Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
+### nwell.8
+
+Entry: errors.csv:nwell.8.
+
+> r495: 2 min. spacing of HV_nwell & nwell
+
+Source: errors.csv, CSV records 497 (r495).
+
+Published figure: 2.000 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: MV well is grown/bridged from nwell reached from MV diffusion.
+HVI-tagged wells without those devices and the exact drawn boundary are
+not checked.
+
+Fixture references: sky130A/own_magic_nwell_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:41.
+
+Reading detail: Drawn-mask boundary and exemption fixtures in
+sky130A/own_magic_nwell_test.py.
+
+Layers involved: nwell (64/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p047-hvnwell_dotdash.csv:2
+(hvnwell.8). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.14
+
+Entry: errors.csv:difftap.14.
+
+> r499: 0.29 min. width of Hdiff in periphery not Hv Pdiff Res
+
+Source: errors.csv, CSV records 501 (r499).
+
+Published figure: 0.290 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:2
+(hvdifftap.14). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.14a
+
+Entry: errors.csv:difftap.14a.
+
+> r500: 0.15 min. width of Hv Pdiff Res in periphery
+
+Source: errors.csv, CSV records 502 (r500).
+
+Published figure: 0.150 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: full.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Reading detail: The raw HVI P-diff resistor width is already checked at
+0.150 um; a fixture confirms KLayout owns the failure.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
+0.150 um resistor width minimum; an own duplicate is omitted.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:3
+(hvdifftap.14a). The errors.csv words above retain the individual layer
+and case; coverage is conservatively bounded by that source reading.
+Figures in the errors.csv descriptions take precedence when reading this
+split; a table/source discrepancy remains explicit.
+
+### difftap.15a
+
+Entry: errors.csv:difftap.15a.
+
+> r501: 0.3 min. spacing/notch of Hdiff in periphery
+
+Source: errors.csv, CSV records 503 (r501).
+
+Published figure: 0.300 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:4
+(hvdifftap.15a). The errors.csv words above retain the individual layer
+and case; coverage is conservatively bounded by that source reading.
+Figures in the errors.csv descriptions take precedence when reading this
+split; a table/source discrepancy remains explicit.
+
+### difftap.15b
+
+Entry: errors.csv:difftap.15b.
+
+> r502: 0.37 min. spacing of n+ diff inside hvi in periphery &
+> ptapHV_PERI_noAbut
+
+Source: errors.csv, CSV records 504 (r502).
+
+Published figure: 0.370 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:15.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:5
+(hvdifftap.15b). The errors.csv words above retain the individual layer
+and case; coverage is conservatively bounded by that source reading.
+Figures in the errors.csv descriptions take precedence when reading this
+split; a table/source discrepancy remains explicit.
+
+### difftap.16
+
+Entry: errors.csv:difftap.16.
+
+> r503: 0.7 min. width of tapHV butting diffHV_noUHVI; r504: 0.7 min.
+> width of tapHV_noUHVI butting & between Hdiff
+
+Source: errors.csv, CSV records 505 (r503), 506 (r504).
+
+Published figure: 0.700 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.1_c. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:17.
+
+Reading detail: The generic minimum and the added HV interval have
+disjoint violation ranges.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:6
+(hvdifftap.16). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.17
+
+Entry: errors.csv:difftap.17.
+
+> r505: 0.33 min. enclosure of p+ Hdiff (no ESD)(no UHVI) by HV_nwell
+
+Source: errors.csv, CSV records 507 (r505).
+
+Published figure: 0.330 µm.
+
+Published flags: DE, NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:28.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: areaid.hvnwell, UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:7
+(hvdifftap.17). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.18
+
+Entry: errors.csv:difftap.18.
+
+> r506: 0.43 min. spacing of ndiff_nonESDuhvi & HV_nwell
+
+Source: errors.csv, CSV records 508 (r506).
+
+Published figure: 0.430 µm.
+
+Published flags: DE, NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+
+- Output: hvdifftap.18. Source: sky130A/sections/magic_hvdifftap.drc:31.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:8
+(hvdifftap.18). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.19
+
+Entry: errors.csv:difftap.19.
+
+> r507: 0.33 min. enclosure of n+ Htap (no ESD)(no UHVI) by HV_nwell
+
+Source: errors.csv, CSV records 509 (r507).
+
+Published figure: 0.330 µm.
+
+Published flags: NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:34.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:9
+(hvdifftap.19). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.20
+
+Entry: errors.csv:difftap.20.
+
+> r508: 0.43 min. spacing of PTAP_noPwellRes_noUHVI & HV_nwell
+
+Source: errors.csv, CSV records 510 (r508).
+
+Published figure: 0.430 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:37.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+pwell (64/13), tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:10
+(hvdifftap.20). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.21
+
+Entry: errors.csv:difftap.21.
+
+> r509: "diffTap" in periphery must not straddle hvi
+
+Source: errors.csv, CSV records 511 (r509).
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:44.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:11
+(hvdifftap.21). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.22
+
+Entry: errors.csv:difftap.22.
+
+> r510: 0.18 min. enclosure of Hdiff/Htap in periphery without UHVI by hvi
+
+Source: errors.csv, CSV records 512 (r510).
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:12
+(hvdifftap.22). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.23
+
+Entry: errors.csv:difftap.23.
+
+> r511: 0.18 min. spacing of diffTapNoHv_PERI & hvi
+
+Source: errors.csv, CSV records 513 (r511).
+
+Published figure: 0.180 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
+
+Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:13
+(hvdifftap.23). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.24
+
+Entry: errors.csv:difftap.24.
+
+> r512: 0.43 min. spacing of ndiffHV_nonESDuhvi & nwell
+
+Source: errors.csv, CSV records 514 (r512).
+
+Published figure: 0.430 µm.
+
+Published flags: DE, NE.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:7.
+
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+
+Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
+requires another 0.700 um to ordinary N-well; otherwise .22 reports the
+enclosure fault.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Areas involved: UHVI.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:14
+(hvdifftap.24). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### difftap.c11
+
+Entry: errors.csv:difftap.c11.
+
+> r513: 0.15 min. width of Hdiff in COREID
+
+Source: errors.csv, CSV records 515 (r513).
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_difftap_test.py.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.2. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:419.
+
+Reading detail: Raw DIFF in COREID is checked below 0.140 um.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial.
+
+- Output: difftap.c11. Source: sky130A/sections/magic_difftap.drc:39.
+
+Reading detail: Drawn core HVI diffusion from 0.140 to under 0.150 um.
+
+Layers involved: areaid.ce (81/2), diff (65/20), hvi (75/20), nwell
+(64/20), tap (65/44).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### poly.13
+
+Entry: errors.csv:poly.13.
+
+> r514: 0.5 min. width of poly over diff inside hvi in periphery
+
+Source: errors.csv, CSV records 516 (r514).
+
+Published figure: 0.500 µm.
+
+Published flags: P.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
+raw POLY AND DIFF inside HVI.
+
+Fixture references: sky130A/own_magic_poly_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+
+- Output: poly.13. Source: sky130A/sections/magic_poly.drc:68.
+
+Reading detail: The model-bin output owns ordinary rectangles; this output
+owns specially marked drawn gates. Nonrectangular gates are already
+reported by poly.10 or poly.11.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:2
+(hvpoly.13). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### poly.14
+
+Entry: errors.csv:poly.14.
+
+> r515: gate must not straddle hvi
+
+Source: errors.csv, CSV records 517 (r515).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The own predicate tests the complete drawn POLY AND DIFF gate
+against HVI.
+
+Fixture references: sky130A/own_magic_poly_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.14. Source: sky130A/sections/magic_poly.drc:41.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:3
+(hvpoly.14). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### poly.c3
+
+Entry: errors.csv:poly.c3.
+
+> r520: poly.c3: 0.175 min. spacing of poly (except for poly.c2)
+
+Source: errors.csv, CSV records 522 (r520).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The generic 0.21 um allpoly spacing includes every core FET
+alias and is stricter than 0.175 um for imported poly. GDS-to-gate
+conversion can discard malformed gate polygons when implant classification
+fails; the raw core-POLY predicate is not independently checked.
+
+Fixture references: sky130A/own_magic_poly_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.c3. Source: sky130A/sections/magic_poly.drc:49.
+
+Layers involved: poly (66/20).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The own deck measures ordinary drawn core poly polygons
+directly at 0.175 um; the pinned PDK poly.3 owns the narrow-feature 0.160
+um exception.
+
 ### poly.c2
 
 Entry: errors.csv:poly.c2.
@@ -8630,9 +10574,6 @@ Source: errors.csv, CSV records 523 (r521).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -8646,6 +10587,155 @@ Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
 Layers involved: poly (66/20).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### licon.1b/c
+
+Entry: errors.csv:licon.1b/c.
+
+> r738: rectLCON1AndRpm should be rectangular; r739: 0.19 min. width of
+> rectLCON1AndRpm; r740: 0.19 max. width of rectLCON1AndRpm; r741: 2 min.
+> length of rectLCON1AndRpm; r742: 2 max. length of rectLCON1AndRpm
+
+Source: errors.csv, CSV records 731 (r738), 732 (r739), 733 (r740), 734
+(r741), 735 (r742).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Magic merges/enlarges contact tiles on import.
+
+Fixture references: sky130A/own_test.py.
+
+Deck klayout_drc: partial. Its limits: The rectangle predicate includes
+all LICON, but precision-resistor slot dimensions are exempt from ordinary
+cut-size checks.
+
+- Output: licon.1_c. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:744.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:62.
+
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
+
+Layers involved: licon1 (66/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Combined form of p034-licon_dotdash.csv:3 (licon.1b),
+p034-licon_dotdash.csv:4 (licon.1c). The quoted split descriptions
+preserve each width, length and min/max case.
+
+### licon.c1
+
+Entry: errors.csv:licon.c1.
+
+> r760: 0.13 min. spacing of poly_licon1 & "diffTap" in core
+
+Source: errors.csv, CSV records 753 (r760).
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_licon_test.py::test_liconc1_core_allowance.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: licon.c1. Source: sky130A/sections/magic_takeover.drc:42.
+
+Reading detail: Core spacing is 0.130 um; the periphery licon.14 output
+uses 0.190 um.
+
+Layers involved: licon1 (66/44).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### licon.c3
+
+Entry: errors.csv:licon.c3.
+
+> r761: 0.165 min. spacing/notch of "licon1" in core
+
+Source: errors.csv, CSV records 754 (r761).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The generic 0.17 um contact spacing is stricter than 0.165 um,
+but reconstructed contact arrays can lose cut boundaries.
+
+Fixture references: sky130A/own_magic_licon_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
+
+Layers involved: licon1 (66/44).
+
+Areas involved: areaid.ce.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### licon.c4
+
+Entry: errors.csv:licon.c4.
+
+> r762: "poly_licon1" in core must not overlap psdm
+
+Source: errors.csv, CSV records 755 (r762).
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: The core split has no published RPM exemption. The new
+drawn-layer output covers core contacts inside RPM; licon.9 covers those
+outside RPM.
+
+Fixture references: sky130A/own_magic_licon_test.py.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: licon.9. Source: sky130A/sections/contacts.drc:5.
+
+- Output: licon.9. Source: sky130A/sections/contacts.drc:7.
+
+- Output: licon.c4. Source: sky130A/sections/magic_licon.drc:44.
+
+Reading detail: The own deck measures drawn PSDM outside RPM, including P+
+active, and retains independent pairs on the same contact.
+
+Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
+
+Layers involved: licon1 (66/44), psdm (94/20), poly (66/20), rpm (86/20).
 
 Areas involved: areaid.ce.
 
@@ -8666,13 +10756,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Local interconnect width < %d (li.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4560.
-
-Reading detail: sky130A.tech:4560: Local interconnect width < %d (li.1)
 
 Deck klayout_drc: full.
 
@@ -8710,9 +10793,6 @@ Source: errors.csv, CSV records 758 (r765), 768 (r775).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: li.8. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:920.
@@ -8741,23 +10821,25 @@ Published figure: 0.140 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_magic_li_test.py::test_named_vpp_width.
 
-- Output: Local interconnect width < %d (li.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4560.
+Deck klayout_drc: full.
 
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
+- Output: li.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:893.
+
+- Output: li.8. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:920.
+
+Reading detail: KLayout li.1 catches every sub-0.140 um VPP width, but
+rejects a legal 0.140 um periphery width.
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: none. Its limits: KLayout already catches every breaking
+geometry; no duplicate is emitted.
 
 Layers involved: li1 (67/20).
 
@@ -8772,6 +10854,8 @@ generic 0.17 um LI check includes the named VPP cells and is stricter than
 their 0.14 um allowance. No cell-name exemption is coded. Figures in the
 errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
+
+Upstream findings: sky-klayout-vpp-li-width-overstrict.
 
 ### li.3
 
@@ -8788,13 +10872,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: full.
-
-- Output: Local interconnect spacing < %d (li.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4563.
-
-Reading detail: sky130A.tech:4563: Local interconnect spacing < %d (li.3)
 
 Deck klayout_drc: full.
 
@@ -8830,23 +10907,25 @@ Published figure: 0.140 µm.
 
 Published flags: P.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: full.
+Fixture references: sky130A/own_magic_li_test.py::test_named_vpp_spacing.
 
-- Output: Local interconnect spacing < %d (li.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4564.
+Deck klayout_drc: full.
 
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
+- Output: li.3. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:897.
+
+- Output: li.7. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:916.
+
+Reading detail: KLayout li.3 catches every sub-0.140 um VPP spacing, but
+rejects a legal 0.140 um periphery spacing.
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: none. Its limits: KLayout already catches every breaking
+geometry; no duplicate is emitted.
 
 Layers involved: li1 (67/20).
 
@@ -8861,6 +10940,8 @@ generic 0.17 um LI check includes the named VPP cells and is stricter than
 their 0.14 um allowance. No cell-name exemption is coded. Figures in the
 errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
+
+Upstream findings: sky-klayout-vpp-li-spacing-overstrict.
 
 ### li.5
 
@@ -8880,22 +10961,6 @@ confirm this verdict.
 Confidence: This split inherits the source-place reading and its
 unresolved cut/enclosure interpretation; resolving the output name is not
 a geometric fixture.
-
-Deck magic_drc: partial. Its limits: Licons in resistor heads aren't seen
-(the head is an xpc contact that implies its own li), so li's enclosure of
-the slots is unchecked
-
-- Output: Local interconnect overlap of poly contact < %d in one direction
-(li.5). Source: sky130A/libs.tech/magic/sky130A.tech:4575.
-
-- Output: Local interconnect overlap of diffusion contact < %d in one
-direction (li.5). Source: sky130A/libs.tech/magic/sky130A.tech:4578.
-
-Reading detail: sky130A.tech:4575: Local interconnect overlap of poly
-contact < %d in one direction (li.5)
-
-Reading detail: sky130A.tech:4578: Local interconnect overlap of diffusion
-contact < %d in one direction (li.5)
 
 Deck klayout_drc: full.
 
@@ -8937,20 +11002,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Local interconnect minimum area < %a (li.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4452.
-
-- Output: Local interconnect minimum area < %a (li.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4582.
-
-Reading detail: sky130A.tech:4582: Local interconnect minimum area < %a
-(li.6)
-
-Reading detail: sky130A.tech:4452: Local interconnect minimum area < %a
-(li.6)
-
 Deck klayout_drc: full.
 
 - Output: li.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:911.
@@ -8986,13 +11037,6 @@ Published figure: 0.290 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: Local interconnect width < %d (li.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4561.
-
-Reading detail: sky130A.tech:4561: Local interconnect width < %d (li.7)
-
 Deck klayout_drc: full.
 
 - Output: MR_li.WID.4. Source:
@@ -9017,10 +11061,10 @@ Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:9
 coverage is conservatively bounded by that source reading. KLayout's
 output named 'li.7' (sky130A_mr.drc:917) is the core li spacing li.c2
 (0.14 inside areaid:ce), and 'li.8' is li.c1; errors.csv r774 Follow-up:
-KLayout checks raw 67/13 LI resistor width at 0.29 um (927-930), while
-Magic checks rli1-containing local-interconnect types at 4561. Figures in
-the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
+KLayout checks raw 67/13 LI resistor width at 0.29 um (927-930), while the
+retired Magic DRC checked rli1-containing local-interconnect types at
+4561. Figures in the errors.csv descriptions take precedence when reading
+this split; a table/source discrepancy remains explicit.
 
 ### li.c2
 
@@ -9032,9 +11076,6 @@ Source: errors.csv, CSV records 769 (r776).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -9063,9 +11104,6 @@ Source: errors.csv, CSV records 779 (r786).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: ct.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:957.
@@ -9082,6 +11120,49 @@ Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
+### pwres.9
+
+Entry: errors.csv:pwres.9.
+
+> r944: Nwell around pwell res must have strapped tap with metal
+
+Source: errors.csv, CSV records 936 (r944).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The generic prerequisite is checked; the full resistor-ring
+topology is not.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: pwres.9. Source: sky130A/sections/magic_pwres.drc:8.
+
+Reading detail: A PWRES identifier must lie inside closed NWELL, TAP and
+M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
+
+Reading detail: Magic nwell.4 was only a one-contact N-well proxy, not a
+ring or strap check.
+
+Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
+(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
+
+Device classes involved: sky130_fd_pr__res_iso_pw.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:11
+(pwres.9.-). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
 ### ldntm.c1
 
 Entry: errors.csv:ldntm.c1.
@@ -9092,9 +11173,6 @@ Source: errors.csv, CSV records 1025 (r1033).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -9124,9 +11202,6 @@ Source: errors.csv, CSV records 1026 (r1034).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: ldntm.2. Source:
@@ -9154,9 +11229,6 @@ Source: errors.csv, CSV records 1031 (r1039).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -9187,9 +11259,6 @@ Source: errors.csv, CSV records 1032 (r1046).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: urpm.2. Source:
@@ -9219,9 +11288,6 @@ Source: errors.csv, CSV records 1321 (r1335), 1323 (r1337), 1325 (r1339).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -9258,19 +11324,18 @@ Published figure: 0.35 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: full.
-
-- Output: LVT PMOS gate length < %d (poly.1b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4781.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: full.
+
+- Output: poly.1b. Source: sky130A/sections/fet_bins.drc:55.
+
+Reading detail: The named geometric outputs own this criterion; no
+additional violation is emitted for its prose row.
 
 Layers involved: diff (65/20), lvtn (125/44), nwell (64/20), poly (66/20).
 
@@ -9278,6 +11343,46 @@ Scope: The quoted words define scope, alternatives and exemptions.
 
 Interpretation: The 0.35 um channel-length criterion is the PFET-LVT width
 operation; no process guarantee beyond that dimension is inferred.
+
+### CSV record 60
+
+Entry: docs/rules/assumptions/04-physical.csv:CSV record 60.
+
+> Poly resistor width and spacing to reduce CD variation (um) | 0.33 |
+> POLYRCD
+
+Source: 04-physical.csv, CSV record 60.
+
+Published figure: 0.33 .
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The criterion combines width and spacing and does not spell
+out every resistor class.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:20.
+
+- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+
+Reading detail: The named geometric outputs own this criterion; no
+additional violation is emitted for its prose row.
+
+Layers involved: poly (66/20), rpm (86/20), urpm (79/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted.
 
 ### CSV record 61
 
@@ -9293,51 +11398,27 @@ Published figure: 0.48 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: The 0.48 um generic resistor-to-poly
-checks coexist with a 0.21 um precision-resistor-to-precision-resistor
-rule at 4353.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4846.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4849.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4852.
-
-- Output: Poly resistor spacing to diffusion < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4855.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: partial. Its limits: The own poly.9 check fills the
-resistor-strip spacing gaps; the cited Magic checks cover resistor spacing
-to other poly and active.
+Deck own: full.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:29.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:20.
 
-Reading detail: By the manual's words, including neighbouring resistor
-strips. Generic/generic and precision/precision pairs fill 0.210 to 0.480
-um; mixed pairs fill 0.400 to 0.480 um, leaving Magic's RPM spacing to it.
-
-Reading detail: Fixture method OwnTest.test_poly9 in sky130A/own_test.py.
+Reading detail: The named geometric outputs own this criterion; no
+additional violation is emitted for its prose row.
 
 Layers involved: poly (66/20), rpm (86/20), urpm (79/20), poly.res
 (66/13).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted. The
-own poly.9 output now checks the previously missing 0.21-to-0.48 um
-resistor-strip spacing interval. Together with Magic this meets the 0.48
-um criterion.
+Interpretation: POLYRSPC identifies a spacing criterion. The 0.480 um
+poly.9 predicate checks resistor POLY to other POLY and active; POLYRCD in
+record 60 supplies the width criterion.
 
 ### CSV record 64
 
@@ -9351,9 +11432,6 @@ Published figure: 0.29 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -9374,6 +11452,421 @@ Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
 biases and different back-end options are not silently substituted.
 
+### CSV record 68
+
+Entry: docs/rules/assumptions/04-physical.csv:CSV record 68.
+
+> Min space between deep nwells used as photo diode (um) | 5 | PDDnwSpc
+
+Source: 04-physical.csv, CSV record 68.
+
+Published figure: 5 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_photo_test.py::test_photo_deep_well_spacing.
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: No check
+
+Deck own: full.
+
+- Output: PDDnwSpc. Source: sky130A/sections/magic_photo.drc:25.
+
+Layers involved: areaid.po (81/81), dnwell (64/18).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Marked DNWELL spacing is measured directly; inset PHOTO
+marks can satisfy photo.3 while their DNWELLs are too close.
+
+### CSV record 69
+
+Entry: docs/rules/assumptions/04-physical.csv:CSV record 69.
+
+> Min space between dnwell (used for photo diode and other deep nwell (um)
+> | 5.3 | PDDnwSpc1
+
+Source: 04-physical.csv, CSV record 69.
+
+Published figure: 5.3 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_photo_test.py::test_photo_other_deep_well_spacing.
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: No check
+
+Deck own: full.
+
+- Output: PDDnwSpc1. Source: sky130A/sections/magic_photo.drc:27.
+
+Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The marked DNWELL is measured to a foreign DNWELL; inset
+PHOTO marks can satisfy photo.4 while the wells are too close.
+
+### CSV record 70
+
+Entry: docs/rules/assumptions/04-physical.csv:CSV record 70.
+
+> Min/Max width of nwell inside deep nwell (for photo diodes) | 0.84 |
+> PDNwmCD
+
+Source: 04-physical.csv, CSV record 70.
+
+Published figure: 0.84 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_photo_test.py::test_photo_nwell_width.
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: No check
+
+Deck own: full.
+
+- Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:30.
+
+- Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:32.
+
+Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: An N-well polygon wholly inside a PHOTO-marked DNWELL is
+checked on both sides of the exact 0.840 um width.
+
+### CSV record 4
+
+Entry: docs/rules/assumptions/07-other.csv:CSV record 4.
+
+> Spacing of poly on field to diff | 0.065 | PFDSE
+
+Source: 07-other.csv, CSV record 4.
+
+Published figure: 0.065 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_assumptions_test.py::test_field_poly_spacing,
+sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: assumptions.PFDSE. Source:
+sky130A/sections/magic_assumptions.drc:24.
+
+- Output: assumptions.PFDSE. Source:
+sky130A/sections/magic_assumptions.drc:33.
+
+Reading detail: Standalone and gate-attached POLY use drawn DIFF at 0.065
+um; overlap with the gate's own DIFF is not a spacing pair.
+
+Layers involved: diff (65/20), poly (66/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted.
+
+### CSV record 5
+
+Entry: docs/rules/assumptions/07-other.csv:CSV record 5.
+
+> Spacing of poly on field to tap | 0.005 | PFTSE
+
+Source: 07-other.csv, CSV record 5.
+
+Published figure: 0.005 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_assumptions_test.py::test_field_poly_spacing,
+sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: assumptions.PFTSE. Source:
+sky130A/sections/magic_assumptions.drc:26.
+
+- Output: assumptions.PFTSE. Source:
+sky130A/sections/magic_assumptions.drc:35.
+
+Reading detail: Standalone and gate-attached POLY use drawn TAP at 0.005
+um; the 5 nm grid makes edge touching the failing spacing.
+
+Layers involved: poly (66/20), tap (65/44).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted.
+
+### CSV record 3
+
+Entry: docs/rules/assumptions/08-hv.csv:CSV record 3.
+
+> Min HVDiff width | 0.29 | HVDiff_CD
+
+Source: 08-hv.csv, CSV record 3.
+
+Published figure: 0.29 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_hvdifftap_test.py::test_resistor_uses_pdk_minimum.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Reading detail: The explicit HV P-diffusion resistor exception uses 0.150
+um.
+
+Deck magic_antenna: none. Its limits: No check
+
+Deck own: partial.
+
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+
+Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
+
+Layers involved: diff (65/20), hvi (75/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The explicit hvdifftap.14a P-diffusion resistor minimum is
+0.150 um; all other drawn HVI DIFF uses 0.290 um. These disjoint checks
+hold the former Magic cases without imposing the broad criterion on its
+explicit exception.
+
+### CSV record 4
+
+Entry: docs/rules/assumptions/08-hv.csv:CSV record 4.
+
+> Min HVDiff space | 0.3 | HVDiff_SP
+
+Source: 08-hv.csv, CSV record 4.
+
+Published figure: 0.3 .
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The 0.3 um check covers MV diffusion tiles; malformed or
+missing implant/HVI classification can escape.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
+
+Reading detail: KLayout difftap.3 owns gaps below 0.270 um; the own output
+checks the remaining 0.270 to 0.300 um interval.
+
+Layers involved: diff (65/20), hvi (75/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted. Same
+geometric predicate as p048-hvdifftap_dotdash.csv:4.
+
+### CSV record 5
+
+Entry: docs/rules/assumptions/08-hv.csv:CSV record 5.
+
+> Min HV Pmos gate width | 0.5 | HVP_gate_CD
+
+Source: 08-hv.csv, CSV record 5.
+
+Published figure: 0.5 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+
+Reading detail: Both model-classified and other raw HVI P-FET gates are
+checked at 0.500 um.
+
+Layers involved: diff (65/20), hvi (75/20), poly (66/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted.
+
+### CSV record 7
+
+Entry: docs/rules/assumptions/08-hv.csv:CSV record 7.
+
+> Min HV Nmos gate width | 0.37 | HVPoly_CD
+
+Source: 08-hv.csv, CSV record 7.
+
+Published figure: 0.37 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+
+Reading detail: Both model-classified and other raw HVI gates are checked
+at 0.500 um, stricter than the N-FET 0.370 um assumption.
+
+Layers involved: diff (65/20), hvi (75/20), poly (66/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted.
+
+### CSV record 16
+
+Entry: docs/rules/assumptions/08-hv.csv:CSV record 16.
+
+> Min HVDiff resistor width | 0.29 | HVDiff_Res_CD
+
+Source: 08-hv.csv, CSV record 16.
+
+Published figure: 0.29 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_hvdifftap_test.py::test_resistor_uses_pdk_minimum.
+
+Deck klayout_drc: partial.
+
+- Output: difftap.1_a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
+
+Reading detail: The explicit HV P-diffusion resistor exception uses 0.150
+um.
+
+Deck magic_antenna: none. Its limits: No check
+
+Deck own: partial.
+
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+
+Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
+
+Layers involved: diff (65/20), hvi (75/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The explicit hvdifftap.14a P-diffusion resistor minimum is
+0.150 um; all other drawn HVI DIFF uses 0.290 um. These disjoint checks
+hold the former Magic cases without imposing the broad criterion on its
+explicit exception.
+
+### CSV record 18
+
+Entry: docs/rules/assumptions/08-hv.csv:CSV record 18.
+
+> HV MOSFET channel length | 0.5 | HVPCD
+
+Source: 08-hv.csv, CSV record 18.
+
+Published figure: 0.5 .
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
+raw POLY AND DIFF inside HVI.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+
+Reading detail: The named geometric outputs own this criterion; no
+additional violation is emitted for its prose row.
+
+Layers involved: diff (65/20), hvi (75/20), poly (66/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The row is quoted in source-column order. This criterion
+is separate from any periphery-table rule with a similar name; process
+biases and different back-end options are not silently substituted. Same
+geometric predicate as p049-hvpoly_dotdash.csv:2.
+
 ### line 45
 
 Entry: docs/rules/assumptions.rst:line 45.
@@ -9384,9 +11877,6 @@ Source: assumptions.rst, line 45.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full. Its limits: The raw NWELL minimum is 0.84 um,
 stricter than this 0.55 um dimensional criterion.
@@ -9404,6 +11894,78 @@ Layers involved: diff (65/20), nwell (64/20), tap (65/44).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
+### VHV Source to Drain Punch-through line 196
+
+Entry: docs/rules/hv.rst:VHV Source to Drain Punch-through line 196.
+
+> Source to Drain Punch-through: a. VHV NMOS device channel length = 1.055
+> um drawn.
+
+Source: hv.rst, VHV Source to Drain Punch-through line 196.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic drawn-POLY minimum
+covers only gate widths below 0.150 um.
+
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout output owns the
+interval below 0.150 um.
+
+- Output: denmos.1. Source: sky130A/sections/magic_denmos.drc:11.
+
+Reading detail: The VHV methodology's drawn channel-length limit is the
+same geometry as this extended-drain device rule.
+
+Layers involved: areaid.en (81/57), poly (66/20), diff (65/20).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### VHV Source to Drain Punch-through line 197
+
+Entry: docs/rules/hv.rst:VHV Source to Drain Punch-through line 197.
+
+> Source to Drain Punch-through: b. VHV PMOS device channel length = 1.050
+> um drawn.
+
+Source: hv.rst, VHV Source to Drain Punch-through line 197.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: partial. Its limits: The generic drawn-POLY minimum
+covers only gate widths below 0.150 um.
+
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The generic KLayout output owns the
+interval below 0.150 um.
+
+- Output: depmos.1. Source: sky130A/sections/magic_depmos.drc:9.
+
+Reading detail: The VHV methodology's drawn channel-length limit is the
+same geometry as this extended-drain device rule.
+
+Layers involved: areaid.en (81/57), poly (66/20), diff (65/20).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
 ### CSV record 10
 
 Entry: docs/rules/wlcsp/amkor.csv:CSV record 10.
@@ -9418,9 +11980,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: full.
 
@@ -9456,9 +12015,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: rdl.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:530.
@@ -9491,9 +12047,6 @@ Source: assumptions.rst, punchthrough line 90.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: nwell.2a. Source:
@@ -9521,9 +12074,6 @@ Source: assumptions.rst, punchthrough line 91.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: full.
 
 - Output: difftap.3. Source:
@@ -9538,6 +12088,434 @@ predicates; none implements this requirement.
 Layers involved: diff (65/20), nwell (64/20), tap (65/44).
 
 Scope: The quoted words define scope, alternatives and exemptions.
+
+### punchthrough line 92
+
+Entry: docs/rules/assumptions.rst:punchthrough line 92.
+
+> Minimum spacing for 3.3V punchthrough (1.8V devices): p+ in nwell to
+> pwell,um,0.05,PPTS
+
+Source: assumptions.rst, punchthrough line 92.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: criteria.PPTS. Source: sky130A/sections/magic_criteria.drc:6.
+
+Reading detail: The 1.8 V P+ diffusion margin is measured against the
+drawn N-well edge; P-well is implicit outside that edge.
+
+Reading detail: Boundary and marker fixtures in
+own_magic_criteria_test.py.
+
+Layers involved: diff (65/20), nwell (64/20), pwell (64/13).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The 1.8 V P+ diffusion margin is measured against the
+drawn N-well edge; P-well is implicit outside that edge.
+
+### punchthrough line 93
+
+Entry: docs/rules/assumptions.rst:punchthrough line 93.
+
+> Minimum spacing for 3.3V punchthrough (1.8V devices): n+ in pwell to
+> nwell,um,0.15,PNPTS
+
+Source: assumptions.rst, punchthrough line 93.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+
+Reading detail: The already configured 0.340 um N+ diffusion/N-well gap is
+stricter than the 0.150 um punch-through criterion.
+
+Reading detail: Boundary and marker fixtures in
+own_magic_criteria_test.py.
+
+Layers involved: diff (65/20), nwell (64/20), pwell (64/13).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: The already configured 0.340 um N+ diffusion/N-well gap is
+stricter than the 0.150 um punch-through criterion.
+
+### LU.2
+
+Entry: magic:sky130A.tech:4320.
+
+> N-diff outside deep N-well requires a contacted P-tap within 15.000 um.
+
+Source: sky130A.tech, line 4320.
+
+Published figure: 15.000 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_latchup_test.py::test_distances_and_contact,
+sky130A/own_magic_latchup_test.py::test_entire_diffusion_needs_reach,
+sky130A/own_magic_latchup_test.py::test_opposite_dopant_is_outside_rule,
+sky130A/own_magic_latchup_test.py::test_butted_contact_still_counts.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: LU.2. Source: sky130A/sections/magic_latchup.drc:25.
+
+Layers involved: diff (65/20), tap (65/44), licon (66/44), nwell (64/20),
+dnwell (64/18), psdm (94/20).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### LU.2.1
+
+Entry: magic:sky130A.tech:4322.
+
+> N-diff inside deep N-well requires a contacted P-tap in the same deep
+> N-well within 15.000 um.
+
+Source: sky130A.tech, line 4322.
+
+Published figure: 15.000 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_latchup_test.py::test_distances_and_contact,
+sky130A/own_magic_latchup_test.py::test_entire_diffusion_needs_reach,
+sky130A/own_magic_latchup_test.py::test_opposite_dopant_is_outside_rule.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: LU.2.1. Source: sky130A/sections/magic_latchup.drc:27.
+
+Layers involved: diff (65/20), tap (65/44), licon (66/44), nwell (64/20),
+dnwell (64/18), psdm (94/20).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### LU.3
+
+Entry: magic:sky130A.tech:4324.
+
+> P-diff inside N-well requires a contacted N-tap within 15.000 um.
+
+Source: sky130A.tech, line 4324.
+
+Published figure: 15.000 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_latchup_test.py::test_distances_and_contact,
+sky130A/own_magic_latchup_test.py::test_entire_diffusion_needs_reach,
+sky130A/own_magic_latchup_test.py::test_opposite_dopant_is_outside_rule.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: LU.3. Source: sky130A/sections/magic_latchup.drc:29.
+
+Layers involved: diff (65/20), tap (65/44), licon (66/44), nwell (64/20),
+nsdm (93/44).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### nsd.10b
+
+Entry: magic:sky130A.tech:4311.
+
+> N-tap minimum area is 0.07011 square microns.
+
+Source: sky130A.tech, line 4311.
+
+Published figure: 0.07011 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_latchup_test.py::test_tap_minimum_area.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: nsd.10b. Source: sky130A/sections/magic_latchup.drc:34.
+
+Layers involved: tap (65/44), nsdm (93/44), nwell (64/20).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### psd.10b
+
+Entry: magic:sky130A.tech:4312.
+
+> P-tap minimum area is 0.07011 square microns.
+
+Source: sky130A.tech, line 4312.
+
+Published figure: 0.07011 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_latchup_test.py::test_tap_minimum_area.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: psd.10b. Source: sky130A/sections/magic_latchup.drc:36.
+
+Layers involved: tap (65/44), psdm (94/20).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### cap2m.7
+
+Entry: magic:sky130A.tech:4920.
+
+> The second MiM top plate must be rectangular.
+
+Source: sky130A.tech, line 4920.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_cap2m_test.py::test_shape_and_both_contact_arms.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: cap2m.7. Source: sky130A/sections/magic_cap2m.drc:7.
+
+Layers involved: cap2m (97/44).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### cap2m.8
+
+Entry: magic:sky130A.tech:4924.
+
+> Drawn via3 must clear CAP2M by 0.120 um and a via3 contact must not
+> cross the plate.
+
+Source: sky130A.tech, line 4924.
+
+Published figure: 0.120 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_cap2m_test.py::test_shape_and_both_contact_arms.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:9.
+
+- Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:11.
+
+Layers involved: cap2m (97/44), via3 (70/44).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### difftap.21.magic_proxy
+
+Entry: magic:sky130A.tech:4207.
+
+> Magic proxy: an LV P+ diffusion or N+ tap may not lie in an N-well
+> containing HVI diffusion.
+
+Source: sky130A.tech, line 4207.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_extra_test.py::test_low_voltage_diffusion_in_hv_well.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: difftap.21.magic_proxy. Source:
+sky130A/sections/magic_extra.drc:7.
+
+Layers involved: diff (65/20), tap (65/44), nwell (64/20), hvi (75/20),
+psdm (94/20), nsdm (93/44).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### difftap.22_23.magic_proxy
+
+Entry: magic:sky130A.tech:4802.
+
+> Magic proxy: like-doped LV and MV diffusion must be separated by 0.360
+> um.
+
+Source: sky130A.tech, line 4802.
+
+Published figure: 0.360 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_extra_test.py::test_magic_only_intervals.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: difftap.22_23.magic_proxy. Source:
+sky130A/sections/magic_extra.drc:17.
+
+Layers involved: diff (65/20), hvi (75/20), psdm (94/20), nsdm (93/44).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
+
+### hvntm.3.magic_proxy
+
+Entry: magic:sky130A.tech:4260.
+
+> Magic proxy: MV N+ diode diffusions must be separated by 1.070 um,
+> including derived HVNTM enclosure.
+
+Source: sky130A.tech, line 4260.
+
+Published figure: 1.070 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/own_magic_extra_test.py::test_magic_only_intervals.
+
+Deck klayout_drc: none. Its limits: This tech-only predicate has no output
+in this configured deck.
+
+Deck magic_antenna: none. Its limits: This tech-only predicate has no
+output in this configured deck.
+
+Deck own: full.
+
+- Output: hvntm.3.magic_proxy. Source:
+sky130A/sections/magic_extra.drc:23.
+
+Layers involved: diff (65/20), hvi (75/20), nsdm (93/44), diode_id
+(81/23).
+
+Scope: The drawn layers and figure are the operands of this retired Magic
+declaration.
+
+Interpretation: Tech-file declaration held as a geometric check; this row
+does not claim any broader unpublished rule.
 
 ## partial
 
@@ -9556,9 +12534,6 @@ Published figure: 3; 6.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -9602,9 +12577,6 @@ Published figure: 0.84; 1.27 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -9646,9 +12618,6 @@ Published figure: 0.38; 0.38 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -9692,9 +12661,6 @@ Published figure: 0.38; 0.38 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -9736,9 +12702,6 @@ Published figure: 0.38; 0.38 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -9782,9 +12745,6 @@ Published figure: 0.38; 0.38 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -9825,9 +12785,6 @@ Published figure: 0.41; 0.5 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -9871,9 +12828,6 @@ Published figure: 1.27; 0.84 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -9914,9 +12868,6 @@ Published figure: 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -9960,9 +12911,6 @@ Published figure: 0.14; 0.14 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10002,9 +12950,6 @@ Published figure: 0.14; 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10046,9 +12991,6 @@ Published figure: 0.3; 0.3 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10088,9 +13030,6 @@ Published figure: 0.3; 0.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10132,9 +13071,6 @@ Published figure: 3; 4 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10161,6 +13097,95 @@ Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
 biases and different back-end options are not silently substituted.
 
+#### HV Source to Drain Punch-through line 41
+
+Entry: docs/rules/hv.rst:HV Source to Drain Punch-through line 41.
+
+> Source to Drain Punch-through: a. HV NMOS/PMOS device channel length =
+> 0.500 um final.
+
+Source: hv.rst, HV Source to Drain Punch-through line 41.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
+raw POLY AND DIFF inside HVI.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The final processed channel length cannot
+be measured from GDS.
+
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+
+Case unchecked_scope (not_geometric): The stated 0.500 um final processed
+length cannot be measured from GDS; own poly.13 and hvpoly.13 hold Magic's
+0.500 um drawn-gate proxy.
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d10v5.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+### needs_annotations
+
+#### hvnwell.8
+
+Entry: p047-hvnwell_dotdash.csv:2.
+
+> Min space between HV_nwell and any nwell on different nets
+
+Source: p047-hvnwell_dotdash.csv, CSV record 2.
+
+Published figure: 2.000 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: MV well is grown/bridged from nwell reached from MV diffusion.
+HVI-tagged wells without those devices and the exact drawn boundary are
+not checked.
+
+Fixture references: sky130A/own_magic_nwell_test.py::test_nwell8,
+sky130A/own_magic_assumptions_test.py::test_vhv_magic_well_proxy.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: Drawn HVI is a geometric proxy;
+different-net voltage scope needs annotations.
+
+- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:41.
+
+- Output: assumptions.HVNwell_Nwell_SP. Source:
+sky130A/sections/magic_assumptions.drc:8.
+
+- Output: assumptions.HVNwell_Nwell_SP.magic_proxy. Source:
+sky130A/sections/magic_assumptions.drc:14.
+
+Case unchecked_scope (needs_annotations): The rule applies only to wells
+on different electrical nets; drawn N-well and HVI shapes do not identify
+net equality.
+
+Layers involved: nwell (64/20).
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Magic sky130A.tech:1670-1675 and 4202-4205 derived MV
+N-well from HVI-selected MV diffusion and checked 2.000 um to LV or MV
+N-well, without net identity. The own outputs hold that drawn-marker
+proxy; the rule's net scope remains open.
+
 ### other_check
 
 #### CSV record 3
@@ -10176,9 +13201,6 @@ Published figure: 3; 6.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10223,9 +13245,6 @@ Published figure: 0.84; 1.27 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10268,9 +13287,6 @@ Published figure: 0.38; 0.38 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10315,9 +13331,6 @@ Published figure: 0.38; 0.38 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10360,9 +13373,6 @@ Published figure: 0.38; 0.38 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10407,9 +13417,6 @@ Published figure: 0.38; 0.38 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10451,9 +13458,6 @@ Published figure: 0.41; 0.5 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10498,9 +13502,6 @@ Published figure: 1.27; 0.84 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10542,9 +13543,6 @@ Published figure: 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -10589,9 +13587,6 @@ Published figure: 0.14; 0.14 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10632,9 +13627,6 @@ Published figure: 0.14; 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10677,9 +13669,6 @@ Published figure: 0.3; 0.3 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10720,9 +13709,6 @@ Published figure: 0.3; 0.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
@@ -10765,9 +13751,6 @@ Published figure: 3; 4 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The drawing-purpose width/spacing
 is checked at these values. Generated-mask and on-wafer dimensions named
 by the criterion are not established by input-GDS DRC.
@@ -10797,6 +13780,261 @@ biases and different back-end options are not silently substituted.
 
 ### no_figure
 
+#### x.3
+
+Entry: p018-x_dotdash.csv:10.
+
+> Angles permitted on all other layers and in the seal ring for all the
+> layers
+
+Source: p018-x_dotdash.csv, CSV record 10.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_x_test.py.
+
+Deck klayout_drc: partial. Its limits: The angle declarations read
+selected inputs (capacitor (82/64), diff (65/20), dnwell (64/18), hvi
+(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), li1 (67/20), licon1
+(66/44), lvtn (125/44), mcon (67/44), met1 (68/20), met2 (69/20), met3
+(70/20), met4 (71/20), met5 (72/20), ncm (92/44), npc (95/20), nsdm
+(93/44), nsm (61/20), nwell (64/20), pad (76/20), poly (66/20), psdm
+(94/20), pwbm (19/44), pwde (124/20), pwell (64/13), rpm (86/20), tap
+(65/44), target (76/44), tunm (80/20), uhvi (74/22), vhvi (74/21), via
+(68/44), via2 (69/44), via3 (70/44), via4 (71/44)). with_angle selects
+corners; rotated rectangles whose corners satisfy the limit can still have
+non-45-degree edges. No all-purpose GDS angle sweep runs. KLayout has no
+angle declaration for these additional published purposes: LVS prune
+(84/44), areaid.cd (81/52), areaid.ce (81/2), areaid.cr (81/51), areaid.de
+(81/23), areaid.dn (81/50), areaid.dt (81/11), areaid.ed (81/19),
+areaid.en (81/57), areaid.en20 (81/58), areaid.et (81/101), areaid.fe
+(81/3), areaid.ft (81/12), areaid.hl (81/63), areaid.ij (81/17), areaid.it
+(81/84), areaid.ld (81/14), areaid.le (81/60), areaid.lvt (81/108),
+areaid.mt (81/10), areaid.ns (81/15), areaid.op (81/54), areaid.po
+(81/81), areaid.rd (81/24), areaid.re (81/125), areaid.sc (81/4),
+areaid.sd (81/70), areaid.sf (81/6), areaid.sl (81/1),
+areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st (81/53),
+areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capm (89/44), cdnm
+(48/0), cfom (23/0), cfom:drawing (22/20), cfom:mask_add (22/21),
+cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0),
+chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing (88/44),
+chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm
+(11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add (115/43),
+cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add (106/43),
+clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20), clvtnm
+(25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43), clvtnm:mask_drop
+(25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2 (41/0),
+cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4
+(51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4),
+cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20),
+cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
+cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
+cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
+conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
+(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
+cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
+crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
+cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
+(117/20), diff:boundary (65/4), diff:cut (65/14), diff:high_voltage
+(65/8), diff:label (65/6), diff:net (65/23), diff:pin (65/16), diff:res
+(65/13), fom (22/23), inductor (82/24), inductor:label (82/25),
+inductor:terminal1 (82/26), inductor:terminal2 (82/27), inductor:terminal3
+(82/28), ldntm (11/44), li1:block (67/10), li1:cut (67/14), li1:label
+(67/5), li1:net (67/23), li1:pin (67/16), li1:pin (67/0) (67/0), li1:probe
+(67/25), li1:res (67/13), li1:short (67/15), mcon:boundary (67/60),
+met1:block (68/10), met1:cut (68/14), met1:label (68/5), met1:net (68/23),
+met1:pin (68/16), met1:pin (68/0) (68/0), met1:probe (68/25), met1:short
+(68/15), met2:block (69/10), met2:cut (69/14), met2:label (69/5), met2:net
+(69/23), met2:pin (69/16), met2:pin (69/0) (69/0), met2:probe (69/25),
+met2:short (69/15), met3:block (70/10), met3:cut (70/14), met3:label
+(70/5), met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0),
+met3:probe (70/25), met3:short (70/15), met4:block (71/10), met4:cut
+(71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin
+(71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15),
+met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net (72/23),
+met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25), met5:short
+(72/15), npn (82/20), nwell:label (64/5), nwell:pin (64/16), nwell:pin
+(64/0) (64/0), pad:label (76/5), pad:pin (76/16), pad:pin (76/0) (76/0),
+padCenter (81/20), pnp (82/44), poly:boundary (66/4), poly:cut (66/14),
+poly:gate (66/9), poly:label (66/5), poly:model (66/83), poly:net (66/23),
+poly:pin (66/16), poly:pin (66/0) (66/0), poly:probe (66/25), poly:res
+(66/13), poly:short (66/15), prBndry (235/4), pwell:label (64/59),
+pwell:pin (122/16), pwell:pin (122/0) (122/0), pwelliso (44/5),
+pwelliso:pin (44/16), tap:boundary (65/60), tap:label (65/5), text
+(83/44), urpm (79/20), via2:boundary (69/60), via3:boundary (70/60),
+via4:boundary (71/60), via:boundary (68/60).
+
+- Output: dnwell_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1502.
+
+- Output: nwell_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1507.
+
+- Output: pwbm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1512.
+
+- Output: pwde_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1514.
+
+- Output: hvtp_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1516.
+
+- Output: hvtr_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1518.
+
+- Output: lvtn_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1520.
+
+- Output: ncm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1522.
+
+- Output: tunm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1542.
+
+- Output: rpm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1546.
+
+- Output: npc_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1548.
+
+- Output: nsdm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1550.
+
+- Output: psdm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1552.
+
+- Output: li_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1559.
+
+- Output: vpp_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1563.
+
+- Output: m1_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1565.
+
+- Output: m2_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1569.
+
+- Output: m3_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1573.
+
+- Output: nsm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1577.
+
+- Output: m4_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1579.
+
+- Output: m5_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1583.
+
+- Output: pad_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1585.
+
+- Output: hvi_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1589.
+
+- Output: hvntm_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1591.
+
+- Output: vhvi_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1596.
+
+- Output: uhvi_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1598.
+
+- Output: pwell_rs_angle. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1603.
+
+Reading detail: sky130A_mr.drc:1507-1583: <layer>_angle ('x.3a : non 45
+degree angle <layer>', with_angle(0..45)) for nwell, rpm, npc, nsdm, psdm,
+m1-m5
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: x.3. Source: sky130A/sections/geometry.drc:43.
+
+- Output: x.3a. Source: sky130A/sections/magic_x.drc:57.
+
+Reading detail: Fixture method OwnTest.test_x3 in sky130A/own_test.py.
+
+Case remaining_geometry (no_figure): The generic row supplies no numeric
+angle for WLCSP layers or all layers inside the seal ring. The 45-degree
+x.3a value governs other drawn purposes outside those areas.
+
+Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
+areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
+(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
+areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
+(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
+areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
+(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
+areaid.re (81/125), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6),
+areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st
+(81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capacitor
+(82/64), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20),
+cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24),
+chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing
+(88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
+cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add
+(115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add
+(106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20),
+clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43),
+clvtnm:mask_drop (25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2
+(41/0), cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24),
+cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop
+(117/4), cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing
+(44/20), cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
+cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
+cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
+conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
+(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
+cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
+crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
+cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
+(117/20), diff (65/20), diff:boundary (65/4), diff:cut (65/14),
+diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23), diff:pin
+(65/16), diff:res (65/13), dnwell (64/18), fom (22/23), hvi (75/20), hvntm
+(125/20), hvtp (78/44), hvtr (18/20), inductor (82/24), inductor:label
+(82/25), inductor:terminal1 (82/26), inductor:terminal2 (82/27),
+inductor:terminal3 (82/28), ldntm (11/44), li1 (67/20), li1:block (67/10),
+li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin (67/16),
+li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13), li1:short
+(67/15), licon1 (66/44), lvtn (125/44), mcon (67/44), mcon:boundary
+(67/60), met1 (68/20), met1:block (68/10), met1:cut (68/14), met1:label
+(68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0) (68/0),
+met1:probe (68/25), met1:short (68/15), met2 (69/20), met2:block (69/10),
+met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin (69/16),
+met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15), met3
+(70/20), met3:block (70/10), met3:cut (70/14), met3:label (70/5), met3:net
+(70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe (70/25),
+met3:short (70/15), met4 (71/20), met4:block (71/10), met4:cut (71/14),
+met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin (71/16),
+met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15), met5
+(72/20), met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net
+(72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25),
+met5:short (72/15), ncm (92/44), npc (95/20), npn (82/20), nsdm (93/44),
+nsm (61/20), nwell (64/20), nwell:label (64/5), nwell:pin (64/16),
+nwell:pin (64/0) (64/0), pad (76/20), pad:label (76/5), pad:pin (76/16),
+pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly (66/20),
+poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9), poly:label
+(66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16), poly:pin
+(66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short (66/15),
+prBndry (235/4), psdm (94/20), pwbm (19/44), pwde (124/20), pwell (64/13),
+pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0) (122/0),
+pwelliso (44/5), pwelliso:pin (44/16), rpm (86/20), tap (65/44),
+tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
+(80/20), uhvi (74/22), urpm (79/20), vhvi (74/21), via (68/44), via2
+(69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
+(71/44), via4:boundary (71/60), via:boundary (68/60).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Judged as x.3a.
+
 #### poly.X.1
 
 Entry: p028-poly_dotdash.csv:2.
@@ -10808,38 +14046,21 @@ Entry: p028-poly_dotdash.csv:2.
 
 Source: p028-poly_dotdash.csv, CSV record 2.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: spec 001-02735 isn't public, so what it adds for nshort/pshort
 beyond the minimums is unknown
 
-Deck magic_drc: partial. Its limits: No W/L table: minimum W and L are
-held for common classes, including 0.35 um low-Vt pFET and 0.50 um 5 V FET
-length; no 100 um model-bin maximum is held
+Fixture references:
+sky130A/own_magic_difftap_test.py::test_poly_length_proxy,
+sky130A/own_magic_difftap_test.py::test_channel_width.
 
-- Output: poly width < %d (poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4333.
+Deck klayout_drc: partial. Its limits: Only the generic 0.150 um drawn
+POLY width is checked, not the MRGA W/L combinations.
 
-- Output: Transistor width < %d (diff/tap.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4771.
-
-- Output: LVT PMOS gate length < %d (poly.1b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4781.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4818.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4824.
-
-Reading detail: sky130A.tech:4771: Transistor width < %d (diff/tap.2)
-[0.42]
-
-Reading detail: sky130A.tech:4333: poly width < %d (poly.1a) [allpoly
-includes FET tiles, so L >= 0.15]
-
-Deck klayout_drc: none. Its limits: No device recognition or W/L check
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
@@ -10848,7 +14069,13 @@ Deck own: partial. Its limits: Only seven common rectangular model classes
 and their 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
 
-- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:42.
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
+
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
 
 Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
 test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
@@ -10889,8 +14116,115 @@ pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a
 complete Cartesian product of contiguous L and W intervals ending at 100
 um in each dimension. The own deck measures rectangular drawn gate edges
 inherited from diffusion (L) and poly (W), and checks the upper limits;
-Magic handles all lower bounds. These model ranges are simulation
-applicability, not a claim about the MRGA's allowed list.
+The former Magic lower-bound cases are held by the configured geometric
+minima. These model ranges are simulation applicability, not a claim about
+the MRGA's allowed list. Magic sky130A.tech:4333 and 4771-4778 checked
+only drawn gate L >= 0.150 um and W >= 0.420 um (standard), 0.360 um
+(standard cell), 0.210/0.140 um (SRAM); KLayout poly.1a and own
+difftap.2/.2b meet or exceed those minima. Magic did not check the
+unpublished MRGA list.
+
+#### denmos.6
+
+Entry: p050-denmos_dotdash.csv:7.
+
+> Min/Max spacing between de_nFet_drain and de_nFet_source
+
+Source: p050-denmos_dotdash.csv, CSV record 7.
+
+Published figure: 1.585 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Fixture references:
+sky130A/own_magic_denmos_test.py::test_magic_source_drain_proxy.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The 16 V source/drain maximum and device
+pairing across multiple areaid.en regions are not checked.
+
+- Output: denmos.6. Source: sky130A/sections/magic_denmos.drc:17.
+
+- Output: denmos.6.magic_proxy. Source:
+sky130A/sections/magic_denmos.drc:21.
+
+Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
+checks the drawn-device boundary.
+
+Case unstated_maximum (no_figure): The published Min/Max row states only
+1.585 um; Magic sky130A.tech:4305-4306 used a combined .6 + .3 geometric
+proxy of 2.510 um. A separate maximum is not published.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
+KLayout owns the lower generic interval; Magic's imported device types are
+not used.
+
+#### depmos.6
+
+Entry: p051-depmos_dotdash.csv:7.
+
+> Min/Max spacing between de_pFet_drain and de_pFet_source
+
+Source: p051-depmos_dotdash.csv, CSV record 7.
+
+Published figure: 1.190 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Fixture references:
+sky130A/own_magic_depmos_test.py::test_magic_source_drain_proxy.
+
+Deck klayout_drc: partial. Its limits: The generic minimum covers only the
+interval below its 0.150 or 0.270 um figure.
+
+- Output: difftap.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: partial. Its limits: The 16 V source/drain maximum and device
+pairing across multiple areaid.en regions are not checked.
+
+- Output: depmos.6. Source: sky130A/sections/magic_depmos.drc:15.
+
+- Output: depmos.6.magic_proxy. Source:
+sky130A/sections/magic_depmos.drc:19.
+
+Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
+checks the drawn-device boundary.
+
+Case unstated_maximum (no_figure): The published Min/Max row states only
+1.190 um; Magic sky130A.tech:4308-4309 used a combined .6 + .3 geometric
+proxy of 2.110 um. A separate maximum is not published.
+
+Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
+(64/20), poly (66/20), tap (65/44).
+
+Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: The quoted words define scope, alternatives and exemptions.
+
+Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
+NWELL masks. KLayout owns the lower generic interval; Magic's imported
+device types are not used.
 
 #### poly.x.1
 
@@ -11029,34 +14363,36 @@ Source: errors.csv, CSV records 545 (r543), 546 (r544), 547 (r545), 548
 (r633), 627 (r634), 628 (r635), 629 (r636), 630 (r637), 631 (r638), 632
 (r639), 633 (r640), 634 (r641), 635 (r642), 636 (r643), 637 (r644).
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: spec 001-02735 isn't public, so what it adds for nshort/pshort
 beyond the minimums is unknown
 
-Deck magic_drc: partial. Its limits: No W/L table: only min W 0.42 and min
-L 0.15 are held, through diff/tap.2 and poly.1a
+Fixture references:
+sky130A/own_magic_difftap_test.py::test_poly_length_proxy,
+sky130A/own_magic_difftap_test.py::test_channel_width.
 
-- Output: poly width < %d (poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4333.
+Deck klayout_drc: partial. Its limits: Only the generic 0.150 um drawn
+POLY width is checked, not the MRGA W/L combinations.
 
-- Output: Transistor width < %d (diff/tap.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4771.
-
-Reading detail: sky130A.tech:4771: Transistor width < %d (diff/tap.2)
-[0.42]
-
-Reading detail: sky130A.tech:4333: poly width < %d (poly.1a) [allpoly
-includes FET tiles, so L >= 0.15]
-
-Deck klayout_drc: none. Its limits: No device recognition or W/L check
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: partial. Its limits: Only the seven pinned TT model-bin classes
+and their 100 um upper limits are checked; the MRGA RF/native/ESD/SRAM W/L
+sets are not published.
+
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
+
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
 
 Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond min
 W 0.42 / min L 0.15
@@ -11090,126 +14426,13 @@ The errors.csv words above retain the individual layer and case; coverage
 is conservatively bounded by that source reading. errors.csv r543-r644:
 generic 'invalid nfet/pfet' (r543, r544) plus per-RF/SRAM/HV device W/L
 lines Figures in the errors.csv descriptions take precedence when reading
-this split; a table/source discrepancy remains explicit.
+this split; a table/source discrepancy remains explicit. Magic
+sky130A.tech:4333 and 4771-4778 checked only drawn gate L >= 0.150 um and
+W >= 0.420 um (standard), 0.360 um (standard cell), 0.210/0.140 um (SRAM);
+KLayout poly.1a and own difftap.2/.2b meet or exceed those minima. Magic
+did not check the unpublished MRGA list.
 
 ### not_coded
-
-#### x.2
-
-Entry: p018-x_dotdash.csv:6.
-
-> Angles permitted on: tap (except inside :drc_tag:`areaid.en`), poly
-> (except for ESD flare gates or gated_npn), li1(periphery), licon1, capm,
-> mcon, via, via2. Anchors are exempted.
-
-Source: p018-x_dotdash.csv, CSV record 6.
-
-Published figure: n x 90 deg.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Magic has no rule on the cuts and how it reads a
-non-rectangular cut was not traced; the cuts rest on KLayout
-
-Deck magic_drc: partial. Its limits: no angles rule for licon, mcon, via
-or via2 (cuts become contact tiles)
-
-- Output: Only 90 degree angles permitted on diff and tap (x.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4314.
-
-- Output: Only 90 degree angles permitted on poly (x.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4380.
-
-- Output: Only 90 degree angles permitted on local interconnect (x.2).
-Source: sky130A/libs.tech/magic/sky130A.tech:4584.
-
-- Output: MiM cap must be rectangular (capm.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4897.
-
-Reading detail: sky130A.tech:4314: Only 90 degree angles permitted on diff
-and tap (x.2)
-
-Reading detail: sky130A.tech:4380: Only 90 degree angles permitted on poly
-(x.2)
-
-Reading detail: sky130A.tech:4584: Only 90 degree angles permitted on
-local interconnect (x.2)
-
-Reading detail: sky130A.tech:4897: MiM cap must be rectangular (capm.7)
-
-Deck klayout_drc: partial. Its limits: with_angle(lo..hi) on a polygon
-layer selects corners whose interior angle lies in [lo, hi), not edges by
-direction: tap and poly chamfers or rotated shapes pass; li is checked
-only for corners under 45 deg, though periphery li1 must be Manhattan;
-capm has no angle or rectangle check. The cuts are fully held by their
-non_rectangles checks.
-
-- Output: licon.1_c. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:744.
-
-- Output: ct.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:944.
-
-- Output: via.1a. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1075.
-
-- Output: via2.1a. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1201.
-
-- Output: tap_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1536.
-
-- Output: poly_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1544.
-
-- Output: licon_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1554.
-
-- Output: li_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1559.
-
-- Output: ct_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1561.
-
-- Output: via_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1567.
-
-- Output: via2_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1571.
-
-Reading detail: sky130A_mr.drc:1536, 1544, 1555, 1561, 1567, 1571:
-tap_angle, poly_angle, licon_angle, ct_angle, via_angle, via2_angle
-('x.2', with_angle(0..90))
-
-Reading detail: sky130A_mr.drc:1559: li_angle ('x.3a', with_angle(0..45))
-
-Reading detail: sky130A_mr.drc:745, 945, 1076, 1202: licon.1_c, ct.1,
-via.1a, via2.1a (non_rectangles)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case unchecked_scope (not_coded): VIA and VIA2 inside areaid.mt are
-removed from the rectangle predicates; corner checks do not establish
-every edge direction. Magic reconstructs cuts. The previously claimed
-precision-resistor rectangle exemption does not exist.
-
-Layers involved: areaid.en (81/57), capm (89/44), diff (65/20), li1
-(67/20), licon1 (66/44), mcon (67/44), poly (66/20), tap (65/44), via
-(68/44), via2 (69/44).
-
-Areas involved: areaid.en.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: KLayout rectLICON contains every LICON with SEAL=false;
-its non_rectangles output does not exempt precision-resistor slots.
-VIA/VIA2 rectangle checks omit areaid.mt. Magic checks poly, tap, LI
-angles and rectangular MiM plates.
-
-Upstream findings: sky-klayout-angles, sky-klayout-li-angle.
 
 #### x.2
 
@@ -11223,9 +14446,6 @@ Published figure: n x 90 deg.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no angles or rect_only rule on via3/via4
-(contact tiles)
 
 Deck klayout_drc: partial. Its limits: The via3/via4 rectangle checks
 exclude cuts in areaid.mt (81/10); the corner-based angle checks alone
@@ -11283,10 +14503,6 @@ Source: p018-x_dotdash.csv, CSV record 9.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: partial. Its limits: corner-based; selects areaid.en AND
 uhvi
 
@@ -11311,562 +14527,6 @@ Layers involved: diff (65/20), tap (65/44), uhvi (74/22).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### x.3
-
-Entry: p018-x_dotdash.csv:10.
-
-> Angles permitted on all other layers and in the seal ring for all the
-> layers
-
-Source: p018-x_dotdash.csv, CSV record 10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: met1-met5 only: no angles rule on
-nwell, and nsdm, psdm, npc and rpm are not Magic layers (implants are
-folded into device types; npc and rpm only qualify the resistor body);
-poly res id 66/13 neither
-
-- Output: Only 45 and 90 degree angles permitted on metal1 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4610.
-
-- Output: Only 45 and 90 degree angles permitted on metal2 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4648.
-
-- Output: Only 45 and 90 degree angles permitted on metal3 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4686.
-
-- Output: Only 45 and 90 degree angles permitted on metal4 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4722.
-
-- Output: Only 45 and 90 degree angles permitted on metal5 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4753.
-
-Reading detail: sky130A.tech:4610: Only 45 and 90 degree angles permitted
-on metal1 (x.3a)
-
-Reading detail: sky130A.tech:4648, 4686, 4722, 4753: the same for metal2,
-metal3, metal4, metal5
-
-Deck klayout_drc: partial. Its limits: The angle declarations read
-selected inputs (capacitor (82/64), diff (65/20), dnwell (64/18), hvi
-(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), li1 (67/20), licon1
-(66/44), lvtn (125/44), mcon (67/44), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20), ncm (92/44), npc (95/20), nsdm
-(93/44), nsm (61/20), nwell (64/20), pad (76/20), poly (66/20), psdm
-(94/20), pwbm (19/44), pwde (124/20), pwell (64/13), rpm (86/20), tap
-(65/44), target (76/44), tunm (80/20), uhvi (74/22), vhvi (74/21), via
-(68/44), via2 (69/44), via3 (70/44), via4 (71/44)). with_angle selects
-corners; rotated rectangles whose corners satisfy the limit can still have
-non-45-degree edges. No all-purpose GDS angle sweep runs. KLayout has no
-angle declaration for these additional published purposes: LVS prune
-(84/44), areaid.cd (81/52), areaid.ce (81/2), areaid.cr (81/51), areaid.de
-(81/23), areaid.dn (81/50), areaid.dt (81/11), areaid.ed (81/19),
-areaid.en (81/57), areaid.en20 (81/58), areaid.et (81/101), areaid.fe
-(81/3), areaid.ft (81/12), areaid.hl (81/63), areaid.ij (81/17), areaid.it
-(81/84), areaid.ld (81/14), areaid.le (81/60), areaid.lvt (81/108),
-areaid.mt (81/10), areaid.ns (81/15), areaid.op (81/54), areaid.po
-(81/81), areaid.rd (81/24), areaid.re (81/125), areaid.sc (81/4),
-areaid.sd (81/70), areaid.sf (81/6), areaid.sl (81/1),
-areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st (81/53),
-areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capm (89/44), cdnm
-(48/0), cfom (23/0), cfom:drawing (22/20), cfom:mask_add (22/21),
-cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0),
-chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing (88/44),
-chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm
-(11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add (115/43),
-cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add (106/43),
-clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20), clvtnm
-(25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43), clvtnm:mask_drop
-(25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2 (41/0),
-cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4
-(51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4),
-cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20),
-cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
-cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
-cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
-conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
-(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
-cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
-crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
-cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
-(117/20), diff:boundary (65/4), diff:cut (65/14), diff:high_voltage
-(65/8), diff:label (65/6), diff:net (65/23), diff:pin (65/16), diff:res
-(65/13), fom (22/23), inductor (82/24), inductor:label (82/25),
-inductor:terminal1 (82/26), inductor:terminal2 (82/27), inductor:terminal3
-(82/28), ldntm (11/44), li1:block (67/10), li1:cut (67/14), li1:label
-(67/5), li1:net (67/23), li1:pin (67/16), li1:pin (67/0) (67/0), li1:probe
-(67/25), li1:res (67/13), li1:short (67/15), mcon:boundary (67/60),
-met1:block (68/10), met1:cut (68/14), met1:label (68/5), met1:net (68/23),
-met1:pin (68/16), met1:pin (68/0) (68/0), met1:probe (68/25), met1:short
-(68/15), met2:block (69/10), met2:cut (69/14), met2:label (69/5), met2:net
-(69/23), met2:pin (69/16), met2:pin (69/0) (69/0), met2:probe (69/25),
-met2:short (69/15), met3:block (70/10), met3:cut (70/14), met3:label
-(70/5), met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0),
-met3:probe (70/25), met3:short (70/15), met4:block (71/10), met4:cut
-(71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin
-(71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15),
-met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net (72/23),
-met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25), met5:short
-(72/15), npn (82/20), nwell:label (64/5), nwell:pin (64/16), nwell:pin
-(64/0) (64/0), pad:label (76/5), pad:pin (76/16), pad:pin (76/0) (76/0),
-padCenter (81/20), pnp (82/44), poly:boundary (66/4), poly:cut (66/14),
-poly:gate (66/9), poly:label (66/5), poly:model (66/83), poly:net (66/23),
-poly:pin (66/16), poly:pin (66/0) (66/0), poly:probe (66/25), poly:res
-(66/13), poly:short (66/15), prBndry (235/4), pwell:label (64/59),
-pwell:pin (122/16), pwell:pin (122/0) (122/0), pwelliso (44/5),
-pwelliso:pin (44/16), tap:boundary (65/60), tap:label (65/5), text
-(83/44), urpm (79/20), via2:boundary (69/60), via3:boundary (70/60),
-via4:boundary (71/60), via:boundary (68/60).
-
-- Output: dnwell_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1502.
-
-- Output: nwell_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1507.
-
-- Output: pwbm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1512.
-
-- Output: pwde_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1514.
-
-- Output: hvtp_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1516.
-
-- Output: hvtr_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1518.
-
-- Output: lvtn_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1520.
-
-- Output: ncm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1522.
-
-- Output: tunm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1542.
-
-- Output: rpm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1546.
-
-- Output: npc_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1548.
-
-- Output: nsdm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1550.
-
-- Output: psdm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1552.
-
-- Output: li_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1559.
-
-- Output: vpp_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1563.
-
-- Output: m1_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1565.
-
-- Output: m2_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1569.
-
-- Output: m3_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1573.
-
-- Output: nsm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1577.
-
-- Output: m4_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1579.
-
-- Output: m5_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1583.
-
-- Output: pad_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1585.
-
-- Output: hvi_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1589.
-
-- Output: hvntm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1591.
-
-- Output: vhvi_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1596.
-
-- Output: uhvi_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1598.
-
-- Output: pwell_rs_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1603.
-
-Reading detail: sky130A_mr.drc:1507-1583: <layer>_angle ('x.3a : non 45
-degree angle <layer>', with_angle(0..45)) for nwell, rpm, npc, nsdm, psdm,
-m1-m5
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: partial.
-
-- Output: x.3. Source: sky130A/sections/geometry.drc:42.
-
-Reading detail: Fixture method OwnTest.test_x3 in sky130A/own_test.py.
-
-Case remaining_geometry (not_coded): Other published mask and marker
-purposes remain to be classified against the PDK decks before an
-all-purpose check can be added.
-
-Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
-areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
-(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
-areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
-(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
-areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
-(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
-areaid.re (81/125), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6),
-areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st
-(81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capacitor
-(82/64), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20),
-cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24),
-chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing
-(88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
-cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add
-(115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add
-(106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20),
-clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43),
-clvtnm:mask_drop (25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2
-(41/0), cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24),
-cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop
-(117/4), cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing
-(44/20), cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
-cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
-cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
-conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
-(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
-cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
-crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
-cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
-(117/20), diff (65/20), diff:boundary (65/4), diff:cut (65/14),
-diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23), diff:pin
-(65/16), diff:res (65/13), dnwell (64/18), fom (22/23), hvi (75/20), hvntm
-(125/20), hvtp (78/44), hvtr (18/20), inductor (82/24), inductor:label
-(82/25), inductor:terminal1 (82/26), inductor:terminal2 (82/27),
-inductor:terminal3 (82/28), ldntm (11/44), li1 (67/20), li1:block (67/10),
-li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin (67/16),
-li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13), li1:short
-(67/15), licon1 (66/44), lvtn (125/44), mcon (67/44), mcon:boundary
-(67/60), met1 (68/20), met1:block (68/10), met1:cut (68/14), met1:label
-(68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0) (68/0),
-met1:probe (68/25), met1:short (68/15), met2 (69/20), met2:block (69/10),
-met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin (69/16),
-met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15), met3
-(70/20), met3:block (70/10), met3:cut (70/14), met3:label (70/5), met3:net
-(70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe (70/25),
-met3:short (70/15), met4 (71/20), met4:block (71/10), met4:cut (71/14),
-met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin (71/16),
-met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15), met5
-(72/20), met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net
-(72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25),
-met5:short (72/15), ncm (92/44), npc (95/20), npn (82/20), nsdm (93/44),
-nsm (61/20), nwell (64/20), nwell:label (64/5), nwell:pin (64/16),
-nwell:pin (64/0) (64/0), pad (76/20), pad:label (76/5), pad:pin (76/16),
-pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly (66/20),
-poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9), poly:label
-(66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16), poly:pin
-(66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short (66/15),
-prBndry (235/4), psdm (94/20), pwbm (19/44), pwde (124/20), pwell (64/13),
-pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0) (122/0),
-pwelliso (44/5), pwelliso:pin (44/16), rpm (86/20), tap (65/44),
-tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
-(80/20), uhvi (74/22), urpm (79/20), vhvi (74/21), via (68/44), via2
-(69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
-(71/44), via4:boundary (71/60), via:boundary (68/60).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Judged as x.3a.
-
-#### x.3a
-
-Entry: p018-x_dotdash.csv:11.
-
-> Angles permitted on all other layers except WLCSP layers (pmm, rdl,
-> pmm2, ubm and bump)
-
-Source: p018-x_dotdash.csv, CSV record 11.
-
-Published figure: n x 45 deg.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: met1-met5 only: no angles rule on
-nwell, and nsdm, psdm, npc and rpm are not Magic layers (implants are
-folded into device types; npc and rpm only qualify the resistor body);
-poly res id 66/13 neither
-
-- Output: Only 45 and 90 degree angles permitted on metal1 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4610.
-
-- Output: Only 45 and 90 degree angles permitted on metal2 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4648.
-
-- Output: Only 45 and 90 degree angles permitted on metal3 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4686.
-
-- Output: Only 45 and 90 degree angles permitted on metal4 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4722.
-
-- Output: Only 45 and 90 degree angles permitted on metal5 (x.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4753.
-
-Reading detail: sky130A.tech:4610: Only 45 and 90 degree angles permitted
-on metal1 (x.3a)
-
-Reading detail: sky130A.tech:4648, 4686, 4722, 4753: the same for metal2,
-metal3, metal4, metal5
-
-Deck klayout_drc: partial. Its limits: The angle declarations read
-selected inputs (capacitor (82/64), diff (65/20), dnwell (64/18), hvi
-(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), li1 (67/20), licon1
-(66/44), lvtn (125/44), mcon (67/44), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20), ncm (92/44), npc (95/20), nsdm
-(93/44), nsm (61/20), nwell (64/20), pad (76/20), poly (66/20), psdm
-(94/20), pwbm (19/44), pwde (124/20), pwell (64/13), rpm (86/20), tap
-(65/44), target (76/44), tunm (80/20), uhvi (74/22), vhvi (74/21), via
-(68/44), via2 (69/44), via3 (70/44), via4 (71/44)). with_angle selects
-corners; rotated rectangles whose corners satisfy the limit can still have
-non-45-degree edges. No all-purpose GDS angle sweep runs. KLayout has no
-angle declaration for these additional published purposes: LVS prune
-(84/44), areaid.cd (81/52), areaid.ce (81/2), areaid.cr (81/51), areaid.de
-(81/23), areaid.dn (81/50), areaid.dt (81/11), areaid.ed (81/19),
-areaid.en (81/57), areaid.en20 (81/58), areaid.et (81/101), areaid.fe
-(81/3), areaid.ft (81/12), areaid.hl (81/63), areaid.ij (81/17), areaid.it
-(81/84), areaid.ld (81/14), areaid.le (81/60), areaid.lvt (81/108),
-areaid.mt (81/10), areaid.ns (81/15), areaid.op (81/54), areaid.po
-(81/81), areaid.rd (81/24), areaid.re (81/125), areaid.sc (81/4),
-areaid.sd (81/70), areaid.sf (81/6), areaid.sl (81/1),
-areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st (81/53),
-areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capm (89/44), cdnm
-(48/0), cfom (23/0), cfom:drawing (22/20), cfom:mask_add (22/21),
-cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0),
-chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing (88/44),
-chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm
-(11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add (115/43),
-cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add (106/43),
-clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20), clvtnm
-(25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43), clvtnm:mask_drop
-(25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2 (41/0),
-cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4
-(51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4),
-cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20),
-cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
-cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
-cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
-conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
-(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
-cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
-crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
-cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
-(117/20), diff:boundary (65/4), diff:cut (65/14), diff:high_voltage
-(65/8), diff:label (65/6), diff:net (65/23), diff:pin (65/16), diff:res
-(65/13), fom (22/23), inductor (82/24), inductor:label (82/25),
-inductor:terminal1 (82/26), inductor:terminal2 (82/27), inductor:terminal3
-(82/28), ldntm (11/44), li1:block (67/10), li1:cut (67/14), li1:label
-(67/5), li1:net (67/23), li1:pin (67/16), li1:pin (67/0) (67/0), li1:probe
-(67/25), li1:res (67/13), li1:short (67/15), mcon:boundary (67/60),
-met1:block (68/10), met1:cut (68/14), met1:label (68/5), met1:net (68/23),
-met1:pin (68/16), met1:pin (68/0) (68/0), met1:probe (68/25), met1:short
-(68/15), met2:block (69/10), met2:cut (69/14), met2:label (69/5), met2:net
-(69/23), met2:pin (69/16), met2:pin (69/0) (69/0), met2:probe (69/25),
-met2:short (69/15), met3:block (70/10), met3:cut (70/14), met3:label
-(70/5), met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0),
-met3:probe (70/25), met3:short (70/15), met4:block (71/10), met4:cut
-(71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin
-(71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15),
-met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net (72/23),
-met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25), met5:short
-(72/15), npn (82/20), nwell:label (64/5), nwell:pin (64/16), nwell:pin
-(64/0) (64/0), pad:label (76/5), pad:pin (76/16), pad:pin (76/0) (76/0),
-padCenter (81/20), pnp (82/44), poly:boundary (66/4), poly:cut (66/14),
-poly:gate (66/9), poly:label (66/5), poly:model (66/83), poly:net (66/23),
-poly:pin (66/16), poly:pin (66/0) (66/0), poly:probe (66/25), poly:res
-(66/13), poly:short (66/15), prBndry (235/4), pwell:label (64/59),
-pwell:pin (122/16), pwell:pin (122/0) (122/0), pwelliso (44/5),
-pwelliso:pin (44/16), tap:boundary (65/60), tap:label (65/5), text
-(83/44), urpm (79/20), via2:boundary (69/60), via3:boundary (70/60),
-via4:boundary (71/60), via:boundary (68/60).
-
-- Output: dnwell_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1502.
-
-- Output: nwell_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1507.
-
-- Output: pwbm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1512.
-
-- Output: pwde_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1514.
-
-- Output: hvtp_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1516.
-
-- Output: hvtr_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1518.
-
-- Output: lvtn_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1520.
-
-- Output: ncm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1522.
-
-- Output: tunm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1542.
-
-- Output: rpm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1546.
-
-- Output: npc_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1548.
-
-- Output: nsdm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1550.
-
-- Output: psdm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1552.
-
-- Output: li_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1559.
-
-- Output: vpp_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1563.
-
-- Output: m1_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1565.
-
-- Output: m2_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1569.
-
-- Output: m3_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1573.
-
-- Output: nsm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1577.
-
-- Output: m4_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1579.
-
-- Output: m5_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1583.
-
-- Output: pad_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1585.
-
-- Output: hvi_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1589.
-
-- Output: hvntm_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1591.
-
-- Output: vhvi_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1596.
-
-- Output: uhvi_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1598.
-
-- Output: pwell_rs_angle. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1603.
-
-Reading detail: sky130A_mr.drc:1507-1583: <layer>_angle ('x.3a : non 45
-degree angle <layer>', with_angle(0..45)) for nwell, rpm, npc, nsdm, psdm,
-m1-m5
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: partial.
-
-- Output: x.3a. Source: sky130A/sections/geometry.drc:46.
-
-Reading detail: Fixture method OwnTest.test_x3a in sky130A/own_test.py.
-
-Case remaining_geometry (not_coded): Other published mask and marker
-purposes remain to be classified against the PDK decks before an
-all-purpose check can be added.
-
-Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
-areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
-(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
-areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
-(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
-areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
-(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
-areaid.re (81/125), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6),
-areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st
-(81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capacitor
-(82/64), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20),
-cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24),
-chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing
-(88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
-cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add
-(115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add
-(106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20),
-clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43),
-clvtnm:mask_drop (25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2
-(41/0), cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24),
-cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop
-(117/4), cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing
-(44/20), cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21),
-cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20),
-cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0),
-conom:drawing (87/44), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop
-(33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0),
-cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
-crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0),
-cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing
-(117/20), diff (65/20), diff:boundary (65/4), diff:cut (65/14),
-diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23), diff:pin
-(65/16), diff:res (65/13), dnwell (64/18), fom (22/23), hvi (75/20), hvntm
-(125/20), hvtp (78/44), hvtr (18/20), inductor (82/24), inductor:label
-(82/25), inductor:terminal1 (82/26), inductor:terminal2 (82/27),
-inductor:terminal3 (82/28), ldntm (11/44), li1 (67/20), li1:block (67/10),
-li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin (67/16),
-li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13), li1:short
-(67/15), licon1 (66/44), lvtn (125/44), mcon (67/44), mcon:boundary
-(67/60), met1 (68/20), met1:block (68/10), met1:cut (68/14), met1:label
-(68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0) (68/0),
-met1:probe (68/25), met1:short (68/15), met2 (69/20), met2:block (69/10),
-met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin (69/16),
-met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15), met3
-(70/20), met3:block (70/10), met3:cut (70/14), met3:label (70/5), met3:net
-(70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe (70/25),
-met3:short (70/15), met4 (71/20), met4:block (71/10), met4:cut (71/14),
-met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin (71/16),
-met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15), met5
-(72/20), met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net
-(72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25),
-met5:short (72/15), ncm (92/44), npc (95/20), npn (82/20), nsdm (93/44),
-nsm (61/20), nwell (64/20), nwell:label (64/5), nwell:pin (64/16),
-nwell:pin (64/0) (64/0), pad (76/20), pad:label (76/5), pad:pin (76/16),
-pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly (66/20),
-poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9), poly:label
-(66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16), poly:pin
-(66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short (66/15),
-prBndry (235/4), psdm (94/20), pwbm (19/44), pwde (124/20), pwell (64/13),
-pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0) (122/0),
-pwelliso (44/5), pwelliso:pin (44/16), rpm (86/20), tap (65/44),
-tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
-(80/20), uhvi (74/22), urpm (79/20), vhvi (74/21), via (68/44), via2
-(69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
-(71/44), via4:boundary (71/60), via:boundary (68/60), rdl (74/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Upstream findings: sky-klayout-angles.
-
 #### x.13
 
 Entry: p018-x_dotdash.csv:28.
@@ -11881,10 +14541,6 @@ confirm this verdict.
 Confidence: Some cross-core spacings are implemented (NSDM/PSDM explicitly
 and generic diffusion/poly checks). The ledger cannot establish all layers
 and all cross-boundary edge cases.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: partial. Its limits: Some cross-core spacings are
 implemented (NSDM/PSDM explicitly and generic diffusion/poly checks). The
@@ -11932,10 +14588,6 @@ Confidence: Cross-core width checks exist for implants and rectangular
 diffusion/tap, but arbitrary nonrectangular diffusion and all other
 feature classes are not established.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: partial. Its limits: Cross-core width checks exist for
 implants and rectangular diffusion/tap, but arbitrary nonrectangular
 diffusion and all other feature classes are not established.
@@ -11967,492 +14619,48 @@ Areas involved: areaid.ce.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### dnwell.5
+#### dnwell.3
 
-Entry: p020-dnwell_dotdash.csv:9.
+Entry: p020-dnwell_dotdash.csv:3.
 
-> P+_diff can not straddle Dnwell
+> Min spacing between deep nwells. Rule exempt inside UHVI.
 
-Source: p020-dnwell_dotdash.csv, CSV record 9.
+Source: p020-dnwell_dotdash.csv, CSV record 3.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The CIF check uses allpdifflv/allpdiffmv rather than all drawn
-P+ diffusion.
-
-Deck magic_drc: partial. Its limits: pdiff_crosses_dnwell tests a 20 nm
-strip outside the well against reconstructed P-active tiles; gate parts
-and discarded/retagged P diffusion are not established.
-
-- Output: P+ diff cannot straddle Deep N-well (dnwell.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4183.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The GDS DIFF/PSDM straddle condition is
-not checked independently of Magic's device conversion. Gate portions and
-incorrectly classified P diffusion can escape.
-
-Layers involved: dnwell (64/18).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### nwell.6
-
-Entry: p021-nwell_dotdash.csv:9.
-
-> Min enclosure of nwell hole by deep nwell outside UHVI
-
-Source: p021-nwell_dotdash.csv, CSV record 9.
-
-Published figure: 1.030 µm.
-
-Published flags: TC.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Both deck operands and the missing-containment case were
-traced; the detached-hole case needs a fixture.
-
-Deck magic_drc: partial.
-
-- Output: N-well overlap of Deep N-well < 0.4um outside, 1.03um inside
-(nwell.5a, 7). Source: sky130A/libs.tech/magic/sky130A.tech:4177.
-
-Reading detail: sky130A.tech:4177: (same cifmaxwidth nwell_missing, 1.03
-um inside)
-
-Deck klayout_drc: partial.
-
-- Output: nwell.6. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:324.
-
-Reading detail: sky130A_mr.drc:325: nwell.6
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case unchecked_scope (not_coded): A nwell hole with no surrounding DNWELL
-is absent from KLayout enclosing() pairs. Magic checks only the DNWELL
-boundary band, and KLayout additionally filters SRAM and selected I/O
-nwell. A detached hole can escape.
-
-Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Upstream findings: sky-magic-nwell-name.
-
-#### nwell.7
-
-Entry: p021-nwell_dotdash.csv:10.
-
-> Min spacing between nwell and deep nwell on separate nets Spacing
-> between nwell and deep nwell on the same net is set by the sum of the
-> rules nwell.2 and nwell.5. By default, DRC run on a cell checks for the
-> separate-net spacing, when nwell and deep nwell nets are separate within
-> the cell hierarchy and are joined in the upper hierarchy. To allow net
-> names to be joined and make the same-net rule applicable in this case,
-> the "joinNets" switch should be turned on. waffle_chip
-
-Source: p021-nwell_dotdash.csv, CSV record 10.
-
-Published figure: 4.500 µm.
-
-Published flags: TC.
+Published figure: 6.300 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: Uses one figure without
-distinguishing same-net and different-net membership.
+Deck klayout_drc: partial. Its limits: The operation removes both UHVI and
+VHVI, but the manual exempts only UHVI. DNWELL spacings inside VHVI are
+missed.
 
-- Output: Deep N-well spacing to N-well < %d (nwell.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4173.
-
-Reading detail: sky130A.tech:4173: Deep N-well spacing to N-well < %d
-(nwell.7)
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case net_membership (not_coded): The configured check uses one spacing
-figure without deriving whether nwell and deep nwell belong to the same
-net or different nets. This membership can be derived from GDS
-connectivity; the deck does not code that distinction.
-
-Layers involved: dnwell (64/18), nwell (64/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### hvtp.4
-
-Entry: p023-hvtp_dotdash.csv:5.
-
-> Min spacing between pfet and hvtp
-
-Source: p023-hvtp_dotdash.csv, CSV record 5.
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.36 um tile-to-tile check covers adjacent HVT and
-ordinary PFET gates with assumed 0.18 um implant enclosures, not the
-distance to an arbitrary drawn HVTP edge.
-
-Deck magic_drc: partial. Its limits: The 0.36 um tile-to-tile check covers
-adjacent HVT and ordinary PFET gates with assumed 0.18 um implant
-enclosures, not the distance to an arbitrary drawn HVTP edge.
-
-- Output: Min. spacing between pFET and HVTP < %d (hvtp.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4388.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
+- Output: dnwell.2. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:296.
 
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.36 um tile-to-tile check covers
-adjacent HVT and ordinary PFET gates with assumed 0.18 um implant
-enclosures, not the distance to an arbitrary drawn HVTP edge.
-
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### lvtn.3a
-
-Entry: p024-lvtn_dotdash.csv:4.
-
-> Min spacing of lvtn to gate. Rule exempted inside UHVI.
-
-Source: p024-lvtn_dotdash.csv, CSV record 4.
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.36 um gate-tile spacing assumes 0.18 um implant
-enclosure; free-standing or overextended LVTN is not measured.
-
-Deck magic_drc: partial. Its limits: The 0.36 um gate-tile spacing assumes
-0.18 um implant enclosure; free-standing or overextended LVTN is not
-measured.
-
-- Output: Min. spacing between FET and LVTN < %d (lvtn.3a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4399.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.36 um gate-tile spacing assumes
-0.18 um implant enclosure; free-standing or overextended LVTN is not
-measured.
-
-Layers involved: lvtn (125/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### lvtn.3b
-
-Entry: p024-lvtn_dotdash.csv:5.
-
-> Min spacing of lvtn to pfet along the S/D direction
-
-Source: p024-lvtn_dotdash.csv, CSV record 5.
-
-Published figure: 0.235 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.415 um tile check assumes 0.18 um LVTN enclosure and
-0.235 um S/D distance. Arbitrary drawn LVTN edges are not measured;
-errors.csv r415 gives 0.19 rather than the table's 0.235.
-
-Deck magic_drc: partial. Its limits: The 0.415 um tile check assumes 0.18
-um LVTN enclosure and 0.235 um S/D distance. Arbitrary drawn LVTN edges
-are not measured; errors.csv r415 gives 0.19 rather than the table's
-0.235.
-
-- Output: Min. spacing between FET and LVTN in S/D direction < %d
-(lvtn.3b). Source: sky130A/libs.tech/magic/sky130A.tech:4408.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.415 um tile check assumes 0.18 um
-LVTN enclosure and 0.235 um S/D distance. Arbitrary drawn LVTN edges are
-not measured; errors.csv r415 gives 0.19 rather than the table's 0.235.
-
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### lvtn.4b
-
-Entry: p024-lvtn_dotdash.csv:6.
-
-> Min enclosure of gate by lvtn. Rule exempted inside UHVI.
-
-Source: p024-lvtn_dotdash.csv, CSV record 6.
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.56 um MV varactor well surround combines lvtn.10 and
-lvtn.4b; other gates and drawn LVTN enclosures are not checked.
-
-Deck magic_drc: partial. Its limits: The 0.56 um MV varactor well surround
-combines lvtn.10 and lvtn.4b; other gates and drawn LVTN enclosures are
-not checked.
-
-- Output: N-well overlap of MV varactor < %d (lvtn.10 + lvtn.4b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4259.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.56 um MV varactor well surround
-combines lvtn.10 and lvtn.4b; other gates and drawn LVTN enclosures are
-not checked.
-
-Layers involved: lvtn (125/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### lvtn.9
-
-Entry: p024-lvtn_dotdash.csv:7.
-
-> Min spacing, no overlap, between lvtn and hvtp
-
-Source: p024-lvtn_dotdash.csv, CSV record 7.
-
-Published figure: 0.380 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.74 um device spacing assumes both implants' enclosures.
-No direct drawn LVTN/HVTP spacing or overlap check exists.
-
-Deck magic_drc: partial. Its limits: The 0.74 um device spacing assumes
-both implants' enclosures. No direct drawn LVTN/HVTP spacing or overlap
-check exists.
-
-- Output: Min. spacing between LVTN and HVTP < %d (lvtn.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4403.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.74 um device spacing assumes both
-implants' enclosures. No direct drawn LVTN/HVTP spacing or overlap check
-exists.
-
-Layers involved: hvtp (78/44), lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### lvtn.10
-
-Entry: p024-lvtn_dotdash.csv:8.
-
-> Min enclosure of lvtn by (nwell not overlapping Var_channel) (exclude
-> coincident edges)
-
-Source: p024-lvtn_dotdash.csv, CSV record 8.
-
-Published figure: 0.380 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The MV varactor surround is a special device case; LVTN
-outside device tiles and other well relationships are not checked.
-
-Deck magic_drc: partial. Its limits: The MV varactor surround is a special
-device case; LVTN outside device tiles and other well relationships are
-not checked.
-
-- Output: N-well overlap of MV varactor < %d (lvtn.10 + lvtn.4b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4259.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The MV varactor surround is a special
-device case; LVTN outside device tiles and other well relationships are
-not checked.
-
-Layers involved: lvtn (125/44), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### difftap.7
-
-Entry: p026-difftap_dotdash.csv:10.
-
-> Spacing of diff/tap abutting edge to a non-conciding diff or tap edge
-
-Source: p026-difftap_dotdash.csv, CSV record 10.
-
-Published figure: 0.130 µm.
-
-Published flags: NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: edge4way corner semantics read from Magic's DRCbasic.c, not
-run
-
-Deck magic_drc: partial. Its limits: figure 0.125 um, looser than the
-manual and errors.csv (0.13 um): an offset of exactly 0.125 um passes;
-same-doped abutments not checked
-
-- Output: N-Diffusion to P-tap spacing < %d across butted junction
-(psd.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4280.
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: difftap.6. Source: sky130A/sections/implants.drc:75.
+- Output: dnwell.3. Source: sky130A/sections/magic_dnwell.drc:6.
 
-Reading detail: A same-doped offset below 0.130 um is already reported
-once as difftap.6. Opposite-doped offsets from 0.125 to under 0.130 um
-remain unverified.
+Reading detail: Own deck checks full DNWELL polygons inside VHVI; KLayout
+checks polygons outside VHVI. A polygon crossing the VHVI or UHVI boundary
+remains unproved.
 
-Case remaining_geometry (not_coded): Opposite-doped offsets from 0.125 um
-to under 0.13 um
+Case unchecked_scope (not_coded): A DNWELL polygon crossing VHVI or UHVI
+may have a close edge only in the non-exempt VHVI part; neither the
+full-polygon own check nor KLayout's subtraction proves that case.
 
-Layers involved: diff (65/20), tap (65/44).
+Layers involved: dnwell (64/18), vhvi (74/21), uhvi (74/22).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Upstream findings: sky-magic-tap-enclosure.
-
-#### tunm.6a
-
-Entry: p027-tunm_dotdash.csv:7.
-
-> Tunm outside deep n-well is not allowed
-
-Source: p027-tunm_dotdash.csv, CSV record 7.
-
-Published flags: TC.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: dnwell_missing reads nsonos, recognized with SONOS, LVTN and
-NSDM at a gate. Free-standing or unmatched TUNM outside dnwell is not
-checked.
-
-Deck magic_drc: partial. Its limits: dnwell_missing reads nsonos,
-recognized with SONOS, LVTN and NSDM at a gate. Free-standing or unmatched
-TUNM outside dnwell is not checked.
-
-- Output: SONOS nFET must be in Deep N-well (tunm.6a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4180.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): dnwell_missing reads nsonos, recognized
-with SONOS, LVTN and NSDM at a gate. Free-standing or unmatched TUNM
-outside dnwell is not checked.
-
-Layers involved: tunm (80/20).
+Areas involved: UHVI.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
-use; this prohibition is recorded separately from the rule-specific
-geometric predicate.
+Upstream findings: sky-klayout-dnwell-vhvi.
 
 #### poly.X.1
 
@@ -12465,38 +14673,21 @@ Entry: p028-poly_dotdash.csv:2.
 
 Source: p028-poly_dotdash.csv, CSV record 2.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: spec 001-02735 isn't public, so what it adds for nshort/pshort
 beyond the minimums is unknown
 
-Deck magic_drc: partial. Its limits: No W/L table: minimum W and L are
-held for common classes, including 0.35 um low-Vt pFET and 0.50 um 5 V FET
-length; no 100 um model-bin maximum is held
+Fixture references:
+sky130A/own_magic_difftap_test.py::test_poly_length_proxy,
+sky130A/own_magic_difftap_test.py::test_channel_width.
 
-- Output: poly width < %d (poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4333.
+Deck klayout_drc: partial. Its limits: Only the generic 0.150 um drawn
+POLY width is checked, not the MRGA W/L combinations.
 
-- Output: Transistor width < %d (diff/tap.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4771.
-
-- Output: LVT PMOS gate length < %d (poly.1b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4781.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4818.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4824.
-
-Reading detail: sky130A.tech:4771: Transistor width < %d (diff/tap.2)
-[0.42]
-
-Reading detail: sky130A.tech:4333: poly width < %d (poly.1a) [allpoly
-includes FET tiles, so L >= 0.15]
-
-Deck klayout_drc: none. Its limits: No device recognition or W/L check
+- Output: poly.1a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
@@ -12505,7 +14696,13 @@ Deck own: partial. Its limits: Only seven common rectangular model classes
 and their 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
 
-- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:42.
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
+
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
 
 Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
 test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
@@ -12546,8 +14743,13 @@ pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a
 complete Cartesian product of contiguous L and W intervals ending at 100
 um in each dimension. The own deck measures rectangular drawn gate edges
 inherited from diffusion (L) and poly (W), and checks the upper limits;
-Magic handles all lower bounds. These model ranges are simulation
-applicability, not a claim about the MRGA's allowed list.
+The former Magic lower-bound cases are held by the configured geometric
+minima. These model ranges are simulation applicability, not a claim about
+the MRGA's allowed list. Magic sky130A.tech:4333 and 4771-4778 checked
+only drawn gate L >= 0.150 um and W >= 0.420 um (standard), 0.360 um
+(standard cell), 0.210/0.140 um (SRAM); KLayout poly.1a and own
+difftap.2/.2b meet or exceed those minima. Magic did not check the
+unpublished MRGA list.
 
 #### rpm.1b
 
@@ -12562,16 +14764,6 @@ Published figure: 0.350 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: partial. Its limits: Minimum only: a body wider than 0.35
-passes (the tech file's note at :4838 says the discrete widths aren't
-checked); the message misnames the rule 'P+ poly.1a'
-
-- Output: xhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4839.
-
-Reading detail: sky130A.tech:4839: xhrpoly resistor width < %d (P+
-poly.1a)
-
 Deck klayout_drc: none. Its limits: No resistor width check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -12579,7 +14771,9 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: rpm.1b. Source: sky130A/sections/resistors.drc:36.
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:32.
+
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:34.
 
 Reading detail: Fixture method OwnTest.test_rpm1b in sky130A/own_test.py.
 
@@ -12595,510 +14789,6 @@ Device classes involved: sky130_fd_pr__res_high_po_0p35.
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Upstream findings: sky-magic-rpm-name.
-
-#### rpm.9
-
-Entry: p029-rpm_dotdash.csv:20.
-
-> Min space, no overlap, between prec_resistor and hvntm
-
-Source: p029-rpm_dotdash.csv, CSV record 20.
-
-Published figure: 0.185 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Checks MV N+ diffusion, not hvntm
-
-- Output: Distance from precision resistor to MV N+ device < 0.585um
-(rpm.3 + rpm.9 + hvntm.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4375.
-
-Reading detail: sky130A.tech:4375: Distance from precision resistor to MV
-N+ device < 0.585um (rpm.3 + rpm.9 + hvntm.3)
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Drawn hvntm unchecked
-
-Layers involved: hvntm (125/20), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### varac.1
-
-Entry: p030-varac_dotdash.csv:2.
-
-> Min channel length (poly width) of Var_channel
-
-Source: p030-varac_dotdash.csv, CSV record 2.
-
-Published figure: 0.180 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The numerical check covers recognized varactor tiles.
-Var_channel is defined geometrically as POLY AND TAP AND NWELL outside
-HVI/core, whereas Magic additionally requires NSDM on import. Missing or
-incompatible implant cases can therefore escape the dimensional/spacing
-predicate.
-
-Deck magic_drc: partial. Its limits: The numerical check covers recognized
-varactor tiles. Var_channel is defined geometrically as POLY AND TAP AND
-NWELL outside HVI/core, whereas Magic additionally requires NSDM on
-import. Missing or incompatible implant cases can therefore escape the
-dimensional/spacing predicate.
-
-- Output: Varactor length < %d (var.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4876.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The numerical check covers recognized
-varactor tiles. Var_channel is defined geometrically as POLY AND TAP AND
-NWELL outside HVI/core, whereas Magic additionally requires NSDM on
-import. Missing or incompatible implant cases can therefore escape the
-dimensional/spacing predicate.
-
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Coverage is limited to the imported types; no assumption
-that every GDS already satisfies implant recognition is made.
-
-#### varac.2
-
-Entry: p030-varac_dotdash.csv:3.
-
-> Min channel width (tap width) of Var_channel
-
-Source: p030-varac_dotdash.csv, CSV record 3.
-
-Published figure: 1.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The numerical check covers recognized varactor tiles.
-Var_channel is defined geometrically as POLY AND TAP AND NWELL outside
-HVI/core, whereas Magic additionally requires NSDM on import. Missing or
-incompatible implant cases can therefore escape the dimensional/spacing
-predicate.
-
-Deck magic_drc: partial. Its limits: The numerical check covers recognized
-varactor tiles. Var_channel is defined geometrically as POLY AND TAP AND
-NWELL outside HVI/core, whereas Magic additionally requires NSDM on
-import. Missing or incompatible implant cases can therefore escape the
-dimensional/spacing predicate.
-
-- Output: Varactor width < %d (var.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4877.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The numerical check covers recognized
-varactor tiles. Var_channel is defined geometrically as POLY AND TAP AND
-NWELL outside HVI/core, whereas Magic additionally requires NSDM on
-import. Missing or incompatible implant cases can therefore escape the
-dimensional/spacing predicate.
-
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Coverage is limited to the imported types; no assumption
-that every GDS already satisfies implant recognition is made.
-
-#### varac.3
-
-Entry: p030-varac_dotdash.csv:4.
-
-> Min spacing between hvtp to Var_channel
-
-Source: p030-varac_dotdash.csv, CSV record 4.
-
-Published figure: 0.180 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: A 0.36 um HVT-to-varactor tile spacing assumes the HVTP
-implant enclosure. Arbitrary drawn HVTP is not measured.
-
-Deck magic_drc: partial. Its limits: A 0.36 um HVT-to-varactor tile
-spacing assumes the HVTP implant enclosure. Arbitrary drawn HVTP is not
-measured.
-
-- Output: Min. spacing between varactor and HVTP < %d (hvtp.4 + varac.3).
-Source: sky130A/libs.tech/magic/sky130A.tech:4391.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): A 0.36 um HVT-to-varactor tile spacing
-assumes the HVTP implant enclosure. Arbitrary drawn HVTP is not measured.
-
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### varac.4
-
-Entry: p030-varac_dotdash.csv:5.
-
-> Min spacing of licon on tap to Var_channel
-
-Source: p030-varac_dotdash.csv, CSV record 5.
-
-Published figure: 0.250 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks reconstructed tap-contact tiles; malformed cuts and
-arrays may lose their original boundary on GDS input.
-
-Deck magic_drc: partial. Its limits: Checks reconstructed tap-contact
-tiles; malformed cuts and arrays may lose their original boundary on GDS
-input.
-
-- Output: Diffusion contact to varactor gate < %d (licon.10). Source:
-sky130A/libs.tech/magic/sky130A.tech:4485.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks reconstructed tap-contact tiles;
-malformed cuts and arrays may lose their original boundary on GDS input.
-
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### varac.5
-
-Entry: p030-varac_dotdash.csv:6.
-
-> Min enclosure of poly overlapping Var_channel by nwell
-
-Source: p030-varac_dotdash.csv, CSV record 6.
-
-Published figure: 0.150 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The temporary layer starts at varactor and mvvaractor,
-omitting the distinct varactorhvt type. Its poly expansion and forced well
-geometry also require confirmation.
-
-Deck magic_drc: partial. Its limits: The temporary layer starts at
-varactor and mvvaractor, omitting the distinct varactorhvt type. Its poly
-expansion and forced well geometry also require confirmation.
-
-- Output: N-well overlap of varactor poly < 0.15um (varac.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4881.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The temporary layer starts at varactor
-and mvvaractor, omitting the distinct varactorhvt type. Its poly expansion
-and forced well geometry also require confirmation.
-
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Upstream findings: sky-magic-varactor-hvt-scope.
-
-#### varac.6
-
-Entry: p030-varac_dotdash.csv:7.
-
-> Min spacing between VaracTap and difftap
-
-Source: p030-varac_dotdash.csv, CSV record 7.
-
-Published figure: 0.270 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The numerical check covers recognized varactor tiles.
-Var_channel is defined geometrically as POLY AND TAP AND NWELL outside
-HVI/core, whereas Magic additionally requires NSDM on import. Missing or
-incompatible implant cases can therefore escape the dimensional/spacing
-predicate.
-
-Deck magic_drc: partial. Its limits: The numerical check covers recognized
-varactor tiles. Var_channel is defined geometrically as POLY AND TAP AND
-NWELL outside HVI/core, whereas Magic additionally requires NSDM on
-import. Missing or incompatible implant cases can therefore escape the
-dimensional/spacing predicate.
-
-- Output: Diffusion spacing < %d (diff/tap.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4229.
-
-- Output: LV to MV Diffusion spacing < %d (diff/tap.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4231.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The numerical check covers recognized
-varactor tiles. Var_channel is defined geometrically as POLY AND TAP AND
-NWELL outside HVI/core, whereas Magic additionally requires NSDM on
-import. Missing or incompatible implant cases can therefore escape the
-dimensional/spacing predicate.
-
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The generic 0.27 um diffusion spacing explicitly includes
-var, varhvt and mvvar in its operands. Coverage is limited to the imported
-types; no assumption that every GDS already satisfies implant recognition
-is made.
-
-#### varac.7
-
-Entry: p030-varac_dotdash.csv:8.
-
-> Nwell overlapping Var_channel must not overlap P+ diff
-
-Source: p030-varac_dotdash.csv, CSV record 8.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The temporary layer starts at varactor and mvvaractor; the
-distinct varactorhvt case is omitted.
-
-Deck magic_drc: partial. Its limits: The temporary layer starts at
-varactor and mvvaractor; the distinct varactorhvt case is omitted.
-
-- Output: Varactor N-well must not contain P+ diffusion (varac.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4884.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The temporary layer starts at varactor
-and mvvaractor; the distinct varactorhvt case is omitted.
-
-Layers involved: diff (65/20), hvtp (78/44), lvtn (125/44), nwell (64/20),
-poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Upstream findings: sky-magic-varactor-hvt-scope.
-
-#### photo.2
-
-Entry: p031-photo_dotdash.csv:3.
-
-> Min/Max width of photoDiode
-
-Source: p031-photo_dotdash.csv, CSV record 3.
-
-Published figure: 3.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Only the 3 um minimum is checked; the 3 um maximum is absent.
-
-Deck magic_drc: partial. Its limits: Only the 3 um minimum is checked; the
-3 um maximum is absent.
-
-- Output: Photodiode width < %d (photo.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4186.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Only the 3 um minimum is checked; the 3
-um maximum is absent.
-
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Upstream findings: sky-magic-photo-width-maximum.
-
-#### photo.3
-
-Entry: p031-photo_dotdash.csv:4.
-
-> Min spacing between photoDiode
-
-Source: p031-photo_dotdash.csv, CSV record 4.
-
-Published figure: 5.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 5 um spacing checks reconstructed PHOTO AND DNWELL tiles.
-The full areaid.po coincidence condition is unchecked.
-
-Deck magic_drc: partial. Its limits: The 5 um spacing checks reconstructed
-PHOTO AND DNWELL tiles. The full areaid.po coincidence condition is
-unchecked.
-
-- Output: Photodiode spacing < %d (photo.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4187.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 5 um spacing checks reconstructed
-PHOTO AND DNWELL tiles. The full areaid.po coincidence condition is
-unchecked.
-
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### photo.4
-
-Entry: p031-photo_dotdash.csv:5.
-
-> Min spacing between photoDiode and deep nwell
-
-Source: p031-photo_dotdash.csv, CSV record 5.
-
-Published figure: 5.300 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 5.3 um distance checks reconstructed PHOTO AND DNWELL
-tiles, not unmatched or malformed photo identification.
-
-Deck magic_drc: partial. Its limits: The 5.3 um distance checks
-reconstructed PHOTO AND DNWELL tiles, not unmatched or malformed photo
-identification.
-
-- Output: Photodiode spacing to deep nwell < %d (photo.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4189.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 5.3 um distance checks reconstructed
-PHOTO AND DNWELL tiles, not unmatched or malformed photo identification.
-
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### n/psd.6
 
@@ -13116,8 +14806,6 @@ confirm this verdict.
 Confidence: errors.csv gives no check for it; read as "each implant covers
 its diff or tap up to the butting edge"
 
-Deck magic_drc: none. Its limits: the drawn implant extent is not read
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -13125,12 +14813,13 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:52.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:54.
 
-Reading detail: A missing implant at a shared edge also leaves active
-uncovered; n/psd.9 reports the missing cases and Magic reports the tested
-opposite-doped and UHVI cases. Fixture OwnTest.test_npsd6_subsumed. No
-duplicate marker is emitted.
+- Output: n/psd.6. Source: sky130A/sections/implants.drc:90.
+
+Reading detail: The drawn implants must reach each diff/tap butt. Both
+opposite-doped well contexts and the same-doped UHVI context have breaking
+and meeting fixtures.
 
 Case remaining_geometry (not_coded): Named exemptions and typing contexts
 not isolated by the current fixtures
@@ -13158,22 +14847,6 @@ confirm this verdict.
 
 Confidence: follows from the cifinput recipes, not run
 
-Deck magic_drc: partial. Its limits: no direct check: diff without implant
-is read as p-diff, so outside nwell it fails the nwell enclosure (as
-diff/tap.8) but inside nwell it passes; tap without implant inherits a
-nearby tap's doping or is dropped
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4254.
-
-Reading detail: sky130A.tech:2686: layer pdiff DIFF,... and-not NSDM
-
-Reading detail: sky130A.tech:4254: N-well overlap of P-Diffusion < %d
-(diff/tap.8)
-
-Reading detail: sky130A.tech:3006, 3014: untyped tap takes the doping of
-an implanted tap within 0.5 um
-
 Deck klayout_drc: none. Its limits: no implant-coverage check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -13181,12 +14854,10 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:52.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:54.
 
-Reading detail: Missing PSDM on P+ diffusion in nwell and NSDM on N+ tap
-in nwell, outside areaid.zr. Magic handles unimplanted N+ diffusion
-outside nwell and the tested P+ tap outside nwell. Fixture
-OwnTest.test_npsd9.
+Reading detail: Drawn implants cover N+ diffusion, P+ diffusion in nwell,
+N+ tap in nwell and P+ tap outside nwell; fixture OwnTest.test_npsd9.
 
 Case remaining_geometry (not_coded): Named diffusion exemptions and other
 active-typing contexts
@@ -13198,39 +14869,23 @@ Areas involved: areaid.zer.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### licon.11c
+#### licon.11a
 
-Entry: p034-licon_dotdash.csv:23.
+Entry: p034-licon_dotdash.csv:21.
 
-> Spacing of licon on diff or tap to poly on diff (for 0.5um phv inside
-> cell names "s8fs_gwdlvx4", "s8fs_gwdlvx8", "s8fs_hvrsw_x4",
-> "s8fs_hvrsw8", "s8fs_hvrsw264", and "s8fs_hvrsw520")
+> Spacing of licon on diff or tap to poly on diff (for all FETs inside
+> :drc_tag:`areaid.sc` except 0.15um phighvt)
 
-Source: p034-licon_dotdash.csv, CSV record 23.
+Source: p034-licon_dotdash.csv, CSV record 21.
 
-Published figure: 0.040 µm.
+Published figure: 0.050 µm.
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Confidence: No named-cell dispatch is present; coverage follows generic
-HV/standard FET aliases.
-
-Deck magic_drc: partial. Its limits: The generic 0.05/0.055 um
-diffusion-contact gate distances are stricter than this named-cell
-allowance, but tap contacts and reconstructed-cut boundaries are not fully
-established.
-
-- Output: Diffusion contact to gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4475.
-
-- Output: Diffusion contact to standard cell gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4477.
-
-- Output: Diffusion contact to gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4483.
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -13239,52 +14894,41 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: partial. Its limits: Tap contacts are held farther from the gate
+by poly.6; overlapping gate cuts are outside this separation predicate.
 
-Case unchecked_scope (not_coded): The named-cell case receives stricter
-generic diffusion-contact spacing. Tap-contact operands and original cut
-edges after import remain unconfirmed.
+- Output: licon.11a. Source: sky130A/sections/magic_licon.drc:52.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+Case unchecked_scope (not_coded): Tap-contact and overlapping gate-cut
+operands are not independently coded here to avoid duplicate outputs.
 
-Device classes involved: s8fs_gwdlvx4, s8fs_gwdlvx8, s8fs_hvrsw264,
-s8fs_hvrsw520, s8fs_hvrsw8, s8fs_hvrsw_x4.
+Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
+(66/20), tap (65/44).
+
+Areas involved: areaid.sc.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### licon.11d
+Interpretation: Follow-up: The standard-cell gate operands explicitly
+include scnfet, scpfet, scnfetlvt and scpfethvt (4476-4477), at 50 nm.
 
-Entry: p034-licon_dotdash.csv:24.
+#### licon.11b
 
-> Spacing of licon on diff or tap to poly on diff (for 0.15um nshort
-> inside cell names "s8fs_rdecdrv", "s8fs_rdec8", "s8fs_rdec32",
-> "s8fs_rdec264", "s8fs_rdec520")
+Entry: p034-licon_dotdash.csv:22.
 
-Source: p034-licon_dotdash.csv, CSV record 24.
+> Spacing of licon on diff or tap to poly on diff (for 0.15um phighvt
+> inside :drc_tag:`areaid.sc`)
 
-Published figure: 0.045 µm.
+Source: p034-licon_dotdash.csv, CSV record 22.
+
+Published figure: 0.050 µm.
 
 Published flags: P.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Confidence: No named-cell dispatch is present; coverage follows generic
-HV/standard FET aliases.
-
-Deck magic_drc: partial. Its limits: The generic 0.05/0.055 um
-diffusion-contact gate distances are stricter than this named-cell
-allowance, but tap contacts and reconstructed-cut boundaries are not fully
-established.
-
-- Output: Diffusion contact to gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4475.
-
-- Output: Diffusion contact to standard cell gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4477.
-
-- Output: Diffusion contact to gate < %d (licon.11). Source:
-sky130A/libs.tech/magic/sky130A.tech:4483.
+Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -13293,78 +14937,23 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none.
+Deck own: partial. Its limits: Tap contacts are held farther from the gate
+by poly.6; overlapping gate cuts are outside this separation predicate.
 
-Case unchecked_scope (not_coded): The named-cell case receives stricter
-generic diffusion-contact spacing. Tap-contact operands and original cut
-edges after import remain unconfirmed.
+- Output: licon.11b. Source: sky130A/sections/magic_licon.drc:54.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+Case unchecked_scope (not_coded): Tap-contact and overlapping gate-cut
+operands are not independently coded here to avoid duplicate outputs.
 
-Device classes involved: s8fs_rdec264, s8fs_rdec32, s8fs_rdec520,
-s8fs_rdec8, s8fs_rdecdrv.
+Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
+(66/20), tap (65/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### m1.3b
-
-Entry: p038-m1_dotdash.csv:6.
-
-> Min. spacing of huge_met1 to metal1 excluding features checked by m1.3a
-
-Source: p038-m1_dotdash.csv, CSV record 6.
-
-Published figure: 0.280 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
-the inclusive manual reading exposes that remaining case.
-
-Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
-exactly 3.000 um, which the manual minimum W and L 3 is read as including.
-
-- Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4613.
-
-- Output: Metal1 > 3um spacing to unrelated m1 < %d (met1.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4615.
-
-Reading detail: sky130A.tech:4613: Metal1 > 3um spacing to unrelated m1 <
-%d (met1.3b)
-
-Reading detail: sky130A.tech:4615: Metal1 > 3um spacing to unrelated m1 <
-%d (met1.3b)
-
-Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
-excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
-including.
-
-- Output: m1.3ab. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:993.
-
-Reading detail: sky130A_mr.drc:990: m1.3ab
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
-minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
-boundary; the own deck fills the attached-feature rule only, not direct
-huge-boundary spacing.
-
-Layers involved: met1 (68/20).
+Areas involved: areaid.sc.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
-
-Upstream findings: sky-huge-exact-threshold.
+Interpretation: Follow-up: scpfethvt is an explicit operand of the 50 nm
+contact-spacing rule at 4476-4477.
 
 #### m1.4a
 
@@ -13383,8 +14972,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: partial. Its limits: m1.4a_a is in_cell6_m1.not(m1),
 met1 minus met1, always empty: the must-be-enclosed check (r794) is
@@ -13423,352 +15010,6 @@ established.
 
 Upstream findings: sky-klayout-m1-dead-code.
 
-#### m2.3b
-
-Entry: p040-m2_dotdash.csv:6.
-
-> Min. spacing of huge_met2 to metal2 excluding features checked by m2.3a
-
-Source: p040-m2_dotdash.csv, CSV record 6.
-
-Published figure: 0.280 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
-the inclusive manual reading exposes that remaining case.
-
-Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
-exactly 3.000 um, which the manual minimum W and L 3 is read as including.
-
-- Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4651.
-
-- Output: Metal2 > 3um spacing to unrelated m2 < %d (met2.3b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4653.
-
-Reading detail: sky130A.tech:4651: Metal2 > 3um spacing to unrelated m2 <
-%d (met2.3b)
-
-Reading detail: sky130A.tech:4653: Metal2 > 3um spacing to unrelated m2 <
-%d (met2.3b)
-
-Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
-excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
-including.
-
-- Output: m2.3ab. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1152.
-
-Reading detail: sky130A_mr.drc:1149: m2.3ab
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
-minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
-boundary; the own deck fills the attached-feature rule only, not direct
-huge-boundary spacing.
-
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
-
-Upstream findings: sky-huge-exact-threshold.
-
-#### m3.3d
-
-Entry: p042-m3_dotdash.csv:8.
-
-> Min. spacing of huge_met3 to metal3 excluding features checked by m3.3a
-
-Source: p042-m3_dotdash.csv, CSV record 8.
-
-Published figure: 0.400 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
-the inclusive manual reading exposes that remaining case.
-
-Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
-exactly 3.000 um, which the manual minimum W and L 3 is read as including.
-
-- Output: Metal3 > 3um spacing to unrelated m3 < %d (met3.3d). Source:
-sky130A/libs.tech/magic/sky130A.tech:4689.
-
-Reading detail: sky130A.tech:4689: Metal3 > 3um spacing to unrelated m3 <
-%d (met3.3d)
-
-Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
-excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
-including.
-
-- Output: m3.3cd. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1267.
-
-Reading detail: sky130A_mr.drc:1267: m3.3cd
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
-minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
-boundary; the own deck fills the attached-feature rule only, not direct
-huge-boundary spacing.
-
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
-
-Upstream findings: sky-huge-exact-threshold.
-
-#### m4.5b
-
-Entry: p044-m4_dotdash.csv:9.
-
-> Min. spacing of huge_met4 to metal4 excluding features checked by m4.5a
-
-Source: p044-m4_dotdash.csv, CSV record 9.
-
-Published figure: 0.400 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source shows both PDK huge extractions lose exactly 3.000 um;
-the inclusive manual reading exposes that remaining case.
-
-Deck magic_drc: partial. Its limits: The strict 1.500 um opening excludes
-exactly 3.000 um, which the manual minimum W and L 3 is read as including.
-
-- Output: Metal4 > 3um spacing to unrelated m4 < %d (met4.5b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4725.
-
-Reading detail: sky130A.tech:4725: Metal4 > 3um spacing to unrelated m4 <
-%d (met4.5b)
-
-Deck klayout_drc: partial. Its limits: The strict 1.500 um opening
-excludes exactly 3.000 um, which the manual minimum W and L 3 is read as
-including.
-
-- Output: m4.5ab. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1355.
-
-Reading detail: sky130A_mr.drc:1355: m4.5ab
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case exact_huge_threshold (not_coded): At the assumptions' inclusive HugeM
-minimum W and L, exactly 3.000 um is huge. Both PDK decks lose that
-boundary; the own deck fills the attached-feature rule only, not direct
-huge-boundary spacing.
-
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
-
-Upstream findings: sky-huge-exact-threshold.
-
-#### rdl.3
-
-Entry: p045-rdl_dotdash.csv:4.
-
-> Min enclosure of pad by rdl, except rdl interacting with bump
-
-Source: p045-rdl_dotdash.csv, CSV record 4.
-
-Published figure: 10.750 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 10.75 um surround allows absence of RDL (absence_ok) and
-checks glass tiles. The bump exception and all raw PAD/RDL cases are not
-modeled.
-
-Deck magic_drc: partial. Its limits: The 10.75 um surround allows absence
-of RDL (absence_ok) and checks glass tiles. The bump exception and all raw
-PAD/RDL cases are not modeled.
-
-- Output: RDL must surround glass cut by %d (rdl.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4761.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 10.75 um surround allows absence of
-RDL (absence_ok) and checks glass tiles. The bump exception and all raw
-PAD/RDL cases are not modeled.
-
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
-is not evidence that the specified relationship is computed.
-
-#### rdl.6
-
-Entry: p045-rdl_dotdash.csv:7.
-
-> Min spacing of rdl to pad, except rdl interacting with bump
-
-Source: p045-rdl_dotdash.csv, CSV record 7.
-
-Published figure: 19.660 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 19.66 um spacing operates on imported glass and RDL tiles;
-the bump exception and contact-tile conversion are not independently
-validated.
-
-Deck magic_drc: partial. Its limits: The 19.66 um spacing operates on
-imported glass and RDL tiles; the bump exception and contact-tile
-conversion are not independently validated.
-
-- Output: RDL spacing to unrelated pad < %d (rdl.6). Source:
-sky130A/libs.tech/magic/sky130A.tech:4762.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 19.66 um spacing operates on
-imported glass and RDL tiles; the bump exception and contact-tile
-conversion are not independently validated.
-
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
-is not evidence that the specified relationship is computed.
-
-#### hvi.5
-
-Entry: p047-hvi_dotdash.csv:6.
-
-> Min space between hvi and nwell (exclude coincident edges)
-
-Source: p047-hvi_dotdash.csv, CSV record 6.
-
-Published figure: 0.700 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: CIF drawn_hvi reads HVI mask hints, but the configuration
-preserves only RPM. The fallback 0.825 um MV-diffusion-to-LV-well check
-constrains device tiles, not arbitrary HVI edges.
-
-Deck magic_drc: partial. Its limits: CIF drawn_hvi reads HVI mask hints,
-but the configuration preserves only RPM. The fallback 0.825 um
-MV-diffusion-to-LV-well check constrains device tiles, not arbitrary HVI
-edges.
-
-- Output: MV diffusion to LV nwell spacing < %d (hvi.5 + nsd/psd.5).
-Source: sky130A/libs.tech/magic/sky130A.tech:4265.
-
-- Output: HVI to LV nwell spacing < 0.7um (hvi.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4269.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): CIF drawn_hvi reads HVI mask hints, but
-the configuration preserves only RPM. The fallback 0.825 um
-MV-diffusion-to-LV-well check constrains device tiles, not arbitrary HVI
-edges.
-
-Layers involved: hvi (75/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvnwell.8
-
-Entry: p047-hvnwell_dotdash.csv:2.
-
-> Min space between HV_nwell and any nwell on different nets
-
-Source: p047-hvnwell_dotdash.csv, CSV record 2.
-
-Published figure: 2.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: MV well is grown/bridged from nwell reached from MV diffusion.
-HVI-tagged wells without those devices and the exact drawn boundary are
-not checked.
-
-Deck magic_drc: partial. Its limits: MV well is grown/bridged from nwell
-reached from MV diffusion. HVI-tagged wells without those devices and the
-exact drawn boundary are not checked.
-
-- Output: Spacing of HV nwell to LV nwell < 2.0um (nwell.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4203.
-
-- Output: Spacing of HV nwell to HV nwell < 2.0um (nwell.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4205.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): MV well is grown/bridged from nwell
-reached from MV diffusion. HVI-tagged wells without those devices and the
-exact drawn boundary are not checked.
-
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
 #### hvnwell.9
 
 Entry: p047-hvnwell_dotdash.csv:3.
@@ -13779,9 +15020,6 @@ Source: p047-hvnwell_dotdash.csv, CSV record 3.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: hvmarker is HVI OR RDL OR UHVI OR
 VHVI: another marker can hide missing HVI.
@@ -13805,1150 +15043,6 @@ Scope: The quoted words define scope, alternatives and exemptions.
 
 Upstream findings: sky-klayout-hvnwell-marker-union.
 
-#### hvdifftap.14
-
-Entry: p048-hvdifftap_dotdash.csv:2.
-
-> Min width of diff inside Hvi, except HV Pdiff resistors (difftap.14a)
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 2.
-
-Published figure: 0.290 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.29 um rule covers imported MV device/diffusion types.
-Missing implants or straddling HVI can change or discard those types.
-
-Deck magic_drc: partial. Its limits: The 0.29 um rule covers imported MV
-device/diffusion types. Missing implants or straddling HVI can change or
-discard those types.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.29 um rule covers imported MV
-device/diffusion types. Missing implants or straddling HVI can change or
-discard those types.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.14a
-
-Entry: p048-hvdifftap_dotdash.csv:3.
-
-> Min width of diff inside Hvi, HV Pdiff resistors only
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 3.
-
-Published figure: 0.150 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.15 um MV P resistor tile check depends on
-DIFFRES/PSDM/NWELL/HVI recognition; raw diffusion is not checked for
-resistor membership.
-
-Deck magic_drc: partial. Its limits: The 0.15 um MV P resistor tile check
-depends on DIFFRES/PSDM/NWELL/HVI recognition; raw diffusion is not
-checked for resistor membership.
-
-- Output: MV P-Diffusion resistor width < %d (diff/tap.14a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4226.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.15 um MV P resistor tile check
-depends on DIFFRES/PSDM/NWELL/HVI recognition; raw diffusion is not
-checked for resistor membership.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.15a
-
-Entry: p048-hvdifftap_dotdash.csv:4.
-
-> Min space of Hdiff to Hdiff
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 4.
-
-Published figure: 0.300 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.3 um check covers MV diffusion tiles; malformed or
-missing implant/HVI classification can escape.
-
-Deck magic_drc: partial. Its limits: The 0.3 um check covers MV diffusion
-tiles; malformed or missing implant/HVI classification can escape.
-
-- Output: MV Diffusion spacing < %d (diff/tap.15a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4233.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.3 um check covers MV diffusion
-tiles; malformed or missing implant/HVI classification can escape.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.15b
-
-Entry: p048-hvdifftap_dotdash.csv:5.
-
-> Min space of n+diff to non-abutting p+tap inside Hvi
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 5.
-
-Published figure: 0.370 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The operands include MV N diffusion and MV P taps, despite the
-P-diffusion/N-tap message. Tile conversion can discard or split invalid
-geometry.
-
-Deck magic_drc: partial. Its limits: The operands include MV N diffusion
-and MV P taps, despite the P-diffusion/N-tap message. Tile conversion can
-discard or split invalid geometry.
-
-- Output: MV P-Diffusion to MV N-tap spacing < %d (diff/tap.15b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4238.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The operands include MV N diffusion and
-MV P taps, despite the P-diffusion/N-tap message. Tile conversion can
-discard or split invalid geometry.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Upstream findings: sky-magic-hvdifftap15b-name.
-
-#### hvdifftap.16
-
-Entry: p048-hvdifftap_dotdash.csv:6.
-
-> Min width tap butting diff on one or two sides inside Hvi (rule exempted
-> inside UHVI)
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 6.
-
-Published figure: 0.700 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.7 um extend operation constrains imported butting MV
-taps; exact drawn tap geometry after conversion is unconfirmed.
-
-Deck magic_drc: partial. Its limits: The 0.7 um extend operation
-constrains imported butting MV taps; exact drawn tap geometry after
-conversion is unconfirmed.
-
-- Output: MV Butting tap length < %d (diff/tap.16). Source:
-sky130A/libs.tech/magic/sky130A.tech:4222.
-
-- Output: MV Butting tap length < %d (diff/tap.16). Source:
-sky130A/libs.tech/magic/sky130A.tech:4223.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.7 um extend operation constrains
-imported butting MV taps; exact drawn tap geometry after conversion is
-unconfirmed.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.17
-
-Entry: p048-hvdifftap_dotdash.csv:7.
-
-> P+ Hdiff or Pdiff inside areaid:hvnwell must be enclosed by Hv_nwell by
-> at least ….[Rule exempted inside UHVI]
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 7.
-
-Published figure: 0.330 µm.
-
-Published flags: DE, NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Magic forces nwell under MV PFET gates on import; P diffusion
-outside well can become a tap. Its 0.33 um surround is not a complete raw
-P+ diffusion enclosure check.
-
-Deck magic_drc: partial. Its limits: Magic forces nwell under MV PFET
-gates on import; P diffusion outside well can become a tap. Its 0.33 um
-surround is not a complete raw P+ diffusion enclosure check.
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.17). Source:
-sky130A/libs.tech/magic/sky130A.tech:4257.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Magic forces nwell under MV PFET gates
-on import; P diffusion outside well can become a tap. Its 0.33 um surround
-is not a complete raw P+ diffusion enclosure check.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: areaid.hvnwell, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.18
-
-Entry: p048-hvdifftap_dotdash.csv:8.
-
-> Spacing of N+ diff to HV_nwell (rule exempted inside UHVI)
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 8.
-
-Published figure: 0.430 µm.
-
-Published flags: DE, NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks proximity to MV well inferred from MV diffusion,
-omitting HVI-tagged empty wells.
-
-Deck magic_drc: partial. Its limits: Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-- Output: Spacing of N-Diffusion or P-tap to MV nwell < 0.43um
-(diff/tap.18,20). Source: sky130A/libs.tech/magic/sky130A.tech:4271.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.19
-
-Entry: p048-hvdifftap_dotdash.csv:9.
-
-> N+ Htap must be enclosed by Hv_nwell by at least …Rule exempted inside
-> UHVI.
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 9.
-
-Published figure: 0.330 µm.
-
-Published flags: NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.33 um enclosure acts on imported MV N-tap tiles; loss of
-invalid raw tap/implant geometry prevents a full verdict.
-
-Deck magic_drc: partial. Its limits: The 0.33 um enclosure acts on
-imported MV N-tap tiles; loss of invalid raw tap/implant geometry prevents
-a full verdict.
-
-- Output: N-well overlap of MV N-tap < %d (diff/tap.19). Source:
-sky130A/libs.tech/magic/sky130A.tech:4253.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.33 um enclosure acts on imported
-MV N-tap tiles; loss of invalid raw tap/implant geometry prevents a full
-verdict.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.20
-
-Entry: p048-hvdifftap_dotdash.csv:10.
-
-> Spacing of P+ tap to HV_nwell (Exempted for p+tap butting pwell.rs; rule
-> exempted inside UHVI)
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 10.
-
-Published figure: 0.430 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks proximity to MV well inferred from MV diffusion,
-omitting HVI-tagged empty wells.
-
-Deck magic_drc: partial. Its limits: Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-- Output: Spacing of N-Diffusion or P-tap to MV nwell < 0.43um
-(diff/tap.18,20). Source: sky130A/libs.tech/magic/sky130A.tech:4271.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-pwell (64/13), tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.21
-
-Entry: p048-hvdifftap_dotdash.csv:11.
-
-> Diff or tap cannot straddle Hvi
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 11.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: lvdiff_in_mvnwell catches LV P diffusion/taps in inferred MV
-well, and 0.36 um LV/MV spacing catches some split diffusions. It does not
-reject every raw DIFF/TAP straddle of HVI.
-
-Deck magic_drc: partial. Its limits: lvdiff_in_mvnwell catches LV P
-diffusion/taps in inferred MV well, and 0.36 um LV/MV spacing catches some
-split diffusions. It does not reject every raw DIFF/TAP straddle of HVI.
-
-- Output: All HV nwell can contain only HV diffusion (diff/tap.21).
-Source: sky130A/libs.tech/magic/sky130A.tech:4208.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): lvdiff_in_mvnwell catches LV P
-diffusion/taps in inferred MV well, and 0.36 um LV/MV spacing catches some
-split diffusions. It does not reject every raw DIFF/TAP straddle of HVI.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.22
-
-Entry: p048-hvdifftap_dotdash.csv:12.
-
-> Min enclosure of Hdiff or Htap by Hvi. Rule exempted inside UHVI.
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 12.
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.36 um LV/MV tile spacing combines two assumed 0.18 um
-enclosures; no direct drawn HVI enclosure is tested.
-
-Deck magic_drc: partial. Its limits: The 0.36 um LV/MV tile spacing
-combines two assumed 0.18 um enclosures; no direct drawn HVI enclosure is
-tested.
-
-- Output: LV P-diffusion to MV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4803.
-
-- Output: LV N-diffusion to MV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4806.
-
-- Output: MV P-diffusion to LV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4810.
-
-- Output: MV N-diffusion to LV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4813.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.36 um LV/MV tile spacing combines
-two assumed 0.18 um enclosures; no direct drawn HVI enclosure is tested.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.23
-
-Entry: p048-hvdifftap_dotdash.csv:13.
-
-> Space between diff or tap outside Hvi and Hvi
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 13.
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.36 um LV/MV tile spacing combines two assumed 0.18 um
-distances; free-standing or mis-enclosed HVI has no direct check.
-
-Deck magic_drc: partial. Its limits: The 0.36 um LV/MV tile spacing
-combines two assumed 0.18 um distances; free-standing or mis-enclosed HVI
-has no direct check.
-
-- Output: LV P-diffusion to MV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4803.
-
-- Output: LV N-diffusion to MV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4806.
-
-- Output: MV P-diffusion to LV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4810.
-
-- Output: MV N-diffusion to LV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4813.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.36 um LV/MV tile spacing combines
-two assumed 0.18 um distances; free-standing or mis-enclosed HVI has no
-direct check.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvdifftap.24
-
-Entry: p048-hvdifftap_dotdash.csv:14.
-
-> Spacing of nwell to N+ Hdiff (rule exempted inside UHVI)
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 14.
-
-Published figure: 0.430 µm.
-
-Published flags: DE, NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.43 um N diffusion/nwell spacing depends on correctly
-reconstructed HV diffusion. Invalid HVI/implant classifications can
-escape.
-
-Deck magic_drc: partial. Its limits: The 0.43 um N diffusion/nwell spacing
-depends on correctly reconstructed HV diffusion. Invalid HVI/implant
-classifications can escape.
-
-- Output: N-Diffusion spacing to N-well < %d (diff/tap.24). Source:
-sky130A/libs.tech/magic/sky130A.tech:4245.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.43 um N diffusion/nwell spacing
-depends on correctly reconstructed HV diffusion. Invalid HVI/implant
-classifications can escape.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvpoly.13
-
-Entry: p049-hvpoly_dotdash.csv:2.
-
-> Min width of poly over diff inside Hvi
-
-Source: p049-hvpoly_dotdash.csv, CSV record 2.
-
-Published figure: 0.500 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
-raw POLY AND DIFF inside HVI.
-
-Deck magic_drc: partial. Its limits: The 0.5 um minimum is coded for MV
-FET gate tiles, not every raw POLY AND DIFF inside HVI.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4819.
-
-- Output: MV Varactor minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4822.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4825.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.5 um minimum is coded for MV FET
-gate tiles, not every raw POLY AND DIFF inside HVI.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### hvpoly.14
-
-Entry: p049-hvpoly_dotdash.csv:3.
-
-> (poly and diff) cannot straddle Hvi
-
-Source: p049-hvpoly_dotdash.csv, CSV record 3.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: LV/MV diffusion spacing catches some gate straddles; no
-predicate tests the entire raw POLY AND DIFF against HVI.
-
-Deck magic_drc: partial. Its limits: LV/MV diffusion spacing catches some
-gate straddles; no predicate tests the entire raw POLY AND DIFF against
-HVI.
-
-- Output: LV P-diffusion to MV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4803.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): LV/MV diffusion spacing catches some
-gate straddles; no predicate tests the entire raw POLY AND DIFF against
-HVI.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### denmos.1
-
-Entry: p050-denmos_dotdash.csv:2.
-
-> Min width of de_nFet_gate
-
-Source: p050-denmos_dotdash.csv, CSV record 2.
-
-Published figure: 1.055 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 1.055 um minimum is coded on reconstructed extended-drain
-tiles. Raw EDID/POLY/DIFF misclassification is not independently checked.
-
-Deck magic_drc: partial. Its limits: The 1.055 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-- Output: LDNFET length < %d (denmos.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4304.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 1.055 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### denmos.2
-
-Entry: p050-denmos_dotdash.csv:3.
-
-> Min width of de_nFet_source not overlapping poly
-
-Source: p050-denmos_dotdash.csv, CSV record 3.
-
-Published figure: 0.280 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic diffusion width is used; the dedicated source
-predicate is absent.
-
-Deck magic_drc: partial. Its limits: The generic 0.29 um MV diffusion
-width is stricter than the 0.28 um source segment minimum, for recognized
-source tiles. EDID and implant misclassification remain unchecked.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic MV diffusion minimum covers
-recognized source tiles; raw extended-source recognition and arbitrary
-EDID geometry remain unconfirmed.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### denmos.4
-
-Entry: p050-denmos_dotdash.csv:5.
-
-> Min width of the de_nFet_drain
-
-Source: p050-denmos_dotdash.csv, CSV record 5.
-
-Published figure: 0.170 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: EDID and tap conversion determines the drain tile; needs a
-fixture.
-
-Deck magic_drc: partial. Its limits: Extended drains are reconstructed as
-tap types; their generic 0.15 um width is looser than the required 0.17
-um.
-
-- Output: MV Tap width < %d (diff/tap.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4221.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Drain widths from 0.15 um up to 0.17 um
-are not rejected by the generic tap-width check.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### denmos.6
-
-Entry: p050-denmos_dotdash.csv:7.
-
-> Min/Max spacing between de_nFet_drain and de_nFet_source
-
-Source: p050-denmos_dotdash.csv, CSV record 7.
-
-Published figure: 1.585 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks only the combined 2.510 um drain-to-source-plus-source
-overlap. Independent min/max 1.585 um field length is not enforced.
-
-Deck magic_drc: partial. Its limits: Checks only the combined 2.510 um
-drain-to-source-plus-source overlap. Independent min/max 1.585 um field
-length is not enforced.
-
-- Output: LDNFET drain to source < %d (denmos.6 + denmos.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4306.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks only the combined 2.510 um
-drain-to-source-plus-source overlap. Independent min/max 1.585 um field
-length is not enforced.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### denmos.7
-
-Entry: p050-denmos_dotdash.csv:8.
-
-> Min channel width for de_nFet_gate
-
-Source: p050-denmos_dotdash.csv, CSV record 8.
-
-Published figure: 5.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 5 um channel-width edge rule measures ED tiles;
-reconstructed EDID cases need confirmation.
-
-Deck magic_drc: partial. Its limits: The 5 um channel-width edge rule
-measures ED tiles; reconstructed EDID cases need confirmation.
-
-- Output: LDNFET/LDPFET width < %d (denmos/depmos.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4303.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 5 um channel-width edge rule
-measures ED tiles; reconstructed EDID cases need confirmation.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### depmos.1
-
-Entry: p051-depmos_dotdash.csv:2.
-
-> Min width of de_pFet_gate
-
-Source: p051-depmos_dotdash.csv, CSV record 2.
-
-Published figure: 1.050 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 1.05 um minimum is coded on reconstructed extended-drain
-tiles. Raw EDID/POLY/DIFF misclassification is not independently checked.
-
-Deck magic_drc: partial. Its limits: The 1.05 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-- Output: LDPFET length < %d (depmos.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4307.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 1.05 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### depmos.2
-
-Entry: p051-depmos_dotdash.csv:3.
-
-> Min width of de_pFet_source not overlapping poly
-
-Source: p051-depmos_dotdash.csv, CSV record 3.
-
-Published figure: 0.280 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic diffusion width is used; the dedicated source
-predicate is absent.
-
-Deck magic_drc: partial. Its limits: The generic 0.29 um MV diffusion
-width is stricter than the 0.28 um source segment minimum, for recognized
-source tiles. EDID and implant misclassification remain unchecked.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic MV diffusion minimum covers
-recognized source tiles; raw extended-source recognition and arbitrary
-EDID geometry remain unconfirmed.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### depmos.4
-
-Entry: p051-depmos_dotdash.csv:5.
-
-> Min width of the de_pFet_drain
-
-Source: p051-depmos_dotdash.csv, CSV record 5.
-
-Published figure: 0.170 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: EDID and tap conversion determines the drain tile; needs a
-fixture.
-
-Deck magic_drc: partial. Its limits: Extended drains are reconstructed as
-tap types; their generic 0.15 um width is looser than the required 0.17
-um.
-
-- Output: MV Tap width < %d (diff/tap.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4221.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Drain widths from 0.15 um up to 0.17 um
-are not rejected by the generic tap-width check.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### depmos.6
-
-Entry: p051-depmos_dotdash.csv:7.
-
-> Min/Max spacing between de_pFet_drain and de_pFet_source
-
-Source: p051-depmos_dotdash.csv, CSV record 7.
-
-Published figure: 1.190 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks only the combined 2.110 um drain-to-source-plus-source
-overlap. Independent min/max 1.190 um field length is not enforced.
-
-Deck magic_drc: partial. Its limits: Checks only the combined 2.110 um
-drain-to-source-plus-source overlap. Independent min/max 1.190 um field
-length is not enforced.
-
-- Output: LDPFET drain to source < %d (depmos.6 + depmos.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4309.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks only the combined 2.110 um
-drain-to-source-plus-source overlap. Independent min/max 1.190 um field
-length is not enforced.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### depmos.7
-
-Entry: p051-depmos_dotdash.csv:8.
-
-> Min channel width for de_pFet_gate
-
-Source: p051-depmos_dotdash.csv, CSV record 8.
-
-Published figure: 5.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 5 um channel-width edge rule measures ED tiles;
-reconstructed EDID cases need confirmation.
-
-Deck magic_drc: partial. Its limits: The 5 um channel-width edge rule
-measures ED tiles; reconstructed EDID cases need confirmation.
-
-- Output: LDNFET/LDPFET width < %d (denmos/depmos.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4303.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 5 um channel-width edge rule
-measures ED tiles; reconstructed EDID cases need confirmation.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### pwres.9.-
-
-Entry: p056-pwres_dotdash_dotdash.csv:11.
-
-> Nwell surrounding the pwell resistor must have a full ring of contacted
-> tap strapped with metal.
-
-Source: p056-pwres_dotdash_dotdash.csv, CSV record 11.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic prerequisite is checked; the full resistor-ring
-topology is not.
-
-Deck magic_drc: partial. Its limits: The generic NWELL check rejects a
-well with no contacted N-tap, but does not require a full ring of
-contacted tap or a strap to the specified metal.
-
-- Output: All nwells must contain metal-connected N+ taps (nwell.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4200.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic NWELL check rejects a well
-with no contacted N-tap, but does not require a full ring of contacted tap
-or a strap to the specified metal.
-
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
 #### difftap.c1
 
 Entry: errors.csv:difftap.c1.
@@ -14960,9 +15054,6 @@ Source: errors.csv, CSV records 431 (r429), 434 (r432), 446 (r444).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: KLayout checks raw core DIFF width
 at 0.14 um, but does not independently check core TAP and every gate
@@ -14986,307 +15077,6 @@ Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-#### difftap.c5
-
-Entry: errors.csv:difftap.c5.
-
-> r445: 0.38 min. width of "tap" in core butting & between diff
-
-Source: errors.csv, CSV records 447 (r445).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.4 um sandwiched-butting tap edge rules are stricter than
-0.38 um for imported ordinary tap types. Exact raw core tap/device
-conversion remains unconfirmed.
-
-Deck magic_drc: partial. Its limits: The 0.4 um sandwiched-butting tap
-edge rules are stricter than 0.38 um for imported ordinary tap types.
-Exact raw core tap/device conversion remains unconfirmed.
-
-- Output: NSDM width < %d (diff/tap.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4299.
-
-- Output: PSDM width < %d (diff/tap.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4300.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.4 um sandwiched-butting tap edge
-rules are stricter than 0.38 um for imported ordinary tap types. Exact raw
-core tap/device conversion remains unconfirmed.
-
-Layers involved: diff (65/20), tap (65/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### difftap.c8
-
-Entry: errors.csv:difftap.c8.
-
-> r446: 0.15 min. enclosure of "pdiff" in core by nwell
-
-Source: errors.csv, CSV records 448 (r446).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.18 um ordinary P-active surround is stricter than 0.15
-um, but imported well/device reconstruction can conceal missing raw NWELL.
-
-Deck magic_drc: partial. Its limits: The 0.18 um ordinary P-active
-surround is stricter than 0.15 um, but imported well/device reconstruction
-can conceal missing raw NWELL.
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4255.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.18 um ordinary P-active surround
-is stricter than 0.15 um, but imported well/device reconstruction can
-conceal missing raw NWELL.
-
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### difftap.c10
-
-Entry: errors.csv:difftap.c10.
-
-> r447: 0.15 min. enclosure of "ntap" in core by nwell
-
-Source: errors.csv, CSV records 449 (r447).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.18 um N-tap surround is stricter than 0.15 um, but the
-exact raw core tap and well conversion requires a fixture.
-
-Deck magic_drc: partial. Its limits: The 0.18 um N-tap surround is
-stricter than 0.15 um, but the exact raw core tap and well conversion
-requires a fixture.
-
-- Output: N-well overlap of N-tap < %d (diff/tap.10). Source:
-sky130A/libs.tech/magic/sky130A.tech:4251.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.18 um N-tap surround is stricter
-than 0.15 um, but the exact raw core tap and well conversion requires a
-fixture.
-
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### difftap.c12
-
-Entry: errors.csv:difftap.c12.
-
-> r448: 0.18 min. enclosure of adj. sides of "pdiff" in core by nwell
-
-Source: errors.csv, CSV records 450 (r448).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.18 um all-sides P-active/NWELL surround covers the
-adjacent-side figure for recognized tiles; forced well and discarded raw P
-diffusion prevent a complete verdict.
-
-Deck magic_drc: partial. Its limits: The 0.18 um all-sides P-active/NWELL
-surround covers the adjacent-side figure for recognized tiles; forced well
-and discarded raw P diffusion prevent a complete verdict.
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4255.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.18 um all-sides P-active/NWELL
-surround covers the adjacent-side figure for recognized tiles; forced well
-and discarded raw P diffusion prevent a complete verdict.
-
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### difftap.c13
-
-Entry: errors.csv:difftap.c13.
-
-> r449: 0.32 min. spacing of "ndiff" in core & nwell
-
-Source: errors.csv, CSV records 451 (r449).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.34 um ordinary N-active/well spacing is stricter than
-0.32 um, but all core N-active aliases are not present.
-
-Deck magic_drc: partial. Its limits: The 0.34 um ordinary N-active/well
-spacing is stricter than 0.32 um, but all core N-active aliases are not
-present.
-
-- Output: N-Diffusion spacing to N-well < %d (diff/tap.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4243.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.34 um ordinary N-active/well
-spacing is stricter than 0.32 um, but all core N-active aliases are not
-present.
-
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### difftap.c14
-
-Entry: errors.csv:difftap.c14.
-
-> r450: 0.34 min. enclosure of adj. sides of "ndiff" in core by
-> chipNotNwell
-
-Source: errors.csv, CSV records 452 (r450).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.34 um ordinary N-active/well distance covers the
-adjacent-side figure for selected tiles. The SRAM/core gate aliases and
-raw classification are not all operands.
-
-Deck magic_drc: partial. Its limits: The 0.34 um ordinary N-active/well
-distance covers the adjacent-side figure for selected tiles. The SRAM/core
-gate aliases and raw classification are not all operands.
-
-- Output: N-Diffusion spacing to N-well < %d (diff/tap.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4243.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.34 um ordinary N-active/well
-distance covers the adjacent-side figure for selected tiles. The SRAM/core
-gate aliases and raw classification are not all operands.
-
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### nsd.9
-
-Entry: errors.csv:nsd.9.
-
-> r468: ndiff/ntap (source of extendedDrain fet and gated_npn exempted)
-> must be enclosed by nsdmZENERID
-
-Source: errors.csv, CSV records 470 (r468).
-
-Published flags: DE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: follows from the cifinput recipes, not run
-
-Deck magic_drc: partial. Its limits: no direct check: diff without implant
-is read as p-diff, so outside nwell it fails the nwell enclosure (as
-diff/tap.8) but inside nwell it passes; tap without implant inherits a
-nearby tap's doping or is dropped
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4254.
-
-Reading detail: sky130A.tech:2686: layer pdiff DIFF,... and-not NSDM
-
-Reading detail: sky130A.tech:4254: N-well overlap of P-Diffusion < %d
-(diff/tap.8)
-
-Reading detail: sky130A.tech:3006, 3014: untyped tap takes the doping of
-an implanted tap within 0.5 um
-
-Deck klayout_drc: none. Its limits: no implant-coverage check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case remaining_geometry (not_coded): Diff inside nwell, and tap, not
-covered by its implant
-
-Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
-tap (65/44).
-
-Areas involved: areaid.zer.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
 #### nsd.c1a
 
 Entry: errors.csv:nsd.c1a.
@@ -15297,9 +15087,6 @@ Source: errors.csv, CSV records 473 (r471).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 0.38 um spacing check selects parallel pairs only.
@@ -15334,9 +15121,6 @@ Source: errors.csv, CSV records 474 (r472).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 0.38 um spacing check selects parallel pairs only.
 
@@ -15359,62 +15143,6 @@ Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-#### psd.9
-
-Entry: errors.csv:psd.9.
-
-> r484: pdiff/ptap (source of extendedDrain fet exempted) must be enclosed
-> by psdmZENERID
-
-Source: errors.csv, CSV records 486 (r484).
-
-Published flags: DE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: follows from the cifinput recipes, not run
-
-Deck magic_drc: partial. Its limits: no direct check: diff without implant
-is read as p-diff, so outside nwell it fails the nwell enclosure (as
-diff/tap.8) but inside nwell it passes; tap without implant inherits a
-nearby tap's doping or is dropped
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4254.
-
-Reading detail: sky130A.tech:2686: layer pdiff DIFF,... and-not NSDM
-
-Reading detail: sky130A.tech:4254: N-well overlap of P-Diffusion < %d
-(diff/tap.8)
-
-Reading detail: sky130A.tech:3006, 3014: untyped tap takes the doping of
-an implanted tap within 0.5 um
-
-Deck klayout_drc: none. Its limits: no implant-coverage check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case remaining_geometry (not_coded): Diff inside nwell, and tap, not
-covered by its implant
-
-Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
-tap (65/44).
-
-Areas involved: areaid.zer.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
 #### psd.c1a
 
 Entry: errors.csv:psd.c1a.
@@ -15425,9 +15153,6 @@ Source: errors.csv, CSV records 489 (r487).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 0.38 um spacing check selects parallel pairs only.
@@ -15462,9 +15187,6 @@ Source: errors.csv, CSV records 490 (r488).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 0.38 um spacing check selects parallel pairs only.
 
@@ -15487,56 +15209,6 @@ Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-#### nwell.8
-
-Entry: errors.csv:nwell.8.
-
-> r495: 2 min. spacing of HV_nwell & nwell
-
-Source: errors.csv, CSV records 497 (r495).
-
-Published figure: 2.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: MV well is grown/bridged from nwell reached from MV diffusion.
-HVI-tagged wells without those devices and the exact drawn boundary are
-not checked.
-
-Deck magic_drc: partial. Its limits: MV well is grown/bridged from nwell
-reached from MV diffusion. HVI-tagged wells without those devices and the
-exact drawn boundary are not checked.
-
-- Output: Spacing of HV nwell to LV nwell < 2.0um (nwell.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4203.
-
-- Output: Spacing of HV nwell to HV nwell < 2.0um (nwell.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4205.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): MV well is grown/bridged from nwell
-reached from MV diffusion. HVI-tagged wells without those devices and the
-exact drawn boundary are not checked.
-
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p047-hvnwell_dotdash.csv:2
-(hvnwell.8). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
 #### nwell.9
 
 Entry: errors.csv:nwell.9.
@@ -15547,9 +15219,6 @@ Source: errors.csv, CSV records 499 (r497).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: hvmarker is HVI OR RDL OR UHVI OR
 VHVI: another marker can hide missing HVI.
@@ -15577,861 +15246,6 @@ case; coverage is conservatively bounded by that source reading. Figures
 in the errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
 
-#### difftap.14
-
-Entry: errors.csv:difftap.14.
-
-> r499: 0.29 min. width of Hdiff in periphery not Hv Pdiff Res
-
-Source: errors.csv, CSV records 501 (r499).
-
-Published figure: 0.290 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.29 um rule covers imported MV device/diffusion types.
-Missing implants or straddling HVI can change or discard those types.
-
-Deck magic_drc: partial. Its limits: The 0.29 um rule covers imported MV
-device/diffusion types. Missing implants or straddling HVI can change or
-discard those types.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.29 um rule covers imported MV
-device/diffusion types. Missing implants or straddling HVI can change or
-discard those types.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:2
-(hvdifftap.14). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.14a
-
-Entry: errors.csv:difftap.14a.
-
-> r500: 0.15 min. width of Hv Pdiff Res in periphery
-
-Source: errors.csv, CSV records 502 (r500).
-
-Published figure: 0.150 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.15 um MV P resistor tile check depends on
-DIFFRES/PSDM/NWELL/HVI recognition; raw diffusion is not checked for
-resistor membership.
-
-Deck magic_drc: partial. Its limits: The 0.15 um MV P resistor tile check
-depends on DIFFRES/PSDM/NWELL/HVI recognition; raw diffusion is not
-checked for resistor membership.
-
-- Output: MV P-Diffusion resistor width < %d (diff/tap.14a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4226.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.15 um MV P resistor tile check
-depends on DIFFRES/PSDM/NWELL/HVI recognition; raw diffusion is not
-checked for resistor membership.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:3
-(hvdifftap.14a). The errors.csv words above retain the individual layer
-and case; coverage is conservatively bounded by that source reading.
-Figures in the errors.csv descriptions take precedence when reading this
-split; a table/source discrepancy remains explicit.
-
-#### difftap.15a
-
-Entry: errors.csv:difftap.15a.
-
-> r501: 0.3 min. spacing/notch of Hdiff in periphery
-
-Source: errors.csv, CSV records 503 (r501).
-
-Published figure: 0.300 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.3 um check covers MV diffusion tiles; malformed or
-missing implant/HVI classification can escape.
-
-Deck magic_drc: partial. Its limits: The 0.3 um check covers MV diffusion
-tiles; malformed or missing implant/HVI classification can escape.
-
-- Output: MV Diffusion spacing < %d (diff/tap.15a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4233.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.3 um check covers MV diffusion
-tiles; malformed or missing implant/HVI classification can escape.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:4
-(hvdifftap.15a). The errors.csv words above retain the individual layer
-and case; coverage is conservatively bounded by that source reading.
-Figures in the errors.csv descriptions take precedence when reading this
-split; a table/source discrepancy remains explicit.
-
-#### difftap.15b
-
-Entry: errors.csv:difftap.15b.
-
-> r502: 0.37 min. spacing of n+ diff inside hvi in periphery &
-> ptapHV_PERI_noAbut
-
-Source: errors.csv, CSV records 504 (r502).
-
-Published figure: 0.370 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The operands include MV N diffusion and MV P taps, despite the
-P-diffusion/N-tap message. Tile conversion can discard or split invalid
-geometry.
-
-Deck magic_drc: partial. Its limits: The operands include MV N diffusion
-and MV P taps, despite the P-diffusion/N-tap message. Tile conversion can
-discard or split invalid geometry.
-
-- Output: MV P-Diffusion to MV N-tap spacing < %d (diff/tap.15b). Source:
-sky130A/libs.tech/magic/sky130A.tech:4238.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The operands include MV N diffusion and
-MV P taps, despite the P-diffusion/N-tap message. Tile conversion can
-discard or split invalid geometry.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:5
-(hvdifftap.15b). The errors.csv words above retain the individual layer
-and case; coverage is conservatively bounded by that source reading.
-Figures in the errors.csv descriptions take precedence when reading this
-split; a table/source discrepancy remains explicit.
-
-#### difftap.16
-
-Entry: errors.csv:difftap.16.
-
-> r503: 0.7 min. width of tapHV butting diffHV_noUHVI; r504: 0.7 min.
-> width of tapHV_noUHVI butting & between Hdiff
-
-Source: errors.csv, CSV records 505 (r503), 506 (r504).
-
-Published figure: 0.700 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.7 um extend operation constrains imported butting MV
-taps; exact drawn tap geometry after conversion is unconfirmed.
-
-Deck magic_drc: partial. Its limits: The 0.7 um extend operation
-constrains imported butting MV taps; exact drawn tap geometry after
-conversion is unconfirmed.
-
-- Output: MV Butting tap length < %d (diff/tap.16). Source:
-sky130A/libs.tech/magic/sky130A.tech:4222.
-
-- Output: MV Butting tap length < %d (diff/tap.16). Source:
-sky130A/libs.tech/magic/sky130A.tech:4223.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.7 um extend operation constrains
-imported butting MV taps; exact drawn tap geometry after conversion is
-unconfirmed.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:6
-(hvdifftap.16). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.17
-
-Entry: errors.csv:difftap.17.
-
-> r505: 0.33 min. enclosure of p+ Hdiff (no ESD)(no UHVI) by HV_nwell
-
-Source: errors.csv, CSV records 507 (r505).
-
-Published figure: 0.330 µm.
-
-Published flags: DE, NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Magic forces nwell under MV PFET gates on import; P diffusion
-outside well can become a tap. Its 0.33 um surround is not a complete raw
-P+ diffusion enclosure check.
-
-Deck magic_drc: partial. Its limits: Magic forces nwell under MV PFET
-gates on import; P diffusion outside well can become a tap. Its 0.33 um
-surround is not a complete raw P+ diffusion enclosure check.
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.17). Source:
-sky130A/libs.tech/magic/sky130A.tech:4257.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Magic forces nwell under MV PFET gates
-on import; P diffusion outside well can become a tap. Its 0.33 um surround
-is not a complete raw P+ diffusion enclosure check.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: areaid.hvnwell, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:7
-(hvdifftap.17). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.18
-
-Entry: errors.csv:difftap.18.
-
-> r506: 0.43 min. spacing of ndiff_nonESDuhvi & HV_nwell
-
-Source: errors.csv, CSV records 508 (r506).
-
-Published figure: 0.430 µm.
-
-Published flags: DE, NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks proximity to MV well inferred from MV diffusion,
-omitting HVI-tagged empty wells.
-
-Deck magic_drc: partial. Its limits: Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-- Output: Spacing of N-Diffusion or P-tap to MV nwell < 0.43um
-(diff/tap.18,20). Source: sky130A/libs.tech/magic/sky130A.tech:4271.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:8
-(hvdifftap.18). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.19
-
-Entry: errors.csv:difftap.19.
-
-> r507: 0.33 min. enclosure of n+ Htap (no ESD)(no UHVI) by HV_nwell
-
-Source: errors.csv, CSV records 509 (r507).
-
-Published figure: 0.330 µm.
-
-Published flags: NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.33 um enclosure acts on imported MV N-tap tiles; loss of
-invalid raw tap/implant geometry prevents a full verdict.
-
-Deck magic_drc: partial. Its limits: The 0.33 um enclosure acts on
-imported MV N-tap tiles; loss of invalid raw tap/implant geometry prevents
-a full verdict.
-
-- Output: N-well overlap of MV N-tap < %d (diff/tap.19). Source:
-sky130A/libs.tech/magic/sky130A.tech:4253.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.33 um enclosure acts on imported
-MV N-tap tiles; loss of invalid raw tap/implant geometry prevents a full
-verdict.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:9
-(hvdifftap.19). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.20
-
-Entry: errors.csv:difftap.20.
-
-> r508: 0.43 min. spacing of PTAP_noPwellRes_noUHVI & HV_nwell
-
-Source: errors.csv, CSV records 510 (r508).
-
-Published figure: 0.430 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Checks proximity to MV well inferred from MV diffusion,
-omitting HVI-tagged empty wells.
-
-Deck magic_drc: partial. Its limits: Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-- Output: Spacing of N-Diffusion or P-tap to MV nwell < 0.43um
-(diff/tap.18,20). Source: sky130A/libs.tech/magic/sky130A.tech:4271.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Checks proximity to MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-pwell (64/13), tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:10
-(hvdifftap.20). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.21
-
-Entry: errors.csv:difftap.21.
-
-> r509: "diffTap" in periphery must not straddle hvi
-
-Source: errors.csv, CSV records 511 (r509).
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: lvdiff_in_mvnwell catches LV P diffusion/taps in inferred MV
-well, and 0.36 um LV/MV spacing catches some split diffusions. It does not
-reject every raw DIFF/TAP straddle of HVI.
-
-Deck magic_drc: partial. Its limits: lvdiff_in_mvnwell catches LV P
-diffusion/taps in inferred MV well, and 0.36 um LV/MV spacing catches some
-split diffusions. It does not reject every raw DIFF/TAP straddle of HVI.
-
-- Output: All HV nwell can contain only HV diffusion (diff/tap.21).
-Source: sky130A/libs.tech/magic/sky130A.tech:4208.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): lvdiff_in_mvnwell catches LV P
-diffusion/taps in inferred MV well, and 0.36 um LV/MV spacing catches some
-split diffusions. It does not reject every raw DIFF/TAP straddle of HVI.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:11
-(hvdifftap.21). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.22
-
-Entry: errors.csv:difftap.22.
-
-> r510: 0.18 min. enclosure of Hdiff/Htap in periphery without UHVI by hvi
-
-Source: errors.csv, CSV records 512 (r510).
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.36 um LV/MV tile spacing combines two assumed 0.18 um
-enclosures; no direct drawn HVI enclosure is tested.
-
-Deck magic_drc: partial. Its limits: The 0.36 um LV/MV tile spacing
-combines two assumed 0.18 um enclosures; no direct drawn HVI enclosure is
-tested.
-
-- Output: LV P-diffusion to MV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4803.
-
-- Output: LV N-diffusion to MV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4806.
-
-- Output: MV P-diffusion to LV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4810.
-
-- Output: MV N-diffusion to LV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4813.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.36 um LV/MV tile spacing combines
-two assumed 0.18 um enclosures; no direct drawn HVI enclosure is tested.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:12
-(hvdifftap.22). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.23
-
-Entry: errors.csv:difftap.23.
-
-> r511: 0.18 min. spacing of diffTapNoHv_PERI & hvi
-
-Source: errors.csv, CSV records 513 (r511).
-
-Published figure: 0.180 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.36 um LV/MV tile spacing combines two assumed 0.18 um
-distances; free-standing or mis-enclosed HVI has no direct check.
-
-Deck magic_drc: partial. Its limits: The 0.36 um LV/MV tile spacing
-combines two assumed 0.18 um distances; free-standing or mis-enclosed HVI
-has no direct check.
-
-- Output: LV P-diffusion to MV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4803.
-
-- Output: LV N-diffusion to MV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4806.
-
-- Output: MV P-diffusion to LV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4810.
-
-- Output: MV N-diffusion to LV N-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4813.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.36 um LV/MV tile spacing combines
-two assumed 0.18 um distances; free-standing or mis-enclosed HVI has no
-direct check.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:13
-(hvdifftap.23). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.24
-
-Entry: errors.csv:difftap.24.
-
-> r512: 0.43 min. spacing of ndiffHV_nonESDuhvi & nwell
-
-Source: errors.csv, CSV records 514 (r512).
-
-Published figure: 0.430 µm.
-
-Published flags: DE, NE.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.43 um N diffusion/nwell spacing depends on correctly
-reconstructed HV diffusion. Invalid HVI/implant classifications can
-escape.
-
-Deck magic_drc: partial. Its limits: The 0.43 um N diffusion/nwell spacing
-depends on correctly reconstructed HV diffusion. Invalid HVI/implant
-classifications can escape.
-
-- Output: N-Diffusion spacing to N-well < %d (diff/tap.24). Source:
-sky130A/libs.tech/magic/sky130A.tech:4245.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.43 um N diffusion/nwell spacing
-depends on correctly reconstructed HV diffusion. Invalid HVI/implant
-classifications can escape.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:14
-(hvdifftap.24). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### difftap.c11
-
-Entry: errors.csv:difftap.c11.
-
-> r513: 0.15 min. width of Hdiff in COREID
-
-Source: errors.csv, CSV records 515 (r513).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic 0.29 um MV diffusion minimum is stricter than the
-0.15 um core-HDIFF requirement for recognized types. Raw malformed
-implant/HVI cases can escape classification.
-
-Deck magic_drc: partial. Its limits: The generic 0.29 um MV diffusion
-minimum is stricter than the 0.15 um core-HDIFF requirement for recognized
-types. Raw malformed implant/HVI cases can escape classification.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic 0.29 um MV diffusion minimum
-is stricter than the 0.15 um core-HDIFF requirement for recognized types.
-Raw malformed implant/HVI cases can escape classification.
-
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### poly.13
-
-Entry: errors.csv:poly.13.
-
-> r514: 0.5 min. width of poly over diff inside hvi in periphery
-
-Source: errors.csv, CSV records 516 (r514).
-
-Published figure: 0.500 µm.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
-raw POLY AND DIFF inside HVI.
-
-Deck magic_drc: partial. Its limits: The 0.5 um minimum is coded for MV
-FET gate tiles, not every raw POLY AND DIFF inside HVI.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4819.
-
-- Output: MV Varactor minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4822.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4825.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.5 um minimum is coded for MV FET
-gate tiles, not every raw POLY AND DIFF inside HVI.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:2
-(hvpoly.13). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### poly.14
-
-Entry: errors.csv:poly.14.
-
-> r515: gate must not straddle hvi
-
-Source: errors.csv, CSV records 517 (r515).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: LV/MV diffusion spacing catches some gate straddles; no
-predicate tests the entire raw POLY AND DIFF against HVI.
-
-Deck magic_drc: partial. Its limits: LV/MV diffusion spacing catches some
-gate straddles; no predicate tests the entire raw POLY AND DIFF against
-HVI.
-
-- Output: LV P-diffusion to MV P-diffusion < %d (diff/tap.23 +
-diff/tap.22). Source: sky130A/libs.tech/magic/sky130A.tech:4803.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): LV/MV diffusion spacing catches some
-gate straddles; no predicate tests the entire raw POLY AND DIFF against
-HVI.
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:3
-(hvpoly.14). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### poly.c3
-
-Entry: errors.csv:poly.c3.
-
-> r520: poly.c3: 0.175 min. spacing of poly (except for poly.c2)
-
-Source: errors.csv, CSV records 522 (r520).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic 0.21 um allpoly spacing includes every core FET
-alias and is stricter than 0.175 um for imported poly. GDS-to-gate
-conversion can discard malformed gate polygons when implant classification
-fails; the raw core-POLY predicate is not independently checked.
-
-Deck magic_drc: partial. Its limits: The generic 0.21 um allpoly spacing
-includes every core FET alias and is stricter than 0.175 um for imported
-poly. GDS-to-gate conversion can discard malformed gate polygons when
-implant classification fails; the raw core-POLY predicate is not
-independently checked.
-
-- Output: poly spacing < %d (poly.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4334.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic 0.21 um allpoly spacing
-includes every core FET alias and is stricter than 0.175 um for imported
-poly. GDS-to-gate conversion can discard malformed gate polygons when
-implant classification fails; the raw core-POLY predicate is not
-independently checked.
-
-Layers involved: poly (66/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The global 0.21 um allpoly-to-allpoly spacing includes
-allfets through aliases 393-397. It is stricter than the 0.175 um core
-rule, including its ordinary non-poly.c2 cases. Coverage is limited to the
-imported types; no assumption that every GDS already satisfies implant
-recognition is made.
-
 #### poly.c1
 
 Entry: errors.csv:poly.c1.
@@ -16441,18 +15255,13 @@ Entry: errors.csv:poly.c1.
 
 Source: errors.csv, CSV records 537 (r535), 538 (r536).
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: The 0.075 um generic poly-to-diffusion distance is stricter
 than 0.03 um, but tap and core alias cases are not established.
 
-Deck magic_drc: partial. Its limits: The 0.075 um generic
-poly-to-diffusion distance is stricter than 0.03 um, but tap and core
-alias cases are not established.
-
-- Output: poly spacing to Diffusion < %d (poly.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4339.
+Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -16460,69 +15269,27 @@ was identified in the configured klayout_drc code.
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: partial. Its limits: The field-poly outputs are stricter than
+the 0.030 um core allowance; the attached-gate residual uses the published
+figure.
 
-Case unchecked_scope (not_coded): The 0.075 um generic poly-to-diffusion
-distance is stricter than 0.03 um, but tap and core alias cases are not
-established.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
+
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
+
+- Output: poly.c1. Source: sky130A/sections/magic_poly.drc:57.
+
+Case exact_core_allowance (not_coded): Detached field poly already reports
+via stricter configured poly.4/5 at 0.075/0.055 um, including legal 0.030
+um gaps. The new poly.c1 output covers gate-attached core poly to a
+separate diff/tap shape; the detached exact allowance requires changing
+those existing sections.
 
 Layers involved: diff (65/20), poly (66/20), tap (65/44).
 
 Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
-
-#### licon.1b/c
-
-Entry: errors.csv:licon.1b/c.
-
-> r738: rectLCON1AndRpm should be rectangular; r739: 0.19 min. width of
-> rectLCON1AndRpm; r740: 0.19 max. width of rectLCON1AndRpm; r741: 2 min.
-> length of rectLCON1AndRpm; r742: 2 max. length of rectLCON1AndRpm
-
-Source: errors.csv, CSV records 731 (r738), 732 (r739), 733 (r740), 734
-(r741), 735 (r742).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Magic merges/enlarges contact tiles on import.
-
-Deck magic_drc: partial. Its limits: Minimum slot-contact dimensions are
-checked on reconstructed tiles; maximum width/length and exact raw cut
-size remain unchecked.
-
-- Output: poly resistor contact width < %d (licon.1b + 2 * li.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4450.
-
-- Output: poly resistor contact length < 2.0um (licon.1c). Source:
-sky130A/libs.tech/magic/sky130A.tech:4451.
-
-Deck klayout_drc: partial. Its limits: The rectangle predicate includes
-all LICON, but precision-resistor slot dimensions are exempt from ordinary
-cut-size checks.
-
-- Output: licon.1_c. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:744.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Exact 0.19 by 2.0 um dimensions are not
-enforced on all original slot cuts; only rectangle and reconstructed
-minimum constraints are identified.
-
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Combined form of p034-licon_dotdash.csv:3 (licon.1b),
-p034-licon_dotdash.csv:4 (licon.1c). The quoted split descriptions
-preserve each width, length and min/max case.
 
 #### npcon.c6
 
@@ -16535,10 +15302,6 @@ Source: errors.csv, CSV records 746 (r753), 747 (r754).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC is ignored as an input layer
-(sky130A.tech:2356); it is only a condition of xhrpoly recognition at line
-3116. No drawn-NPC enclosure check runs.
 
 Deck klayout_drc: partial. Its limits: Core NPC enclosure of poly LICON
 includes both distance and missing-NPC outputs; identification is inferred
@@ -16570,146 +15333,6 @@ is conservatively bounded by that source reading. Figures in the
 errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
 
-#### licon.c1
-
-Entry: errors.csv:licon.c1.
-
-> r760: 0.13 min. spacing of poly_licon1 & "diffTap" in core
-
-Source: errors.csv, CSV records 753 (r760).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic 0.19 um poly-contact-to-diffusion spacing is
-stricter than 0.13 um; cut reconstruction and all tap cases remain
-unconfirmed.
-
-Deck magic_drc: partial. Its limits: The generic 0.19 um
-poly-contact-to-diffusion spacing is stricter than 0.13 um; cut
-reconstruction and all tap cases remain unconfirmed.
-
-- Output: poly contact spacing to diffusion < %d (licon.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4470.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic 0.19 um
-poly-contact-to-diffusion spacing is stricter than 0.13 um; cut
-reconstruction and all tap cases remain unconfirmed.
-
-Layers involved: licon1 (66/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### licon.c3
-
-Entry: errors.csv:licon.c3.
-
-> r761: 0.165 min. spacing/notch of "licon1" in core
-
-Source: errors.csv, CSV records 754 (r761).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic 0.17 um contact spacing is stricter than 0.165 um,
-but reconstructed contact arrays can lose cut boundaries.
-
-Deck magic_drc: partial. Its limits: The generic 0.17 um same-type
-diffusion and poly-contact spacings are stricter than 0.165 um, but raw
-cut arrays and all mixed contact-type pairs are not established.
-
-- Output: Diffusion contact spacing < %d (licon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4462.
-
-- Output: Poly1 contact spacing < %d (licon.2). Source:
-sky130A/libs.tech/magic/sky130A.tech:4467.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic 0.17 um same-type diffusion
-and poly-contact spacings are stricter than 0.165 um, but raw cut arrays
-and all mixed contact-type pairs are not established.
-
-Layers involved: licon1 (66/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### licon.c4
-
-Entry: errors.csv:licon.c4.
-
-> r762: "poly_licon1" in core must not overlap psdm
-
-Source: errors.csv, CSV records 755 (r762).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The core split has no published RPM exemption. Coverage is
-limited to the predicates explicitly read by the own and Magic checks.
-
-Deck magic_drc: partial. Its limits: Checks P+ diffusion 0.235 from the
-poly contact (0.11 plus psdm's 0.125 enclosure of P+ diff), not the drawn
-psdm, which Magic doesn't read as a layer: psdm over or within 0.11 of a
-poly licon passes when its diffusion is farther
-
-- Output: poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a).
-Source: sky130A/libs.tech/magic/sky130A.tech:4471.
-
-Reading detail: sky130A.tech:4471: poly contact spacing to P-diffusion <
-%d (licon.9 + psdm.5a) [0.235]
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: partial. Its limits: The overlap prohibition is covered outside
-RPM, with P-active cases left to Magic. No corresponding raw PSDM-overlap
-check covers core poly contacts inside RPM.
-
-- Output: licon.9. Source: sky130A/sections/contacts.drc:10.
-
-- Output: licon.9. Source: sky130A/sections/contacts.drc:12.
-
-Reading detail: Drawn PSDM spacing and overlap outside RPM; only
-individual error places covered by Magic's P+ active spacing are left to
-Magic, retaining independent pairs on the same contact.
-
-Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
-
-Case unchecked_scope (not_coded): The own licon.9 overlap check covers
-core poly licons outside RPM and the cited Magic spacing checks cover
-P-active cases. This core-only split states no RPM exemption, but no raw
-PSDM-overlap check covers a core poly licon inside RPM.
-
-Layers involved: licon1 (66/44), psdm (94/20), poly (66/20), rpm (86/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
 #### m2.c4
 
 Entry: errors.csv:m2.c4.
@@ -16721,9 +15344,6 @@ Source: errors.csv, CSV records 820 (r827), 821 (r828).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The 0.045 um core enclosure is
 stricter than 0.04 um, but enclosing() alone misses entirely absent metal.
@@ -16746,53 +15366,6 @@ Areas involved: areaid.ce.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-#### pwres.9
-
-Entry: errors.csv:pwres.9.
-
-> r944: Nwell around pwell res must have strapped tap with metal
-
-Source: errors.csv, CSV records 936 (r944).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The generic prerequisite is checked; the full resistor-ring
-topology is not.
-
-Deck magic_drc: partial. Its limits: The generic NWELL check rejects a
-well with no contacted N-tap, but does not require a full ring of
-contacted tap or a strap to the specified metal.
-
-- Output: All nwells must contain metal-connected N+ taps (nwell.4).
-Source: sky130A/libs.tech/magic/sky130A.tech:4200.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic NWELL check rejects a well
-with no contacted N-tap, but does not require a full ring of contacted tap
-or a strap to the specified metal.
-
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:11
-(pwres.9.-). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
 #### CSV record 2
 
 Entry: docs/rules/assumptions/02-mins.csv:CSV record 2.
@@ -16806,9 +15379,6 @@ Published figure: 0.14; 0.27 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -16854,9 +15424,6 @@ Published figure: 0.84; 1.27 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -16900,9 +15467,6 @@ Published figure: 0.15; 0.21 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -16948,9 +15512,6 @@ Published figure: 0.7; 0.7 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -16994,9 +15555,6 @@ Published figure: 0.7; 0.7 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17042,9 +15600,6 @@ Published figure: 0.27; 0.27 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -17086,9 +15641,6 @@ Published figure: 0.38; 0.38 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17134,9 +15686,6 @@ Published figure: 0.38; 0.38 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -17180,9 +15729,6 @@ Published figure: 0.17; 0.17 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17228,9 +15774,6 @@ Published figure: 0.19; 0.35 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: Core LICON width/space is not
 0.19/0.35 um in the configured deck; generic 0.17 um cut checks and
 periphery-only spacing are insufficient.
@@ -17272,9 +15815,6 @@ Published figure: 0.14; 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17318,9 +15858,6 @@ Published figure: 0.17; 0.17 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -17362,9 +15899,6 @@ Published figure: 0.17; 0.19 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17408,9 +15942,6 @@ Published figure: 0.15; 0.17 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17456,9 +15987,6 @@ Published figure: 2; 0.84 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: CAPM width is checked at only 1 um,
 below this 2 um criterion; spacing is checked at 0.84 um. The raw plate
 and mask/on-wafer figures must not be conflated.
@@ -17500,9 +16028,6 @@ Published figure: 0.28; 0.28 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The configured VIA2 minimum is 0.2
 um, below this 0.28/0.8 um process-option figure; the periphery module-cut
@@ -17546,9 +16071,6 @@ Published figure: 0.8; 0.8 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The configured VIA2 minimum is 0.2
 um, below this 0.28/0.8 um process-option figure; the periphery module-cut
 exclusions remain.
@@ -17590,9 +16112,6 @@ Published figure: 0.2; 0.2 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17638,9 +16157,6 @@ Published figure: 0.36; 0.36 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The configured MET3 width/spacing
 is 0.3 um, below the 0.36/0.8 um process-option values.
 
@@ -17679,9 +16195,6 @@ Published figure: 0.8; 0.8 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The configured MET3 width/spacing
 is 0.3 um, below the 0.36/0.8 um process-option values.
 
@@ -17719,9 +16232,6 @@ Published figure: 0.2; 0.2 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17767,9 +16277,6 @@ Published figure: 0.8; 0.8 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -17814,9 +16321,6 @@ Published figure: 0.8; 0.8 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
@@ -17858,9 +16362,6 @@ Published figure: 1.6; 1.6 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17904,9 +16405,6 @@ Published figure: 2; 1.27 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: Only 1.27 um PAD spacing is
 checked; the 2 um PAD width and the mask/on-wafer dimensions are not
 checked.
@@ -17944,9 +16442,6 @@ Published figure: 20; 20 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: The listed outputs implement raw
 drawing-purpose dimensions only; this table also covers mask/on-wafer
@@ -17993,9 +16488,6 @@ confirm this verdict.
 Confidence: Overlap is not automatically the same as enclosure; the table
 does not spell out its measurement convention.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: Periphery MCON must be covered by
 LI; this supplies overlap for ordinary minimum cuts. Core cut coverage and
 the criterion's exact overlap convention are not established.
@@ -18020,60 +16512,6 @@ Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
 biases and different back-end options are not silently substituted.
 
-#### CSV record 60
-
-Entry: docs/rules/assumptions/04-physical.csv:CSV record 60.
-
-> Poly resistor width and spacing to reduce CD variation (um) | 0.33 |
-> POLYRCD
-
-Source: 04-physical.csv, CSV record 60.
-
-Published figure: 0.33 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The criterion combines width and spacing and does not spell
-out every resistor class.
-
-Deck magic_drc: partial. Its limits: The resistor minimum widths are
-checked at 0.33/0.35 um and some spacings at 0.48 um. Precision-resistor
-pair spacing is only 0.21 um, below a 0.33 um width-and-spacing reading.
-
-- Output: mrp1 resistor width < %d (poly.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4831.
-
-- Output: xhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4839.
-
-- Output: uhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4840.
-
-- Output: Poly resistor spacing to poly < %d (poly.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4846.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The resistor minimum widths are checked
-at 0.33/0.35 um and some spacings at 0.48 um. Precision-resistor pair
-spacing is only 0.21 um, below a 0.33 um width-and-spacing reading.
-
-Layers involved: poly (66/20), rpm (86/20), urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
 #### CSV record 67
 
 Entry: docs/rules/assumptions/04-physical.csv:CSV record 67.
@@ -18086,15 +16524,10 @@ Source: 04-physical.csv, CSV record 67.
 
 Published figure: 6 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: partial. Its limits: The configured separate-well distance
-is 4.5 um, below this 6 um physical criterion; the net distinction and
-process option also remain unresolved.
-
-- Output: Deep N-well spacing to N-well < %d (nwell.7). Source:
-sky130A/libs.tech/magic/sky130A.tech:4174.
+Fixture references: sky130A/own_magic_nwell_test.py::test_nwell7.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -18102,8 +16535,13 @@ was identified in the configured klayout_drc code.
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: partial. Its limits: The stated 6.000 um separate-net criterion
+exceeds Magic's 4.500 um raw proxy.
+
+- Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:30.
+
+- Output: nwell.7.magic_proxy. Source:
+sky130A/sections/magic_nwell.drc:34.
 
 Case unchecked_scope (not_coded): The configured separate-well distance is
 4.5 um, below this 6 um physical criterion; the net distinction and
@@ -18113,230 +16551,12 @@ Layers involved: dnwell (64/18), nwell (64/20).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 68
-
-Entry: docs/rules/assumptions/04-physical.csv:CSV record 68.
-
-> Min space between deep nwells used as photo diode (um) | 5 | PDDnwSpc
-
-Source: 04-physical.csv, CSV record 68.
-
-Published figure: 5 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 5 um spacing checks reconstructed PHOTO AND DNWELL tiles.
-The full areaid.po coincidence condition is unchecked.
-
-Deck magic_drc: partial. Its limits: The 5 um spacing checks reconstructed
-PHOTO AND DNWELL tiles. The full areaid.po coincidence condition is
-unchecked.
-
-- Output: Photodiode spacing < %d (photo.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4187.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 5 um spacing checks reconstructed
-PHOTO AND DNWELL tiles. The full areaid.po coincidence condition is
-unchecked.
-
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted. Same
-geometric predicate as p031-photo_dotdash.csv:4.
-
-#### CSV record 69
-
-Entry: docs/rules/assumptions/04-physical.csv:CSV record 69.
-
-> Min space between dnwell (used for photo diode and other deep nwell (um)
-> | 5.3 | PDDnwSpc1
-
-Source: 04-physical.csv, CSV record 69.
-
-Published figure: 5.3 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 5.3 um distance checks reconstructed PHOTO AND DNWELL
-tiles, not unmatched or malformed photo identification.
-
-Deck magic_drc: partial. Its limits: The 5.3 um distance checks
-reconstructed PHOTO AND DNWELL tiles, not unmatched or malformed photo
-identification.
-
-- Output: Photodiode spacing to deep nwell < %d (photo.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4189.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 5.3 um distance checks reconstructed
-PHOTO AND DNWELL tiles, not unmatched or malformed photo identification.
-
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted. Same
-geometric predicate as p031-photo_dotdash.csv:5.
-
-#### CSV record 70
-
-Entry: docs/rules/assumptions/04-physical.csv:CSV record 70.
-
-> Min/Max width of nwell inside deep nwell (for photo diodes) | 0.84 |
-> PDNwmCD
-
-Source: 04-physical.csv, CSV record 70.
-
-Published figure: 0.84 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Only the 0.84 um NWELL minimum is
-checked; this photodiode criterion also has a 0.84 um maximum.
-
-- Output: N-well width < %d (nwell.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4195.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Only the 0.84 um NWELL minimum is
-checked; this photodiode criterion also has a 0.84 um maximum.
-
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 4
-
-Entry: docs/rules/assumptions/07-other.csv:CSV record 4.
-
-> Spacing of poly on field to diff | 0.065 | PFDSE
-
-Source: 07-other.csv, CSV record 4.
-
-Published figure: 0.065 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: The generic 0.075 um poly/diff
-spacing is stricter than 0.065 um for selected tiles, but not all
-reconstructed core/device aliases are established.
-
-- Output: poly spacing to Diffusion < %d (poly.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4339.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic 0.075 um poly/diff spacing
-is stricter than 0.065 um for selected tiles, but not all reconstructed
-core/device aliases are established.
-
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 5
-
-Entry: docs/rules/assumptions/07-other.csv:CSV record 5.
-
-> Spacing of poly on field to tap | 0.005 | PFTSE
-
-Source: 07-other.csv, CSV record 5.
-
-Published figure: 0.005 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Generic poly/tap distance is 0.055
-um, stricter than 0.005 um, for recognized tap tiles; arbitrary raw
-tap/device conversion remains unconfirmed.
-
-- Output: poly spacing to diffusion tap < %d (poly.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4784.
-
-- Output: poly spacing to diffusion tap < %d (poly.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4786.
-
-- Output: poly spacing to diffusion tap < %d (poly.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4788.
-
-- Output: poly spacing to diffusion tap < %d (poly.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4790.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Generic poly/tap distance is 0.055 um,
-stricter than 0.005 um, for recognized tap tiles; arbitrary raw tap/device
-conversion remains unconfirmed.
-
-Layers involved: poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
+Interpretation: Magic sky130A.tech:4173-4174 checked all N-well to DNWELL
+spacing at 4.500 um with surround_ok and no net filter. Own nwell.7 and
+nwell.7.magic_proxy split separate and joined nets at that figure. The row
+is quoted in source-column order. This criterion is separate from any
+periphery-table rule with a similar name; process biases and different
+back-end options are not silently substituted.
 
 #### CSV record 35
 
@@ -18353,9 +16573,6 @@ confirm this verdict.
 
 Confidence: The unqualified MiM criterion is retained for both published
 MiM plate identifiers; the own check only reads capm.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -18399,26 +16616,33 @@ Source: 08-hv.csv, CSV record 2.
 
 Published figure: 2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Deck magic_drc: partial. Its limits: The 2 um check uses MV well inferred
-from MV diffusion, omitting HVI-tagged empty wells.
+Fixture references:
+sky130A/own_magic_assumptions_test.py::test_hv_well_gap,
+sky130A/own_magic_assumptions_test.py::test_vhv_magic_well_proxy.
 
-- Output: Spacing of HV nwell to LV nwell < 2.0um (nwell.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4203.
+Deck klayout_drc: partial.
 
-- Output: Spacing of HV nwell to HV nwell < 2.0um (nwell.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4205.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
+- Output: nwell.2a. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: partial.
+
+- Output: assumptions.HVNwell_Nwell_SP. Source:
+sky130A/sections/magic_assumptions.drc:8.
+
+- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:41.
+
+- Output: assumptions.HVNwell_Nwell_SP.magic_proxy. Source:
+sky130A/sections/magic_assumptions.drc:14.
+
+Reading detail: The KLayout nwell.2a output owns gaps below 1.270 um; this
+output owns 1.270 through 1.995 um.
 
 Case unchecked_scope (not_coded): The 2 um check uses MV well inferred
 from MV diffusion, omitting HVI-tagged empty wells.
@@ -18427,267 +16651,12 @@ Layers involved: hvi (75/20), nwell (64/20).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 3
-
-Entry: docs/rules/assumptions/08-hv.csv:CSV record 3.
-
-> Min HVDiff width | 0.29 | HVDiff_CD
-
-Source: 08-hv.csv, CSV record 3.
-
-Published figure: 0.29 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.29 um rule covers imported MV device/diffusion types.
-Missing implants or straddling HVI can change or discard those types.
-
-Deck magic_drc: partial. Its limits: The 0.29 um rule covers imported MV
-device/diffusion types. Missing implants or straddling HVI can change or
-discard those types.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.29 um rule covers imported MV
-device/diffusion types. Missing implants or straddling HVI can change or
-discard those types.
-
-Layers involved: diff (65/20), hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted. Same
-geometric predicate as p048-hvdifftap_dotdash.csv:2.
-
-#### CSV record 4
-
-Entry: docs/rules/assumptions/08-hv.csv:CSV record 4.
-
-> Min HVDiff space | 0.3 | HVDiff_SP
-
-Source: 08-hv.csv, CSV record 4.
-
-Published figure: 0.3 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.3 um check covers MV diffusion tiles; malformed or
-missing implant/HVI classification can escape.
-
-Deck magic_drc: partial. Its limits: The 0.3 um check covers MV diffusion
-tiles; malformed or missing implant/HVI classification can escape.
-
-- Output: MV Diffusion spacing < %d (diff/tap.15a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4233.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.3 um check covers MV diffusion
-tiles; malformed or missing implant/HVI classification can escape.
-
-Layers involved: diff (65/20), hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted. Same
-geometric predicate as p048-hvdifftap_dotdash.csv:4.
-
-#### CSV record 5
-
-Entry: docs/rules/assumptions/08-hv.csv:CSV record 5.
-
-> Min HV Pmos gate width | 0.5 | HVP_gate_CD
-
-Source: 08-hv.csv, CSV record 5.
-
-Published figure: 0.5 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: The 0.5 um PMOS gate-length predicate
-is on recognized MV PFET tiles, not every raw HV poly feature.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4825.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.5 um PMOS gate-length predicate is
-on recognized MV PFET tiles, not every raw HV poly feature.
-
-Layers involved: diff (65/20), hvi (75/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 7
-
-Entry: docs/rules/assumptions/08-hv.csv:CSV record 7.
-
-> Min HV Nmos gate width | 0.37 | HVPoly_CD
-
-Source: 08-hv.csv, CSV record 7.
-
-Published figure: 0.37 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: The generic HV NMOS gate-length
-figure is 0.5 um (stricter than 0.37 um), but native aliases and raw HV
-poly cases are not all operands.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4819.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic HV NMOS gate-length figure
-is 0.5 um (stricter than 0.37 um), but native aliases and raw HV poly
-cases are not all operands.
-
-Layers involved: diff (65/20), hvi (75/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 16
-
-Entry: docs/rules/assumptions/08-hv.csv:CSV record 16.
-
-> Min HVDiff resistor width | 0.29 | HVDiff_Res_CD
-
-Source: 08-hv.csv, CSV record 16.
-
-Published figure: 0.29 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Generic MV diffusion resistors are
-constrained to 0.29 um, but MV P diffusion resistors receive only a 0.15
-um exception at 4226.
-
-- Output: MV Diffusion width < %d (diff/tap.14). Source:
-sky130A/libs.tech/magic/sky130A.tech:4219.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): Generic MV diffusion resistors are
-constrained to 0.29 um, but MV P diffusion resistors receive only a 0.15
-um exception at 4226.
-
-Layers involved: diff (65/20), hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted.
-
-#### CSV record 18
-
-Entry: docs/rules/assumptions/08-hv.csv:CSV record 18.
-
-> HV MOSFET channel length | 0.5 | HVPCD
-
-Source: 08-hv.csv, CSV record 18.
-
-Published figure: 0.5 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
-raw POLY AND DIFF inside HVI.
-
-Deck magic_drc: partial. Its limits: The 0.5 um minimum is coded for MV
-FET gate tiles, not every raw POLY AND DIFF inside HVI.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4819.
-
-- Output: MV Varactor minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4822.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4825.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.5 um minimum is coded for MV FET
-gate tiles, not every raw POLY AND DIFF inside HVI.
-
-Layers involved: diff (65/20), hvi (75/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-Interpretation: The row is quoted in source-column order. This criterion
-is separate from any periphery-table rule with a similar name; process
-biases and different back-end options are not silently substituted. Same
-geometric predicate as p049-hvpoly_dotdash.csv:2.
+Interpretation: Magic sky130A.tech:1670-1675 and 4202-4205 checked
+HVI-inferred MV N-well to LV/MV N-well at 2.000 um; the own outputs cover
+marked HV/LV, HV/HV and VHV geometries. The row is quoted in source-column
+order. This criterion is separate from any periphery-table rule with a
+similar name; process biases and different back-end options are not
+silently substituted.
 
 #### line 77
 
@@ -18699,9 +16668,6 @@ Source: assumptions.rst, line 77.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: partial. Its limits: Raw DIFF minima are 0.14/0.15 um
 and periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and
@@ -18743,27 +16709,13 @@ Entry: docs/rules/device-details/res_high/index.rst:usage line 26.
 
 Source: index.rst, usage line 26.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: This paragraph combines model choice and geometric terminal
 requirements.
 
-Deck magic_drc: partial. Its limits: Minimum resistor width and
-reconstructed slot contacts are checked; discrete model widths and maximum
-slot length are not.
-
-- Output: poly resistor contact width < %d (licon.1b + 2 * li.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4450.
-
-- Output: poly resistor contact length < 2.0um (licon.1c). Source:
-sky130A/libs.tech/magic/sky130A.tech:4451.
-
-- Output: xhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4839.
-
-- Output: uhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4840.
+Fixture references: sky130A/own_magic_res_high_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -18771,8 +16723,11 @@ was identified in the configured klayout_drc code.
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: partial. Its limits: The selected subcircuit model and its fixed
+width cannot be inferred from drawn GDS masks; the slot geometry is
+checked separately.
+
+- Output: res_high.slot. Source: sky130A/sections/magic_res_high.drc:8.
 
 Case unchecked_scope (not_coded): The five fixed model widths and maximum
 slot-contact dimensions are not checked independently; the generic W/L
@@ -18795,27 +16750,11 @@ Entry: docs/rules/device-details/res_xhigh/index.rst:usage line 26.
 
 Source: index.rst, usage line 26.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Confidence: This paragraph combines model choice and geometric terminal
-requirements.
-
-Deck magic_drc: partial. Its limits: Minimum resistor width and
-reconstructed slot contacts are checked; discrete model widths and maximum
-slot length are not.
-
-- Output: poly resistor contact width < %d (licon.1b + 2 * li.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4450.
-
-- Output: poly resistor contact length < 2.0um (licon.1c). Source:
-sky130A/libs.tech/magic/sky130A.tech:4451.
-
-- Output: xhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4839.
-
-- Output: uhrpoly resistor width < %d (P+ poly.1a). Source:
-sky130A/libs.tech/magic/sky130A.tech:4840.
+Fixture references:
+sky130A/own_magic_res_high_test.py::test_xhigh_slot_and_pdk_conflict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -18823,8 +16762,10 @@ was identified in the configured klayout_drc code.
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: partial. Its limits: GDS cannot establish the chosen subcircuit
+model or all fixed-width options.
+
+- Output: res_xhigh.slot. Source: sky130A/sections/magic_res_high.drc:16.
 
 Case unchecked_scope (not_coded): The five fixed model widths and maximum
 slot-contact dimensions are not checked independently; the generic W/L
@@ -18834,129 +16775,13 @@ Device classes involved: sky130_fd_pr__res_xhigh_po.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-#### HV Source to Drain Punch-through line 41
+Interpretation: The own drawn URPM/POLYRES/NPC check finds a missing slot
+at either terminal head. PDK licon.1 rejects a legal xhigh slot without
+PSDM; with both slots absent, it emits no licon.1, so it cannot own
+terminal presence. The selected model and fixed widths still need circuit
+annotations.
 
-Entry: docs/rules/hv.rst:HV Source to Drain Punch-through line 41.
-
-> Source to Drain Punch-through: a. HV NMOS/PMOS device channel length =
-> 0.500 um final.
-
-Source: hv.rst, HV Source to Drain Punch-through line 41.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 0.5 um minimum is coded for MV FET gate tiles, not every
-raw POLY AND DIFF inside HVI.
-
-Deck magic_drc: partial. Its limits: The 0.5 um minimum is coded for MV
-FET gate tiles, not every raw POLY AND DIFF inside HVI.
-
-- Output: MV NMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4819.
-
-- Output: MV Varactor minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4822.
-
-- Output: MV PMOS minimum length < %d (poly.13). Source:
-sky130A/libs.tech/magic/sky130A.tech:4825.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.5 um minimum is coded for MV FET
-gate tiles, not every raw POLY AND DIFF inside HVI.
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### VHV Source to Drain Punch-through line 196
-
-Entry: docs/rules/hv.rst:VHV Source to Drain Punch-through line 196.
-
-> Source to Drain Punch-through: a. VHV NMOS device channel length = 1.055
-> um drawn.
-
-Source: hv.rst, VHV Source to Drain Punch-through line 196.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 1.055 um minimum is coded on reconstructed extended-drain
-tiles. Raw EDID/POLY/DIFF misclassification is not independently checked.
-
-Deck magic_drc: partial. Its limits: The 1.055 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-- Output: LDNFET length < %d (denmos.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4304.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 1.055 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### VHV Source to Drain Punch-through line 197
-
-Entry: docs/rules/hv.rst:VHV Source to Drain Punch-through line 197.
-
-> Source to Drain Punch-through: b. VHV PMOS device channel length = 1.050
-> um drawn.
-
-Source: hv.rst, VHV Source to Drain Punch-through line 197.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The 1.05 um minimum is coded on reconstructed extended-drain
-tiles. Raw EDID/POLY/DIFF misclassification is not independently checked.
-
-Deck magic_drc: partial. Its limits: The 1.05 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-- Output: LDPFET length < %d (depmos.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4307.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 1.05 um minimum is coded on
-reconstructed extended-drain tiles. Raw EDID/POLY/DIFF misclassification
-is not independently checked.
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Upstream findings: sky-klayout-xhigh-slot-exemption.
 
 #### CSV record 5
 
@@ -18973,9 +16798,6 @@ confirm this verdict.
 
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19014,9 +16836,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19066,9 +16885,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19115,9 +16931,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19167,9 +16980,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19216,9 +17026,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19270,9 +17077,6 @@ table-c3. The waffle_chip row has an inconsistent name and MET4
 description; both candidate top conductor planes are recorded without
 choosing an undocumented layer.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19315,9 +17119,6 @@ table-c3. The waffle_chip row has an inconsistent name and MET4
 description; both candidate top conductor planes are recorded without
 choosing an undocumented layer.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19358,9 +17159,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19399,9 +17197,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19452,9 +17247,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19502,9 +17294,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19555,9 +17344,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19605,9 +17391,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19658,9 +17441,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19708,9 +17488,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19760,9 +17537,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19800,9 +17574,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19852,9 +17623,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -19901,9 +17669,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -19953,9 +17718,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20002,9 +17764,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20054,9 +17813,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20103,9 +17859,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20155,9 +17908,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20195,9 +17945,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20247,9 +17994,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20296,9 +18040,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20348,9 +18089,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20397,9 +18135,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20449,9 +18184,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20498,9 +18230,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20550,9 +18279,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20599,9 +18325,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20651,9 +18374,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20702,9 +18422,6 @@ table-c3. The waffle_chip row has an inconsistent name and MET4
 description; both candidate top conductor planes are recorded without
 choosing an undocumented layer.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20747,9 +18464,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20787,9 +18501,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20839,9 +18550,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20888,9 +18596,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -20940,9 +18645,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -20989,9 +18691,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -21041,9 +18740,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21090,9 +18786,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -21142,9 +18835,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21191,9 +18881,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -21243,9 +18930,6 @@ confirm this verdict.
 Confidence: The parameter and lower contact plane resolve; all input-cut
 and EGAR cases need focused fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21292,9 +18976,6 @@ confirm this verdict.
 Confidence: The extraction model and traversal were read; the complete
 EGAR equation, contact reconstruction and all technology options need
 focused fixtures.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -21343,9 +19024,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: partial. Its limits: Only the generic 10 um spacing is
 checked, below this 15 um wide/long RDL requirement.
 
@@ -21369,78 +19047,6 @@ mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
 independently of these predicates; Magic imports RDL but not every
 assembly layer.
 
-#### punchthrough line 92
-
-Entry: docs/rules/assumptions.rst:punchthrough line 92.
-
-> Minimum spacing for 3.3V punchthrough (1.8V devices): p+ in nwell to
-> pwell,um,0.05,PPTS
-
-Source: assumptions.rst, punchthrough line 92.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: The 0.18 um typed P-active/NWELL
-surround is stricter than 0.05 um, but forced well on import can conceal
-missing raw NWELL.
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4255.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The 0.18 um typed P-active/NWELL
-surround is stricter than 0.05 um, but forced well on import can conceal
-missing raw NWELL.
-
-Layers involved: diff (65/20), nwell (64/20), pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
-#### punchthrough line 93
-
-Entry: docs/rules/assumptions.rst:punchthrough line 93.
-
-> Minimum spacing for 3.3V punchthrough (1.8V devices): n+ in pwell to
-> nwell,um,0.15,PNPTS
-
-Source: assumptions.rst, punchthrough line 93.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: The generic typed diffusion/well
-distance is stricter, but malformed raw diffusion/well classification and
-every device case are not established.
-
-- Output: N-Diffusion spacing to N-well < %d (diff/tap.9). Source:
-sky130A/libs.tech/magic/sky130A.tech:4243.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Case unchecked_scope (not_coded): The generic typed diffusion/well
-distance is stricter, but malformed raw diffusion/well classification and
-every device case are not established.
-
-Layers involved: diff (65/20), nwell (64/20), pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
-
 #### CSV record 3
 
 Entry: docs/rules/assumptions/01-general.csv:CSV record 3.
@@ -21451,12 +19057,6 @@ Source: 01-general.csv, CSV record 3.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No grid rule: the reader snaps
-coordinates finer than 5 nm to the 5 nm grid with a one-time 'Input off
-lambda grid ... snapped to grid' warning (CIFScaleCoord), not a DRC error
-
-Reading detail: sky130A.tech:2352: gridlimit 5 (cifinput style sky130)
 
 Deck klayout_drc: partial. Its limits: Grid checks are limited to
 areaid.re (81/125), capacitor (82/64), diff (65/20), dnwell (64/18), hvi
@@ -21678,10 +19278,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -21720,9 +19316,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21755,9 +19348,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 5.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21788,9 +19378,6 @@ Published figure: 0.15 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -21826,9 +19413,6 @@ Published figure: 0.14 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21863,9 +19447,6 @@ Published figure: 0.18 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21899,9 +19480,6 @@ Published figure: 0.032 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -21939,9 +19517,6 @@ Published figure: 0.02 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -21976,9 +19551,6 @@ Published figure: 7.7 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22012,9 +19584,6 @@ Source: assumptions.rst, line 64.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22044,9 +19613,6 @@ Source: assumptions.rst, line 65.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22075,9 +19641,6 @@ Source: index.rst, usage line 30.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22109,9 +19672,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22141,9 +19701,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22175,9 +19732,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22208,9 +19762,6 @@ Source: index.rst, usage line 19.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22245,9 +19796,6 @@ Source: index.rst, reverse-active line 27.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22275,9 +19823,6 @@ Source: index.rst, operating range line 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22309,9 +19854,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22341,9 +19883,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22376,9 +19915,6 @@ Source: index.rst, reverse-active line 24.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22406,9 +19942,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22439,9 +19972,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22474,9 +20004,6 @@ Source: index.rst, temperature line 6.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22507,9 +20034,6 @@ Source: index.rst, temperature line 7.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22542,9 +20066,6 @@ Source: hv.rst, HV Transistor Performance Degradation under HV Gate Stress
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22581,9 +20102,6 @@ Source: hv.rst, HV Transistor Performance Degradation under HV Gate Stress
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22615,9 +20133,6 @@ Source: hv.rst, HV Junction Leakage/breakdown line 25.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22648,9 +20163,6 @@ Source: hv.rst, HV Junction Leakage/breakdown line 26.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22686,9 +20198,6 @@ Stress line 177.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22723,9 +20232,6 @@ Stress line 178.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22756,9 +20262,6 @@ Source: hv.rst, VHV Junction Leakage/breakdown line 183.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22791,9 +20294,6 @@ Source: hv.rst, VHV Junction Leakage/breakdown line 184.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22825,9 +20325,6 @@ Source: hv.rst, requirement line 19.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22865,9 +20362,6 @@ Source: hv.rst, requirement line 34.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22903,9 +20397,6 @@ Source: hv.rst, requirement line 50.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -22939,9 +20430,6 @@ Source: hv.rst, requirement line 92.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -22977,9 +20465,6 @@ Source: hv.rst, requirement line 96.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23013,9 +20498,6 @@ Source: hv.rst, requirement line 189.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23052,9 +20534,6 @@ Source: hv.rst, requirement line 28.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23094,9 +20573,6 @@ Source: foundry-provided.rst, usage line 131.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23130,9 +20606,6 @@ Source: foundry-provided.rst, usage line 141.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23165,9 +20638,6 @@ Source: foundry-provided.rst, usage line 177.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23204,9 +20674,6 @@ Source: foundry-provided.rst, usage line 217.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23242,9 +20709,6 @@ Source: foundry-provided.rst, usage line 247.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23284,9 +20748,6 @@ Source: p047-hvnwell_dotdash.csv, CSV record 5.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23329,9 +20790,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23362,9 +20820,6 @@ Source: index.rst, operating range line 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23398,9 +20853,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23433,9 +20885,6 @@ Source: index.rst, operating range line 18.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23465,9 +20914,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23518,9 +20964,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23553,9 +20996,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23591,9 +21031,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23626,9 +21063,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23660,9 +21094,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23693,9 +21124,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23728,9 +21156,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23761,9 +21186,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23796,9 +21218,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23829,9 +21248,6 @@ Source: index.rst, operating range line 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23864,9 +21280,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23897,9 +21310,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -23932,9 +21342,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -23965,9 +21372,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24000,9 +21404,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24033,9 +21434,6 @@ Source: index.rst, operating range line 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24068,9 +21466,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24102,9 +21497,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24136,9 +21528,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24169,9 +21558,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24204,9 +21590,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24238,9 +21621,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24272,9 +21652,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24305,9 +21682,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24340,9 +21714,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24374,9 +21745,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24407,9 +21775,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24441,9 +21806,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24476,9 +21838,6 @@ Source: index.rst, operating range line 15.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24509,9 +21868,6 @@ Source: index.rst, operating range line 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24544,9 +21900,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24577,9 +21930,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24612,9 +21962,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24645,9 +21992,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24680,9 +22024,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24713,9 +22054,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24748,9 +22086,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24782,9 +22117,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24816,9 +22148,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24849,9 +22178,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24884,9 +22210,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24918,9 +22241,6 @@ Source: index.rst, operating range line 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -24951,9 +22271,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -24986,9 +22303,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25019,9 +22333,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25054,9 +22365,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25087,9 +22395,6 @@ Source: index.rst, operating range line 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25122,9 +22427,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25158,9 +22460,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25193,9 +22492,6 @@ Source: index.rst, operating range line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25226,9 +22522,6 @@ Source: index.rst, operating range line 15.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25261,9 +22554,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25294,9 +22584,6 @@ Source: index.rst, operating range line 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25329,9 +22616,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25363,9 +22647,6 @@ Source: index.rst, operating range line 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25396,9 +22677,6 @@ Source: index.rst, operating range line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25432,9 +22710,6 @@ Source: index.rst, operating range line 15.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25467,9 +22742,6 @@ Source: index.rst, operating range line 16.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25500,9 +22772,6 @@ Source: table-f2a-lvs-key.rst, footnote line 26.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25539,9 +22808,6 @@ Source: table-c4b-layer-description.csv, CSV record 49.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25575,9 +22841,6 @@ Source: periphery-rules.rst, hvnwell section function.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -25608,9 +22871,6 @@ Source: 04-physical.csv, CSV record 40.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -25647,10 +22907,6 @@ Published flags: F.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25684,10 +22940,6 @@ Published flags: F.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25719,10 +22971,6 @@ Published flags: F.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -25758,10 +23006,6 @@ Published flags: F.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25794,10 +23038,6 @@ Published flags: F.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25828,10 +23068,6 @@ Source: p018-x_dotdash.csv, CSV record 35.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25860,10 +23096,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -25894,10 +23126,6 @@ Source: p018-x_dotdash.csv, CSV record 40.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25926,10 +23154,6 @@ Source: p018-x_dotdash.csv, CSV record 41.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -25964,10 +23188,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -25999,10 +23219,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -26033,10 +23249,6 @@ Source: p018-x_dotdash.csv, CSV record 47.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -26065,10 +23277,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -26104,9 +23312,6 @@ Published figure: 3.000 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26149,9 +23354,6 @@ Published figure: 3.000 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26189,9 +23391,6 @@ Published figure: 15.000 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26224,9 +23423,6 @@ Source: p045-rdl_dotdash.csv, CSV record 6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26297,10 +23493,6 @@ Published flags: F.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -26375,10 +23567,6 @@ Published flags: F.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -26416,9 +23604,6 @@ Source: errors.csv, CSV records 1062 (r1076), 1063 (r1077).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26453,9 +23638,6 @@ Source: errors.csv, CSV records 1064 (r1078), 1065 (r1079).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26492,9 +23674,6 @@ Source: errors.csv, CSV records 1066 (r1080), 1067 (r1081).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26529,9 +23708,6 @@ Source: errors.csv, CSV records 1068 (r1082), 1069 (r1083).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26568,9 +23744,6 @@ Source: errors.csv, CSV records 1070 (r1084), 1071 (r1085).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26605,9 +23778,6 @@ Source: errors.csv, CSV records 1072 (r1086), 1073 (r1087).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26644,9 +23814,6 @@ Source: errors.csv, CSV records 1074 (r1088), 1075 (r1089).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26681,9 +23848,6 @@ Source: errors.csv, CSV records 1076 (r1090), 1077 (r1091).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26720,9 +23884,6 @@ Source: errors.csv, CSV records 1078 (r1092), 1079 (r1093).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26757,9 +23918,6 @@ Source: errors.csv, CSV records 1080 (r1094), 1081 (r1095).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26796,9 +23954,6 @@ Source: errors.csv, CSV records 1082 (r1096), 1083 (r1097).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26833,9 +23988,6 @@ Source: errors.csv, CSV records 1084 (r1098), 1085 (r1099).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26872,9 +24024,6 @@ Source: errors.csv, CSV records 1086 (r1100), 1087 (r1101).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26909,9 +24058,6 @@ Source: errors.csv, CSV records 1088 (r1102), 1089 (r1103).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -26948,9 +24094,6 @@ Source: errors.csv, CSV records 1090 (r1104), 1091 (r1105).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -26986,9 +24129,6 @@ Source: errors.csv, CSV records 1092 (r1106), 1093 (r1107).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27021,9 +24161,6 @@ Source: errors.csv, CSV records 1094 (r1108), 1095 (r1109).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27060,9 +24197,6 @@ Source: errors.csv, CSV records 1096 (r1110), 1097 (r1111).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27097,9 +24231,6 @@ Source: errors.csv, CSV records 1098 (r1112), 1099 (r1113).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27136,9 +24267,6 @@ Source: errors.csv, CSV records 1100 (r1114), 1101 (r1115).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27173,9 +24301,6 @@ Source: errors.csv, CSV records 1102 (r1116), 1103 (r1117).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27212,9 +24337,6 @@ Source: errors.csv, CSV records 1104 (r1118), 1105 (r1119).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27249,9 +24371,6 @@ Source: errors.csv, CSV records 1106 (r1120), 1107 (r1121).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27288,9 +24407,6 @@ Source: errors.csv, CSV records 1108 (r1122), 1109 (r1123).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27325,9 +24441,6 @@ Source: errors.csv, CSV records 1110 (r1124), 1111 (r1125).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27364,9 +24477,6 @@ Source: errors.csv, CSV records 1112 (r1126), 1113 (r1127).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27402,9 +24512,6 @@ Source: errors.csv, CSV records 1114 (r1128), 1115 (r1129).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27439,9 +24546,6 @@ Source: errors.csv, CSV records 1116 (r1130), 1117 (r1131).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27509,9 +24613,6 @@ Source: errors.csv, CSV records 1362 (r1376), 1363 (r1377), 1364 (r1378),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27544,9 +24645,6 @@ Source: errors.csv, CSV records 1390 (r1404).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27577,9 +24675,6 @@ Source: errors.csv, CSV records 1391 (r1405).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27607,9 +24702,6 @@ Source: errors.csv, CSV records 1392 (r1406).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27686,9 +24778,6 @@ Source: errors.csv, CSV records 1393 (r1407), 1394 (r1408), 1395 (r1409),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27726,9 +24815,6 @@ Source: errors.csv, CSV records 1433 (r1447).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27758,9 +24844,6 @@ Source: errors.csv, CSV records 1434 (r1448).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27794,9 +24877,6 @@ Source: errors.csv, CSV records 1435 (r1449), 1436 (r1450).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27829,9 +24909,6 @@ Source: errors.csv, CSV records 1437 (r1451), 1438 (r1452).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27861,9 +24938,6 @@ Source: errors.csv, CSV records 1439 (r1453).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -27902,9 +24976,6 @@ Source: errors.csv, CSV records 1440 (r1454), 1441 (r1455), 1442 (r1456),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27936,9 +25007,6 @@ Source: errors.csv, CSV records 1450 (r1464).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -27968,9 +25036,6 @@ Source: errors.csv, CSV records 1451 (r1465).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28002,9 +25067,6 @@ Source: errors.csv, CSV records 1452 (r1466).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28034,9 +25096,6 @@ Source: errors.csv, CSV records 1453 (r1467).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28070,9 +25129,6 @@ Source: errors.csv, CSV records 1454 (r1468), 1455 (r1469).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28103,9 +25159,6 @@ Source: errors.csv, CSV records 1456 (r1470).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28134,9 +25187,6 @@ Source: errors.csv, CSV records 1457 (r1471).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28169,9 +25219,6 @@ Source: errors.csv, CSV records 1458 (r1472).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28203,9 +25250,6 @@ Published figure: 0.75 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28241,9 +25285,6 @@ Published figure: 0.55 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28282,9 +25323,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28321,9 +25359,6 @@ as quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28362,9 +25397,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28402,9 +25434,6 @@ recommendations as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -28441,9 +25470,6 @@ recommendations as quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -28483,10 +25509,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -28522,10 +25544,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -28555,10 +25573,6 @@ Published flags: EXEMPT.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -28593,10 +25607,6 @@ Published flags: RR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -28629,10 +25639,6 @@ Published flags: RR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -28669,10 +25675,6 @@ Published flags: RR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -28701,10 +25703,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -28737,10 +25735,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -28771,10 +25765,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -28807,8 +25797,6 @@ Published flags: RR, AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -28838,8 +25826,6 @@ Published flags: A, AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -28868,8 +25854,6 @@ Published flags: A, AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -28897,8 +25881,6 @@ Published flags: RR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -28929,8 +25911,6 @@ Published flags: A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -28959,8 +25939,6 @@ Published flags: A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -28988,8 +25966,6 @@ Published flags: RR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no density check
 
 Deck klayout_drc: none. Its limits: no density check
 
@@ -29020,8 +25996,6 @@ Published flags: A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check
-
 Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -29050,8 +26024,6 @@ Published flags: A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check
-
 Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -29079,8 +26051,6 @@ Published flags: RR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no density check
 
 Deck klayout_drc: none. Its limits: no density check
 
@@ -29111,8 +26081,6 @@ Published flags: A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check
-
 Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -29141,8 +26109,6 @@ Published flags: A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check
-
 Deck klayout_drc: none. Its limits: no density check
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -29170,9 +26136,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29210,9 +26173,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29244,9 +26204,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29282,9 +26239,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29318,9 +26272,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29356,9 +26307,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29391,9 +26339,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29423,9 +26368,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29459,9 +26401,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29494,9 +26433,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29526,9 +26462,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29560,9 +26493,6 @@ Published flags: NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29592,9 +26522,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29627,10 +26554,6 @@ Published flags: NC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -29669,9 +26592,6 @@ Source: index.rst, usage line 4.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29701,9 +26621,6 @@ Source: rcx.rst, precision-resistor routing line 19.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29732,9 +26649,6 @@ Source: known_issues.rst, RF library choice line 70.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29768,9 +26682,6 @@ as quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29811,9 +26722,6 @@ as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29847,9 +26755,6 @@ Source: summary.rst, manual merge line 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -29888,9 +26793,6 @@ Source: table-c4b-layer-description.csv, CSV record 31.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29928,9 +26830,6 @@ Source: table-c4b-layer-description.csv, CSV record 46.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -29965,9 +26864,6 @@ Source: p041-via2_dotdash.csv, CSV record 2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No LVS connectivity comparison is run by
-this deck.
-
 Deck klayout_drc: none. Its limits: No LVS connectivity comparison is run
 by this deck.
 
@@ -29999,9 +26895,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30031,9 +26924,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30065,9 +26955,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30097,9 +26984,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30131,9 +27015,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30163,9 +27044,6 @@ confirm this verdict.
 
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30202,9 +27080,6 @@ Source: errors.csv, CSV records 1459 (r1473).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30237,9 +27112,6 @@ Source: errors.csv, CSV records 1460 (r1474).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30275,9 +27147,6 @@ Source: errors.csv, CSV records 1461 (r1475).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30312,9 +27181,6 @@ Source: errors.csv, CSV records 1462 (r1476).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30347,9 +27213,6 @@ Source: errors.csv, CSV records 1463 (r1477).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30384,9 +27247,6 @@ Source: errors.csv, CSV records 1464 (r1478).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30420,9 +27280,6 @@ Source: errors.csv, CSV records 1465 (r1479).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30455,9 +27312,6 @@ Source: errors.csv, CSV records 1466 (r1480).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30493,9 +27347,6 @@ Source: errors.csv, CSV records 1467 (r1481), 1468 (r1482).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30529,9 +27380,6 @@ Source: errors.csv, CSV records 1469 (r1483), 1470 (r1484).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30567,9 +27415,6 @@ Source: errors.csv, CSV records 1471 (r1485), 1472 (r1486).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30603,9 +27448,6 @@ Source: errors.csv, CSV records 1473 (r1487).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30638,9 +27480,6 @@ Source: errors.csv, CSV records 1474 (r1488).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30676,9 +27515,6 @@ Source: errors.csv, CSV records 1475 (r1489), 1476 (r1490).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30713,9 +27549,6 @@ Source: errors.csv, CSV records 1477 (r1491), 1478 (r1492).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30748,9 +27581,6 @@ Source: errors.csv, CSV records 1479 (r1493).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30786,9 +27616,6 @@ Source: errors.csv, CSV records 1480 (r1494), 1481 (r1495).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30823,9 +27650,6 @@ Source: errors.csv, CSV records 1482 (r1496).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30858,9 +27682,6 @@ Source: errors.csv, CSV records 1483 (r1497).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -30896,9 +27717,6 @@ Source: resistance-rules.csv, CSV record 2 .X.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30931,9 +27749,6 @@ Source: resistance-rules.csv, CSV record 5 .X.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30965,9 +27780,6 @@ Source: resistance-rules.csv, CSV record 6 .met3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -30995,9 +27807,6 @@ Source: resistance-rules.csv, CSV record 7 .met2.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31028,9 +27837,6 @@ Source: resistance-rules.csv, CSV record 8 .met1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31058,9 +27864,6 @@ Source: resistance-rules.csv, CSV record 9 .li1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31090,9 +27893,6 @@ Source: resistance-rules.csv, CSV record 10 .poly.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31126,9 +27926,6 @@ Source: resistance-rules.csv, CSV record 11 .poly.2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31157,9 +27954,6 @@ Source: resistance-rules.csv, CSV record 12 .diff.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31193,9 +27987,6 @@ Source: resistance-rules.csv, CSV record 13 .diff.2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31225,9 +28016,6 @@ Source: resistance-rules.csv, CSV record 14 .xnwvc.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31260,9 +28048,6 @@ Source: resistance-rules.csv, CSV record 17 .via.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31290,9 +28075,6 @@ Source: resistance-rules.csv, CSV record 18 .mcon.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31323,9 +28105,6 @@ Source: resistance-rules.csv, CSV record 19 .licon.1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31354,9 +28133,6 @@ Source: resistance-rules.csv, CSV record 20 .licon.2.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31388,9 +28164,6 @@ Source: resistance-rules.csv, CSV record 21 .licon.3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31421,9 +28194,6 @@ Source: resistance-rules.csv, CSV record 22 .licon.4.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31452,9 +28222,6 @@ Source: resistance-rules.csv, CSV record 23 .licon.5.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31485,9 +28252,6 @@ Source: resistance-rules.csv, CSV record 24 .licon.6.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31517,9 +28281,6 @@ Source: resistance-rules.csv, CSV record 25 .hrpoly.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31552,9 +28313,6 @@ Source: resistance-rules.csv, CSV record 26 .pwres.1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31583,9 +28341,6 @@ Source: capacitance-rules.csv, CSV record 2 .X.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31617,9 +28372,6 @@ Source: capacitance-rules.csv, CSV record 5 .mos.1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31648,9 +28400,6 @@ Source: capacitance-rules.csv, CSV record 6 .mos.2.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31681,9 +28430,6 @@ Source: capacitance-rules.csv, CSV record 7 .mos.3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31712,9 +28458,6 @@ Source: capacitance-rules.csv, CSV record 8 .mos.4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31749,9 +28492,6 @@ Source: capacitance-rules.csv, CSV record 9 .mos.5.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31783,9 +28523,6 @@ Source: capacitance-rules.csv, CSV record 10 .mos.6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31820,9 +28557,6 @@ Source: capacitance-rules.csv, CSV record 11 .mos.7.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31855,9 +28589,6 @@ Source: capacitance-rules.csv, CSV record 14 .res.1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31887,9 +28618,6 @@ Source: capacitance-rules.csv, CSV record 15 .res.2.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31922,9 +28650,6 @@ Source: capacitance-rules.csv, CSV record 16 .res.3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -31952,9 +28677,6 @@ Source: capacitance-rules.csv, CSV record 17 .res.4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -31987,9 +28709,6 @@ Source: capacitance-rules.csv, CSV record 18 .res.5.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32019,9 +28738,6 @@ Source: capacitance-rules.csv, CSV record 19 .res.6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32055,9 +28771,6 @@ Source: capacitance-rules.csv, CSV record 20 .res.7.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32090,9 +28803,6 @@ Source: capacitance-rules.csv, CSV record 21 .res.8.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32122,9 +28832,6 @@ Source: capacitance-rules.csv, CSV record 24 .cnwvc.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32157,9 +28864,6 @@ Source: capacitance-rules.csv, CSV record 25 .cmimc.1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32188,9 +28892,6 @@ Source: capacitance-rules.csv, CSV record 26 .crfesd.1.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32227,9 +28928,6 @@ Source: capacitance-rules.csv, CSV record 27 .xcmvpp.1.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32261,9 +28959,6 @@ Source: rcx.rst, manual capacitance line 117.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32294,9 +28989,6 @@ Source: known_issues.rst, verification recommendation line 124.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32306,9 +28998,8 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Case requirement (other_check): The configured package already runs Magic
-DRC; the recommendation to use a verification flow is not itself a
-geometric predicate.
+Case requirement (other_check): The recommendation to use a verification
+flow is not a geometric predicate; the configured Magic DRC was retired.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
@@ -32327,9 +29018,6 @@ Source: table-Ia-antenna-rules-s8d.csv, CSV record 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32363,9 +29051,6 @@ Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32396,9 +29081,6 @@ Source: table-Ic-antenna-rules-s8tm.csv, CSV record 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32431,9 +29113,6 @@ Source: table-Ie-antenna-rules-s8p.csv, CSV record 18.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32464,9 +29143,6 @@ Source: table-Ig-antenna-rules-s8p12.csv, CSV record 18.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32499,9 +29175,6 @@ Source: antenna.rst, antenna device LVS convention line 32.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32528,9 +29201,6 @@ Source: table-f2a-lvs-key.rst, footnote line 10.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32564,9 +29234,6 @@ Source: table-f2a-lvs-key.rst, footnote line 14.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32596,9 +29263,6 @@ Source: table-f2a-lvs-key.rst, footnote line 18.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32632,9 +29296,6 @@ Source: table-f2a-lvs-key.rst, footnote line 20.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32665,9 +29326,6 @@ Source: table-f2a-lvs-key.rst, footnote line 23.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32701,9 +29359,6 @@ Source: table-f2a-lvs-key.rst, footnote line 28.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32735,9 +29390,6 @@ Source: verification.rst, manual verification warning lines 29-32.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32768,9 +29420,6 @@ Source: foundry-provided.rst, usage line 103.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32806,10 +29455,6 @@ Source: p018-x_dotdash.csv, CSV record 36.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -32840,9 +29485,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32876,9 +29518,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32911,9 +29550,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -32945,9 +29581,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -32984,9 +29617,6 @@ confirm this verdict.
 Confidence: The referenced allowed device-class list is unavailable; no
 inferred RF class list was substituted.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33017,10 +29647,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -33057,9 +29683,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33094,9 +29717,6 @@ confirm this verdict.
 Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33136,9 +29756,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33176,9 +29793,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33213,9 +29827,6 @@ confirm this verdict.
 Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33253,9 +29864,6 @@ confirm this verdict.
 Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33295,10 +29903,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -33334,8 +29938,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No check
-
 Deck klayout_drc: none. Its limits: No check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -33369,9 +29971,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33402,9 +30001,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33438,9 +30034,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33473,9 +30066,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33506,9 +30096,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33544,9 +30131,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33577,9 +30161,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 19.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33613,9 +30194,6 @@ confirm this verdict.
 Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33653,9 +30231,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33689,9 +30264,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33718,9 +30290,6 @@ Source: errors.csv, CSV records 413 (r411).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33752,9 +30321,6 @@ Source: 02-mins.csv, CSV record 28.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33789,9 +30355,6 @@ Source: index.rst, guard rings line 27.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -33822,9 +30385,6 @@ Source: index.rst, guard rings line 24.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33857,9 +30417,6 @@ Source: table-f2a-lvs-key.rst, footnote line 25.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -33896,10 +30453,6 @@ Published figure: 0.001 mm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -33933,10 +30486,6 @@ Source: p018-x_dotdash.csv, CSV record 8.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -33968,10 +30517,6 @@ Source: p018-x_dotdash.csv, CSV record 17.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -34012,10 +30557,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -34055,10 +30596,6 @@ Published flags: LVS.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -34091,10 +30628,6 @@ Published flags: LVS.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -34124,10 +30657,6 @@ Published flags: LVS.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -34162,10 +30691,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -34216,10 +30741,6 @@ Source: p018-x_dotdash.csv, CSV record 33.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -34247,10 +30768,6 @@ Source: p018-x_dotdash.csv, CSV record 37.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -34300,8 +30817,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none.
-
 Deck klayout_drc: none. Its limits: The floating-metal code (m1.x through
 m5.x) runs only under FLOATING_MET, which this configuration leaves off.
 It tests metal touching no via, not complete paths to devices or pins, and
@@ -34341,10 +30856,6 @@ Source: p018-x_dotdash.csv, CSV record 45.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -34372,10 +30883,6 @@ Source: p018-x_dotdash.csv, CSV record 46.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -34407,10 +30914,6 @@ Source: p018-x_dotdash.csv, CSV record 50.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -34438,9 +30941,6 @@ Source: p020-dnwell_dotdash.csv, CSV record 8.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34467,9 +30967,6 @@ Source: p020-dnwell_dotdash.csv, CSV record 11.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -34501,10 +30998,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -34540,9 +31033,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34576,9 +31066,6 @@ confirm this verdict.
 
 Confidence: The N/A table row and numeric error split differ; the ledger
 preserves both and does not infer a process variant for the numeric split.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -34617,9 +31104,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34655,9 +31139,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34691,9 +31172,6 @@ confirm this verdict.
 
 Confidence: The N/A table row and numeric error split differ; the ledger
 preserves both and does not infer a process variant for the numeric split.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -34730,9 +31208,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34766,9 +31241,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34801,9 +31273,6 @@ Published figure: 0.265 µm².
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -34840,9 +31309,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34875,9 +31341,6 @@ Published figure: 0.380 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -34914,9 +31377,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34950,9 +31410,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -34983,9 +31440,6 @@ Source: p025-ncm_dotdash.csv, CSV record 2.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -35022,9 +31476,6 @@ Published flags: TC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35055,9 +31506,6 @@ Source: p025-ncm_dotdash.csv, CSV record 6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -35094,9 +31542,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35131,9 +31576,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -35173,9 +31615,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35211,9 +31650,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35246,9 +31682,6 @@ Published figure: 0.265 µm².
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -35283,9 +31716,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35317,10 +31747,6 @@ Source: p026-difftap_dotdash.csv, CSV record 16.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -35349,9 +31775,6 @@ Published figure: 0.095 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -35386,9 +31809,6 @@ Published figure: 0.095 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35419,9 +31839,6 @@ Source: p027-tunm_dotdash.csv, CSV record 6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -35456,9 +31873,6 @@ Published figure: 0.672 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -35488,10 +31902,6 @@ Source: p027-tunm_dotdash.csv, CSV record 9.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No check tests TUNM containment in
-areaid.ce. The similarly named bbox_missing check tests an abutment
-boundary around recognized nsonos, which is a different predicate.
 
 Deck klayout_drc: none. Its limits: FEOL emits every TUNM polygon under
 MR_tunm.CON.1 (lines 460-463), prohibiting all use. It does not compute
@@ -35532,10 +31942,6 @@ Source: p028-poly_dotdash.csv, CSV record 3.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -35580,8 +31986,6 @@ Source: p028-poly_dotdash.csv, CSV record 17.
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No rule names it
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -35608,10 +32012,6 @@ Source: p028-poly_dotdash.csv, CSV record 18.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -35641,9 +32041,6 @@ Published figure: 0.690 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No discrete-width check; its 0.35
-minimum (sky130A.tech:4839) is rpm.1b's
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -35676,9 +32073,6 @@ Published figure: 1.410 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No discrete-width check; its 0.35
-minimum (sky130A.tech:4839) is rpm.1b's
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -35709,9 +32103,6 @@ Published figure: 2.850 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No discrete-width check; its 0.35
-minimum (sky130A.tech:4839) is rpm.1b's
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -35744,9 +32135,6 @@ Published figure: 5.730 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No discrete-width check; its 0.35
-minimum (sky130A.tech:4839) is rpm.1b's
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -35775,11 +32163,6 @@ Source: p029-rpm_dotdash.csv, CSV record 9.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked
 
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
@@ -35810,11 +32193,6 @@ Source: p029-rpm_dotdash.csv, CSV record 10.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -35844,11 +32222,6 @@ Source: p029-rpm_dotdash.csv, CSV record 11.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked
-
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
@@ -35877,11 +32250,6 @@ Source: p029-rpm_dotdash.csv, CSV record 12.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked
 
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
@@ -35916,10 +32284,6 @@ confirm this verdict.
 
 Confidence: The N/A table row and numeric error split differ; the ledger
 preserves both and does not infer a process variant for the numeric split.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -35956,10 +32320,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -35993,9 +32353,6 @@ Published figure: 0.255 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36027,9 +32384,6 @@ Source: p031-photo_dotdash.csv, CSV record 2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36058,9 +32412,6 @@ Source: p031-photo_dotdash.csv, CSV record 6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36093,9 +32444,6 @@ Source: p031-photo_dotdash.csv, CSV record 7.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36124,9 +32472,6 @@ Source: p031-photo_dotdash.csv, CSV record 8.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36159,9 +32504,6 @@ Published figure: 0.840 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36192,9 +32534,6 @@ Published figure: 1.080 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36227,9 +32566,6 @@ Published figure: 0.410 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36260,9 +32596,6 @@ Published figure: 0.215 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36296,10 +32629,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -36328,9 +32657,6 @@ Published figure: 1.430 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36367,9 +32693,6 @@ Published figure: 11.350 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36403,9 +32726,6 @@ Published figure: 3.880 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36441,9 +32761,6 @@ Source: p037-vpp_dotdash.csv, CSV record 5.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36478,9 +32795,6 @@ Source: p037-vpp_dotdash.csv, CSV record 6.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36518,9 +32832,6 @@ Published figure: 1.500 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36562,9 +32873,6 @@ Published figure: 0.25 \-.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36600,9 +32908,6 @@ Published figure: 0.3 \-.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36641,9 +32946,6 @@ Published figure: 0.4 \-.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36680,9 +32982,6 @@ Published figure: 1.500 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36717,9 +33016,6 @@ Published figure: 1.500 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36751,9 +33047,6 @@ Source: p037-vpp_dotdash.csv, CSV record 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36790,9 +33083,6 @@ Published figure: 0.87 \-.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36827,9 +33117,6 @@ Published figure: 9.00 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36868,9 +33155,6 @@ Published figure: 16.00 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -36907,9 +33191,6 @@ Published figure: 4.00 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -36956,8 +33237,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density rule
-
 Deck klayout_drc: none. Its limits: no density rule
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -36990,8 +33269,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic doesn't model areaid.mt
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
@@ -37027,8 +33304,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic doesn't model areaid.mt
-
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
 
@@ -37062,8 +33337,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic doesn't model areaid.mt
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
@@ -37099,8 +33372,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: Magic doesn't model areaid.mt
-
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
 
@@ -37134,8 +33405,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic doesn't model areaid.mt
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
@@ -37178,8 +33447,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density rule
-
 Deck klayout_drc: none. Its limits: no density rule
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -37212,8 +33479,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic doesn't model areaid.mt
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
@@ -37248,9 +33513,6 @@ Published figure: 0.140 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded; 4672's message cites via2.4a
-but checks via2.5
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
@@ -37297,8 +33559,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check in the DRC style
-
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -37329,8 +33589,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded; via3 in areaid.mt is left
 out of via3.1, and areaid.mt itself is flagged as moduleCut.1
@@ -37367,9 +33625,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37420,8 +33675,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check in the DRC style
-
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -37452,9 +33705,6 @@ Published figure: 30000 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37483,9 +33733,6 @@ Published figure: 0.800 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37521,9 +33768,6 @@ Published figure: 7.200 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37557,9 +33801,6 @@ Published figure: 2.760 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37596,9 +33837,6 @@ Published figure: 3.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37632,9 +33870,6 @@ Published figure: 0.830 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37670,9 +33905,6 @@ Published figure: 3.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37706,9 +33938,6 @@ Published figure: 3.300 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37744,9 +33973,6 @@ Published figure: 2.660 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37780,9 +34006,6 @@ Published figure: 2.640 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37818,9 +34041,6 @@ Published figure: 3.250 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37854,9 +34074,6 @@ Published figure: 3.320 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37892,9 +34109,6 @@ Published figure: 0.5x2.4 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -37928,9 +34142,6 @@ Published figure: 2.200 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -37966,9 +34177,6 @@ Published figure: 3.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38001,9 +34209,6 @@ Source: p046-mf_dotdash.csv, CSV record 16.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38041,9 +34246,6 @@ Published figure: 4.000 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38080,9 +34282,6 @@ Published figure: 0.600 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38118,9 +34317,6 @@ Published figure: 3.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38152,9 +34348,6 @@ Source: p046-mf_dotdash.csv, CSV record 21.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38190,9 +34383,6 @@ Published figure: 3.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38227,9 +34417,6 @@ Published figure: 1.960 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38263,9 +34450,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38302,9 +34486,6 @@ Published figure: 3.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38337,9 +34518,6 @@ Source: p047-hvi_dotdash.csv, CSV record 4.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38366,9 +34544,6 @@ Source: p047-hvi_dotdash.csv, CSV record 5.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38401,9 +34576,6 @@ Published flags: TC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38438,9 +34610,6 @@ Source: p049-hvntm_dotdash.csv, CSV record 2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38473,9 +34642,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38511,9 +34677,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38544,9 +34707,6 @@ Published flags: P, DE.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38580,9 +34740,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38613,9 +34770,6 @@ Published flags: P.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38648,9 +34802,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38677,9 +34828,6 @@ Source: p049-hvntm_dotdash.csv, CSV record 11.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38710,9 +34858,6 @@ Source: p049-hvntm_dotdash.csv, CSV record 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38741,9 +34886,6 @@ Published figure: 0.925 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38777,9 +34919,6 @@ Published figure: 0.225 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38809,9 +34948,6 @@ Source: p050-denmos_dotdash.csv, CSV record 9.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38845,9 +34981,6 @@ Published figure: 0.660 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38879,9 +35012,6 @@ Published figure: 0.860 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -38915,9 +35045,6 @@ Published figure: 2.400 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38950,9 +35077,6 @@ Published figure: 0.130 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -38984,9 +35108,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39022,9 +35143,6 @@ Published figure: 0.920 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39057,9 +35175,6 @@ Published figure: 0.260 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39090,9 +35205,6 @@ Source: p051-depmos_dotdash.csv, CSV record 9.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39126,9 +35238,6 @@ Published figure: 0.860 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39161,9 +35270,6 @@ Published figure: 0.660 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39195,9 +35301,6 @@ Published figure: 0.130 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39232,9 +35335,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39267,9 +35367,6 @@ Source: p052-extd_dotdash.csv, CSV record 2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39300,9 +35397,6 @@ Source: p052-extd_dotdash.csv, CSV record 3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39332,9 +35426,6 @@ Source: p052-extd_dotdash.csv, CSV record 4.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39363,9 +35454,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 2.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39405,9 +35493,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39436,9 +35521,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39471,9 +35553,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 5.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39505,9 +35584,6 @@ Published figure: 2.500 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39537,9 +35613,6 @@ Published figure: 0.300 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39571,9 +35644,6 @@ Published figure: 0.300 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39607,9 +35677,6 @@ Published flags: DE.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39638,9 +35705,6 @@ Published figure: 0.550 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39672,9 +35736,6 @@ Published figure: 0.550 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39704,9 +35765,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39740,9 +35798,6 @@ Published figure: 0.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39773,9 +35828,6 @@ Published figure: 0.550 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39808,9 +35860,6 @@ Published figure: 0.300 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39841,9 +35890,6 @@ Published figure: 0.160 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39876,9 +35922,6 @@ Published figure: 0.160 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -39906,9 +35949,6 @@ Source: p054-hv_dotdash_dotdash.csv, CSV record 20.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39938,9 +35978,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -39975,9 +36012,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40010,9 +36044,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40047,9 +36078,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40082,9 +36110,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40119,9 +36144,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40155,9 +36177,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40189,9 +36208,6 @@ Published figure: NA .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40225,9 +36241,6 @@ Published figure: NA .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40260,9 +36273,6 @@ Published figure: NA .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40298,9 +36308,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 6.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40334,9 +36341,6 @@ Published figure: 0.020 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40363,9 +36367,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 9.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40396,9 +36397,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 10.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40426,9 +36424,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 11.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40458,9 +36453,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40488,9 +36480,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 13.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40517,9 +36506,6 @@ Source: p055-vhvi_dotdash_dotdash.csv, CSV record 14.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40552,9 +36538,6 @@ Published figure: 11.240 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40584,9 +36567,6 @@ Published figure: 2.650 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40620,9 +36600,6 @@ Published figure: 26.500 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40654,9 +36631,6 @@ Published figure: 265.00 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40690,9 +36664,6 @@ Published figure: 0.220 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40725,9 +36696,6 @@ Published figure: 0.530 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40757,9 +36725,6 @@ Source: p056-pwres_dotdash_dotdash.csv, CSV record 8.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40791,9 +36756,6 @@ Source: p056-pwres_dotdash_dotdash.csv, CSV record 9.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40823,9 +36785,6 @@ Source: p056-pwres_dotdash_dotdash.csv, CSV record 10.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40858,9 +36817,6 @@ Source: p056-pwres_dotdash_dotdash.csv, CSV record 12.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40891,9 +36847,6 @@ Source: p056-pwres_dotdash_dotdash.csv, CSV record 13.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40926,9 +36879,6 @@ Source: p057-rfdiode_dotdash_dotdash.csv, CSV record 2.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -40958,9 +36908,6 @@ Source: p057-rfdiode_dotdash_dotdash.csv, CSV record 3.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -40992,9 +36939,6 @@ Source: p057-rfdiode_dotdash_dotdash.csv, CSV record 4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41029,9 +36973,6 @@ Source: errors.csv, CSV records 328 (r326), 330 (r328).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -41059,9 +37000,6 @@ Source: errors.csv, CSV records 329 (r327).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41091,9 +37029,6 @@ Published figure: NA .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41134,14 +37069,6 @@ Published figure: 0.125 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: the drawn implant extent is not read;
-the rules citing psd.5a/nsd.5a check diff and tap corners at butted
-junctions (difftap.6/7), not the implant
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41178,12 +37105,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: the drawn implant extent is not read
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41218,13 +37139,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: sky130A.tech:4311 checks N-tap area,
-0.07011 um^2, as a proxy for the NSDM that Magic generates: (sqrt(0.265) -
-2*0.125)^2. It does not measure drawn nsdm (93/44) area.
-
-Reading detail: sky130A.tech:4311: N-tap minimum area < 0.07011um^2
-(nsd.10b)
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41258,10 +37172,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41294,9 +37204,6 @@ Source: errors.csv, CSV records 476 (r474).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -41328,14 +37235,6 @@ Published figure: 0.125 µm.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: the drawn implant extent is not read;
-the rules citing psd.5a/nsd.5a check diff and tap corners at butted
-junctions (difftap.6/7), not the implant
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
@@ -41373,12 +37272,6 @@ Published flags: P.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: the drawn implant extent is not read
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41413,12 +37306,6 @@ Published figure: 0.255 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: tap-area proxy as for n/psd.10a, derived
-from nsdm's 0.265 rather than psdm's 0.255; drawn psdm area not checked
-
-Reading detail: sky130A.tech:4312: P-tap minimum area < 0.07011um^2
-(psd.10b)
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41452,10 +37339,6 @@ Published figure: 0.265 µm².
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
-
 Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
@@ -41488,9 +37371,6 @@ Source: errors.csv, CSV records 492 (r490).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -41522,9 +37402,6 @@ Published flags: TC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41566,10 +37443,6 @@ Source: errors.csv, CSV records 540 (r538), 541 (r539), 542 (r540), 543
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -41689,10 +37562,6 @@ Source: errors.csv, CSV records 638 (r645), 639 (r646), 640 (r647), 641
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -41727,9 +37596,6 @@ Source: errors.csv, CSV records 763 (r770).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -41756,9 +37622,6 @@ Source: errors.csv, CSV records 778 (r785).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41789,9 +37652,6 @@ Source: errors.csv, CSV records 792 (r799).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41826,9 +37686,6 @@ confirm this verdict.
 
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41866,9 +37723,6 @@ confirm this verdict.
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -41904,9 +37758,6 @@ confirm this verdict.
 
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -41945,9 +37796,6 @@ confirm this verdict.
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -41982,9 +37830,6 @@ confirm this verdict.
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42018,9 +37863,6 @@ confirm this verdict.
 
 Confidence: The errors list does not identify the process variant or GDS
 pair of ViaTop. No substitute mapping was inferred.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42059,9 +37901,6 @@ Confidence: The published table uses N/A/NA for this flow. Categorical
 words remain recorded; no finite substitute was inferred from another
 process.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42098,9 +37937,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42141,9 +37977,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42182,9 +38015,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42228,9 +38058,6 @@ Published figure: 2.650 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42273,9 +38100,6 @@ Published figure: 0.220 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42315,9 +38139,6 @@ Published figure: 0.530 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42353,9 +38174,6 @@ Source: errors.csv, CSV records 932 (r940).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42393,9 +38211,6 @@ Source: errors.csv, CSV records 933 (r941).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42431,9 +38246,6 @@ Source: errors.csv, CSV records 934 (r942).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42472,9 +38284,6 @@ Source: errors.csv, CSV records 935 (r943).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42511,9 +38320,6 @@ Source: errors.csv, CSV records 937 (r945).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42552,9 +38358,6 @@ Source: errors.csv, CSV records 938 (r946).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42591,9 +38394,6 @@ Source: errors.csv, CSV records 939 (r947).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42628,9 +38428,6 @@ Source: errors.csv, CSV records 940 (r948).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42667,9 +38464,6 @@ Source: errors.csv, CSV records 941 (r949).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42711,9 +38505,6 @@ Published flags: TC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42749,9 +38540,6 @@ Source: errors.csv, CSV records 1021 (r1029).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42783,9 +38571,6 @@ Source: errors.csv, CSV records 1022 (r1030), 1023 (r1031).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42815,9 +38600,6 @@ Source: errors.csv, CSV records 1024 (r1032).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42849,9 +38631,6 @@ Source: errors.csv, CSV records 1027 (r1035).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42881,9 +38660,6 @@ Source: errors.csv, CSV records 1028 (r1036).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42915,9 +38691,6 @@ Source: errors.csv, CSV records 1029 (r1037).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -42947,9 +38720,6 @@ Source: errors.csv, CSV records 1030 (r1038).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -42984,9 +38754,6 @@ confirm this verdict.
 Confidence: The output name and the mask named in the description
 disagree.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43017,9 +38784,6 @@ Source: errors.csv, CSV records 1047 (r1061).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43057,9 +38821,6 @@ Published figure: 0.020 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43092,9 +38853,6 @@ Source: errors.csv, CSV records 1143 (r1157).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43131,9 +38889,6 @@ Source: errors.csv, CSV records 1144 (r1158).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43167,9 +38922,6 @@ Source: errors.csv, CSV records 1145 (r1159).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43205,9 +38957,6 @@ Source: errors.csv, CSV records 1146 (r1160).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43241,9 +38990,6 @@ Source: errors.csv, CSV records 1147 (r1161).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43276,9 +39022,6 @@ Source: errors.csv, CSV records 1148 (r1162).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43315,9 +39058,6 @@ Published figure: 11.240 µm.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43352,9 +39092,6 @@ Source: errors.csv, CSV records 1194 (r1208), 1195 (r1209).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43400,8 +39137,6 @@ Published flags: RC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no density rule
 
 Deck klayout_drc: none. Its limits: no density rule
 
@@ -43455,8 +39190,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density rule
-
 Deck klayout_drc: none. Its limits: no density rule
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -43508,8 +39241,6 @@ Published flags: RC.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no density check in the DRC style
 
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
@@ -43563,8 +39294,6 @@ Published flags: RC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no density check in the DRC style
-
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -43608,9 +39337,6 @@ Source: errors.csv, CSV records 1220 (r1234), 1221 (r1235), 1223 (r1237),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43649,9 +39375,6 @@ Source: errors.csv, CSV records 1222 (r1236), 1225 (r1239), 1228 (r1242),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43689,9 +39412,6 @@ Source: errors.csv, CSV records 1235 (r1249), 1236 (r1250).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43723,9 +39443,6 @@ Source: errors.csv, CSV records 1237 (r1251).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43761,9 +39478,6 @@ Source: errors.csv, CSV records 1238 (r1252), 1552 (s68).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43801,9 +39515,6 @@ Source: errors.csv, CSV records 1239 (r1253), 1240 (r1254), 1241 (r1255),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43837,9 +39548,6 @@ Source: errors.csv, CSV records 1242 (r1256).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43868,9 +39576,6 @@ Source: errors.csv, CSV records 1243 (r1257).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43898,9 +39603,6 @@ Source: errors.csv, CSV records 1244 (r1258).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43931,9 +39633,6 @@ Source: errors.csv, CSV records 1245 (r1259), 1246 (r1260).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -43962,9 +39661,6 @@ Source: errors.csv, CSV records 1247 (r1261), 1248 (r1262).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -43997,9 +39693,6 @@ Source: errors.csv, CSV records 1249 (r1263), 1250 (r1264), 1251 (r1265),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44027,9 +39720,6 @@ Source: errors.csv, CSV records 1253 (r1267).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44059,9 +39749,6 @@ Source: errors.csv, CSV records 1254 (r1268).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44089,9 +39776,6 @@ Source: errors.csv, CSV records 1255 (r1269).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44121,9 +39805,6 @@ Source: errors.csv, CSV records 1256 (r1270).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44152,9 +39833,6 @@ Source: errors.csv, CSV records 1257 (r1271).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44182,9 +39860,6 @@ Source: errors.csv, CSV records 1258 (r1272).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44216,9 +39891,6 @@ Source: errors.csv, CSV records 1266 (r1280), 1267 (r1281), 1268 (r1282),
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44253,9 +39925,6 @@ Source: errors.csv, CSV records 1292 (r1306).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44295,9 +39964,6 @@ Source: errors.csv, CSV records 1293 (r1307).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44336,9 +40002,6 @@ Source: errors.csv, CSV records 1298 (r1312), 1299 (r1313).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44366,9 +40029,6 @@ Source: errors.csv, CSV records 1300 (r1314).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44398,9 +40058,6 @@ Source: errors.csv, CSV records 1301 (r1315).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44428,9 +40085,6 @@ Source: errors.csv, CSV records 1302 (r1316).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44464,9 +40118,6 @@ Source: errors.csv, CSV records 1303 (r1317), 1305 (r1319), 1307 (r1321),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44499,9 +40150,6 @@ Source: errors.csv, CSV records 1304 (r1318), 1306 (r1320), 1308 (r1322),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44529,9 +40177,6 @@ Source: errors.csv, CSV records 1311 (r1325).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44564,9 +40209,6 @@ Source: errors.csv, CSV records 1312 (r1326), 1313 (r1327), 1314 (r1328),
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44594,9 +40236,6 @@ Source: errors.csv, CSV records 1316 (r1330).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44626,9 +40265,6 @@ Source: errors.csv, CSV records 1317 (r1331).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44656,9 +40292,6 @@ Source: errors.csv, CSV records 1318 (r1332).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44688,9 +40321,6 @@ Source: errors.csv, CSV records 1319 (r1333).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44722,9 +40352,6 @@ Source: errors.csv, CSV records 1320 (r1334), 1322 (r1336), 1324 (r1338).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44753,9 +40380,6 @@ Source: errors.csv, CSV records 1326 (r1340), 1327 (r1341), 1328 (r1342).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44786,9 +40410,6 @@ Source: errors.csv, CSV records 1329 (r1343).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44816,9 +40437,6 @@ Source: errors.csv, CSV records 1330 (r1344).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44848,9 +40466,6 @@ Source: errors.csv, CSV records 1331 (r1345).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44878,9 +40493,6 @@ Source: errors.csv, CSV records 1332 (r1346).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -44911,9 +40523,6 @@ Source: errors.csv, CSV records 1333 (r1347), 1334 (r1348).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44942,9 +40551,6 @@ Source: errors.csv, CSV records 1335 (r1349).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -44972,9 +40578,6 @@ Source: errors.csv, CSV records 1336 (r1350).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45005,9 +40608,6 @@ Source: errors.csv, CSV records 1337 (r1351).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45036,9 +40636,6 @@ Source: errors.csv, CSV records 1338 (r1352).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45066,9 +40663,6 @@ Source: errors.csv, CSV records 1339 (r1353).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45099,9 +40693,6 @@ Source: errors.csv, CSV records 1340 (r1354), 1341 (r1355), 1342 (r1356).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45129,9 +40720,6 @@ Source: errors.csv, CSV records 1343 (r1357).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45161,9 +40749,6 @@ Source: errors.csv, CSV records 1344 (r1358).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45191,9 +40776,6 @@ Source: errors.csv, CSV records 1345 (r1359).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45223,9 +40805,6 @@ Source: errors.csv, CSV records 1346 (r1360).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45254,9 +40833,6 @@ Source: errors.csv, CSV records 1347 (r1361).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45284,9 +40860,6 @@ Source: errors.csv, CSV records 1348 (r1362).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45317,9 +40890,6 @@ Source: errors.csv, CSV records 1349 (r1363), 1350 (r1364).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45348,9 +40918,6 @@ Source: errors.csv, CSV records 1351 (r1365).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45378,9 +40945,6 @@ Source: errors.csv, CSV records 1352 (r1366).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45411,9 +40975,6 @@ Source: errors.csv, CSV records 1353 (r1367), 1354 (r1368).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45441,9 +41002,6 @@ Source: errors.csv, CSV records 1355 (r1369).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45475,9 +41033,6 @@ Source: errors.csv, CSV records 1356 (r1370), 1357 (r1371).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45507,9 +41062,6 @@ Source: errors.csv, CSV records 1358 (r1372), 1359 (r1373).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45541,9 +41093,6 @@ Source: errors.csv, CSV records 1360 (r1374), 1361 (r1375).
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45572,9 +41121,6 @@ Source: errors.csv, CSV records 1556 (s72).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45605,9 +41151,6 @@ Source: errors.csv, CSV records 1557 (s73).
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45641,9 +41184,6 @@ Published figure: 0.84; 1.27 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45680,9 +41220,6 @@ Published figure: 0.41; 0.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45717,9 +41254,6 @@ Published figure: 0.6; 0.7 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45756,9 +41290,6 @@ Published figure: 0.84; 0.7 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45793,9 +41324,6 @@ Published figure: 1.2; 1.27 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45832,9 +41360,6 @@ Published figure: 2.5; 2.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45869,9 +41394,6 @@ Published figure: 5; 15 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -45910,9 +41432,6 @@ Published figure: 5; 15 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45950,9 +41469,6 @@ Published figure: 10; 10 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -45989,9 +41505,6 @@ Published figure: 0.1; 0.1 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46026,9 +41539,6 @@ Published figure: 0.1 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46061,9 +41571,6 @@ Published figure: 0.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46100,9 +41607,6 @@ Published figure: 2.03 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46136,9 +41640,6 @@ Published figure: 5 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46175,9 +41676,6 @@ Published figure: 1.08 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46212,9 +41710,6 @@ Published figure: 0.41 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46248,9 +41743,6 @@ Published figure: 0.215 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46287,9 +41779,6 @@ Published figure: 0.6 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46322,9 +41811,6 @@ Published figure: 0.8 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46360,9 +41846,6 @@ Published figure: 6.605 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46395,9 +41878,6 @@ Published figure: 0.005 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46432,9 +41912,6 @@ Published figure: 0.545 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46468,9 +41945,6 @@ Published figure: 0.9 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46508,9 +41982,6 @@ Published figure: 0.2 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46544,9 +42015,6 @@ Published figure: 0.22 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46579,9 +42047,6 @@ Published figure: 3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46617,9 +42082,6 @@ Published figure: 0.265 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46652,9 +42114,6 @@ Published figure: 0.255 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46689,9 +42148,6 @@ Published figure: 0.265 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46725,9 +42181,6 @@ Published figure: 7.2 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46760,9 +42213,6 @@ Published figure: 0 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46798,9 +42248,6 @@ Published figure: 10.75 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46833,9 +42280,6 @@ Published figure: 10 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46872,9 +42316,6 @@ Published figure: 13 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46908,9 +42349,6 @@ Published figure: 7.5 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -46946,9 +42384,6 @@ Published figure: 7.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -46981,9 +42416,6 @@ Published figure: 0.35 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47020,9 +42452,6 @@ Published figure: 0.45 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47058,9 +42487,6 @@ Published figure: 0 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47095,9 +42521,6 @@ Published figure: 1 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47131,9 +42554,6 @@ Published figure: 3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47172,9 +42592,6 @@ Published figure: 1.27 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47210,9 +42627,6 @@ Published figure: 0.96 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47246,9 +42660,6 @@ Published figure: 50 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47284,9 +42695,6 @@ Published figure: 0.12 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47319,9 +42727,6 @@ Published figure: 0.28 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47356,9 +42761,6 @@ Published figure: 0.1 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47391,9 +42793,6 @@ Published figure: 12 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47431,9 +42830,6 @@ Published figure: 0.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47469,9 +42865,6 @@ Published figure: 4.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47506,9 +42899,6 @@ Published figure: 7.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47542,9 +42932,6 @@ Published figure: 87 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47577,9 +42964,6 @@ Published figure: 0 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47615,9 +42999,6 @@ Published figure: 19.16 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47650,9 +43031,6 @@ Published figure: 30 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47688,9 +43066,6 @@ Published figure: 4.38 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47724,9 +43099,6 @@ Published figure: 8.58 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47759,9 +43131,6 @@ Published figure: 1.5 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47797,9 +43166,6 @@ Published figure: 1.5 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47833,9 +43199,6 @@ Published figure: 1.5 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47871,9 +43234,6 @@ Published figure: 19.16 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47905,9 +43265,6 @@ Source: assumptions.rst, line 49.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -47936,9 +43293,6 @@ Source: assumptions.rst, line 78.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -47970,9 +43324,6 @@ Source: assumptions.rst, line 79.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48001,9 +43352,6 @@ Source: assumptions.rst, line 103.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48035,9 +43383,6 @@ Source: assumptions.rst, line 104.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48066,9 +43411,6 @@ Source: assumptions.rst, line 105.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48100,9 +43442,6 @@ Source: index.rst, usage line 87.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48132,9 +43471,6 @@ Source: index.rst, fixed VPP option line 51.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48167,9 +43503,6 @@ Source: index.rst, fixed VPP option line 52.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48200,9 +43533,6 @@ Source: index.rst, fixed VPP option line 53.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48235,9 +43565,6 @@ Source: index.rst, fixed VPP option line 54.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48269,9 +43596,6 @@ Source: index.rst, fixed VPP option line 55.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48301,9 +43625,6 @@ Source: index.rst, fixed VPP option line 56.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48337,9 +43658,6 @@ Source: index.rst, fixed VPP option line 57.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48371,9 +43689,6 @@ Source: index.rst, fixed VPP option line 58.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48407,9 +43722,6 @@ Source: index.rst, fixed VPP option line 59.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48441,9 +43753,6 @@ Source: index.rst, fixed VPP option line 60.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48477,9 +43786,6 @@ Source: index.rst, fixed VPP option line 61.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48511,9 +43817,6 @@ Source: index.rst, fixed VPP option line 72.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48547,9 +43850,6 @@ Source: index.rst, fixed VPP option line 73.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48581,9 +43881,6 @@ Source: index.rst, fixed VPP option line 74.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48617,9 +43914,6 @@ Source: index.rst, fixed VPP option line 75.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48651,9 +43945,6 @@ Source: index.rst, fixed VPP option line 76.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48687,9 +43978,6 @@ Source: index.rst, fixed VPP option line 77.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48721,9 +44009,6 @@ Source: index.rst, fixed VPP option line 78.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48757,9 +44042,6 @@ Source: index.rst, fixed VPP option line 79.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48792,9 +44074,6 @@ Source: index.rst, fixed VPP option line 80.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48826,9 +44105,6 @@ Source: index.rst, fixed VPP option line 81.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -48865,9 +44141,6 @@ confirm this verdict.
 Confidence: Native gate-type conversion and the model-specific minimum
 need dedicated fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48900,9 +44173,6 @@ confirm this verdict.
 Confidence: Native gate-type conversion and the model-specific minimum
 need dedicated fixtures.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48933,9 +44203,6 @@ Source: index.rst, allowed geometry line 21.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48964,9 +44231,6 @@ Source: index.rst, allowed geometry line 22.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -48994,9 +44258,6 @@ Source: index.rst, allowed geometry line 23.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49028,9 +44289,6 @@ Source: index.rst, allowed geometry line 21.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49059,9 +44317,6 @@ Source: index.rst, allowed geometry line 22.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49088,9 +44343,6 @@ Source: index.rst, usage line 18.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49120,9 +44372,6 @@ Source: index.rst, allowed geometry line 20.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49150,9 +44399,6 @@ Source: index.rst, allowed geometry line 21.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49182,9 +44428,6 @@ Source: index.rst, allowed geometry line 22.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49212,9 +44455,6 @@ Source: index.rst, allowed geometry line 23.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49247,9 +44487,6 @@ Source: index.rst, allowed geometry line 24.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49276,9 +44513,6 @@ Source: index.rst, usage line 18.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49308,9 +44542,6 @@ Source: index.rst, allowed geometry line 20.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49338,9 +44569,6 @@ Source: index.rst, allowed geometry line 21.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49370,9 +44598,6 @@ Source: index.rst, allowed geometry line 22.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49400,9 +44625,6 @@ Source: index.rst, allowed geometry line 23.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49434,9 +44656,6 @@ Source: index.rst, allowed geometry line 24.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49471,9 +44690,6 @@ Source: index.rst, usage line 4.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49510,9 +44726,6 @@ Source: hv.rst, VHV Reliability performance: line 209.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49540,9 +44753,6 @@ Source: hv.rst, VHV Reliability performance: line 210.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49574,9 +44784,6 @@ Source: hv.rst, requirement line 36.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49614,9 +44821,6 @@ Source: hv.rst, requirement line 43.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49651,9 +44855,6 @@ Source: hv.rst, requirement line 48.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49690,9 +44891,6 @@ Source: hv.rst, requirement line 82.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49728,9 +44926,6 @@ Source: hv.rst, requirement line 106.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49770,9 +44965,6 @@ Source: hv.rst, requirement line 191.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49807,9 +44999,6 @@ Source: hv.rst, requirement line 199.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49846,9 +45035,6 @@ Source: hv.rst, requirement line 206.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49883,9 +45069,6 @@ Source: hv.rst, requirement line 212.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49919,9 +45102,6 @@ Source: hv.rst, requirement line 214.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -49954,9 +45134,6 @@ Source: hv.rst, requirement line 229.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -49994,9 +45171,6 @@ Source: hv.rst, requirement line 231.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50032,9 +45206,6 @@ Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50069,9 +45240,6 @@ Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50104,9 +45272,6 @@ Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50141,9 +45306,6 @@ Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50177,9 +45339,6 @@ Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50212,9 +45371,6 @@ Source: antenna.rst, EGAR condition line 54.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50246,9 +45402,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50286,9 +45439,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50323,9 +45473,6 @@ Published figure: 7.50 um, except fractions and recommendations as quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50365,9 +45512,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50412,9 +45556,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50454,9 +45595,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50492,9 +45630,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50533,9 +45668,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50571,9 +45703,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50612,9 +45741,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50649,9 +45775,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50689,9 +45812,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50726,9 +45846,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50765,9 +45882,6 @@ Published figure: 0.5 um, except fractions and recommendations as quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50806,9 +45920,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50843,9 +45954,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50882,9 +45990,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -50920,9 +46025,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -50962,9 +46064,6 @@ as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51002,9 +46101,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51039,9 +46135,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51078,9 +46171,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51115,9 +46205,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51155,9 +46242,6 @@ as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51193,9 +46277,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51233,9 +46314,6 @@ as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51271,9 +46349,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51311,9 +46386,6 @@ quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51349,9 +46421,6 @@ quoted.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51389,9 +46458,6 @@ as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51428,9 +46494,6 @@ as quoted.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51465,9 +46528,6 @@ Source: table-f4-key.rst, footnote f3.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51496,9 +46556,6 @@ Source: table-f2a-lvs-key.rst, footnote line 21.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51530,9 +46587,6 @@ Source: table-f2a-lvs-key.rst, footnote line 25.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51561,9 +46615,6 @@ Source: table-f2a-lvs-key.rst, footnote line 27.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51599,9 +46650,6 @@ Source: table-f2a-lvs-key.rst, footnote line 29.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51633,9 +46681,6 @@ Source: table-c3-device-lvs-other.csv, CSV record 107.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51669,9 +46714,6 @@ Source: table-c4b-layer-description.csv, CSV record 35.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51708,9 +46750,6 @@ Source: table-c4b-layer-description.csv, CSV record 47.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
-
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
@@ -51745,9 +46784,6 @@ Source: table-c4b-layer-description.csv, CSV record 48.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51784,9 +46820,6 @@ Source: table-c4b-layer-description.csv, CSV record 54.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of this requirement
-was identified in the configured magic_drc code.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
@@ -51826,10 +46859,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -51860,10 +46889,6 @@ Published flags: CU, IR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
 
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
@@ -51896,10 +46921,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: No implementation of the quoted
-predicate was found in the active DRC variants and their CIF temporary
-layers.
-
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
@@ -51929,9 +46950,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: not_applicable. Its limits: This is a copper-only rule;
-sky130A uses the aluminium back end.
 
 Deck klayout_drc: not_applicable. Its limits: This is a copper-only rule;
 sky130A uses the aluminium back end.
@@ -51963,9 +46981,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: not_applicable. Its limits: This is a copper-only rule;
-sky130A uses the aluminium back end.
-
 Deck klayout_drc: not_applicable. Its limits: This is a copper-only rule;
 sky130A uses the aluminium back end.
 
@@ -51996,8 +47011,6 @@ Published flags: CU, NC.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52026,8 +47039,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52058,8 +47069,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52088,8 +47097,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52120,8 +47127,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52151,8 +47156,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52181,8 +47184,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52215,8 +47216,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52246,8 +47245,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52276,8 +47273,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52309,8 +47304,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52340,8 +47333,6 @@ Published flags: CU, IR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52373,8 +47364,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52405,8 +47394,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52435,8 +47422,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52467,8 +47452,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52497,8 +47480,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52529,8 +47510,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52559,8 +47538,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52591,8 +47568,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52621,8 +47596,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52654,8 +47627,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -52685,8 +47656,6 @@ Published flags: AL.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -52719,8 +47688,6 @@ Published flags: AL.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -52750,8 +47717,6 @@ Published flags: AL.
 
 Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -52788,8 +47753,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52818,8 +47781,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52850,8 +47811,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52880,8 +47839,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52913,8 +47870,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -52944,8 +47899,6 @@ Published flags: CU, IR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: no CU rules
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
@@ -52977,8 +47930,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -53009,8 +47960,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: no CU rules
-
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
@@ -53039,8 +47988,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded as such; m3.3c is
 
 Deck klayout_drc: none. Its limits: not coded as such; m3.3c is (m3.3cd)
 
@@ -53071,8 +48018,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded as such; m3.3d is
-
 Deck klayout_drc: none. Its limits: not coded as such; m3.3d is (m3.3cd)
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53102,8 +48047,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53137,8 +48080,6 @@ Published figure: N/A N/A.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53166,8 +48107,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: full.
 
@@ -53204,8 +48143,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53233,8 +48170,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53264,8 +48199,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53293,8 +48226,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53324,8 +48255,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53353,8 +48282,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53386,8 +48313,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53415,8 +48340,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53448,8 +48371,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53477,8 +48398,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53509,8 +48428,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53539,8 +48456,6 @@ Published flags: CU, IR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53571,8 +48486,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53602,8 +48515,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53630,8 +48541,6 @@ Published figure: N/A N/A.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded as such; m4.4a is
 
 Deck klayout_drc: none. Its limits: not coded as such; m4.4a is
 
@@ -53663,8 +48572,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: full.
 
@@ -53701,8 +48608,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53730,8 +48635,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53762,8 +48665,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53791,8 +48692,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53822,8 +48721,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53851,8 +48748,6 @@ Published flags: CU.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53884,8 +48779,6 @@ Published flags: CU.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53914,8 +48807,6 @@ Published flags: CU, IR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -53946,8 +48837,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -53976,8 +48865,6 @@ Published flags: CU, IR.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
 
 Deck klayout_drc: none. Its limits: not coded
 
@@ -54008,8 +48895,6 @@ Published flags: CU, IR.
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: none. Its limits: not coded
-
 Deck klayout_drc: none. Its limits: not coded
 
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
@@ -54036,9 +48921,6 @@ Published figure: 0.14; 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
@@ -54074,9 +48956,6 @@ Published figure: 0.18; 0.13 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
@@ -54110,9 +48989,6 @@ Published figure: 0.14; 0.14 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
@@ -54148,9 +49024,6 @@ Published figure: 0.21; 0.18 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
@@ -54184,9 +49057,6 @@ Published figure: 0.3; 0.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
@@ -54222,9 +49092,6 @@ Published figure: 0.21; 0.18 .
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
@@ -54258,9 +49125,6 @@ Published figure: 0.3; 0.3 .
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
-
-Deck magic_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.

@@ -1,0 +1,25 @@
+# SkyWater defines de_pFET_gate from POLY and areaid.en touching DIFF
+# in DNWELL. The isolated drain TAP lies outside NWELL; imported Magic
+# transistor types do not participate in these predicates.
+dep_id = input(81, 57)
+dep_gate = (poly & dep_id).interacting(diff & dnwell)
+dep_source = (diff & dep_id).interacting(dep_gate)
+dep_drain = (tap & dep_id).not_interacting(nwell | diff)
+dep_short_channel = dep_gate.rectangles.with_bbox_max(nil, 4.999)
+dep_gate.not_interacting(dep_short_channel).width(1.050, euclidian).with_distance(0.150, nil).output(
+  "depmos.1", "depmos.1, the package's coding: drawn drain-extended P-FET gate width >= 0.150 and < 1.050 um")
+dep_source.not(poly).width(0.280, euclidian).with_distance(0.150, nil).output(
+  "depmos.2", "depmos.2, the package's coding: drain-extended P-FET source outside POLY width >= 0.150 and < 0.280 um")
+dep_drain.width(0.170, euclidian).with_distance(0.150, nil).output(
+  "depmos.4", "depmos.4, the package's coding: drain-extended P-FET drain width >= 0.150 and < 0.170 um")
+dep_source.separation(dep_drain, 1.190, euclidian).with_distance(0.270, nil).output(
+  "depmos.6", "depmos.6, the package's coding: drain-extended P-FET source/drain spacing >= 0.270 and < 1.190 um")
+# Magic sky130A.tech:4308-4309 combined depmos.6 and depmos.3 at
+# 2.110 um. Its extra interval is a proxy, not a published .6 maximum.
+dep_source.separation(dep_drain, 2.110, euclidian).with_distance(1.190, nil).output(
+  "depmos.6.magic_proxy", "Magic depmos.6 + depmos.3 geometric proxy: drawn P-FET source/drain spacing >= 1.190 and < 2.110 um")
+# The gate edges inherited from POLY cross the active channel. Their
+# lengths are its width in either orientation, including jogged gates.
+dep_channel = dep_gate & diff
+((dep_channel.edges & poly.edges) - diff.edges).with_length(nil, 4.999).output(
+  "depmos.7", "depmos.7, the package's coding: drain-extended P-FET channel width < 5.000 um")

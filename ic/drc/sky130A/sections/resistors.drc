@@ -1,6 +1,6 @@
 # npc.5: "Max enclosure of poly overlapping slotted_licon by npcm
 # (merge between adjacent short edges of the slotted_licons if space
-# < min)", 0.095 um (p032-npc_dotdash.csv). Neither running deck checks
+# < min)", 0.095 um (p032-npc_dotdash.csv). KLayout does not check
 # this maximum. NPC is the drawn mask called npcm by the manual.
 slot_poly = poly.interacting(slots)
 # A short-side merge bridges a poly-end gap < 2 * 0.095 + npc.2 (0.270).
@@ -15,26 +15,24 @@ end_merges = poly_ends.space(0.460, projection).polygons.sized(0.095)
 
 # poly.9: "Poly resistor spacing to poly or spacing (no overlap) to
 # diff/tap", 0.480 um (p028-poly_dotdash.csv; errors.csv r528-r530).
-# Magic checks other poly and active at 0.480 um, but two precision
-# resistor strips only at 0.210 um (poly.2). Fill that interval alone,
-# including neighbouring strips. Generic resistor-to-resistor gaps are
-# also missing; Magic reads POLYRES outside RPM/URPM as mrp1. A precision
-# resistor to a generic one is already held at 0.400 um by rpm.7 + rpm.3.
+# Magic's old precision-strip spacing was 0.210 um. The full drawn
+# rule covers another strip, unrelated poly, and diff/tap at 0.480 um.
 resistor_poly = poly.interacting(poly_rs)
-precision_poly = resistor_poly.interacting(rpm | urpm)
-generic_poly = resistor_poly.not_interacting(rpm | urpm)
-resistor_gaps = resistor_poly.space(0.480, euclidian)
-covered_gaps = resistor_poly.space(0.210, euclidian).polygons(0.001) |
-  precision_poly.separation(generic_poly, 0.400, euclidian).polygons(0.001)
-resistor_gaps.not_interacting(covered_gaps).output(
-  "poly.9", "poly.9, the package's coding: poly resistor strip to another strip < 0.480 um (manual's words)")
+(resistor_poly.space(0.480, euclidian) +
+ resistor_poly.separation(poly.not_interacting(poly_rs), 0.480, euclidian) +
+ resistor_poly.separation(active, 0.480, euclidian)).output(
+  "poly.9", "poly.9, the package's coding: poly resistor to poly or active < 0.480 um")
+(resistor_poly & active).output(
+  "poly.9", "poly.9, the package's coding: poly resistor overlaps diff or tap")
 
-# rpm.1b: Magic checks the 0.350 um minimum but not the maximum.
+# rpm.1b: check both the 0.350 um minimum and the maximum.
 # Select the 0.350 um variant below the midpoint to the next 0.690 um
 # width; erosion by half its exact width leaves a maximum violation.
 high_res_body = (poly & poly_rs).interacting(rpm & psdm).with_bbox_min(nil, 0.520)
 high_res_body.sized(-0.175).output(
   "rpm.1b", "rpm.1b, the package's coding: high poly resistor width exceeds 0.350 um")
+high_res_body.width(0.350, euclidian).output(
+  "rpm.1b", "rpm.1b, the package's coding: high poly resistor width below 0.350 um")
 
 # rpm.1g: each LI terminal in a 0.350 um high resistor may contain only
 # one licon. Count cuts on each connected LI/poly terminal separately.

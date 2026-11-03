@@ -1,0 +1,17 @@
+# A precision high-poly resistor is identified by its drawn resistor
+# purpose, RPM, PSDM and NPC. Removing the resistor purpose splits its
+# continuous poly strip into the two terminal heads.
+high_body = poly & poly_rs & rpm & psdm & npc
+high_heads = (poly.interacting(high_body) & rpm & psdm & npc).not(poly_rs)
+high_slots = licon.rectangles.with_bbox_min(0.190).with_bbox_max(2.000)
+high_contacted = high_heads & high_slots & li
+high_heads.not_interacting(high_contacted).output(
+  "res_high.slot", "res_high: each terminal head needs a contacted slot licon")
+
+# Xhigh substitutes URPM for RPM and has no PSDM. The configured PDK
+# rejects its legal slot shape but does not find a missing terminal.
+xhigh_body = poly & poly_rs & urpm & npc
+xhigh_heads = (poly.interacting(xhigh_body) & urpm & npc).not(poly_rs).not(rpm)
+xhigh_contacted = xhigh_heads & high_slots & li
+xhigh_heads.not_interacting(xhigh_contacted).output(
+  "res_xhigh.slot", "res_xhigh: each terminal head needs a contacted slot licon")

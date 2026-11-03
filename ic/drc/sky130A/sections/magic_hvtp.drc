@@ -1,0 +1,8 @@
+# hvtp.4 measures the drawn HVTP marker to an ordinary P-FET gate.
+# A marker covering its own high-Vt gate is intentional. A varactor uses
+# TAP rather than DIFF and is checked separately by varac.3.
+hvtp_marker = input(78, 44)
+hvtp_gate = poly & diff & nwell
+hvtp_ordinary_gate = hvtp_gate.not_interacting(hvtp_marker)
+hvtp_marker.separation(hvtp_ordinary_gate, 0.180, euclidian).output(
+  "hvtp.4", "hvtp.4, the package's coding: HVTP to ordinary P-FET gate < 0.180 um")

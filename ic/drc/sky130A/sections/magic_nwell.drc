@@ -1,0 +1,42 @@
+# nwell.5: DNWELL needs the drawn N-well outside its outer edge.
+# Its interior may contain the hole governed by nwell.6. Photo diode,
+# UHVI and areaid.lw carry the published exemptions.
+nwell5_exempt = uhvi | input(81, 13) | input(81, 81)
+dnwell.sized(0.400).not(dnwell).not(nwell).not(nwell5_exempt).output(
+  "nwell.5", "nwell.5, the package's coding: DNWELL lacks 0.400 um outer N-well enclosure")
+
+# nwell.6: the PDK excludes SRAM and two I/O cells from its hole test.
+# Check those cells with the same 1.030 um figure. A hole wholly outside
+# DNWELL is also missing its required enclosure, regardless of name.
+nwell6_source = source($input, $topcell).select(
+  "*sky130_sram_*kbyte_*", "*sky130_fd_io__gpiov2_amux",
+  "*sky130_fd_io__simple_pad_and_busses")
+nwell6_filtered = nwell6_source.input(64, 20).holes
+nwell6_missing = nwell.holes.not_interacting(dnwell)
+(nwell6_filtered.not_inside(dnwell.sized(-1.030)) |
+ nwell6_missing).not(uhvi).output(
+  "nwell.6", "nwell.6, the package's coding: N-well hole lacks 1.030 um DNWELL enclosure outside UHVI")
+
+# nwell.7: well-to-well spacing is for separate nets. N-well touches
+# its own DNWELL directly; a contacted tap can also join separated
+# wells through the conductor graph established in floating_m2.drc.
+connect(nwell, dnwell)
+connect(nwell, tap)
+connect(tap, licon)
+nwell7_nets = evaluate_nets(nwell,
+  { "NW" => nwell, "DN" => dnwell }, "put('nid', net.cluster_id)")
+dnwell7_nets = evaluate_nets(dnwell,
+  { "NW" => nwell, "DN" => dnwell }, "put('nid', net.cluster_id)")
+nwell7_nets.separation(dnwell7_nets, 4.500, euclidian, props_ne).output(
+  "nwell.7", "nwell.7, the package's coding: separate-net N-well to DNWELL < 4.500 um")
+# Magic sky130A.tech:4173-4174 checked raw spacing even when a metal
+# path joined otherwise disjoint wells. The separate-net arm is above.
+nwell7_nets.separation(dnwell7_nets, 4.500, euclidian, props_eq).output(
+  "nwell.7.magic_proxy", "Magic nwell.7 geometric proxy: joined-net N-well to DNWELL < 4.500 um")
+
+# nwell.8: HVI identifies a high-voltage N-well on the drawn N-well
+# mask. Separate untagged N-well shapes need 2.000 um clearance.
+hv_nwell8 = nwell.interacting(input(75, 20))
+lv_nwell8 = nwell.not_interacting(input(75, 20) | input(81, 63))
+hv_nwell8.separation(lv_nwell8, 2.000, euclidian).output(
+  "nwell.8", "nwell.8, the package's coding: HV N-well to ordinary N-well < 2.000 um")
