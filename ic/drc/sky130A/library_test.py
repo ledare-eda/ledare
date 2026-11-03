@@ -18,13 +18,23 @@ from ic.drc.sky130A import library_findings_pb2
 
 LIBRARY = sys.argv.pop(1)
 EXPECTATIONS = sys.argv.pop(1)
+GDS_OVERRIDE = next(
+    (arg.removeprefix("--gds=") for arg in sys.argv[1:] if arg.startswith("--gds=")),
+    "",
+)
+if GDS_OVERRIDE:
+    sys.argv.remove(f"--gds={GDS_OVERRIDE}")
 
 
 class LibraryTest(unittest.TestCase):
     def test_library(self) -> None:
         """Pin every reported place: new errors and vanished findings both fail."""
         resources = Resources.for_pdk("sky130A")
-        path = resources.pdk_root / f"sky130A/libs.ref/{LIBRARY}/gds/{LIBRARY}.gds"
+        path = (
+            Path(GDS_OVERRIDE)
+            if GDS_OVERRIDE
+            else resources.pdk_root / f"sky130A/libs.ref/{LIBRARY}/gds/{LIBRARY}.gds"
+        )
         self.assertTrue(path.is_file(), f"pin the {LIBRARY} ciel archive first")
         expected = text_format.Parse(
             locate(EXPECTATIONS).read_text(), library_findings_pb2.LibraryFindings()
@@ -52,9 +62,10 @@ class LibraryTest(unittest.TestCase):
                             for error in rule.violations
                             for place in error.places
                         )
-        self.assertEqual(
-            actual, {(f.cell, f.rule): sorted(f.markers) for f in expected.findings}
-        )
+        pinned = {(f.cell, f.rule): sorted(f.markers) for f in expected.findings}
+        added = {key: value for key, value in actual.items() if key not in pinned}
+        self.assertFalse(added, f"new library findings: {added}")
+        self.assertEqual(actual, pinned)
         self.assertTrue(all(f.explanation for f in expected.findings))
 
 
@@ -68,7 +79,16 @@ if __name__ == "__main__":
         )
         raise SystemExit(
             subprocess.call(
-                [sys.executable, "-I", "-c", code, LIBRARY, EXPECTATIONS, *sys.argv[1:]]
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    code,
+                    LIBRARY,
+                    EXPECTATIONS,
+                    *([f"--gds={GDS_OVERRIDE}"] if GDS_OVERRIDE else []),
+                    *sys.argv[1:],
+                ]
             )
         )
     unittest.main()

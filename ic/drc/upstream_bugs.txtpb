@@ -15,9 +15,27 @@ bugs {
   rule_text: "All tap must be contacted by licon."
   finding: "tap_with_licon starts bloat-all from aliases that include uncontacted taps; bloat-all paints its start. Every tap counts as contacted, so tap_missing_licon is empty and this check cannot fire."
   code_location: "cifoutput style drc: tap_with_licon and tap_missing_licon"
-  confidence: confirmed_by_source
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon16"
   status: not_reported
   deck_outputs: "All taps must be contacted (licon.16)"
+}
+bugs {
+  id: "sky-klayout-licon15-scope-and-margin"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "licon.15"
+  rule_text: "NPC enclosure of poly licon must be at least 0.100 um."
+  finding: "The licon.6 check measures only 0.045 um inside areaid.ce; it does not test the 0.045-to-0.100 um core range or poly licons outside that marker."
+  code_location: "781-790: polyLicon1_CORE and npc.enclosing at 0.045 um"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon15"
+  status: not_reported
+  deck_outputs: "licon.6"
 }
 bugs {
   id: "sky-magic-undefined-pfetexpand"
@@ -34,6 +52,7 @@ bugs {
   confidence: interpretation
   status: not_reported
   deck_outputs: "N-well overlap of P-Diffusion < 0.18um (diff/tap.8)"
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_difftap8"
 }
 bugs {
   id: "sky-magic-resistor-space"
@@ -102,6 +121,7 @@ bugs {
   deck_outputs: "Metal4 width < 0.3um (met4.1)"
   deck_outputs: "Metal5 spacing < 1.6um (met5.2)"
   deck_outputs: "Metal5 width < 1.6um (met5.1)"
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_x5"
 }
 bugs {
   id: "sky-magic-off-grid"
@@ -308,7 +328,8 @@ bugs {
   rule_text: "Permitted edge directions for nwell, implants, NPC, RPM and resistor poly."
   finding: "with_angle on a polygon layer selects corners, not edges. Edges off 45 degrees pass if all corners are at least 45 degrees; 66/13 has no angle check."
   code_location: "nwell, nsdm, psdm, npc and rpm with_angle calls"
-  confidence: confirmed_by_source
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_x3 --test_arg=OwnTest.test_x3a"
   status: not_reported
   deck_outputs: "nwell_angle"
   deck_outputs: "nsdm_angle"
@@ -348,6 +369,7 @@ bugs {
   status: not_reported
   deck_outputs: "capm.3"
   deck_outputs: "capm.4"
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_capm3"
 }
 bugs {
   id: "sky-klayout-off-grid"
@@ -361,7 +383,8 @@ bugs {
   rule_text: "All drawn features must be on the manufacturing grid."
   finding: "The offgrid checks omit capm, resistor poly 66/13 and pin layers."
   code_location: "offgrid section: input-layer list"
-  confidence: confirmed_by_source
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_x1b"
   status: not_reported
 }
 bugs {

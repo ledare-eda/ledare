@@ -28,7 +28,7 @@ active = diff | tap
 # Includes share the layer vocabulary above. Adding a rule family only
 # needs a new section and an include here; all are runfile inputs.
 deck_binding = binding
-%w[contacts resistors capacitors huge_metal implants].each do |section|
+%w[geometry contacts resistors capacitors huge_metal implants floating_m2 fet_bins].each do |section|
   path = File.join(File.dirname(__FILE__), "sections", section + ".drc")
   eval(File.read(path), deck_binding, path)
 end

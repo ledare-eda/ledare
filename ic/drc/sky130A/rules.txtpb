@@ -60,15 +60,27 @@ decks {
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "a9b0a03c2c95c6587ae372141c979fbd032e1d0cdc3c5ce5d10734ac22d024a9"
+    sha256: "bb9b8b88bcef190070761a7d3f2cd97a9f3177f5789c4a610395c2d5d9c9e90f"
   }
   files {
     path: "sky130A/sections/capacitors.drc"
-    sha256: "c0756e540fbbb9f30a65c604f75070b5ac470e84dfab205bb25edf8b9089e081"
+    sha256: "83b64ac50af956b9c4fdf29cb5743336d04e1df4815ed31ef60db8750be51610"
   }
   files {
     path: "sky130A/sections/contacts.drc"
-    sha256: "4757c89a6de5a086fe3d4dd51cbbb28a8ff07c885579ca3c3e9e9eeba8b02746"
+    sha256: "41f5a203c3e24829129159b3f8281a1b89dd04b6352514ea98511a2bc1795366"
+  }
+  files {
+    path: "sky130A/sections/fet_bins.drc"
+    sha256: "4d2f26b99f90645718e624e7f1513dedbc9a08630887df5fe2442e65c572f62b"
+  }
+  files {
+    path: "sky130A/sections/geometry.drc"
+    sha256: "39d8b2be4d9b587174cfb03ca7b26f2ae6832821d22e75aa95baf9bf330cc8e7"
+  }
+  files {
+    path: "sky130A/sections/floating_m2.drc"
+    sha256: "6af0278c7588f5eb1284fa26f4d1d5dc6840c4b4336622c69ffff18693e24373"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
@@ -76,11 +88,11 @@ decks {
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "c2b6f8e96b7c32da77a7909301b039cc012001b78a6e11cfdd8a255a89fc21b5"
+    sha256: "b325b7109a41c388d42bddcf0d5b5c098f91d42d1e637a0a639f2cec2462664f"
   }
   files {
     path: "sky130A/sections/resistors.drc"
-    sha256: "3cfd313de7b580e2564608ed656578de5831ca83664c9921d4da4f799f5ddec5"
+    sha256: "9b550a89a1f9e89cc32dbe5624f47e3506273e7ce4fbef9d6ec0a623767ec6ec"
   }
 }
 rules {
@@ -138,7 +150,7 @@ rules {
   words: "Data for SKY130 layout and mask on all layers except those mentioned in 1a must be on a grid of mm (except inside Seal ring)"
   figure: "0.005"
   unit: "mm"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -384,11 +396,22 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "The configured grid checks miss these published GDS purposes: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2), areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt (81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58), areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl (81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14), areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns (81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6), areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st (81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20), cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing (88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add (115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add (106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20), clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43), clvtnm:mask_drop (25/42), cmm1:waffle_drop (62/24), cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4), cncm (17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20), cnsdm (30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21), cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20), cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0), conom:drawing (87/44), cp1m:mask_add (33/43), cp1m:mask_drop (33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0), cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22), crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam2 (44/0), cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing (117/20), diff:boundary (65/4), diff:cut (65/14), diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23), diff:pin (65/16), diff:res (65/13), fom (22/23), inductor (82/24), inductor:label (82/25), inductor:terminal1 (82/26), inductor:terminal2 (82/27), inductor:terminal3 (82/28), ldntm (11/44), li1:block (67/10), li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin (67/16), li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13), li1:short (67/15), mcon:boundary (67/60), met1:block (68/10), met1:cut (68/14), met1:label (68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0) (68/0), met1:probe (68/25), met1:short (68/15), met2:block (69/10), met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin (69/16), met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15), met3:block (70/10), met3:cut (70/14), met3:label (70/5), met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe (70/25), met3:short (70/15), met4:block (71/10), met4:cut (71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin (71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15), met5:block (72/10), met5:cut (72/14), met5:label (72/5), met5:net (72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe (72/25), met5:short (72/15), npn (82/20), nwell:label (64/5), nwell:pin (64/16), nwell:pin (64/0) (64/0), pad:label (76/5), pad:pin (76/16), pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9), poly:label (66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16), poly:pin (66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short (66/15), prBndry (235/4), pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0) (122/0), pwelliso (44/5), pwelliso:pin (44/16), tap:boundary (65/60), tap:label (65/5), text (83/44), urpm (79/20), via2:boundary (69/60), via3:boundary (70/60), via4:boundary (71/60), via:boundary (68/60). Other unlisted GDS pairs are not checked either. Magic snaps input coordinates instead of reporting a grid violation."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "x.1b"
+      file: "sky130A/sections/geometry.drc"
+      line: 28
+      end_line: 29
+    }
+    outputs {
+      name: "x.1b"
+      file: "sky130A/sections/geometry.drc"
+      line: 33
+      end_line: 34
+    }
+    notes: "Fixture method OwnTest.test_x1b in sky130A/own_test.py."
   }
   needs {
     layers { name: "LVS prune" layer: 84 datatype: 44 }
@@ -1271,11 +1294,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "x.3"
+      file: "sky130A/sections/geometry.drc"
+      line: 42
+      end_line: 43
+    }
+    notes: "Fixture method OwnTest.test_x3 in sky130A/own_test.py."
+  }
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Non-45-degree edges with no sharp corner can pass on nwell (64/20), nsdm (93/44), psdm (94/20), npc (95/20) and rpm (86/20). Poly resistor-purpose geometry (66/13) has no direct angle check. Magic checks imported active/poly/LI/metal types; the combined reading does not confirm an all-purpose check of the other published masks and markers."
+    words: "Other published mask and marker purposes remain to be classified against the PDK decks before an all-purpose check can be added."
   }
   needs {
     layers { name: "LVS prune" layer: 84 datatype: 44 }
@@ -1748,11 +1781,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "x.3a"
+      file: "sky130A/sections/geometry.drc"
+      line: 46
+      end_line: 47
+    }
+    notes: "Fixture method OwnTest.test_x3a in sky130A/own_test.py."
+  }
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Non-45-degree edges with no sharp corner can pass on nwell (64/20), nsdm (93/44), psdm (94/20), npc (95/20) and rpm (86/20). Poly resistor-purpose geometry (66/13) has no direct angle check. Magic checks imported active/poly/LI/metal types; the combined reading does not confirm an all-purpose check of the other published masks and markers."
+    words: "Other published mask and marker purposes remain to be classified against the PDK decks before an all-purpose check can be added."
   }
   needs {
     layers { name: "LVS prune" layer: 84 datatype: 44 }
@@ -2051,7 +2094,7 @@ rules {
   section: "x"
   words: "All \"pin\"polygons must be within the \"drawing\" polygons of the layer"
   flags: "AL"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -2069,11 +2112,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Pins outside their drawing shapes go unflagged"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "x.5"
+      file: "sky130A/sections/geometry.drc"
+      line: 8
+      end_line: 9
+    }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -2094,6 +2141,7 @@ rules {
     layers { name: "poly:pin" layer: 66 datatype: 16 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -2400,7 +2448,7 @@ rules {
   }
   section: "x"
   words: "Res purpose layer for (diff, poly) cannot overlap licon1"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -2419,11 +2467,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "A licon overlapping 66/13 (or diff res id) is flagged by neither deck"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "x.10"
+      file: "sky130A/sections/contacts.drc"
+      line: 18
+      end_line: 19
+    }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -2433,6 +2485,7 @@ rules {
     layers { name: "poly:res" layer: 66 datatype: 13 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading {
     confidence: medium
     confidence_because: "the drop on read follows from the cifinput recipes, not run"
@@ -6965,7 +7018,7 @@ rules {
   section: "difftap"
   words: "Min tap bound by one diffusion"
   figure: "0.290"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: partial
@@ -6991,11 +7044,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "A tap butted to a same-doped diff"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "difftap.4"
+      file: "sky130A/sections/implants.drc"
+      line: 63
+      end_line: 64
+    }
+    notes: "Same-doped one-sided taps in UHVI; Magic handles opposite-doped butts. Fixture OwnTest.test_difftap4."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -7019,7 +7077,7 @@ rules {
   words: "Min tap bound by two diffusions"
   figure: "0.400"
   flags: "P"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: partial
@@ -7045,11 +7103,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "A tap between two same-doped diffs"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "difftap.5"
+      file: "sky130A/sections/implants.drc"
+      line: 65
+      end_line: 66
+    }
+    notes: "Same-doped sandwiched taps in UHVI; Magic handles opposite-doped butts. Fixture OwnTest.test_difftap5."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -7071,7 +7134,7 @@ rules {
   }
   section: "difftap"
   words: "Diff and tap are not allowed to extend beyond their abutting edge"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: partial
@@ -7090,11 +7153,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Same-doped diff/tap abutments"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "difftap.6"
+      file: "sky130A/sections/implants.drc"
+      line: 75
+      end_line: 77
+    }
+    notes: "Same-doped overhang in UHVI; Magic handles opposite-doped butts. Fixture OwnTest.test_difftap6."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -7139,11 +7207,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "difftap.6"
+      file: "sky130A/sections/implants.drc"
+      line: 75
+      end_line: 77
+    }
+    notes: "A same-doped offset below 0.130 um is already reported once as difftap.6. Opposite-doped offsets from 0.125 to under 0.130 um remain unverified."
+  }
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Offsets from 0.125 um to under 0.13 um, and same-doped abutments"
+    words: "Opposite-doped offsets from 0.125 um to under 0.13 um"
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -7171,7 +7249,7 @@ rules {
   flags: "DE"
   flags: "NE"
   flags: "P"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: partial
@@ -7192,11 +7270,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "p+ diff entirely outside nwell (Magic reads it as a p-tap)"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "difftap.8"
+      file: "sky130A/sections/implants.drc"
+      line: 25
+      end_line: 26
+    }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -7214,6 +7296,7 @@ rules {
     device_classes: "sky130_fd_pr__special_pfet_pass"
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading {
     confidence: medium
     confidence_because: "follows from the cifinput recipes; whether SkyWater\'s own enclosure check flags p+ diff wholly outside nwell is not stated"
@@ -7830,7 +7913,25 @@ rules {
       line: 4771
       end_line: 4772
     }
-    missing: "No W/L table: only min W 0.42 and min L 0.15 are held, through diff/tap.2 and poly.1a"
+    outputs {
+      name: "LVT PMOS gate length < %d (poly.1b)"
+      file: "sky130A/libs.tech/magic/sky130A.tech"
+      line: 4781
+      end_line: 4781
+    }
+    outputs {
+      name: "MV NMOS minimum length < %d (poly.13)"
+      file: "sky130A/libs.tech/magic/sky130A.tech"
+      line: 4818
+      end_line: 4819
+    }
+    outputs {
+      name: "MV PMOS minimum length < %d (poly.13)"
+      file: "sky130A/libs.tech/magic/sky130A.tech"
+      line: 4824
+      end_line: 4825
+    }
+    missing: "No W/L table: minimum W and L are held for common classes, including 0.35 um low-Vt pFET and 0.50 um 5 V FET length; no 100 um model-bin maximum is held"
     notes: "sky130A.tech:4771: Transistor width < %d (diff/tap.2) [0.42]"
     notes: "sky130A.tech:4333: poly width < %d (poly.1a) [allpoly includes FET tiles, so L >= 0.15]"
   }
@@ -7844,15 +7945,37 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "poly.X.1"
+      file: "sky130A/sections/fet_bins.drc"
+      line: 42
+      end_line: 50
+    }
+    missing: "Only seven common rectangular model classes and their 100 um upper W/L bounds are checked. PDK decks own the corresponding minimum bounds."
+    notes: "Fixtures OwnTest.test_polyx1_model_maxima, test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library tops have no new output."
+  }
   cases {
     name: "unpublished_figure"
     reason: no_figure
-    words: "The MRGA\'s allowed W/L set beyond min W 0.42 / min L 0.15"
+    words: "The MRGA's allowed W/L set beyond the pinned model-bin domains"
+  }
+  cases {
+    name: "other_fet_classes"
+    reason: not_coded
+    words: "Other FET model classes and nonrectangular gate geometries lack this geometric check"
   }
   needs {
     layers { name: "areaid.sc" layer: 81 datatype: 4 }
     layers { name: "poly" layer: 66 datatype: 20 }
+    layers { name: "diff" layer: 65 datatype: 20 }
+    layers { name: "nwell" layer: 64 datatype: 20 }
+    layers { name: "lvtn" layer: 125 datatype: 44 }
+    layers { name: "hvtp" layer: 78 datatype: 44 }
+    layers { name: "hvi" layer: 75 datatype: 20 }
+    layers { name: "LVS prune" layer: 84 datatype: 44 }
     areas: "areaid.sc"
     device_classes: "sky130_fd_pr__esd_nfet_01v8"
     device_classes: "sky130_fd_pr__esd_nfet_g5v0d10v5"
@@ -7887,7 +8010,7 @@ rules {
     confidence_because: "spec 001-02735 isn\'t public, so what it adds for nshort/pshort beyond the minimums is unknown"
     followed_up: true
   }
-  interpretation: "errors.csv r543-r644: generic \'invalid nfet/pfet\' (r543, r544) plus per-RF/SRAM/HV device W/L lines"
+  interpretation: "The package reads the pinned sky130_fd_pr TT Spice model bins, not unpublished MRGA spec 001-02735, as continuous per-class W/L domains. For nfet_01v8, nfet_01v8_lvt, pfet_01v8, pfet_01v8_hvt, pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a complete Cartesian product of contiguous L and W intervals ending at 100 um in each dimension. The own deck measures rectangular drawn gate edges inherited from diffusion (L) and poly (W), and checks the upper limits; Magic handles all lower bounds. These model ranges are simulation applicability, not a claim about the MRGA's allowed list."
 }
 rules {
   key: "p028-poly_dotdash.csv:3"
@@ -8540,7 +8663,7 @@ rules {
   section: "poly"
   words: "(Poly NOT (nwell NOT hvi)) may not overlap tap; Rule exempted for cell name \"s8fgvr_n_fg2\" and gated_npn and inside UHVI."
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -8552,11 +8675,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Poly on tap outside nwell isn\'t checked as such"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "poly.12"
+      file: "sky130A/sections/geometry.drc"
+      line: 61
+      end_line: 62
+    }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -8568,6 +8695,7 @@ rules {
     device_classes: "s8fgvr_n_fg2"
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading {
     confidence: medium
     confidence_because: "incidental errors not traced"
@@ -8727,11 +8855,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "rpm.1b"
+      file: "sky130A/sections/resistors.drc"
+      line: 36
+      end_line: 37
+    }
+    notes: "Fixture method OwnTest.test_rpm1b in sky130A/own_test.py."
+  }
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "The maximum (width exactly 0.35 um) isn\'t checked"
+    words: "A strip at or above 0.520 um cannot be assigned to the 0.350 um variant rather than the next 0.690 um variant from drawn geometry alone."
   }
   needs {
     layers { name: "poly" layer: 66 datatype: 20 }
@@ -8925,7 +9063,7 @@ rules {
   }
   section: "rpm"
   words: "Only 1 licon is allowed in xhrpoly_0p35 prec_resistor_terminal"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -8941,11 +9079,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "One licon per xhrpoly_0p35 terminal is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "rpm.1g"
+      file: "sky130A/sections/resistors.drc"
+      line: 43
+      end_line: 44
+    }
+    notes: "Fixture method OwnTest.test_rpm1g in sky130A/own_test.py."
   }
   needs {
     layers { name: "li1" layer: 67 datatype: 20 }
@@ -9188,7 +9331,7 @@ rules {
   section: "rpm"
   words: "rpm must enclose prec_resistor by atleast"
   figure: "0.200"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -9200,11 +9343,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "RPM\'s 0.2 um enclosure of the resistor is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "rpm.3"
+      file: "sky130A/sections/resistors.drc"
+      line: 50
+      end_line: 51
+    }
+    notes: "Fixture method OwnTest.test_rpm3 in sky130A/own_test.py."
   }
   needs {
     layers { name: "poly" layer: 66 datatype: 20 }
@@ -9227,7 +9375,7 @@ rules {
   words: "prec_resistor must be enclosed by psdm by atleast"
   figure: "0.110"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -9239,11 +9387,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "psdm\'s 0.11 um enclosure of the resistor is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "rpm.4"
+      file: "sky130A/sections/resistors.drc"
+      line: 52
+      end_line: 53
+    }
+    notes: "Fixture method OwnTest.test_rpm4 in sky130A/own_test.py."
   }
   needs {
     layers { name: "poly" layer: 66 datatype: 20 }
@@ -9265,7 +9418,7 @@ rules {
   words: "prec_resistor must be enclosed by npc by atleast"
   figure: "0.095"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -9281,11 +9434,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "npc\'s 0.095 um enclosure of the resistor is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "rpm.5"
+      file: "sky130A/sections/resistors.drc"
+      line: 54
+      end_line: 55
+    }
+    notes: "Fixture method OwnTest.test_rpm5 in sky130A/own_test.py."
   }
   needs {
     layers { name: "npc" layer: 95 datatype: 20 }
@@ -9333,14 +9491,14 @@ rules {
     outputs {
       name: "rpm.6"
       file: "sky130A/sections/implants.drc"
-      line: 26
-      end_line: 27
+      line: 97
+      end_line: 98
     }
     outputs {
       name: "rpm.6"
       file: "sky130A/sections/implants.drc"
-      line: 28
-      end_line: 29
+      line: 99
+      end_line: 100
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Drawn NSDM spacing and overlap; only individual error places covered by Magic\'s 0.325 um check to N+ active are left to Magic, retaining independent pairs on the same RPM."
@@ -10742,7 +10900,7 @@ rules {
   words: "Enclosure of diff by nsdm(psdm), except for butting edge"
   figure: "0.125"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -10759,11 +10917,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm/psdm enclosure of diff by 0.125 um"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "n/psd.5a"
+      file: "sky130A/sections/implants.drc"
+      line: 40
+      end_line: 43
+    }
+    notes: "Drawn diffusion-implant margin, including P+ diffusion in UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a and test_npsd5a_uhvi."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -10785,7 +10948,7 @@ rules {
   figure: "0.125"
   unit: "µm"
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -10802,11 +10965,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm/psdm enclosure of tap by 0.125 um"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "n/psd.5b"
+      file: "sky130A/sections/implants.drc"
+      line: 44
+      end_line: 46
+    }
+    notes: "Drawn tap-implant margin; missing implant is reported separately. Fixture OwnTest.test_npsd5b."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
@@ -10827,7 +10995,7 @@ rules {
   words: "Enclosure of diff/tap butting edge by nsdm (psdm)"
   figure: "0.000"
   unit: "µm"
-  coverage: none
+  coverage: partial
   decks {
     deck: "magic_drc"
     coverage: none
@@ -10839,11 +11007,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 52
+      end_line: 55
+    }
+    notes: "A missing implant at a shared edge also leaves active uncovered; n/psd.9 reports the missing cases and Magic reports the tested opposite-doped and UHVI cases. Fixture OwnTest.test_npsd6_subsumed. No duplicate marker is emitted."
+  }
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Each drawn implant reaching the diff/tap butting edge"
+    words: "Named exemptions and typing contexts not isolated by the current fixtures"
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -11012,11 +11190,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 52
+      end_line: 55
+    }
+    notes: "Missing PSDM on P+ diffusion in nwell and NSDM on N+ tap in nwell, outside areaid.zr. Magic handles unimplanted N+ diffusion outside nwell and the tested P+ tap outside nwell. Fixture OwnTest.test_npsd9."
+  }
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Diff inside nwell, and tap, not covered by its implant"
+    words: "Named diffusion exemptions and other active-typing contexts"
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -11044,7 +11232,7 @@ rules {
   words: "Min area of Nsdm"
   figure: "0.265"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11057,17 +11245,22 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm area (0.265 um^2)"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "n/psd.10a"
+      file: "sky130A/sections/implants.drc"
+      line: 81
+      end_line: 82
+    }
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -11081,7 +11274,7 @@ rules {
   words: "Min area of Psdm"
   figure: "0.255"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11094,17 +11287,22 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn psdm area (0.255 um^2)"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "n/psd.10b"
+      file: "sky130A/sections/implants.drc"
+      line: 83
+      end_line: 84
+    }
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -11118,7 +11316,7 @@ rules {
   words: "Min area of n/psdmHoles"
   figure: "0.265"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11130,17 +11328,22 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Area of holes in nsdm/psdm (0.265 um^2)"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "n/psd.11"
+      file: "sky130A/sections/implants.drc"
+      line: 86
+      end_line: 87
+    }
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -11273,7 +11476,7 @@ rules {
   words: "Spacing (no overlap) of NPC to Gate"
   figure: "0.090"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11291,11 +11494,21 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn npc spacing of 0.09 um to gates, and npc over a gate"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "npc.4"
+      file: "sky130A/sections/contacts.drc"
+      line: 54
+      end_line: 55
+    }
+    outputs {
+      name: "npc.4"
+      file: "sky130A/sections/contacts.drc"
+      line: 56
+      end_line: 57
+    }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -11303,6 +11516,7 @@ rules {
     layers { name: "poly" layer: 66 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -11454,7 +11668,7 @@ rules {
   words: "Min and max width of licon inside prec_resistor"
   figure: "0.190"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11470,11 +11684,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Slot width (exactly 0.19 um) is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "licon.1b"
+      file: "sky130A/sections/contacts.drc"
+      line: 67
+      end_line: 68
+    }
   }
   needs {
     layers { name: "licon1" layer: 66 datatype: 44 }
@@ -11484,8 +11702,9 @@ rules {
     layers { name: "rpm" layer: 86 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
-  interpretation: "errors.csv files the checks as \'licon.1b/c\' (r738-r742)"
+  interpretation: "All rectangular licons on the precision-resistor poly in PSDM and RPM/URPM except exact 0.170 um squares are width-checked, including short cuts. errors.csv files the checks as 'licon.1b/c' (r738-r742)."
 }
 rules {
   key: "p034-licon_dotdash.csv:4"
@@ -11498,7 +11717,7 @@ rules {
   words: "Min and max length of licon inside prec_resistor"
   figure: "2.000"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11514,11 +11733,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Slot length (exactly 2.0 um) is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "licon.1c"
+      file: "sky130A/sections/contacts.drc"
+      line: 69
+      end_line: 70
+    }
   }
   needs {
     layers { name: "licon1" layer: 66 datatype: 44 }
@@ -11528,8 +11751,9 @@ rules {
     layers { name: "rpm" layer: 86 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
-  interpretation: "errors.csv files the checks as \'licon.1b/c\' (r738-r742)"
+  interpretation: "All rectangular licons on the precision-resistor poly in PSDM and RPM/URPM except exact 0.170 um squares are length-checked, including 0.500 um cuts. The required length is exactly 2.000 um; errors.csv files it as 'licon.1c' (r738-r742)."
 }
 rules {
   key: "p034-licon_dotdash.csv:5"
@@ -11624,7 +11848,7 @@ rules {
   words: "Min spacing between two slotted_licon (when the both the edges are 0.19um in length)"
   figure: "0.350"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11640,11 +11864,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Slot-to-slot spacing (0.35 um) is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "licon.2b"
+      file: "sky130A/sections/contacts.drc"
+      line: 79
+      end_line: 80
+    }
+    notes: "Fixture method OwnTest.test_licon2b in sky130A/own_test.py."
   }
   needs {
     layers { name: "licon1" layer: 66 datatype: 44 }
@@ -11686,8 +11915,8 @@ rules {
     outputs {
       name: "licon.2c"
       file: "sky130A/sections/contacts.drc"
-      line: 23
-      end_line: 24
+      line: 81
+      end_line: 83
     }
     notes: "Long-to-long and long-to-short slot edges at 0.510 um; short-to-short edges remain licon.2b."
     notes: "Fixture method OwnTest.test_licon2c in sky130A/own_test.py."
@@ -11716,7 +11945,7 @@ rules {
   words: "Min spacing between a slotted_licon and 0.17um square licon"
   figure: "0.510"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -11732,11 +11961,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Slot to square-licon spacing (0.51 um) is unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "licon.2d"
+      file: "sky130A/sections/contacts.drc"
+      line: 85
+      end_line: 86
+    }
+    notes: "Fixture method OwnTest.test_licon2d in sky130A/own_test.py."
   }
   needs {
     layers { name: "licon1" layer: 66 datatype: 44 }
@@ -11808,7 +12042,7 @@ rules {
   }
   section: "licon"
   words: "Licon1 must overlap li1 and (poly or diff or tap)"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: partial
@@ -11827,11 +12061,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "A licon with no li over it, or no poly/diff/tap under it, passes both decks"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "licon.4"
+      file: "sky130A/sections/contacts.drc"
+      line: 23
+      end_line: 24
+    }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -11841,6 +12079,7 @@ rules {
     layers { name: "tap" layer: 65 datatype: 44 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading {
     confidence: medium
     confidence_because: "Magic\'s contact model; LVS may notice the missing connection"
@@ -12726,7 +12965,7 @@ rules {
   figure: "0.100"
   unit: "µm"
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -12742,11 +12981,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "npc\'s 0.1 um enclosure of poly licons is unchecked"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "licon.15"
+      file: "sky130A/sections/contacts.drc"
+      line: 47
+      end_line: 49
+    }
   }
   needs {
     layers { name: "licon1" layer: 66 datatype: 44 }
@@ -12754,6 +12997,7 @@ rules {
     layers { name: "poly" layer: 66 datatype: 20 }
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -12766,7 +13010,7 @@ rules {
   section: "licon"
   words: "| Every source_diff and every tap must enclose at least one licon1, including the diff/tap straddling areaid:ce. | Rule exempted inside UHVI."
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -12779,11 +13023,16 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "That every tap and every source diffusion holds a licon"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "licon.16"
+      file: "sky130A/sections/contacts.drc"
+      line: 32
+      end_line: 34
+    }
+    notes: "Source diffusion is a drawn diff piece outside poly abutting a tap in the same well; UHVI is excluded. Fixture method OwnTest.test_licon16 in sky130A/own_test.py."
   }
   needs {
     layers { name: "areaid.ce" layer: 81 datatype: 2 }
@@ -12867,7 +13116,7 @@ rules {
   }
   section: "licon"
   words: "Npc must enclose poly_licon"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: none
@@ -12895,11 +13144,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "NPC enclosure of poly licons outside areaid.ce (81/2) is not checked. The core-only licon.6 outputs do not establish enclosure in the periphery."
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "licon.18"
+      file: "sky130A/sections/contacts.drc"
+      line: 45
+      end_line: 46
+    }
   }
   needs {
     layers { name: "areaid.ce" layer: 81 datatype: 2 }
@@ -12909,6 +13162,7 @@ rules {
     areas: "areaid.ce"
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: high followed_up: true }
 }
 rules {
@@ -13839,7 +14093,7 @@ rules {
   words: "Minimum enclosure of capm (top_plate) by met2"
   figure: "N/A"
   unit: "N/A"
-  coverage: partial
+  coverage: full
   decks {
     deck: "magic_drc"
     coverage: partial
@@ -13869,11 +14123,15 @@ rules {
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Capm with no met3 under it is unchecked"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "capm.3"
+      file: "sky130A/sections/capacitors.drc"
+      line: 20
+      end_line: 21
+    }
   }
   needs {
     layers { name: "capm" layer: 89 datatype: 44 }
@@ -13881,6 +14139,7 @@ rules {
     device_classes: "sky130_fd_pr__cap_mim_m3_1"
     scope: "MiM on met3 in this variant; the quoted manual describes the met2 flow."
   }
+  fixtures: "sky130A/own_test.py"
   reading { confidence: medium followed_up: true }
   upstream_bugs: "sky-klayout-mim-enclosures"
   interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. The unterminated quote on the line before (sky130A.tech:4897, capm.7) doesn\'t swallow this rule: Magic\'s tokenizer reads one physical line at a time"
@@ -16953,7 +17212,7 @@ rules {
   figure: "0.145"
   unit: "µm"
   flags: "RR"
-  coverage: none
+  coverage: full
   decks { deck: "magic_drc" coverage: none missing: "not coded" }
   decks {
     deck: "klayout_drc"
@@ -16965,21 +17224,42 @@ rules {
     coverage: none
     missing: "The extraction-style antenna ratios do not implement this requirement."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "published_guidance"
-    reason: flagged
-    words: "not coded not coded; FLOATING_MET\'s m2.x (1159) is a different check and is off Published flags: RR."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "m2.3c"
+      file: "sky130A/sections/floating_m2.drc"
+      line: 50
+      end_line: 53
+    }
+    notes: "Fixture OwnTest.test_m23c covers 140/145/150 nm, both Table C3 predicates, a lower-via path to diffusion or tap, and areaid.sc. This recommendation is checked as a rule."
   }
   needs {
     layers { name: "areaid.sc" layer: 81 datatype: 4 }
+    layers { name: "diff" layer: 65 datatype: 20 }
+    layers { name: "tap" layer: 65 datatype: 44 }
+    layers { name: "licon" layer: 66 datatype: 44 }
+    layers { name: "li1" layer: 67 datatype: 20 }
+    layers { name: "mcon" layer: 67 datatype: 44 }
+    layers { name: "met1" layer: 68 datatype: 20 }
     layers { name: "met2" layer: 69 datatype: 20 }
     layers { name: "via" layer: 68 datatype: 44 }
     layers { name: "via2" layer: 69 datatype: 44 }
+    layers { name: "met3" layer: 70 datatype: 20 }
+    layers { name: "via3" layer: 70 datatype: 44 }
+    layers { name: "met4" layer: 71 datatype: 20 }
+    layers { name: "via4" layer: 71 datatype: 44 }
+    layers { name: "met5" layer: 72 datatype: 20 }
     areas: "areaid.sc"
     scope: "Read the quoted rule for feature alternatives and exceptions."
   }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "Table C3 leaves met2NotConnVia undefined."
+    followed_up: true
+  }
+  interpretation: "The package reads met2NotConnVia as drawn met2 polygons without a touching lower via (68/44), even if they have upper via2. For a floating net, met2GroundOrFloat is true through its not-connected-to-difftapn arm; met2GroundOrFloatVia is its met2 polygons touching more than two via2 shapes. Ratios sum area and perimeter by extracted net, and the 0.145 um recommendation is enforced inclusively."
 }
 rules {
   key: "p040-m2_dotdash.csv:8"

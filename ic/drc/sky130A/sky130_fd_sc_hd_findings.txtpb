@@ -1,2 +1,149 @@
 gds_sha256: "8ee881e8b658f27ffb49251de237095b555736548fb4414a487862e96a422187"
 top_cells: 442
+findings {
+  cell: "sky130_fd_sc_hd__a2111oi_1"
+  rule: "x.1b"
+  explanation: "Four vertices are off the 5 nm grid in this drawn standard cell. The seal-ring exemption does not apply."
+  markers: "edge-pair: (1.975,-0.067;1.975,-0.067)/(1.975,-0.067;1.975,-0.067)"
+  markers: "edge-pair: (1.975,0.103;1.975,0.103)/(1.975,0.103;1.975,0.103)"
+  markers: "edge-pair: (2.145,-0.067;2.145,-0.067)/(2.145,-0.067;2.145,-0.067)"
+  markers: "edge-pair: (2.145,0.103;2.145,0.103)/(2.145,0.103;2.145,0.103)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__dfsbp_1"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (1.77,1.085;1.77,1.255;1.94,1.255;1.94,1.085)"
+  markers: "polygon: (2.35,0.785;2.35,0.955;2.52,0.955;2.52,0.785)"
+  markers: "polygon: (2.83,0.845;2.83,1.015;3,1.015;3,0.845)"
+  markers: "polygon: (5.9,0.845;5.9,1.015;6.07,1.015;6.07,0.845)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__dfsbp_2"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (1.77,1.085;1.77,1.255;1.94,1.255;1.94,1.085)"
+  markers: "polygon: (2.35,0.785;2.35,0.955;2.52,0.955;2.52,0.785)"
+  markers: "polygon: (2.83,0.845;2.83,1.015;3,1.015;3,0.845)"
+  markers: "polygon: (5.9,0.845;5.9,1.015;6.07,1.015;6.07,0.845)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__dfstp_2"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (1.77,1.085;1.77,1.255;1.94,1.255;1.94,1.085)"
+  markers: "polygon: (2.35,0.785;2.35,0.955;2.52,0.955;2.52,0.785)"
+  markers: "polygon: (2.83,0.845;2.83,1.015;3,1.015;3,0.845)"
+  markers: "polygon: (5.9,0.845;5.9,1.015;6.07,1.015;6.07,0.845)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__dfstp_4"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (1.77,1.085;1.77,1.255;1.94,1.255;1.94,1.085)"
+  markers: "polygon: (2.35,0.785;2.35,0.955;2.52,0.955;2.52,0.785)"
+  markers: "polygon: (2.83,0.845;2.83,1.015;3,1.015;3,0.845)"
+  markers: "polygon: (5.9,0.845;5.9,1.015;6.07,1.015;6.07,0.845)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfbbn_1"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (4.57,0.785;4.57,0.955;4.74,0.955;4.74,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfrbp_1"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.715,0.785;5.715,0.955;5.885,0.955;5.885,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfrbp_2"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.715,0.785;5.715,0.955;5.885,0.955;5.885,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfrtn_1"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.715,0.785;5.715,0.955;5.885,0.955;5.885,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfrtp_1"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.715,0.785;5.715,0.955;5.885,0.955;5.885,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfrtp_2"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.715,0.785;5.715,0.955;5.885,0.955;5.885,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfrtp_4"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.715,0.785;5.715,0.955;5.885,0.955;5.885,0.785)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfstp_2"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.925,1.655;5.925,1.825;6.095,1.825;6.095,1.655)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__sdfstp_4"
+  rule: "licon.15"
+  explanation: "The poly licon is covered by NPC, but its drawn NPC margin is below 0.100 um. This cell has no applicable exemption."
+  markers: "polygon: (5.925,1.655;5.925,1.825;6.095,1.825;6.095,1.655)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tap_1"
+  rule: "n/psd.10a"
+  explanation: "The drawn NSDM implant rectangle is 0.1748 um2, below 0.265 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,-0.19;0,0.19;0.46,0.19;0.46,-0.19)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tap_1"
+  rule: "n/psd.10b"
+  explanation: "The drawn PSDM implant rectangle is 0.1748 um2, below 0.255 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,2.53;0,2.91;0.46,2.91;0.46,2.53)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tapvgnd2_1"
+  rule: "n/psd.10a"
+  explanation: "The drawn NSDM implant rectangle is 0.1748 um2, below 0.265 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,-0.19;0,0.19;0.46,0.19;0.46,-0.19)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tapvgnd2_1"
+  rule: "n/psd.10b"
+  explanation: "The drawn PSDM implant rectangle is 0.1748 um2, below 0.255 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,2.53;0,2.91;0.46,2.91;0.46,2.53)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tapvgnd_1"
+  rule: "n/psd.10a"
+  explanation: "The drawn NSDM implant rectangle is 0.1748 um2, below 0.265 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,-0.19;0,0.19;0.46,0.19;0.46,-0.19)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tapvgnd_1"
+  rule: "n/psd.10b"
+  explanation: "The drawn PSDM implant rectangle is 0.1748 um2, below 0.255 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,2.53;0,2.91;0.46,2.91;0.46,2.53)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tapvpwrvgnd_1"
+  rule: "n/psd.10a"
+  explanation: "The drawn NSDM implant rectangle is 0.1748 um2, below 0.265 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,-0.19;0,0.19;0.46,0.19;0.46,-0.19)"
+}
+findings {
+  cell: "sky130_fd_sc_hd__tapvpwrvgnd_1"
+  rule: "n/psd.10b"
+  explanation: "The drawn PSDM implant rectangle is 0.1748 um2, below 0.255 um2. The cell has no applicable exemption."
+  markers: "polygon: (0,2.53;0,2.91;0.46,2.91;0.46,2.53)"
+}

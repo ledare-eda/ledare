@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 186 |
-| partial | 233 |
-| none | 853 |
+| full | 214 |
+| partial | 226 |
+| none | 832 |
 | not_applicable | 77 |
 | Not yet read | 0 |
 
@@ -118,12 +118,243 @@ The manuals' full inventory is not checked yet.
 | not_geometric | 14 | 45 |
 | needs_annotations | 0 | 68 |
 | whole_chip | 0 | 73 |
-| flagged | 0 | 44 |
+| flagged | 0 | 43 |
 | other_check | 14 | 83 |
 | no_figure | 2 | 30 |
-| not_coded | 217 | 515 |
+| not_coded | 211 | 495 |
 
 ## full
+
+### x.1b
+
+Entry: p018-x_dotdash.csv:3.
+
+> Data for SKY130 layout and mask on all layers except those mentioned in
+> 1a must be on a grid of mm (except inside Seal ring)
+
+Source: p018-x_dotdash.csv, CSV record 3.
+
+Published figure: 0.005 mm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: No grid rule: the reader snaps
+coordinates finer than 5 nm to the 5 nm grid with a one-time 'Input off
+lambda grid ... snapped to grid' warning (CIFScaleCoord), not a DRC error
+
+Reading detail: sky130A.tech:2352: gridlimit 5 (cifinput style sky130)
+
+Deck klayout_drc: partial. Its limits: Grid checks are limited to
+areaid.re (81/125), capacitor (82/64), diff (65/20), dnwell (64/18), hvi
+(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), li1 (67/20), licon1
+(66/44), lvtn (125/44), mcon (67/44), met1 (68/20), met2 (69/20), met3
+(70/20), met4 (71/20), met5 (72/20), ncm (92/44), npc (95/20), nsdm
+(93/44), nsm (61/20), nwell (64/20), pad (76/20), poly (66/20), psdm
+(94/20), pwbm (19/44), pwde (124/20), pwell (64/13), rpm (86/20), tap
+(65/44), target (76/44), tunm (80/20), uhvi (74/22), vhvi (74/21), via
+(68/44), via2 (69/44), via3 (70/44), via4 (71/44). No generic sweep of
+other GDS pairs runs.
+
+- Output: dnwell_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1498.
+
+- Output: nwell_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1506.
+
+- Output: pwbm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1511.
+
+- Output: pwde_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1513.
+
+- Output: hvtp_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1515.
+
+- Output: hvtr_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1517.
+
+- Output: lvtn_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1519.
+
+- Output: ncm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1521.
+
+- Output: diff_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1523.
+
+- Output: tap_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1524.
+
+- Output: tunm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1541.
+
+- Output: poly_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1543.
+
+- Output: rpm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1545.
+
+- Output: npc_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1547.
+
+- Output: nsdm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1549.
+
+- Output: psdm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1551.
+
+- Output: licon_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1553.
+
+- Output: li_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1558.
+
+- Output: ct_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1560.
+
+- Output: vpp_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1562.
+
+- Output: m1_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1564.
+
+- Output: via_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1566.
+
+- Output: m2_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1568.
+
+- Output: via2_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1570.
+
+- Output: m3_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1572.
+
+- Output: via3_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1574.
+
+- Output: nsm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1576.
+
+- Output: m4_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1578.
+
+- Output: via4_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1580.
+
+- Output: m5_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1582.
+
+- Output: pad_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1584.
+
+- Output: mf_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1586.
+
+- Output: hvi_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1588.
+
+- Output: hvntm_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1590.
+
+- Output: vhvi_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1595.
+
+- Output: uhvi_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1597.
+
+- Output: pwell_rs_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1599.
+
+- Output: areaid_re_OFFGRID. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1607.
+
+Reading detail: sky130A_mr.drc:1506-1582: <layer>_OFFGRID ('x.1b : OFFGRID
+vertex on <layer>', ongrid(0.005)) for nwell, diff, tap, poly, rpm, npc,
+nsdm, psdm, licon, li, mcon, m1-m5, via-via4
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: x.1b. Source: sky130A/sections/geometry.drc:28.
+
+- Output: x.1b. Source: sky130A/sections/geometry.drc:33.
+
+Reading detail: Fixture method OwnTest.test_x1b in sky130A/own_test.py.
+
+Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
+areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
+(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
+areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
+(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
+areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
+(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
+areaid.re (81/125), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6),
+areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st
+(81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capacitor
+(82/64), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20),
+cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24),
+chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing
+(88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
+cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add
+(115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add
+(106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20),
+clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43),
+clvtnm:mask_drop (25/42), cmm1:waffle_drop (62/24), cmm2:waffle_drop
+(105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4 (51/0),
+cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4), cncm
+(17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20), cnsdm
+(30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21), cnsdm:mask_drop
+(29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20), cntm:mask_add
+(26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0), conom:drawing
+(87/44), cp1m:mask_add (33/43), cp1m:mask_drop (33/42), cp1m:waffle_drop
+(33/24), cpdm (37/0), cpsdm (32/0), cpsdm:drawing (31/20), cpsdm:mask_add
+(31/21), cpsdm:mask_drop (31/22), crpm (96/0), ctm1 (35/0), ctunm (20/0),
+cviam2 (44/0), cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0),
+cviam4:drawing (117/20), diff (65/20), diff:boundary (65/4), diff:cut
+(65/14), diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23),
+diff:pin (65/16), diff:res (65/13), dnwell (64/18), fom (22/23), hvi
+(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), inductor (82/24),
+inductor:label (82/25), inductor:terminal1 (82/26), inductor:terminal2
+(82/27), inductor:terminal3 (82/28), ldntm (11/44), li1 (67/20), li1:block
+(67/10), li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin
+(67/16), li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13),
+li1:short (67/15), licon1 (66/44), lvtn (125/44), mcon (67/44),
+mcon:boundary (67/60), met1 (68/20), met1:block (68/10), met1:cut (68/14),
+met1:label (68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0)
+(68/0), met1:probe (68/25), met1:short (68/15), met2 (69/20), met2:block
+(69/10), met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin
+(69/16), met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15),
+met3 (70/20), met3:block (70/10), met3:cut (70/14), met3:label (70/5),
+met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe
+(70/25), met3:short (70/15), met4 (71/20), met4:block (71/10), met4:cut
+(71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin
+(71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15),
+met5 (72/20), met5:block (72/10), met5:cut (72/14), met5:label (72/5),
+met5:net (72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe
+(72/25), met5:short (72/15), ncm (92/44), npc (95/20), npn (82/20), nsdm
+(93/44), nsm (61/20), nwell (64/20), nwell:label (64/5), nwell:pin
+(64/16), nwell:pin (64/0) (64/0), pad (76/20), pad:label (76/5), pad:pin
+(76/16), pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly
+(66/20), poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9),
+poly:label (66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16),
+poly:pin (66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short
+(66/15), prBndry (235/4), psdm (94/20), pwbm (19/44), pwde (124/20), pwell
+(64/13), pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0)
+(122/0), pwelliso (44/5), pwelliso:pin (44/16), rpm (86/20), tap (65/44),
+tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
+(80/20), uhvi (74/22), urpm (79/20), vhvi (74/21), via (68/44), via2
+(69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
+(71/44), via4:boundary (71/60), via:boundary (68/60).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Value 0.005 um (the manual prints mm). The grid check
+handles cell variants, so off-grid placements are caught. errors.csv names
+capm by its mask, CTM1mk.
 
 ### x.2
 
@@ -225,6 +456,47 @@ offgrid=true.
 
 Upstream findings: sky-klayout-angles, sky-klayout-li-angle.
 
+### x.5
+
+Entry: p018-x_dotdash.csv:13.
+
+> All "pin"polygons must be within the "drawing" polygons of the layer
+
+Source: p018-x_dotdash.csv, CSV record 13.
+
+Published flags: AL.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: pin shapes are read as part of their
+layer, so a pin outside its drawing becomes drawn metal instead of an
+error; it can even hide a drawing shape's width or spacing error
+
+Reading detail: sky130A.tech:3503: layer locali LI,LITXT,LIPIN
+
+Reading detail: sky130A.tech:3526: layer m1 MET1,MET1TXT,MET1PIN (likewise
+m2-m5, poly, diff)
+
+Deck klayout_drc: none. Its limits: pin purposes are never read (layers
+are fetched as xx/20)
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: x.5. Source: sky130A/sections/geometry.drc:8.
+
+Layers involved: diff (65/20), diff:pin (65/16), li1 (67/20), li1:pin
+(67/16), met1 (68/20), met1:pin (68/16), met2 (69/20), met2:pin (69/16),
+met3 (70/20), met3:pin (70/16), met4 (71/20), met4:pin (71/16), met5
+(72/20), met5:pin (72/16), poly (66/20), poly:pin (66/16).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 ### x.6
 
 Entry: p018-x_dotdash.csv:14.
@@ -277,6 +549,47 @@ prerequisite.
 
 Interpretation: Magic's spacing rules are edge rules, so a notch is seen
 like a gap.
+
+### x.10
+
+Entry: p018-x_dotdash.csv:19.
+
+> Res purpose layer for (diff, poly) cannot overlap licon1
+
+Source: p018-x_dotdash.csv, CSV record 19.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: the drop on read follows from the cifinput recipes, not run
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: a licon on poly under 66/13 inside rpm
+matches no contact recipe and is dropped on read; the head is modelled as
+one contact type, xpc
+
+Reading detail: sky130A.tech:3219: templayer pcbase ... and-not RPM,URPM
+
+Reading detail: sky130A.tech:3856: templayer barelicont ... and-not POLY
+
+Deck klayout_drc: none. Its limits: no check that 66/13 (or 65/13) avoids
+licon
+
+Reading detail: sky130A_mr.drc:748: poly_rs used only to exempt precision
+resistors from licon checks
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: x.10. Source: sky130A/sections/contacts.drc:18.
+
+Layers involved: diff (65/20), diff:res (65/13), licon1 (66/44), poly
+(66/20), poly:res (66/13).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
 
 ### x.16
 
@@ -1041,6 +1354,201 @@ Layers involved: diff (65/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
+### difftap.4
+
+Entry: p026-difftap_dotdash.csv:7.
+
+> Min tap bound by one diffusion
+
+Source: p026-difftap_dotdash.csv, CSV record 7.
+
+Published figure: 0.290 .
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: rests on how the reader types diff and tap by implant
+
+Deck magic_drc: partial. Its limits: only opposite-doped butting (p-tap on
+n-diff, n-tap on p-diff) is checked; a tap butted to a diff of its own
+doping is not
+
+- Output: Butting tap length < %d (diff/tap.4). Source:
+sky130A/libs.tech/magic/sky130A.tech:4224.
+
+- Output: Butting tap length < %d (diff/tap.4). Source:
+sky130A/libs.tech/magic/sky130A.tech:4225.
+
+Reading detail: sky130A.tech:4224: Butting tap length < %d (diff/tap.4)
+
+Reading detail: sky130A.tech:4225: (same, n-tap on p-diff)
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: difftap.4. Source: sky130A/sections/implants.drc:63.
+
+Reading detail: Same-doped one-sided taps in UHVI; Magic handles
+opposite-doped butts. Fixture OwnTest.test_difftap4.
+
+Layers involved: diff (65/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### difftap.5
+
+Entry: p026-difftap_dotdash.csv:8.
+
+> Min tap bound by two diffusions
+
+Source: p026-difftap_dotdash.csv, CSV record 8.
+
+Published figure: 0.400 .
+
+Published flags: P.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: rests on how the reader types diff and tap by implant
+
+Deck magic_drc: partial. Its limits: only a tap between two opposite-doped
+diffs; the message calls the tap width NSDM/PSDM width
+
+- Output: NSDM width < %d (diff/tap.5). Source:
+sky130A/libs.tech/magic/sky130A.tech:4299.
+
+- Output: PSDM width < %d (diff/tap.5). Source:
+sky130A/libs.tech/magic/sky130A.tech:4300.
+
+Reading detail: sky130A.tech:4299: NSDM width < %d (diff/tap.5)
+
+Reading detail: sky130A.tech:4300: PSDM width < %d (diff/tap.5)
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: difftap.5. Source: sky130A/sections/implants.drc:65.
+
+Reading detail: Same-doped sandwiched taps in UHVI; Magic handles
+opposite-doped butts. Fixture OwnTest.test_difftap5.
+
+Layers involved: diff (65/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### difftap.6
+
+Entry: p026-difftap_dotdash.csv:9.
+
+> Diff and tap are not allowed to extend beyond their abutting edge
+
+Source: p026-difftap_dotdash.csv, CSV record 9.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: edge4way corner semantics read from Magic's DRCbasic.c (corner
+types tested on the first-layer side), not run
+
+Deck magic_drc: partial. Its limits: these 0.125 um corner rules flag a
+diff or tap continuing past the end of an opposite-doped butting edge;
+same-doped abutments are not checked; messages cite n/psd.5
+
+- Output: N-Diffusion to P-tap spacing < %d across butted junction
+(psd.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4280.
+
+Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
+to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
+nsd.5b)
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: difftap.6. Source: sky130A/sections/implants.drc:75.
+
+Reading detail: Same-doped overhang in UHVI; Magic handles opposite-doped
+butts. Fixture OwnTest.test_difftap6.
+
+Layers involved: diff (65/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Upstream findings: sky-magic-tap-enclosure.
+
+### difftap.8
+
+Entry: p026-difftap_dotdash.csv:11.
+
+> Enclosure of (p+) diffusion by N-well. Rule exempted inside UHVI.
+
+Source: p026-difftap_dotdash.csv, CSV record 11.
+
+Published figure: 0.180 µm.
+
+Published flags: DE, NE, P.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: follows from the cifinput recipes; whether SkyWater's own
+enclosure check flags p+ diff wholly outside nwell is not stated
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: p+ diff (65/20) lying wholly outside
+nwell is read as a p-tap (psdarea; pfetexpand is never defined, so its
+and-not is empty) and is not flagged; a pfet gate always passes, as the
+reader grows nwell 0.18 um around it
+
+- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
+sky130A/libs.tech/magic/sky130A.tech:4254.
+
+Reading detail: sky130A.tech:4254: N-well overlap of P-Diffusion < %d
+(diff/tap.8)
+
+Reading detail: sky130A.tech:2823: templayer psdarea ... and-not
+pfetexpand
+
+Reading detail: sky130A.tech:2647: layer nwell pfetarea ... grow 180
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: difftap.8. Source: sky130A/sections/implants.drc:25.
+
+Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
+
+Device classes involved: sky130_fd_pr__esd_pfet_g5v0d10v5,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_pfet_pass.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: A pfet drawn without nwell is still caught, as "P-tap
+spacing to N-well (diff/tap.11)" (sky130A.tech:4246): its source/drain
+read as p-tap touch the generated nwell.
+
+Upstream findings: sky-magic-undefined-pfetexpand.
+
 ### difftap.9
 
 Entry: p026-difftap_dotdash.csv:12.
@@ -1725,6 +2233,46 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Upstream findings: sky-magic-poly10-name.
 
+### poly.12
+
+Entry: p028-poly_dotdash.csv:16.
+
+> (Poly NOT (nwell NOT hvi)) may not overlap tap; Rule exempted for cell
+> name "s8fgvr_n_fg2" and gated_npn and inside UHVI.
+
+Source: p028-poly_dotdash.csv, CSV record 16.
+
+Published flags: P.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: incidental errors not traced
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: No rule: cifinput reads poly on tap
+outside nwell as neither poly (polyarea is and-not TAP,
+sky130A.tech:3083), nor tap (psd/nsd are and-not POLY), nor varactor
+(needs NWELL, sky130A.tech:3931), so the overlap is an empty hole; only
+incidental poly.5/poly.2 errors around the hole may fire
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: poly.12. Source: sky130A/sections/geometry.drc:61.
+
+Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
+tap (65/44), uhvi (74/22).
+
+Device classes involved: s8fgvr_n_fg2.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 ### rpm.1a
 
 Entry: p029-rpm_dotdash.csv:2.
@@ -1767,6 +2315,42 @@ maskhints RPM` records (mask-hints, :1749); without maskhints a lone 0.35
 resistor's generated RPM (0.75 wide) would fail. errors.csv files the
 check as urpm.1a (r1039), none under rpm.1a
 
+### rpm.1g
+
+Entry: p029-rpm_dotdash.csv:8.
+
+> Only 1 licon is allowed in xhrpoly_0p35 prec_resistor_terminal
+
+Source: p029-rpm_dotdash.csv, CSV record 8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
+inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
+resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
+slot itself is never checked; licons aren't counted
+
+Deck klayout_drc: none. Its limits: licons inside prec_resistor
+((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
+and MR_licon.SP.1; nothing checks slots
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: rpm.1g. Source: sky130A/sections/resistors.drc:43.
+
+Reading detail: Fixture method OwnTest.test_rpm1g in sky130A/own_test.py.
+
+Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
+(66/13), psdm (94/20), rpm (86/20).
+
+Device classes involved: sky130_fd_pr__res_high_po_0p35.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 ### rpm.2
 
 Entry: p029-rpm_dotdash.csv:13.
@@ -1804,6 +2388,112 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Magic's cifspacing runs on rpm_generate (generated OR
 drawn RPM). errors.csv files the check as urpm.2 (r1046)
+
+### rpm.3
+
+Entry: p029-rpm_dotdash.csv:14.
+
+> rpm must enclose prec_resistor by atleast
+
+Source: p029-rpm_dotdash.csv, CSV record 14.
+
+Published figure: 0.200 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: No enclosure check: rpm_generate
+(sky130A.tech:1745) adds the 0.2 margin itself and ORs the drawn RPM, so a
+drawn RPM closer than 0.2 to the resistor passes. Rules citing rpm.3
+(:4354, :4371, :4373) only use its figure to derive spacings from the
+resistor
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: rpm.3. Source: sky130A/sections/resistors.drc:50.
+
+Reading detail: Fixture method OwnTest.test_rpm3 in sky130A/own_test.py.
+
+Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
+(86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: errors.csv files the 0.2 enclosure as urpm.3 (r1047) and
+'must be enclosed' as rpm.3 (r1048). Poly res id outside RPM is read as
+mrp1, so LVS would notice a resistor left outside
+
+### rpm.4
+
+Entry: p029-rpm_dotdash.csv:15.
+
+> prec_resistor must be enclosed by psdm by atleast
+
+Source: p029-rpm_dotdash.csv, CSV record 15.
+
+Published figure: 0.110 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: No PSDM check: xhrpoly is read only
+where PSDM covers the body (sky130A.tech:3116), so missing psdm drops the
+body (an LVS failure) and a short enclosure passes
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: rpm.4. Source: sky130A/sections/resistors.drc:52.
+
+Reading detail: Fixture method OwnTest.test_rpm4 in sky130A/own_test.py.
+
+Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
+(86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### rpm.5
+
+Entry: p029-rpm_dotdash.csv:16.
+
+> prec_resistor must be enclosed by npc by atleast
+
+Source: p029-rpm_dotdash.csv, CSV record 16.
+
+Published figure: 0.095 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
+(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
+(sky130A.tech:3116): missing npc drops the body (an LVS failure); a short
+enclosure passes
+
+Deck klayout_drc: none. Its limits: Only npc.1/npc.2 width and spacing
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: rpm.5. Source: sky130A/sections/resistors.drc:54.
+
+Reading detail: Fixture method OwnTest.test_rpm5 in sky130A/own_test.py.
+
+Layers involved: npc (95/20), poly (66/20), poly:res (66/13), psdm
+(94/20), rpm (86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
 
 ### rpm.6
 
@@ -1845,9 +2535,9 @@ identifies no antenna output for this rule.
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:26.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:97.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:28.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:99.
 
 Reading detail: Drawn NSDM spacing and overlap; only individual error
 places covered by Magic's 0.325 um check to N+ active are left to Magic,
@@ -2057,6 +2747,81 @@ Layers involved: nsdm (93/44), psdm (94/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
+### n/psd.5a
+
+Entry: p032-n_psd_dotdash.csv:5.
+
+> Enclosure of diff by nsdm(psdm), except for butting edge
+
+Source: p032-n_psd_dotdash.csv, CSV record 5.
+
+Published figure: 0.125 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: the drawn implant extent is not read;
+the rules citing psd.5a/nsd.5a check diff and tap corners at butted
+junctions (difftap.6/7), not the implant
+
+Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
+to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
+nsd.5b)
+
+Deck klayout_drc: none. Its limits: no implant enclosure check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:40.
+
+Reading detail: Drawn diffusion-implant margin, including P+ diffusion in
+UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a
+and test_npsd5a_uhvi.
+
+Layers involved: diff (65/20), nsdm (93/44), psdm (94/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### n/psd.5b
+
+Entry: p032-n_psd_dotdash.csv:6.
+
+> Enclosure of tap by nsdm(psdm), except for butting edge
+
+Source: p032-n_psd_dotdash.csv, CSV record 6.
+
+Published figure: 0.125 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: the drawn implant extent is not read
+
+Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
+to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
+nsd.5b)
+
+Deck klayout_drc: none. Its limits: no implant enclosure check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
+
+Reading detail: Drawn tap-implant margin; missing implant is reported
+separately. Fixture OwnTest.test_npsd5b.
+
+Layers involved: nsdm (93/44), psdm (94/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 ### n/psd.7
 
 Entry: p032-n_psd_dotdash.csv:8.
@@ -2164,6 +2929,107 @@ diff.
 
 Upstream findings: sky-gap-implant8-tap.
 
+### n/psd.10a
+
+Entry: p032-n_psd_dotdash.csv:11.
+
+> Min area of Nsdm
+
+Source: p032-n_psd_dotdash.csv, CSV record 11.
+
+Published figure: 0.265 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: sky130A.tech:4311 checks N-tap area,
+0.07011 um^2, as a proxy for the NSDM that Magic generates: (sqrt(0.265) -
+2*0.125)^2. It does not measure drawn nsdm (93/44) area.
+
+Reading detail: sky130A.tech:4311: N-tap minimum area < 0.07011um^2
+(nsd.10b)
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.10a. Source: sky130A/sections/implants.drc:81.
+
+Layers involved: nsdm (93/44), psdm (94/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### n/psd.10b
+
+Entry: p032-n_psd_dotdash.csv:12.
+
+> Min area of Psdm
+
+Source: p032-n_psd_dotdash.csv, CSV record 12.
+
+Published figure: 0.255 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: tap-area proxy as for n/psd.10a, derived
+from nsdm's 0.265 rather than psdm's 0.255; drawn psdm area not checked
+
+Reading detail: sky130A.tech:4312: P-tap minimum area < 0.07011um^2
+(psd.10b)
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.10b. Source: sky130A/sections/implants.drc:83.
+
+Layers involved: nsdm (93/44), psdm (94/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### n/psd.11
+
+Entry: p032-n_psd_dotdash.csv:13.
+
+> Min area of n/psdmHoles
+
+Source: p032-n_psd_dotdash.csv, CSV record 13.
+
+Published figure: 0.265 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
+the reader folds them into device types and Magic regenerates implants on
+output
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:86.
+
+Layers involved: nsdm (93/44), psdm (94/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 ### npc.1
 
 Entry: p032-npc_dotdash.csv:2.
@@ -2259,6 +3125,46 @@ identifies no antenna output for this rule.
 Deck own: none.
 
 Layers involved: npc (95/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### npc.4
+
+Entry: p032-npc_dotdash.csv:5.
+
+> Spacing (no overlap) of NPC to Gate
+
+Source: p032-npc_dotdash.csv, CSV record 5.
+
+Published figure: 0.090 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: sky130A.tech:4469 holds a poly contact
+0.19 um from diffusion. That leaves the NPC Magic generates around the
+contact 0.09 um from a gate; it does not check drawn npc (95/20).
+
+Reading detail: sky130A.tech:4469: poly contact spacing to diffusion < %d
+(licon.14)
+
+Deck klayout_drc: none. Its limits: no check
+
+Reading detail: sky130A_mr.drc:762: licon.13 is licon-on-diff to npc, not
+npc to gate
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: npc.4. Source: sky130A/sections/contacts.drc:54.
+
+- Output: npc.4. Source: sky130A/sections/contacts.drc:56.
+
+Layers involved: diff (65/20), npc (95/20), poly (66/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
@@ -2383,6 +3289,91 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 Interpretation: KLayout's licon.1 flags every edge != 0.17 of licons
 outside prec_resistor; licon.1_c flags non-rectangles
 
+### licon.1b
+
+Entry: p034-licon_dotdash.csv:3.
+
+> Min and max width of licon inside prec_resistor
+
+Source: p034-licon_dotdash.csv, CSV record 3.
+
+Published figure: 0.190 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
+inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
+resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
+slot itself is never checked. It checks the head instead: width >= 0.35
+'licon.1b + 2 * li.5' (sky130A.tech:4450)
+
+Deck klayout_drc: none. Its limits: licons inside prec_resistor
+((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
+and MR_licon.SP.1; nothing checks slots
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:67.
+
+Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
+(94/20), rpm (86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: All rectangular licons on the precision-resistor poly in
+PSDM and RPM/URPM except exact 0.170 um squares are width-checked,
+including short cuts. errors.csv files the checks as 'licon.1b/c'
+(r738-r742).
+
+### licon.1c
+
+Entry: p034-licon_dotdash.csv:4.
+
+> Min and max length of licon inside prec_resistor
+
+Source: p034-licon_dotdash.csv, CSV record 4.
+
+Published figure: 2.000 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
+inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
+resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
+slot itself is never checked. It checks the head instead: length >= 2.16
+'licon.1c + li.5' (sky130A.tech:4350) and area >= 0.7 um^2 'licon.1c'
+(:4451)
+
+Deck klayout_drc: none. Its limits: licons inside prec_resistor
+((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
+and MR_licon.SP.1; nothing checks slots
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:69.
+
+Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
+(94/20), rpm (86/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: All rectangular licons on the precision-resistor poly in
+PSDM and RPM/URPM except exact 0.170 um squares are length-checked,
+including 0.500 um cuts. The required length is exactly 2.000 um;
+errors.csv files it as 'licon.1c' (r738-r742).
+
 ### licon.2
 
 Entry: p034-licon_dotdash.csv:5.
@@ -2453,6 +3444,47 @@ Interpretation: KLayout's output isn't named licon.2
 
 Upstream findings: sky-klayout-licon-spacing-name.
 
+### licon.2b
+
+Entry: p034-licon_dotdash.csv:6.
+
+> Min spacing between two slotted_licon (when the both the edges are
+> 0.19um in length)
+
+Source: p034-licon_dotdash.csv, CSV record 6.
+
+Published figure: 0.350 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
+inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
+resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
+slot itself is never checked. Heads (xpc) are kept 0.21 apart
+(sky130A.tech:4352), which holds 0.35 between slots only if each slot sits
+0.07 inside its head
+
+Deck klayout_drc: none. Its limits: licons inside prec_resistor
+((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
+and MR_licon.SP.1; nothing checks slots
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: licon.2b. Source: sky130A/sections/contacts.drc:79.
+
+Reading detail: Fixture method OwnTest.test_licon2b in
+sky130A/own_test.py.
+
+Layers involved: licon1 (66/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: errors.csv r743
+
 ### licon.2c
 
 Entry: p034-licon_dotdash.csv:7.
@@ -2487,7 +3519,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2c. Source: sky130A/sections/contacts.drc:23.
+- Output: licon.2c. Source: sky130A/sections/contacts.drc:81.
 
 Reading detail: Long-to-long and long-to-short slot edges at 0.510 um;
 short-to-short edges remain licon.2b.
@@ -2503,6 +3535,46 @@ Interpretation: Long-to-long and long-to-short slot edges at 0.510 um;
 short-to-short edges remain licon.2b.
 
 Upstream findings: sky-gap-licon2c-slots.
+
+### licon.2d
+
+Entry: p034-licon_dotdash.csv:8.
+
+> Min spacing between a slotted_licon and 0.17um square licon
+
+Source: p034-licon_dotdash.csv, CSV record 8.
+
+Published figure: 0.510 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
+inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
+resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
+slot itself is never checked. Heads keep 0.48 from other poly and
+diffusion, contacts included (sky130A.tech:4842-4854, poly.9), which holds
+0.51 only if the slot sits >= 0.03 inside its head
+
+Deck klayout_drc: none. Its limits: licons inside prec_resistor
+((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
+and MR_licon.SP.1; nothing checks slots
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: licon.2d. Source: sky130A/sections/contacts.drc:85.
+
+Reading detail: Fixture method OwnTest.test_licon2d in
+sky130A/own_test.py.
+
+Layers involved: licon1 (66/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: errors.csv r745
 
 ### licon.3
 
@@ -2550,6 +3622,47 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: errors.csv r713-r715 check only ring licons; KLayout
 defines ring licons only under SEAL (sky130A_mr.drc:738) and checks none
+
+### licon.4
+
+Entry: p034-licon_dotdash.csv:10.
+
+> Licon1 must overlap li1 and (poly or diff or tap)
+
+Source: p034-licon_dotdash.csv, CSV record 10.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Magic's contact model; LVS may notice the missing connection
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: No rule: cifinput builds contacts
+only from CONT under LI on poly/diff/tap (sky130A.tech:3133, :3219); a
+licon wholly without li, or wholly off poly/diff/tap, becomes
+barecont/barelicont, is copied up and dropped (:3856, :3868). One partly
+covered leaves a contact tile under 0.17, which licon.1's width rules flag
+
+- Output: N-diffusion contact width < %d (licon.1). Source:
+sky130A/libs.tech/magic/sky130A.tech:4442.
+
+Reading detail: sky130A.tech:4442: N-diffusion contact width < %d
+(licon.1)
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: licon.4. Source: sky130A/sections/contacts.drc:23.
+
+Layers involved: diff (65/20), li1 (67/20), licon1 (66/44), poly (66/20),
+tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
 
 ### licon.5a
 
@@ -3158,6 +4271,92 @@ Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
+### licon.15
+
+Entry: p034-licon_dotdash.csv:28.
+
+> poly_licon must be enclosed by npc by…
+
+Source: p034-licon_dotdash.csv, CSV record 28.
+
+Published figure: 0.100 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
+(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
+(sky130A.tech:3116)
+
+Deck klayout_drc: none. Its limits: Its 'licon.6' (sky130A_mr.drc:785,
+:789) checks npc around poly licons only inside areaid:ce, at 0.045
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: licon.15. Source: sky130A/sections/contacts.drc:47.
+
+Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+### licon.16
+
+Entry: p034-licon_dotdash.csv:29.
+
+> | Every source_diff and every tap must enclose at least one licon1,
+> including the diff/tap straddling areaid:ce. | Rule exempted inside
+> UHVI.
+
+Source: p034-licon_dotdash.csv, CSV record 29.
+
+Published flags: P.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: from Magic 8.3.685's source, not run
+
+Deck magic_drc: none. Its limits: The check can't fire: tap_with_licon
+(sky130A.tech:1718) bloats from allpactivetap/allnactivetap, aliases that
+include the tap types themselves (*psd = psd + psc), and bloat-all paints
+its seed tiles (CIFgen.c cifBloatAllFunc), so every tap counts as
+contacted and tap_missing_licon is always empty. Source diffusion isn't
+checked at all
+
+Reading detail: sky130A.tech:4317: All taps must be contacted (licon.16)
+
+Deck klayout_drc: none. Its limits: No check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: licon.16. Source: sky130A/sections/contacts.drc:32.
+
+Reading detail: Source diffusion is a drawn diff piece outside poly
+abutting a tap in the same well; UHVI is excluded. Fixture method
+OwnTest.test_licon16 in sky130A/own_test.py.
+
+Layers involved: areaid.ce (81/2), diff (65/20), licon1 (66/44), poly
+(66/20), tap (65/44), uhvi (74/22).
+
+Areas involved: areaid.ce.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: Deck bug in sky130A.tech: the seed should be the tap
+contacts (psc, nsc), as nwell_with_tap's is
+
+Upstream findings: sky-magic-licon16.
+
 ### licon.17
 
 Entry: p034-licon_dotdash.csv:30.
@@ -3201,6 +4400,47 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Magic reads such a licon as a diff/tap contact beside a
 FET or poly contact (touching_illegal), so licon.11/licon.14 fire
+
+### licon.18
+
+Entry: p034-licon_dotdash.csv:31.
+
+> Npc must enclose poly_licon
+
+Source: p034-licon_dotdash.csv, CSV record 31.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: none. Its limits: NPC is ignored as an input layer
+(sky130A.tech:2356); it is only a condition of xhrpoly recognition at line
+3116. No drawn-NPC enclosure check runs.
+
+Deck klayout_drc: partial. Its limits: The active licon.6 outputs check
+poly licons only inside areaid.ce (81/2), at 0.045 um enclosure. Poly
+licons outside that core area are not checked by these outputs.
+
+- Output: licon.6. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:784.
+
+- Output: licon.6. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:788.
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: licon.18. Source: sky130A/sections/contacts.drc:45.
+
+Layers involved: areaid.ce (81/2), licon1 (66/44), npc (95/20), poly
+(66/20).
+
+Areas involved: areaid.ce.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
 
 ### ct.1
 
@@ -3822,6 +5062,62 @@ Magic's 1.34 = 1.2 + 0.14 from capm to another plate's met3 edge
 naming capm.11
 
 Upstream findings: sky-magic-capm-name.
+
+### capm.3
+
+Entry: p036-capm_dotdash.csv:5.
+
+> Minimum enclosure of capm (top_plate) by met2
+
+Source: p036-capm_dotdash.csv, CSV record 5.
+
+Published figure: N/A N/A.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Fixture references: sky130A/own_test.py.
+
+Deck magic_drc: partial. Its limits: Magic reads capm only where it
+overlaps met3 (sky130A.tech:3540): capm crossing a met3 edge is flagged,
+capm with no met3 under it vanishes
+
+- Output: Metal3 must surround MiM cap by %d (capm.3). Source:
+sky130A/libs.tech/magic/sky130A.tech:4899.
+
+Reading detail: sky130A.tech:4899: Metal3 must surround MiM cap by %d
+(capm.3)
+
+Deck klayout_drc: partial. Its limits: enclosing doesn't report capm
+extending outside met3 (KLayout's documented behaviour) and there is no
+capm.not(m3)
+
+- Output: capm.3. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:825.
+
+Reading detail: sky130A_mr.drc:826: capm.3
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: capm.3. Source: sky130A/sections/capacitors.drc:20.
+
+Layers involved: capm (89/44), met3 (70/20).
+
+Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+
+Scope: MiM on met3 in this variant; the quoted manual describes the met2
+flow.
+
+Interpretation: The manual gives N/A for the met2 MiM flow. This reading
+translates met2 to met3, via2 to via3 and via to via2 for this variant, as
+the decks do. The unterminated quote on the line before
+(sky130A.tech:4897, capm.7) doesn't swallow this rule: Magic's tokenizer
+reads one physical line at a time
+
+Upstream findings: sky-klayout-mim-enclosures.
 
 ### capm.4
 
@@ -4898,6 +6194,56 @@ um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
 pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Upstream findings: sky-gap-m2-3a-halo, sky-huge-exact-threshold.
+
+### m2.3c
+
+Entry: p040-m2_dotdash.csv:7.
+
+> Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B
+> =< 0.032, outside areaid:sc must be greater than
+
+Source: p040-m2_dotdash.csv, CSV record 7.
+
+Published figure: 0.145 µm.
+
+Published flags: RR.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: Table C3 leaves met2NotConnVia undefined.
+
+Deck magic_drc: none. Its limits: not coded
+
+Deck klayout_drc: none. Its limits: not coded; FLOATING_MET's m2.x (1159)
+is a different check and is off
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: full.
+
+- Output: m2.3c. Source: sky130A/sections/floating_m2.drc:50.
+
+Reading detail: Fixture OwnTest.test_m23c covers 140/145/150 nm, both
+Table C3 predicates, a lower-via path to diffusion or tap, and areaid.sc.
+This recommendation is checked as a rule.
+
+Layers involved: areaid.sc (81/4), diff (65/20), tap (65/44), licon
+(66/44), li1 (67/20), mcon (67/44), met1 (68/20), met2 (69/20), via
+(68/44), via2 (69/44), met3 (70/20), via3 (70/44), met4 (71/20), via4
+(71/44), met5 (72/20).
+
+Areas involved: areaid.sc.
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
+Interpretation: The package reads met2NotConnVia as drawn met2 polygons
+without a touching lower via (68/44), even if they have upper via2. For a
+floating net, met2GroundOrFloat is true through its
+not-connected-to-difftapn arm; met2GroundOrFloatVia is its met2 polygons
+touching more than two via2 shapes. Ratios sum area and perimeter by
+extracted net, and the 0.145 um recommendation is enforced inclusively.
 
 ### m2.4
 
@@ -9468,14 +10814,24 @@ confirm this verdict.
 Confidence: spec 001-02735 isn't public, so what it adds for nshort/pshort
 beyond the minimums is unknown
 
-Deck magic_drc: partial. Its limits: No W/L table: only min W 0.42 and min
-L 0.15 are held, through diff/tap.2 and poly.1a
+Deck magic_drc: partial. Its limits: No W/L table: minimum W and L are
+held for common classes, including 0.35 um low-Vt pFET and 0.50 um 5 V FET
+length; no 100 um model-bin maximum is held
 
 - Output: poly width < %d (poly.1a). Source:
 sky130A/libs.tech/magic/sky130A.tech:4333.
 
 - Output: Transistor width < %d (diff/tap.2). Source:
 sky130A/libs.tech/magic/sky130A.tech:4771.
+
+- Output: LVT PMOS gate length < %d (poly.1b). Source:
+sky130A/libs.tech/magic/sky130A.tech:4781.
+
+- Output: MV NMOS minimum length < %d (poly.13). Source:
+sky130A/libs.tech/magic/sky130A.tech:4818.
+
+- Output: MV PMOS minimum length < %d (poly.13). Source:
+sky130A/libs.tech/magic/sky130A.tech:4824.
 
 Reading detail: sky130A.tech:4771: Transistor width < %d (diff/tap.2)
 [0.42]
@@ -9488,12 +10844,21 @@ Deck klayout_drc: none. Its limits: No device recognition or W/L check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial. Its limits: Only seven common rectangular model classes
+and their 100 um upper W/L bounds are checked. PDK decks own the
+corresponding minimum bounds.
 
-Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond min
-W 0.42 / min L 0.15
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:42.
 
-Layers involved: areaid.sc (81/4), poly (66/20).
+Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
+test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
+tops have no new output.
+
+Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond the
+pinned model-bin domains
+
+Layers involved: areaid.sc (81/4), poly (66/20), diff (65/20), nwell
+(64/20), lvtn (125/44), hvtp (78/44), hvi (75/20), LVS prune (84/44).
 
 Areas involved: areaid.sc.
 
@@ -9517,8 +10882,15 @@ classes named in docs/rules/device-details.rst and its device pages. The
 non-public MRGA may contain further internal/RF names; no particular
 listed class is a prerequisite.
 
-Interpretation: errors.csv r543-r644: generic 'invalid nfet/pfet' (r543,
-r544) plus per-RF/SRAM/HV device W/L lines
+Interpretation: The package reads the pinned sky130_fd_pr TT Spice model
+bins, not unpublished MRGA spec 001-02735, as continuous per-class W/L
+domains. For nfet_01v8, nfet_01v8_lvt, pfet_01v8, pfet_01v8_hvt,
+pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a
+complete Cartesian product of contiguous L and W intervals ending at 100
+um in each dimension. The own deck measures rectangular drawn gate edges
+inherited from diffusion (L) and poly (W), and checks the upper limits;
+Magic handles all lower bounds. These model ranges are simulation
+applicability, not a claim about the MRGA's allowed list.
 
 #### poly.x.1
 
@@ -9721,292 +11093,6 @@ lines Figures in the errors.csv descriptions take precedence when reading
 this split; a table/source discrepancy remains explicit.
 
 ### not_coded
-
-#### x.1b
-
-Entry: p018-x_dotdash.csv:3.
-
-> Data for SKY130 layout and mask on all layers except those mentioned in
-> 1a must be on a grid of mm (except inside Seal ring)
-
-Source: p018-x_dotdash.csv, CSV record 3.
-
-Published figure: 0.005 mm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: No grid rule: the reader snaps
-coordinates finer than 5 nm to the 5 nm grid with a one-time 'Input off
-lambda grid ... snapped to grid' warning (CIFScaleCoord), not a DRC error
-
-Reading detail: sky130A.tech:2352: gridlimit 5 (cifinput style sky130)
-
-Deck klayout_drc: partial. Its limits: Grid checks are limited to
-areaid.re (81/125), capacitor (82/64), diff (65/20), dnwell (64/18), hvi
-(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), li1 (67/20), licon1
-(66/44), lvtn (125/44), mcon (67/44), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20), ncm (92/44), npc (95/20), nsdm
-(93/44), nsm (61/20), nwell (64/20), pad (76/20), poly (66/20), psdm
-(94/20), pwbm (19/44), pwde (124/20), pwell (64/13), rpm (86/20), tap
-(65/44), target (76/44), tunm (80/20), uhvi (74/22), vhvi (74/21), via
-(68/44), via2 (69/44), via3 (70/44), via4 (71/44). No generic sweep of
-other GDS pairs runs.
-
-- Output: dnwell_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1498.
-
-- Output: nwell_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1506.
-
-- Output: pwbm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1511.
-
-- Output: pwde_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1513.
-
-- Output: hvtp_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1515.
-
-- Output: hvtr_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1517.
-
-- Output: lvtn_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1519.
-
-- Output: ncm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1521.
-
-- Output: diff_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1523.
-
-- Output: tap_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1524.
-
-- Output: tunm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1541.
-
-- Output: poly_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1543.
-
-- Output: rpm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1545.
-
-- Output: npc_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1547.
-
-- Output: nsdm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1549.
-
-- Output: psdm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1551.
-
-- Output: licon_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1553.
-
-- Output: li_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1558.
-
-- Output: ct_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1560.
-
-- Output: vpp_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1562.
-
-- Output: m1_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1564.
-
-- Output: via_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1566.
-
-- Output: m2_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1568.
-
-- Output: via2_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1570.
-
-- Output: m3_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1572.
-
-- Output: via3_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1574.
-
-- Output: nsm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1576.
-
-- Output: m4_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1578.
-
-- Output: via4_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1580.
-
-- Output: m5_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1582.
-
-- Output: pad_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1584.
-
-- Output: mf_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1586.
-
-- Output: hvi_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1588.
-
-- Output: hvntm_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1590.
-
-- Output: vhvi_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1595.
-
-- Output: uhvi_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1597.
-
-- Output: pwell_rs_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1599.
-
-- Output: areaid_re_OFFGRID. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1607.
-
-Reading detail: sky130A_mr.drc:1506-1582: <layer>_OFFGRID ('x.1b : OFFGRID
-vertex on <layer>', ongrid(0.005)) for nwell, diff, tap, poly, rpm, npc,
-nsdm, psdm, licon, li, mcon, m1-m5, via-via4
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): The configured grid checks miss these
-published GDS purposes: LVS prune (84/44), areaid.cd (81/52), areaid.ce
-(81/2), areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
-(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
-areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
-(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
-areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
-(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
-areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6), areaid.sl (81/1),
-areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st (81/53),
-areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capm (89/44), cdnm
-(48/0), cfom (23/0), cfom:drawing (22/20), cfom:mask_add (22/21),
-cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0),
-chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing (88/44),
-chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm
-(11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add (115/43),
-cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add (106/43),
-clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20), clvtnm
-(25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43), clvtnm:mask_drop
-(25/42), cmm1:waffle_drop (62/24), cmm2:waffle_drop (105/52), cmm3 (34/0),
-cmm3:waffle_drop (107/24), cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5
-(59/0), cmm5:waffle_drop (117/4), cncm (17/0), cncm:drawing (96/44), cnpc
-(49/0), cnpc:drawing (44/20), cnsdm (30/0), cnsdm:drawing (29/20),
-cnsdm:mask_add (29/21), cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0),
-cntm:drawing (26/20), cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm
-(21/0), conom (88/0), conom:drawing (87/44), cp1m:mask_add (33/43),
-cp1m:mask_drop (33/42), cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm
-(32/0), cpsdm:drawing (31/20), cpsdm:mask_add (31/21), cpsdm:mask_drop
-(31/22), crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam2 (44/0), cviam3
-(50/0), cviam3:drawing (112/20), cviam4 (58/0), cviam4:drawing (117/20),
-diff:boundary (65/4), diff:cut (65/14), diff:high_voltage (65/8),
-diff:label (65/6), diff:net (65/23), diff:pin (65/16), diff:res (65/13),
-fom (22/23), inductor (82/24), inductor:label (82/25), inductor:terminal1
-(82/26), inductor:terminal2 (82/27), inductor:terminal3 (82/28), ldntm
-(11/44), li1:block (67/10), li1:cut (67/14), li1:label (67/5), li1:net
-(67/23), li1:pin (67/16), li1:pin (67/0) (67/0), li1:probe (67/25),
-li1:res (67/13), li1:short (67/15), mcon:boundary (67/60), met1:block
-(68/10), met1:cut (68/14), met1:label (68/5), met1:net (68/23), met1:pin
-(68/16), met1:pin (68/0) (68/0), met1:probe (68/25), met1:short (68/15),
-met2:block (69/10), met2:cut (69/14), met2:label (69/5), met2:net (69/23),
-met2:pin (69/16), met2:pin (69/0) (69/0), met2:probe (69/25), met2:short
-(69/15), met3:block (70/10), met3:cut (70/14), met3:label (70/5), met3:net
-(70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe (70/25),
-met3:short (70/15), met4:block (71/10), met4:cut (71/14), met4:fuse
-(71/17), met4:label (71/5), met4:net (71/23), met4:pin (71/16), met4:pin
-(71/0) (71/0), met4:probe (71/25), met4:short (71/15), met5:block (72/10),
-met5:cut (72/14), met5:label (72/5), met5:net (72/23), met5:pin (72/16),
-met5:pin (72/0) (72/0), met5:probe (72/25), met5:short (72/15), npn
-(82/20), nwell:label (64/5), nwell:pin (64/16), nwell:pin (64/0) (64/0),
-pad:label (76/5), pad:pin (76/16), pad:pin (76/0) (76/0), padCenter
-(81/20), pnp (82/44), poly:boundary (66/4), poly:cut (66/14), poly:gate
-(66/9), poly:label (66/5), poly:model (66/83), poly:net (66/23), poly:pin
-(66/16), poly:pin (66/0) (66/0), poly:probe (66/25), poly:res (66/13),
-poly:short (66/15), prBndry (235/4), pwell:label (64/59), pwell:pin
-(122/16), pwell:pin (122/0) (122/0), pwelliso (44/5), pwelliso:pin
-(44/16), tap:boundary (65/60), tap:label (65/5), text (83/44), urpm
-(79/20), via2:boundary (69/60), via3:boundary (70/60), via4:boundary
-(71/60), via:boundary (68/60). Other unlisted GDS pairs are not checked
-either. Magic snaps input coordinates instead of reporting a grid
-violation.
-
-Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
-areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
-(81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
-areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
-(81/63), areaid.ij (81/17), areaid.it (81/84), areaid.ld (81/14),
-areaid.le (81/60), areaid.lvt (81/108), areaid.mt (81/10), areaid.ns
-(81/15), areaid.op (81/54), areaid.po (81/81), areaid.rd (81/24),
-areaid.re (81/125), areaid.sc (81/4), areaid.sd (81/70), areaid.sf (81/6),
-areaid.sl (81/1), areaid.sl:identifier (81/7), areaid.sr (81/8), areaid.st
-(81/53), areaid.ww (81/13), areaid.zr (81/18), cap2m (97/44), capacitor
-(82/64), capm (89/44), cdnm (48/0), cfom (23/0), cfom:drawing (22/20),
-cfom:mask_add (22/21), cfom:mask_drop (22/22), cfom:waffle_drop (22/24),
-chvntm (39/0), chvntm:drawing (38/20), chvtpm (97/0), chvtpm:drawing
-(88/44), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
-cldntm (11/0), cli1m (56/0), cli1m:drawing (115/44), cli1m:mask_add
-(115/43), cli1m:mask_drop (115/42), clicm1 (43/0), clicm1:mask_add
-(106/43), clicm1:mask_drop (106/42), clvom (46/0), clvom:drawing (45/20),
-clvtnm (25/0), clvtnm:drawing (25/44), clvtnm:mask_add (25/43),
-clvtnm:mask_drop (25/42), cmm1:waffle_drop (62/24), cmm2:waffle_drop
-(105/52), cmm3 (34/0), cmm3:waffle_drop (107/24), cmm4 (51/0),
-cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop (117/4), cncm
-(17/0), cncm:drawing (96/44), cnpc (49/0), cnpc:drawing (44/20), cnsdm
-(30/0), cnsdm:drawing (29/20), cnsdm:mask_add (29/21), cnsdm:mask_drop
-(29/22), cnsm (22/0), cntm (27/0), cntm:drawing (26/20), cntm:mask_add
-(26/21), cntm:mask_drop (26/22), cnwm (21/0), conom (88/0), conom:drawing
-(87/44), cp1m:mask_add (33/43), cp1m:mask_drop (33/42), cp1m:waffle_drop
-(33/24), cpdm (37/0), cpsdm (32/0), cpsdm:drawing (31/20), cpsdm:mask_add
-(31/21), cpsdm:mask_drop (31/22), crpm (96/0), ctm1 (35/0), ctunm (20/0),
-cviam2 (44/0), cviam3 (50/0), cviam3:drawing (112/20), cviam4 (58/0),
-cviam4:drawing (117/20), diff (65/20), diff:boundary (65/4), diff:cut
-(65/14), diff:high_voltage (65/8), diff:label (65/6), diff:net (65/23),
-diff:pin (65/16), diff:res (65/13), dnwell (64/18), fom (22/23), hvi
-(75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), inductor (82/24),
-inductor:label (82/25), inductor:terminal1 (82/26), inductor:terminal2
-(82/27), inductor:terminal3 (82/28), ldntm (11/44), li1 (67/20), li1:block
-(67/10), li1:cut (67/14), li1:label (67/5), li1:net (67/23), li1:pin
-(67/16), li1:pin (67/0) (67/0), li1:probe (67/25), li1:res (67/13),
-li1:short (67/15), licon1 (66/44), lvtn (125/44), mcon (67/44),
-mcon:boundary (67/60), met1 (68/20), met1:block (68/10), met1:cut (68/14),
-met1:label (68/5), met1:net (68/23), met1:pin (68/16), met1:pin (68/0)
-(68/0), met1:probe (68/25), met1:short (68/15), met2 (69/20), met2:block
-(69/10), met2:cut (69/14), met2:label (69/5), met2:net (69/23), met2:pin
-(69/16), met2:pin (69/0) (69/0), met2:probe (69/25), met2:short (69/15),
-met3 (70/20), met3:block (70/10), met3:cut (70/14), met3:label (70/5),
-met3:net (70/23), met3:pin (70/16), met3:pin (70/0) (70/0), met3:probe
-(70/25), met3:short (70/15), met4 (71/20), met4:block (71/10), met4:cut
-(71/14), met4:fuse (71/17), met4:label (71/5), met4:net (71/23), met4:pin
-(71/16), met4:pin (71/0) (71/0), met4:probe (71/25), met4:short (71/15),
-met5 (72/20), met5:block (72/10), met5:cut (72/14), met5:label (72/5),
-met5:net (72/23), met5:pin (72/16), met5:pin (72/0) (72/0), met5:probe
-(72/25), met5:short (72/15), ncm (92/44), npc (95/20), npn (82/20), nsdm
-(93/44), nsm (61/20), nwell (64/20), nwell:label (64/5), nwell:pin
-(64/16), nwell:pin (64/0) (64/0), pad (76/20), pad:label (76/5), pad:pin
-(76/16), pad:pin (76/0) (76/0), padCenter (81/20), pnp (82/44), poly
-(66/20), poly:boundary (66/4), poly:cut (66/14), poly:gate (66/9),
-poly:label (66/5), poly:model (66/83), poly:net (66/23), poly:pin (66/16),
-poly:pin (66/0) (66/0), poly:probe (66/25), poly:res (66/13), poly:short
-(66/15), prBndry (235/4), psdm (94/20), pwbm (19/44), pwde (124/20), pwell
-(64/13), pwell:label (64/59), pwell:pin (122/16), pwell:pin (122/0)
-(122/0), pwelliso (44/5), pwelliso:pin (44/16), rpm (86/20), tap (65/44),
-tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
-(80/20), uhvi (74/22), urpm (79/20), vhvi (74/21), via (68/44), via2
-(69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
-(71/44), via4:boundary (71/60), via:boundary (68/60).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Value 0.005 um (the manual prints mm). The grid check
-handles cell variants, so off-grid placements are caught. errors.csv names
-capm by its mask, CTM1mk.
 
 #### x.2
 
@@ -10422,14 +11508,15 @@ m1-m5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
 
-Case remaining_geometry (not_coded): Non-45-degree edges with no sharp
-corner can pass on nwell (64/20), nsdm (93/44), psdm (94/20), npc (95/20)
-and rpm (86/20). Poly resistor-purpose geometry (66/13) has no direct
-angle check. Magic checks imported active/poly/LI/metal types; the
-combined reading does not confirm an all-purpose check of the other
-published masks and markers.
+- Output: x.3. Source: sky130A/sections/geometry.drc:42.
+
+Reading detail: Fixture method OwnTest.test_x3 in sky130A/own_test.py.
+
+Case remaining_geometry (not_coded): Other published mask and marker
+purposes remain to be classified against the PDK decks before an
+all-purpose check can be added.
 
 Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
@@ -10700,14 +11787,15 @@ m1-m5
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
 
-Case remaining_geometry (not_coded): Non-45-degree edges with no sharp
-corner can pass on nwell (64/20), nsdm (93/44), psdm (94/20), npc (95/20)
-and rpm (86/20). Poly resistor-purpose geometry (66/13) has no direct
-angle check. Magic checks imported active/poly/LI/metal types; the
-combined reading does not confirm an all-purpose check of the other
-published masks and markers.
+- Output: x.3a. Source: sky130A/sections/geometry.drc:46.
+
+Reading detail: Fixture method OwnTest.test_x3a in sky130A/own_test.py.
+
+Case remaining_geometry (not_coded): Other published mask and marker
+purposes remain to be classified against the PDK decks before an
+all-purpose check can be added.
 
 Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
@@ -11270,131 +12358,6 @@ Layers involved: lvtn (125/44), nwell (64/20).
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
-#### difftap.4
-
-Entry: p026-difftap_dotdash.csv:7.
-
-> Min tap bound by one diffusion
-
-Source: p026-difftap_dotdash.csv, CSV record 7.
-
-Published figure: 0.290 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: rests on how the reader types diff and tap by implant
-
-Deck magic_drc: partial. Its limits: only opposite-doped butting (p-tap on
-n-diff, n-tap on p-diff) is checked; a tap butted to a diff of its own
-doping is not
-
-- Output: Butting tap length < %d (diff/tap.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4224.
-
-- Output: Butting tap length < %d (diff/tap.4). Source:
-sky130A/libs.tech/magic/sky130A.tech:4225.
-
-Reading detail: sky130A.tech:4224: Butting tap length < %d (diff/tap.4)
-
-Reading detail: sky130A.tech:4225: (same, n-tap on p-diff)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): A tap butted to a same-doped diff
-
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### difftap.5
-
-Entry: p026-difftap_dotdash.csv:8.
-
-> Min tap bound by two diffusions
-
-Source: p026-difftap_dotdash.csv, CSV record 8.
-
-Published figure: 0.400 .
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: rests on how the reader types diff and tap by implant
-
-Deck magic_drc: partial. Its limits: only a tap between two opposite-doped
-diffs; the message calls the tap width NSDM/PSDM width
-
-- Output: NSDM width < %d (diff/tap.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4299.
-
-- Output: PSDM width < %d (diff/tap.5). Source:
-sky130A/libs.tech/magic/sky130A.tech:4300.
-
-Reading detail: sky130A.tech:4299: NSDM width < %d (diff/tap.5)
-
-Reading detail: sky130A.tech:4300: PSDM width < %d (diff/tap.5)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): A tap between two same-doped diffs
-
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### difftap.6
-
-Entry: p026-difftap_dotdash.csv:9.
-
-> Diff and tap are not allowed to extend beyond their abutting edge
-
-Source: p026-difftap_dotdash.csv, CSV record 9.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: edge4way corner semantics read from Magic's DRCbasic.c (corner
-types tested on the first-layer side), not run
-
-Deck magic_drc: partial. Its limits: these 0.125 um corner rules flag a
-diff or tap continuing past the end of an opposite-doped butting edge;
-same-doped abutments are not checked; messages cite n/psd.5
-
-- Output: N-Diffusion to P-tap spacing < %d across butted junction
-(psd.5b). Source: sky130A/libs.tech/magic/sky130A.tech:4280.
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Same-doped diff/tap abutments
-
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Upstream findings: sky-magic-tap-enclosure.
-
 #### difftap.7
 
 Entry: p026-difftap_dotdash.csv:10.
@@ -11429,76 +12392,22 @@ Deck klayout_drc: none. Its limits: no check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
 
-Case remaining_geometry (not_coded): Offsets from 0.125 um to under 0.13
-um, and same-doped abutments
+- Output: difftap.6. Source: sky130A/sections/implants.drc:75.
+
+Reading detail: A same-doped offset below 0.130 um is already reported
+once as difftap.6. Opposite-doped offsets from 0.125 to under 0.130 um
+remain unverified.
+
+Case remaining_geometry (not_coded): Opposite-doped offsets from 0.125 um
+to under 0.13 um
 
 Layers involved: diff (65/20), tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Upstream findings: sky-magic-tap-enclosure.
-
-#### difftap.8
-
-Entry: p026-difftap_dotdash.csv:11.
-
-> Enclosure of (p+) diffusion by N-well. Rule exempted inside UHVI.
-
-Source: p026-difftap_dotdash.csv, CSV record 11.
-
-Published figure: 0.180 µm.
-
-Published flags: DE, NE, P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: follows from the cifinput recipes; whether SkyWater's own
-enclosure check flags p+ diff wholly outside nwell is not stated
-
-Deck magic_drc: partial. Its limits: p+ diff (65/20) lying wholly outside
-nwell is read as a p-tap (psdarea; pfetexpand is never defined, so its
-and-not is empty) and is not flagged; a pfet gate always passes, as the
-reader grows nwell 0.18 um around it
-
-- Output: N-well overlap of P-Diffusion < %d (diff/tap.8). Source:
-sky130A/libs.tech/magic/sky130A.tech:4254.
-
-Reading detail: sky130A.tech:4254: N-well overlap of P-Diffusion < %d
-(diff/tap.8)
-
-Reading detail: sky130A.tech:2823: templayer psdarea ... and-not
-pfetexpand
-
-Reading detail: sky130A.tech:2647: layer nwell pfetarea ... grow 180
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): p+ diff entirely outside nwell (Magic
-reads it as a p-tap)
-
-Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
-
-Device classes involved: sky130_fd_pr__esd_pfet_g5v0d10v5,
-sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
-sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
-sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_pfet_pass.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: A pfet drawn without nwell is still caught, as "P-tap
-spacing to N-well (diff/tap.11)" (sky130A.tech:4246): its source/drain
-read as p-tap touch the generated nwell.
-
-Upstream findings: sky-magic-undefined-pfetexpand.
 
 #### tunm.6a
 
@@ -11545,6 +12454,101 @@ Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
 geometric predicate.
 
+#### poly.X.1
+
+Entry: p028-poly_dotdash.csv:2.
+
+> All FETs would be checked for W/Ls as documented in spec 001-02735
+> (Exempt FETs that are pruned; exempt for W/L's inside
+> :drc_tag:`areaid.sc` and inside cell name scs8*decap* and listed in the
+> MRGA as a decap only W/L)
+
+Source: p028-poly_dotdash.csv, CSV record 2.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: spec 001-02735 isn't public, so what it adds for nshort/pshort
+beyond the minimums is unknown
+
+Deck magic_drc: partial. Its limits: No W/L table: minimum W and L are
+held for common classes, including 0.35 um low-Vt pFET and 0.50 um 5 V FET
+length; no 100 um model-bin maximum is held
+
+- Output: poly width < %d (poly.1a). Source:
+sky130A/libs.tech/magic/sky130A.tech:4333.
+
+- Output: Transistor width < %d (diff/tap.2). Source:
+sky130A/libs.tech/magic/sky130A.tech:4771.
+
+- Output: LVT PMOS gate length < %d (poly.1b). Source:
+sky130A/libs.tech/magic/sky130A.tech:4781.
+
+- Output: MV NMOS minimum length < %d (poly.13). Source:
+sky130A/libs.tech/magic/sky130A.tech:4818.
+
+- Output: MV PMOS minimum length < %d (poly.13). Source:
+sky130A/libs.tech/magic/sky130A.tech:4824.
+
+Reading detail: sky130A.tech:4771: Transistor width < %d (diff/tap.2)
+[0.42]
+
+Reading detail: sky130A.tech:4333: poly width < %d (poly.1a) [allpoly
+includes FET tiles, so L >= 0.15]
+
+Deck klayout_drc: none. Its limits: No device recognition or W/L check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: Only seven common rectangular model classes
+and their 100 um upper W/L bounds are checked. PDK decks own the
+corresponding minimum bounds.
+
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:42.
+
+Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
+test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
+tops have no new output.
+
+Case other_fet_classes (not_coded): Other FET model classes and
+nonrectangular gate geometries lack this geometric check
+
+Layers involved: areaid.sc (81/4), poly (66/20), diff (65/20), nwell
+(64/20), lvtn (125/44), hvtp (78/44), hvi (75/20), LVS prune (84/44).
+
+Areas involved: areaid.sc.
+
+Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
+sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
+sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
+sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
+sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
+sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
+sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
+sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
+sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
+sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
+sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
+sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
+sky130_fd_pr__special_pfet_pass.
+
+Scope: All FET classes, including LV, LVT/HVT, native, HV, ESD and SRAM
+classes named in docs/rules/device-details.rst and its device pages. The
+non-public MRGA may contain further internal/RF names; no particular
+listed class is a prerequisite.
+
+Interpretation: The package reads the pinned sky130_fd_pr TT Spice model
+bins, not unpublished MRGA spec 001-02735, as continuous per-class W/L
+domains. For nfet_01v8, nfet_01v8_lvt, pfet_01v8, pfet_01v8_hvt,
+pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a
+complete Cartesian product of contiguous L and W intervals ending at 100
+um in each dimension. The own deck measures rectangular drawn gate edges
+inherited from diffusion (L) and poly (W), and checks the upper limits;
+Magic handles all lower bounds. These model ranges are simulation
+applicability, not a claim about the MRGA's allowed list.
+
 #### rpm.1b
 
 Entry: p029-rpm_dotdash.csv:3.
@@ -11573,10 +12577,15 @@ Deck klayout_drc: none. Its limits: No resistor width check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
 
-Case remaining_geometry (not_coded): The maximum (width exactly 0.35 um)
-isn't checked
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:36.
+
+Reading detail: Fixture method OwnTest.test_rpm1b in sky130A/own_test.py.
+
+Case remaining_geometry (not_coded): A strip at or above 0.520 um cannot
+be assigned to the 0.350 um variant rather than the next 0.690 um variant
+from drawn geometry alone.
 
 Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
 (86/20).
@@ -12091,6 +13100,45 @@ Device classes involved: sky130_fd_pr__photodiode.
 
 Scope: The quoted words define scope, alternatives and exemptions.
 
+#### n/psd.6
+
+Entry: p032-n_psd_dotdash.csv:7.
+
+> Enclosure of diff/tap butting edge by nsdm (psdm)
+
+Source: p032-n_psd_dotdash.csv, CSV record 7.
+
+Published figure: 0.000 µm.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv gives no check for it; read as "each implant covers
+its diff or tap up to the butting edge"
+
+Deck magic_drc: none. Its limits: the drawn implant extent is not read
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:52.
+
+Reading detail: A missing implant at a shared edge also leaves active
+uncovered; n/psd.9 reports the missing cases and Magic reports the tested
+opposite-doped and UHVI cases. Fixture OwnTest.test_npsd6_subsumed. No
+duplicate marker is emitted.
+
+Case remaining_geometry (not_coded): Named exemptions and typing contexts
+not isolated by the current fixtures
+
+Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+
+Scope: Read the quoted rule for feature alternatives and exceptions.
+
 #### n/psd.9
 
 Entry: p032-n_psd_dotdash.csv:10.
@@ -12131,55 +13179,22 @@ Deck klayout_drc: none. Its limits: no implant-coverage check
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
-Deck own: none.
+Deck own: partial.
 
-Case remaining_geometry (not_coded): Diff inside nwell, and tap, not
-covered by its implant
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:52.
+
+Reading detail: Missing PSDM on P+ diffusion in nwell and NSDM on N+ tap
+in nwell, outside areaid.zr. Magic handles unimplanted N+ diffusion
+outside nwell and the tested P+ tap outside nwell. Fixture
+OwnTest.test_npsd9.
+
+Case remaining_geometry (not_coded): Named diffusion exemptions and other
+active-typing contexts
 
 Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
 tap (65/44).
 
 Areas involved: areaid.zer.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### licon.4
-
-Entry: p034-licon_dotdash.csv:10.
-
-> Licon1 must overlap li1 and (poly or diff or tap)
-
-Source: p034-licon_dotdash.csv, CSV record 10.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Magic's contact model; LVS may notice the missing connection
-
-Deck magic_drc: partial. Its limits: No rule: cifinput builds contacts
-only from CONT under LI on poly/diff/tap (sky130A.tech:3133, :3219); a
-licon wholly without li, or wholly off poly/diff/tap, becomes
-barecont/barelicont, is copied up and dropped (:3856, :3868). One partly
-covered leaves a contact tile under 0.17, which licon.1's width rules flag
-
-- Output: N-diffusion contact width < %d (licon.1). Source:
-sky130A/libs.tech/magic/sky130A.tech:4442.
-
-Reading detail: sky130A.tech:4442: N-diffusion contact width < %d
-(licon.1)
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): A licon with no li over it, or no
-poly/diff/tap under it, passes both decks
-
-Layers involved: diff (65/20), li1 (67/20), licon1 (66/44), poly (66/20),
-tap (65/44).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
@@ -12290,102 +13305,6 @@ Device classes involved: s8fs_rdec264, s8fs_rdec32, s8fs_rdec520,
 s8fs_rdec8, s8fs_rdecdrv.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### licon.18
-
-Entry: p034-licon_dotdash.csv:31.
-
-> Npc must enclose poly_licon
-
-Source: p034-licon_dotdash.csv, CSV record 31.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC is ignored as an input layer
-(sky130A.tech:2356); it is only a condition of xhrpoly recognition at line
-3116. No drawn-NPC enclosure check runs.
-
-Deck klayout_drc: partial. Its limits: The active licon.6 outputs check
-poly licons only inside areaid.ce (81/2), at 0.045 um enclosure. Poly
-licons outside that core area are not checked by these outputs.
-
-- Output: licon.6. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:784.
-
-- Output: licon.6. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:788.
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): NPC enclosure of poly licons outside
-areaid.ce (81/2) is not checked. The core-only licon.6 outputs do not
-establish enclosure in the periphery.
-
-Layers involved: areaid.ce (81/2), licon1 (66/44), npc (95/20), poly
-(66/20).
-
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### capm.3
-
-Entry: p036-capm_dotdash.csv:5.
-
-> Minimum enclosure of capm (top_plate) by met2
-
-Source: p036-capm_dotdash.csv, CSV record 5.
-
-Published figure: N/A N/A.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: partial. Its limits: Magic reads capm only where it
-overlaps met3 (sky130A.tech:3540): capm crossing a met3 edge is flagged,
-capm with no met3 under it vanishes
-
-- Output: Metal3 must surround MiM cap by %d (capm.3). Source:
-sky130A/libs.tech/magic/sky130A.tech:4899.
-
-Reading detail: sky130A.tech:4899: Metal3 must surround MiM cap by %d
-(capm.3)
-
-Deck klayout_drc: partial. Its limits: enclosing doesn't report capm
-extending outside met3 (KLayout's documented behaviour) and there is no
-capm.not(m3)
-
-- Output: capm.3. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:825.
-
-Reading detail: sky130A_mr.drc:826: capm.3
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Capm with no met3 under it is
-unchecked
-
-Layers involved: capm (89/44), met3 (70/20).
-
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
-
-Scope: MiM on met3 in this variant; the quoted manual describes the met2
-flow.
-
-Interpretation: The manual gives N/A for the met2 MiM flow. This reading
-translates met2 to met3, via2 to via3 and via to via2 for this variant, as
-the decks do. The unterminated quote on the line before
-(sky130A.tech:4897, capm.7) doesn't swallow this rule: Magic's tokenizer
-reads one physical line at a time
-
-Upstream findings: sky-klayout-mim-enclosures.
 
 #### m1.3b
 
@@ -27964,42 +28883,6 @@ Layers involved: met1 (68/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### m2.3c
-
-Entry: p040-m2_dotdash.csv:7.
-
-> Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B
-> =< 0.032, outside areaid:sc must be greater than
-
-Source: p040-m2_dotdash.csv, CSV record 7.
-
-Published figure: 0.145 µm.
-
-Published flags: RR.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: not coded
-
-Deck klayout_drc: none. Its limits: not coded; FLOATING_MET's m2.x (1159)
-is a different check and is off
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded not coded; FLOATING_MET's
-m2.x (1159) is a different check and is off Published flags: RR.
-
-Layers involved: areaid.sc (81/4), met2 (69/20), via (68/44), via2
-(69/44).
-
-Areas involved: areaid.sc.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 #### m2.pd.1
 
 Entry: p040-m2_dotdash.csv:12.
@@ -33072,46 +33955,6 @@ Areas involved: areaid.analog.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### x.5
-
-Entry: p018-x_dotdash.csv:13.
-
-> All "pin"polygons must be within the "drawing" polygons of the layer
-
-Source: p018-x_dotdash.csv, CSV record 13.
-
-Published flags: AL.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: pin shapes are read as part of their
-layer, so a pin outside its drawing becomes drawn metal instead of an
-error; it can even hide a drawing shape's width or spacing error
-
-Reading detail: sky130A.tech:3503: layer locali LI,LITXT,LIPIN
-
-Reading detail: sky130A.tech:3526: layer m1 MET1,MET1TXT,MET1PIN (likewise
-m2-m5, poly, diff)
-
-Deck klayout_drc: none. Its limits: pin purposes are never read (layers
-are fetched as xx/20)
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Pins outside their drawing shapes go
-unflagged
-
-Layers involved: diff (65/20), diff:pin (65/16), li1 (67/20), li1:pin
-(67/16), met1 (68/20), met1:pin (68/16), met2 (69/20), met2:pin (69/16),
-met3 (70/20), met3:pin (70/16), met4 (71/20), met4:pin (71/16), met5
-(72/20), met5:pin (72/16), poly (66/20), poly:pin (66/16).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 #### x.9
 
 Entry: p018-x_dotdash.csv:17.
@@ -33194,46 +34037,6 @@ clicm1:mask_drop (106/42), clvtnm:mask_add (25/43), clvtnm:mask_drop
 (33/42), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22).
 
 Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### x.10
-
-Entry: p018-x_dotdash.csv:19.
-
-> Res purpose layer for (diff, poly) cannot overlap licon1
-
-Source: p018-x_dotdash.csv, CSV record 19.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: the drop on read follows from the cifinput recipes, not run
-
-Deck magic_drc: none. Its limits: a licon on poly under 66/13 inside rpm
-matches no contact recipe and is dropped on read; the head is modelled as
-one contact type, xpc
-
-Reading detail: sky130A.tech:3219: templayer pcbase ... and-not RPM,URPM
-
-Reading detail: sky130A.tech:3856: templayer barelicont ... and-not POLY
-
-Deck klayout_drc: none. Its limits: no check that 66/13 (or 65/13) avoids
-licon
-
-Reading detail: sky130A_mr.drc:748: poly_rs used only to exempt precision
-resistors from licon checks
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): A licon overlapping 66/13 (or diff
-res id) is flagged by neither deck
-
-Layers involved: diff (65/20), diff:res (65/13), licon1 (66/44), poly
-(66/20), poly:res (66/13).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
@@ -34766,45 +35569,6 @@ Scope: Dummy poly identified by a dummy_poly label on text.dg (Table C3).
 
 Interpretation: errors.csv r538-r542 check only the minimum
 
-#### poly.12
-
-Entry: p028-poly_dotdash.csv:16.
-
-> (Poly NOT (nwell NOT hvi)) may not overlap tap; Rule exempted for cell
-> name "s8fgvr_n_fg2" and gated_npn and inside UHVI.
-
-Source: p028-poly_dotdash.csv, CSV record 16.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: incidental errors not traced
-
-Deck magic_drc: none. Its limits: No rule: cifinput reads poly on tap
-outside nwell as neither poly (polyarea is and-not TAP,
-sky130A.tech:3083), nor tap (psd/nsd are and-not POLY), nor varactor
-(needs NWELL, sky130A.tech:3931), so the overlap is an empty hole; only
-incidental poly.5/poly.2 errors around the hole may fire
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Poly on tap outside nwell isn't
-checked as such
-
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Device classes involved: s8fgvr_n_fg2.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 #### poly.15
 
 Entry: p028-poly_dotdash.csv:17.
@@ -35001,41 +35765,6 @@ Device classes involved: sky130_fd_pr__res_high_po_5p73.
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-#### rpm.1g
-
-Entry: p029-rpm_dotdash.csv:8.
-
-> Only 1 licon is allowed in xhrpoly_0p35 prec_resistor_terminal
-
-Source: p029-rpm_dotdash.csv, CSV record 8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked; licons aren't counted
-
-Deck klayout_drc: none. Its limits: licons inside prec_resistor
-((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
-and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): One licon per xhrpoly_0p35 terminal
-is unchecked
-
-Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
-(66/13), psdm (94/20), rpm (86/20).
-
-Device classes involved: sky130_fd_pr__res_high_po_0p35.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 #### rpm.1h
 
 Entry: p029-rpm_dotdash.csv:9.
@@ -35169,109 +35898,6 @@ Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
 (66/13), psdm (94/20), rpm (86/20).
 
 Device classes involved: sky130_fd_pr__res_high_po_5p73.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### rpm.3
-
-Entry: p029-rpm_dotdash.csv:14.
-
-> rpm must enclose prec_resistor by atleast
-
-Source: p029-rpm_dotdash.csv, CSV record 14.
-
-Published figure: 0.200 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: No enclosure check: rpm_generate
-(sky130A.tech:1745) adds the 0.2 margin itself and ORs the drawn RPM, so a
-drawn RPM closer than 0.2 to the resistor passes. Rules citing rpm.3
-(:4354, :4371, :4373) only use its figure to derive spacings from the
-resistor
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): RPM's 0.2 um enclosure of the
-resistor is unchecked
-
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv files the 0.2 enclosure as urpm.3 (r1047) and
-'must be enclosed' as rpm.3 (r1048). Poly res id outside RPM is read as
-mrp1, so LVS would notice a resistor left outside
-
-#### rpm.4
-
-Entry: p029-rpm_dotdash.csv:15.
-
-> prec_resistor must be enclosed by psdm by atleast
-
-Source: p029-rpm_dotdash.csv, CSV record 15.
-
-Published figure: 0.110 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: No PSDM check: xhrpoly is read only
-where PSDM covers the body (sky130A.tech:3116), so missing psdm drops the
-body (an LVS failure) and a short enclosure passes
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): psdm's 0.11 um enclosure of the
-resistor is unchecked
-
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### rpm.5
-
-Entry: p029-rpm_dotdash.csv:16.
-
-> prec_resistor must be enclosed by npc by atleast
-
-Source: p029-rpm_dotdash.csv, CSV record 16.
-
-Published figure: 0.095 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
-(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
-(sky130A.tech:3116): missing npc drops the body (an LVS failure); a short
-enclosure passes
-
-Deck klayout_drc: none. Its limits: Only npc.1/npc.2 width and spacing
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): npc's 0.095 um enclosure of the
-resistor is unchecked
-
-Layers involved: npc (95/20), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
@@ -35656,477 +36282,6 @@ Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20), tap
 Device classes involved: sky130_fd_pr__photodiode.
 
 Scope: The quoted words define scope, alternatives and exemptions.
-
-#### n/psd.5a
-
-Entry: p032-n_psd_dotdash.csv:5.
-
-> Enclosure of diff by nsdm(psdm), except for butting edge
-
-Source: p032-n_psd_dotdash.csv, CSV record 5.
-
-Published figure: 0.125 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: the drawn implant extent is not read;
-the rules citing psd.5a/nsd.5a check diff and tap corners at butted
-junctions (difftap.6/7), not the implant
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
-Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
-0.125 um
-
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.5b
-
-Entry: p032-n_psd_dotdash.csv:6.
-
-> Enclosure of tap by nsdm(psdm), except for butting edge
-
-Source: p032-n_psd_dotdash.csv, CSV record 6.
-
-Published figure: 0.125 µm.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: the drawn implant extent is not read
-
-Reading detail: sky130A.tech:4280-4287: N-Diffusion to P-tap / P-Diffusion
-to N-tap spacing < %d across butted junction (psd.5a, psd.5b, nsd.5a,
-nsd.5b)
-
-Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
-0.125 um
-
-Layers involved: nsdm (93/44), psdm (94/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.6
-
-Entry: p032-n_psd_dotdash.csv:7.
-
-> Enclosure of diff/tap butting edge by nsdm (psdm)
-
-Source: p032-n_psd_dotdash.csv, CSV record 7.
-
-Published figure: 0.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: errors.csv gives no check for it; read as "each implant covers
-its diff or tap up to the butting edge"
-
-Deck magic_drc: none. Its limits: the drawn implant extent is not read
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Each drawn implant reaching the
-diff/tap butting edge
-
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.10a
-
-Entry: p032-n_psd_dotdash.csv:11.
-
-> Min area of Nsdm
-
-Source: p032-n_psd_dotdash.csv, CSV record 11.
-
-Published figure: 0.265 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: sky130A.tech:4311 checks N-tap area,
-0.07011 um^2, as a proxy for the NSDM that Magic generates: (sqrt(0.265) -
-2*0.125)^2. It does not measure drawn nsdm (93/44) area.
-
-Reading detail: sky130A.tech:4311: N-tap minimum area < 0.07011um^2
-(nsd.10b)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm area (0.265 um^2)
-
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.10b
-
-Entry: p032-n_psd_dotdash.csv:12.
-
-> Min area of Psdm
-
-Source: p032-n_psd_dotdash.csv, CSV record 12.
-
-Published figure: 0.255 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: tap-area proxy as for n/psd.10a, derived
-from nsdm's 0.265 rather than psdm's 0.255; drawn psdm area not checked
-
-Reading detail: sky130A.tech:4312: P-tap minimum area < 0.07011um^2
-(psd.10b)
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Drawn psdm area (0.255 um^2)
-
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### n/psd.11
-
-Entry: p032-n_psd_dotdash.csv:13.
-
-> Min area of n/psdmHoles
-
-Source: p032-n_psd_dotdash.csv, CSV record 13.
-
-Published figure: 0.265 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: nsdm and psdm are not kept as layers:
-the reader folds them into device types and Magic regenerates implants on
-output
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
-um^2)
-
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### npc.4
-
-Entry: p032-npc_dotdash.csv:5.
-
-> Spacing (no overlap) of NPC to Gate
-
-Source: p032-npc_dotdash.csv, CSV record 5.
-
-Published figure: 0.090 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: sky130A.tech:4469 holds a poly contact
-0.19 um from diffusion. That leaves the NPC Magic generates around the
-contact 0.09 um from a gate; it does not check drawn npc (95/20).
-
-Reading detail: sky130A.tech:4469: poly contact spacing to diffusion < %d
-(licon.14)
-
-Deck klayout_drc: none. Its limits: no check
-
-Reading detail: sky130A_mr.drc:762: licon.13 is licon-on-diff to npc, not
-npc to gate
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Drawn npc spacing of 0.09 um to
-gates, and npc over a gate
-
-Layers involved: diff (65/20), npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### licon.1b
-
-Entry: p034-licon_dotdash.csv:3.
-
-> Min and max width of licon inside prec_resistor
-
-Source: p034-licon_dotdash.csv, CSV record 3.
-
-Published figure: 0.190 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. It checks the head instead: width >= 0.35
-'licon.1b + 2 * li.5' (sky130A.tech:4450)
-
-Deck klayout_drc: none. Its limits: licons inside prec_resistor
-((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
-and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Slot width (exactly 0.19 um) is
-unchecked
-
-Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv files the checks as 'licon.1b/c' (r738-r742)
-
-#### licon.1c
-
-Entry: p034-licon_dotdash.csv:4.
-
-> Min and max length of licon inside prec_resistor
-
-Source: p034-licon_dotdash.csv, CSV record 4.
-
-Published figure: 2.000 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. It checks the head instead: length >= 2.16
-'licon.1c + li.5' (sky130A.tech:4350) and area >= 0.7 um^2 'licon.1c'
-(:4451)
-
-Deck klayout_drc: none. Its limits: licons inside prec_resistor
-((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
-and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Slot length (exactly 2.0 um) is
-unchecked
-
-Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv files the checks as 'licon.1b/c' (r738-r742)
-
-#### licon.2b
-
-Entry: p034-licon_dotdash.csv:6.
-
-> Min spacing between two slotted_licon (when the both the edges are
-> 0.19um in length)
-
-Source: p034-licon_dotdash.csv, CSV record 6.
-
-Published figure: 0.350 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. Heads (xpc) are kept 0.21 apart
-(sky130A.tech:4352), which holds 0.35 between slots only if each slot sits
-0.07 inside its head
-
-Deck klayout_drc: none. Its limits: licons inside prec_resistor
-((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
-and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Slot-to-slot spacing (0.35 um) is
-unchecked
-
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv r743
-
-#### licon.2d
-
-Entry: p034-licon_dotdash.csv:8.
-
-> Min spacing between a slotted_licon and 0.17um square licon
-
-Source: p034-licon_dotdash.csv, CSV record 8.
-
-Published figure: 0.510 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: Magic's cifinput doesn't read licons
-inside RPM (pcbase is and-not RPM, sky130A.tech:3219); it reads the whole
-resistor head as an xpc contact (xpolyterm, sky130A.tech:3074), so the
-slot itself is never checked. Heads keep 0.48 from other poly and
-diffusion, contacts included (sky130A.tech:4842-4854, poly.9), which holds
-0.51 only if the slot sits >= 0.03 inside its head
-
-Deck klayout_drc: none. Its limits: licons inside prec_resistor
-((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
-and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): Slot to square-licon spacing (0.51
-um) is unchecked
-
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: errors.csv r745
-
-#### licon.15
-
-Entry: p034-licon_dotdash.csv:28.
-
-> poly_licon must be enclosed by npc by…
-
-Source: p034-licon_dotdash.csv, CSV record 28.
-
-Published figure: 0.100 µm.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck magic_drc: none. Its limits: NPC isn't read as a layer: 'ignore NPC'
-(sky130A.tech:2356) and NPC used only as a condition of xhrpoly
-(sky130A.tech:3116)
-
-Deck klayout_drc: none. Its limits: Its 'licon.6' (sky130A_mr.drc:785,
-:789) checks npc around poly licons only inside areaid:ce, at 0.045
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): npc's 0.1 um enclosure of poly licons
-is unchecked
-
-Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-#### licon.16
-
-Entry: p034-licon_dotdash.csv:29.
-
-> | Every source_diff and every tap must enclose at least one licon1,
-> including the diff/tap straddling areaid:ce. | Rule exempted inside
-> UHVI.
-
-Source: p034-licon_dotdash.csv, CSV record 29.
-
-Published flags: P.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: from Magic 8.3.685's source, not run
-
-Deck magic_drc: none. Its limits: The check can't fire: tap_with_licon
-(sky130A.tech:1718) bloats from allpactivetap/allnactivetap, aliases that
-include the tap types themselves (*psd = psd + psc), and bloat-all paints
-its seed tiles (CIFgen.c cifBloatAllFunc), so every tap counts as
-contacted and tap_missing_licon is always empty. Source diffusion isn't
-checked at all
-
-Reading detail: sky130A.tech:4317: All taps must be contacted (licon.16)
-
-Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none.
-
-Case remaining_geometry (not_coded): That every tap and every source
-diffusion holds a licon
-
-Layers involved: areaid.ce (81/2), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44), uhvi (74/22).
-
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
-Interpretation: Deck bug in sky130A.tech: the seed should be the tap
-contacts (psc, nsc), as nwell_with_tap's is
-
-Upstream findings: sky-magic-licon16.
 
 #### licon.19
 

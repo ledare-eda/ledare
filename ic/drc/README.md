@@ -47,9 +47,15 @@ The deck-file hashes in `upstream_bugs.txtpb` identify files as pinned,
 with the repository's patch applied where there is one. Manual defects
 cite the manual's repository, commit and file instead of a deck file.
 
-The own SKY130 deck adds 13 gap checks: licon.9, licon.2c, npc.5,
+The own SKY130 deck adds 46 gap checks: licon.9, licon.2c, npc.5,
 poly.9, capm.10, capm.6, m1.3a, m2.3a, m3.3c, m4.5a, n/psd.7,
-n/psd.8 and rpm.6. [Its rule notes](sky130A/own_rules.md) describe their
+n/psd.8, rpm.6, x.5, x.10, capm.3, n/psd.10a, n/psd.10b,
+n/psd.11, licon.1b, licon.1c, licon.4, licon.15, licon.18,
+npc.4, poly.12, difftap.8, licon.16, licon.2b, licon.2d,
+x.1b, x.3, x.3a, rpm.1b, rpm.1g, rpm.3, rpm.4, rpm.5,
+n/psd.5a, n/psd.5b, n/psd.9, difftap.4, difftap.5, difftap.6
+and m2.3c, plus a partial poly.X.1 model-bin check.
+[Its rule notes](sky130A/own_rules.md) describe their
 scope, figures, per-rule fixtures and physical-library findings. Own
 outputs name the PDK rule and say they are the package's coding.
 The ledger records source readings. Both PDKs' pinned design-manual
@@ -85,8 +91,8 @@ containing the PDK subdirectories; the default is this package in the
 Bazel workspace. Each PDK's `rules_test` checks the generated document
 against the checked-in file.
 
-The SKY130 inventory has 1,349 read entries: 186 full, 233 partial,
-853 none and 77 not applicable. These include all 601 periphery-table
+The SKY130 inventory has 1,349 read entries: 200 full, 229 partial,
+843 none and 77 not applicable. These include all 601 periphery-table
 records, 266 additional exact names from `errors.csv`, and 482 criteria,
 device-range and prose requirements. GF has 1,175 entries from 85 manual
 CSV tables and rule-bearing prose: 320 full, 245 partial, 556 none and
@@ -101,7 +107,7 @@ scope or required annotations. Geometry checks read selected GDS
 purposes; their cases name omitted layers and datatypes.
 
 All 1,349 SKY130 and 1,175 GF readings are marked followed up. This
-distinction is independent of coverage. The thirteen own-deck SKY130
+distinction is independent of coverage. The own-deck SKY130
 rules have breaking, meeting and context fixtures. Other verdicts
 remain source interpretations, including full ones.
 An output name resolving in a running deck proves no more than that the

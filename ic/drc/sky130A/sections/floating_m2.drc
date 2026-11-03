@@ -1,0 +1,53 @@
+# m2.3c: recommended spacing between floating met2 nets satisfying
+# both Table C3 area-ratio predicates, outside areaid.sc. The package
+# checks this recommendation as a rule.
+#
+# Table C3 does not define met2NotConnVia. We read it as each drawn
+# met2 polygon with no touching lower via (68/44), regardless of via2
+# above. For floating nets, met2GroundOrFloat is true by its "not
+# connected to difftapn" arm, so its Via subset is met2 polygons
+# touching more than two distinct via2 shapes. Areas and perimeters
+# are summed on each extracted net, not on a local polygon pair.
+lower_via = input(68, 44)
+via2 = input(69, 44)
+via3 = input(70, 44)
+via4 = input(71, 44)
+mcon = input(67, 44)
+m3 = input(70, 20)
+m5 = input(72, 20)
+met2_not_conn_via = m2.not_interacting(lower_via)
+met2_ground_or_float_via = m2.interacting(via2, 3)
+
+connect(active, licon)
+connect(licon, li)
+connect(li, mcon)
+connect(mcon, m1)
+connect(m1, lower_via)
+connect(lower_via, m2)
+connect(m2, via2)
+connect(via2, m3)
+connect(m3, via3)
+connect(via3, m4)
+connect(m4, via4)
+connect(via4, m5)
+connect(m2, met2_not_conn_via)
+connect(m2, met2_ground_or_float_via)
+
+# Cross multiplication keeps zero-denominator nets out without relying
+# on expression short-circuit evaluation. nid prevents a net's own
+# polygons from being compared to each other.
+floating_ratio_m2 = evaluate_nets(
+  m2,
+  { "A" => met2_not_conn_via,
+    "B" => met2_ground_or_float_via,
+    "V2" => via2,
+    "ACTIVE" => active },
+  "skip(area(A) == 0 || area(B) == 0 || area(V2) == 0 || " \
+  "area(ACTIVE) > 0 || " \
+  "area(V2) < 0.05 * (2 * area(A) + 0.35 * perimeter(A)) || " \
+  "area(V2) > 0.032 * (2 * area(B) + 0.35 * perimeter(B))); " \
+  "put('nid', net.cluster_id)")
+gap_pairs = floating_ratio_m2.space(0.146, euclidian, props_ne)
+(gap_pairs.with_distance(nil, 0.145) +
+ gap_pairs.with_distance(0.145)).polygons(0.001).not(input(81, 4)).output(
+  "m2.3c", "m2.3c, the package's coding: floating met2 nets with AR_met2_A >= 0.05 and AR_met2_B <= 0.032 are <= 0.145 um apart outside areaid.sc; met2NotConnVia means a met2 polygon without lower via (68/44)")

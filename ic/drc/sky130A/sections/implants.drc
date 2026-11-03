@@ -16,6 +16,77 @@ p_active_edges = (active & psdm).edges.and(active.edges)
 (tap & nsdm & psdm).not(nwell | diff).output(
   "n/psd.8", "n/psd.8, the package's coding: NSDM overlaps P+ tap also covered by PSDM outside N-well")
 
+# difftap.8: Magic catches P+ diffusion crossing the nwell boundary but
+# reinterprets a shape wholly outside nwell as a tap. Check that missing
+# case on the drawn diffusion and PSDM, excluding the stated UHVI area.
+# Diff with both implants already fails KLayout's nsdm_psdm_overlap;
+# leave that whole shape to the PDK deck.
+p_diff = diff.not_interacting(nsdm) & psdm
+p_diff.not_interacting(nwell).not(input(74, 22)).output(
+  "difftap.8", "difftap.8, the package's coding: P+ diffusion wholly outside nwell (outside UHVI)")
+
+# n/psd.5a/b: measure the drawn implant around each diff or tap edge.
+# Edges coincident with a diff/tap butt are exempt from the 0.125 um
+# exterior margin. Missing coverage at the butt is already an active
+# missing-implant error or a PDK-derived active error.
+# Only wholly implanted active reaches these checks; n/psd.9 owns the
+# absent or incomplete implant case. A wrong opposite implant is left
+# to the PDK's opposite-doping checks.
+n_diff = diff.not(nwell).not_interacting(psdm)
+p_diff_in_well = (diff & nwell).not_interacting(nsdm)
+p_diff_uhvi = diff.not(nwell).not_interacting(nsdm).interacting(input(74, 22))
+p_tap = tap.not(nwell)
+n_tap = tap & nwell
+(n_diff.inside(nsdm).edges.not(tap.edges).enclosed(nsdm.edges, 0.125, euclidian) +
+ p_diff_uhvi.inside(psdm).edges.not(tap.edges).enclosed(psdm.edges, 0.125, euclidian) +
+ p_diff_in_well.inside(psdm).edges.not(tap.edges).enclosed(psdm.edges, 0.125, euclidian)).output(
+  "n/psd.5a", "n/psd.5a, the package's coding: drawn implant enclosure of diffusion < 0.125 um away from a butt")
+(p_tap.inside(psdm).edges.not(diff.edges).enclosed(psdm.edges, 0.125, euclidian) +
+ n_tap.inside(nsdm).edges.not(diff.edges).enclosed(nsdm.edges, 0.125, euclidian)).output(
+  "n/psd.5b", "n/psd.5b, the package's coding: drawn implant enclosure of tap < 0.125 um away from a butt")
+
+# n/psd.9: the PDK already catches unimplanted diffusion outside nwell
+# through its derived P+ diffusion/N-well rule. Check the missing
+# inside-nwell diffusion and N+ tap on the original masks. Magic reads
+# unimplanted P+ tap outside nwell as P+ diffusion and reports difftap.8.
+implant_exempt = input(81, 18)
+(p_diff_in_well.not_inside(psdm) |
+ n_tap.not_inside(nsdm)).not(implant_exempt).output(
+  "n/psd.9", "n/psd.9, the package's coding: diffusion or tap lacks its drawn implant outside areaid.zr")
+
+# difftap.4/5: Magic's extend and edge4way see opposite-doped butts
+# only. P+ diffusion/tap of the same doping can abut in UHVI, where
+# difftap.8 exempts the diffusion. Count adjacent diff regions to
+# distinguish one-sided and sandwiched taps before checking width.
+same_p_diff = diff.not(nwell).interacting(psdm).not_interacting(nsdm).interacting(input(74, 22))
+same_p_tap = tap.not(nwell).interacting(psdm).not_interacting(nsdm).interacting(input(74, 22))
+same_p_tap.interacting(same_p_diff, 1, 1).width(0.290, euclidian).output(
+  "difftap.4", "difftap.4, the package's coding: same-doped tap bound by one diffusion is shorter than 0.290 um")
+same_p_tap.interacting(same_p_diff, 2).width(0.400, euclidian).output(
+  "difftap.5", "difftap.5, the package's coding: same-doped tap between diffusions is shorter than 0.400 um")
+
+# difftap.6: the PDK's corner check sees opposite-doped butts. For a
+# same-doped P+ butt, take the part of the joined active boundary that
+# continues a shared diff/tap edge. Any nonzero continuation is an
+# extension past the butt. This also subsumes difftap.7's 0.130 um
+# distance on that same geometry, so no second marker is emitted.
+same_p_shared = same_p_diff.edges & same_p_tap.edges
+same_p_boundary = (same_p_diff | same_p_tap).edges
+(same_p_boundary.with_angle(90).interacting(same_p_shared.with_angle(90)) +
+ same_p_boundary.with_angle(0).interacting(same_p_shared.with_angle(0))).output(
+  "difftap.6", "difftap.6, the package's coding: same-doped diff/tap extends past its shared edge")
+
+# n/psd.10a/b and .11 measure the drawn implant, which Magic folds
+# into its derived active types. KLayout has no corresponding checks.
+nsdm.with_area(nil, 0.265).output(
+  "n/psd.10a", "n/psd.10a, the package's coding: drawn NSDM area < 0.265 um2")
+psdm.with_area(nil, 0.255).output(
+  "n/psd.10b", "n/psd.10b, the package's coding: drawn PSDM area < 0.255 um2")
+[nsdm, psdm].each do |implant|
+  implant.holes.with_area(nil, 0.265).output(
+    "n/psd.11", "n/psd.11, the package's coding: drawn implant hole area < 0.265 um2")
+end
+
 # rpm.6: "Min spacing, no overlap, of rpm and nsdm", 0.200 um
 # (p029-rpm_dotdash.csv). Magic checks RPM against N+ active at
 # 0.325 um, not against drawn NSDM. Leave those error places to Magic,
