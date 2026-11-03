@@ -8,7 +8,7 @@ from pathlib import Path
 
 import gdstk
 
-from ic.drc import decks_pb2, rules_pb2, runner
+from ic.drc import decks_pb2, report_pb2, rules_pb2, runner
 from ic.drc.gf180mcuD import fixtures as f
 from ic.drc.resources import Resources, configuration
 
@@ -24,17 +24,20 @@ class GuidelineTest(unittest.TestCase):
         self.config = decks_pb2.Decks(pdk=full.pdk, decks=[deck])
         self.resources = Resources.for_pdk(full.pdk)
 
-    def assert_finding(self, cell: gdstk.Cell, name: str, broken: bool) -> None:
+    def report(self, cell: gdstk.Cell) -> report_pb2.Report:
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
         f.write(gds, cell)
-        result = runner.check(
+        return runner.check(
             self.config,
             gds,
             "fixture",
             self.directory / str(self.serial),
             self.resources,
         )
+
+    def assert_finding(self, cell: gdstk.Cell, name: str, broken: bool) -> None:
+        result = self.report(cell)
         found = {rule.name for rule in result.decks[0].rules if rule.violations}
         self.assertEqual(found, {name} if broken else set(), name)
         rule = next(rule for rule in result.decks[0].rules if rule.name == name)
@@ -92,12 +95,13 @@ class GuidelineTest(unittest.TestCase):
                 self.assert_finding(cell, length_id, channel < length)
 
     def test_redundant_cuts(self) -> None:
-        for cut, lower, upper, size in (
-            ("contact", "comp", "m1", 0.22),
-            ("via1", "m1", "m2", 0.26),
-            ("via2", "m2", "m3", 0.26),
-            ("via3", "m3", "m4", 0.26),
-            ("via4", "m4", "m5", 0.26),
+        for cut, lower, upper, size, name in (
+            ("contact", "comp", "m1", 0.22, "DMF.3_Contact_COMP"),
+            ("contact", "poly", "m1", 0.22, "DMF.3_Contact_Poly2"),
+            ("via1", "m1", "m2", 0.26, "DMF.3_Via1"),
+            ("via2", "m2", "m3", 0.26, "DMF.3_Via2"),
+            ("via3", "m3", "m4", 0.26, "DMF.3_Via3"),
+            ("via4", "m4", "m5", 0.26, "DMF.3_Via4"),
         ):
             for count in (1, 2):
                 cell = gdstk.Cell("redundant_cuts")
@@ -106,27 +110,115 @@ class GuidelineTest(unittest.TestCase):
                 for index in range(count):
                     x = index * 0.6
                     f.box(cell, cut, (x, 0, x + size, size))
-                self.assert_finding(cell, "DMF.3", count == 1)
+                self.assert_finding(cell, name, count == 1)
             no_room = gdstk.Cell("no_room")
             for layer in (lower, upper):
                 f.box(no_room, layer, (-0.12, -0.12, size + 0.12, size + 0.12))
             f.box(no_room, cut, (0, 0, size, size))
-            self.assert_finding(no_room, "DMF.3", False)
+            self.assert_finding(no_room, name, False)
+
+        both = gdstk.Cell("two_contact_landings")
+        for x, landing in ((0, "comp"), (2, "poly")):
+            f.box(both, landing, (x - 0.2, -0.2, x + 1.2, 0.6))
+            f.box(both, "m1", (x - 0.2, -0.2, x + 1.2, 0.6))
+            f.box(both, "contact", (x, 0, x + 0.22, 0.22))
+        result = self.report(both)
+        found = {rule.name for rule in result.decks[0].rules if rule.violations}
+        self.assertEqual(found, {"DMF.3_Contact_COMP", "DMF.3_Contact_Poly2"})
+
+    def test_stacked_redundant_cuts(self) -> None:
+        cell = gdstk.Cell("stacked_redundant_cuts")
+        for layer in ("m1", "m2", "m3"):
+            f.box(cell, layer, (-0.3, -0.3, 1.3, 0.7))
+        f.box(cell, "via1", (0, 0, 0.26, 0.26))
+        f.box(cell, "via2", (0.07, 0, 0.33, 0.26))
+        result = self.report(cell)
+        found = {
+            rule.name: len(rule.violations)
+            for rule in result.decks[0].rules
+            if rule.violations
+        }
+        self.assertEqual(found, {"DMF.3_Via1": 1, "DMF.3_Via2": 1})
+
+    def test_each_dmf5_via_landing(self) -> None:
+        metals = ("m1", "m2", "m3", "m4", "m5")
+        for level in range(1, 5):
+            lower, upper = metals[level - 1 : level + 1]
+            for end_layer, other_layer, side in (
+                (lower, upper, 3),
+                (upper, lower, 4),
+            ):
+                cell = gdstk.Cell("via_end_landing")
+                f.box(cell, end_layer, (0, 0, 0.4, 0.75))
+                f.box(cell, end_layer, (0, 0.3, 0.4, 0.92))
+                f.box(cell, other_layer, (-0.4, 0.3, 0.8, 1.2))
+                f.box(cell, f"via{level}", (0.07, 0.60, 0.33, 0.86))
+                result = self.report(cell)
+                found = {
+                    rule.name: len(rule.violations)
+                    for rule in result.decks[0].rules
+                    if rule.violations
+                }
+                self.assertEqual(
+                    found,
+                    {
+                        f"DMF.5_Via{level}_Metal{level if side == 3 else level + 1}": 1,
+                        f"V{level}.{side}iii": 1,
+                    },
+                )
+
+    def test_stacked_via_end_landings(self) -> None:
+        cell = f.via_line(1)
+        f.box(cell, "m3", (0, 0, 0.4, 0.75))
+        f.box(cell, "m3", (0, 0.3, 0.4, 0.92))
+        f.box(cell, "via2", (0.07, 0.60, 0.33, 0.86))
+        result = self.report(cell)
+        found = {
+            rule.name: len(rule.violations)
+            for rule in result.decks[0].rules
+            if rule.violations
+        }
+        self.assertEqual(
+            found,
+            {
+                "DMF.5_Via1_Metal1": 1,
+                "DMF.5_Via2_Metal3": 1,
+                "V1.3iii": 1,
+                "V2.4iii": 1,
+            },
+        )
 
     def test_acute_and_curved_shapes(self) -> None:
         acute = gdstk.Cell("acute")
         acute.add(gdstk.Polygon([(0, 0), (2, 0), (0.3, 2)], layer=22))
-        self.assert_finding(acute, "SH.2", True)
+        self.assert_finding(acute, "SH.2_COMP", True)
         rectangle = gdstk.Cell("rectangle")
         f.box(rectangle, "comp", (0, 0, 2, 2))
-        self.assert_finding(rectangle, "SH.2", False)
+        self.assert_finding(rectangle, "SH.2_COMP", False)
         circle = gdstk.Cell("circle")
         circle.add(gdstk.ellipse((1, 1), 1, tolerance=0.05, layer=22))
-        self.assert_finding(circle, "SH.1", True)
+        self.assert_finding(circle, "SH.1_COMP", True)
         marked = gdstk.Cell("marked_circle")
         marked.add(gdstk.ellipse((1, 1), 1, tolerance=0.05, layer=34))
         f.box(marked, "ind_mk", (-0.1, -0.1, 2.1, 2.1))
-        self.assert_finding(marked, "SH.1", False)
+        self.assert_finding(marked, "SH.1_Metal1", False)
+        for layer in ("poly", "m1", "m2", "m3", "m4", "m5"):
+            number, datatype = f.LAYERS[layer]
+            curved = gdstk.Cell("curved_layer")
+            curved.add(
+                gdstk.ellipse(
+                    (1, 1), 1, tolerance=0.05, layer=number, datatype=datatype
+                )
+            )
+            name = "Poly2" if layer == "poly" else f"Metal{layer[1:]}"
+            self.assert_finding(curved, f"SH.1_{name}", True)
+            sharp = gdstk.Cell("sharp_layer")
+            sharp.add(
+                gdstk.Polygon(
+                    [(0, 0), (2, 0), (0.3, 2)], layer=number, datatype=datatype
+                )
+            )
+            self.assert_finding(sharp, f"SH.2_{name}", True)
 
     def test_metal_minimum_margin(self) -> None:
         for layer, width, gap in (
@@ -136,13 +228,14 @@ class GuidelineTest(unittest.TestCase):
             ("m4", 0.280, 0.280),
             ("m5", 0.440, 0.460),
         ):
+            name = f"DFM.2_Metal{layer[1:]}"
             for extra, found in ((0, True), (0.005, False)):
                 cell = gdstk.Cell("metal_minimum")
                 size = width + extra
                 space = gap + extra
                 f.box(cell, layer, (0, 0, size, 2))
                 f.box(cell, layer, (size + space, 0, 2 * size + space, 2))
-                self.assert_finding(cell, "DFM.2", found)
+                self.assert_finding(cell, name, found)
             blocked = gdstk.Cell("blocked_metal_pair")
             f.box(blocked, layer, (0, 0, width, 2))
             f.box(blocked, layer, (width + gap, 0, 2 * width + gap, 2))
@@ -151,10 +244,10 @@ class GuidelineTest(unittest.TestCase):
                 layer,
                 (2 * width + 2 * gap, 0, 3 * width + 2 * gap, 2),
             )
-            self.assert_finding(blocked, "DFM.2", False)
+            self.assert_finding(blocked, name, False)
             isolated = gdstk.Cell("isolated")
             f.box(isolated, layer, (0, 0, width, 0.6))
-            self.assert_finding(isolated, "DFM.2", False)
+            self.assert_finding(isolated, name, False)
             notch = gdstk.Cell("notch")
             number, datatype = f.LAYERS[layer]
             notch.add(
@@ -173,7 +266,7 @@ class GuidelineTest(unittest.TestCase):
                     datatype=datatype,
                 )
             )
-            self.assert_finding(notch, "DFM.2", False)
+            self.assert_finding(notch, name, False)
 
 
 if __name__ == "__main__":

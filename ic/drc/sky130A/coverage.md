@@ -48520,7 +48520,20 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: x.18. Source: sky130A/guideline_sections/redundant_cuts.drc:24.
+- Output: x.18_mcon. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via2. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via3. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via4. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
 identify current-path intent or resistor terminal routing excluded by this
@@ -48894,8 +48907,23 @@ predicates; none implements this requirement.
 
 Deck guidelines: partial.
 
-- Output: PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:5.
+- Output: PRECISION_ROUTING_diff. Source:
+sky130A/guideline_sections/precision_keepout.drc:7.
+
+- Output: PRECISION_ROUTING_tap. Source:
+sky130A/guideline_sections/precision_keepout.drc:7.
+
+- Output: PRECISION_ROUTING_m2. Source:
+sky130A/guideline_sections/precision_keepout.drc:7.
+
+- Output: PRECISION_ROUTING_m3. Source:
+sky130A/guideline_sections/precision_keepout.drc:7.
+
+- Output: PRECISION_ROUTING_m4. Source:
+sky130A/guideline_sections/precision_keepout.drc:7.
+
+- Output: PRECISION_ROUTING_m5. Source:
+sky130A/guideline_sections/precision_keepout.drc:7.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
 identify current-path intent or resistor terminal routing excluded by this
@@ -49238,7 +49266,20 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: x.18. Source: sky130A/guideline_sections/redundant_cuts.drc:24.
+- Output: x.18_mcon. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via2. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via3. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
+
+- Output: x.18_via4. Source:
+sky130A/guideline_sections/redundant_cuts.drc:27.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
 identify current-path intent or resistor terminal routing excluded by this

@@ -1,12 +1,21 @@
 # SKY130 block-layout guideline findings
 
-The separate guideline deck ran on 29 block GDS files. The mandatory own-deck markers were compared with origin/main on each file, excluding the moved m2.3c recommendation; all matched. The PDK decks and their configurations were unchanged. Guideline markers are advice; a blank cell means zero.
+The separate guideline deck ran on 28 supplied block GDS files. The mandatory own and PDK decks were also run. Guideline markers are advice; a blank cell means zero.
 
 | Guideline output | Markers across blocks |
 |---|---:|
-| PRECISION_ROUTING | 0 |
+| PRECISION_ROUTING_diff | 0 |
+| PRECISION_ROUTING_m2 | 0 |
+| PRECISION_ROUTING_m3 | 0 |
+| PRECISION_ROUTING_m4 | 0 |
+| PRECISION_ROUTING_m5 | 0 |
+| PRECISION_ROUTING_tap | 0 |
 | m2.3c | 0 |
-| x.18 | 0 |
+| x.18_mcon | 0 |
+| x.18_via | 0 |
+| x.18_via2 | 0 |
+| x.18_via3 | 0 |
+| x.18_via4 | 0 |
 | x.23f | 0 |
 
 | Layout | Guideline markers by output | PDK markers | Own rule markers |
@@ -23,7 +32,6 @@ The separate guideline deck ran on 29 block GDS files. The mandatory own-deck ma
 | current_mirror_width4p4 |  | 0 | 0 |
 | dac_comparator |  | 0 | 0 |
 | double_tail_authored |  | 0 | 0 |
-| double_tail |  | 0 | 0 |
 | double_tail |  | 0 | 0 |
 | inverter |  | 0 | 0 |
 | miller_ota |  | 0 | 0 |

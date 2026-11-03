@@ -610,16 +610,16 @@ class OwnTest(unittest.TestCase):
                     "m2.3c",
                     90,
                     True,
-                    extra_guidelines=("x.18",),
+                    extra_guidelines=("x.18_via",),
                 )
-            self.check(f.floating_m2_gap(0.150), extra_guidelines=("x.18",))
+            self.check(f.floating_m2_gap(0.150), extra_guidelines=("x.18_via",))
         self.check(
-            f.floating_m2_gap(0.140, active_path="tap"), extra_guidelines=("x.18",)
+            f.floating_m2_gap(0.140, active_path="tap"), extra_guidelines=("x.18_via",)
         )
         self.check(
-            f.floating_m2_gap(0.140, active_path="diff"), extra_guidelines=("x.18",)
+            f.floating_m2_gap(0.140, active_path="diff"), extra_guidelines=("x.18_via",)
         )
-        self.check(f.floating_m2_gap(0.140, core=True), extra_guidelines=("x.18",))
+        self.check(f.floating_m2_gap(0.140, core=True), extra_guidelines=("x.18_via",))
         self.check(f.floating_m2_gap(0.140, no_lower_via=True))
         self.check(f.floating_m2_gap(0.140, small_b=True))
 

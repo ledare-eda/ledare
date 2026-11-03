@@ -57,15 +57,15 @@ class OwnTest(unittest.TestCase):
             "SH.7",
             "SH.8",
             "SH.9",
-            "DMF.5",
         }
         expected_guidelines = set(extra_guidelines)
-        if rule in guideline_names:
+        is_guideline = rule in guideline_names or rule.startswith("DMF.5_")
+        if is_guideline:
             expected_guidelines.add(rule)
         self.assertEqual(guidelines, expected_guidelines, str(failures))
         self.assertEqual(
             own,
-            {rule} if rule and rule not in guideline_names else set(),
+            {rule} if rule and not is_guideline else set(),
             str(failures),
         )
         if pdk_error:
@@ -181,26 +181,26 @@ class OwnTest(unittest.TestCase):
         Poly2 and each via level test a missing pad, a narrow pad, an
         offset pad, a meeting pad, and a rotation.
         """
-        self.check(f.poly_contact_line(), "DMF.5", 90, True)
+        self.check(f.poly_contact_line(), "DMF.5_Contact_Poly2", 90, True)
         self.check(f.poly_contact_line(True))
-        self.check(f.poly_contact_line(pad_excess=0.065), "DMF.5")
+        self.check(f.poly_contact_line(pad_excess=0.065), "DMF.5_Contact_Poly2")
         self.check(f.poly_contact_line(pad_excess=0.070))
         for level in range(1, 5):
             self.check(
                 f.via_line(level),
-                "DMF.5",
+                f"DMF.5_Via{level}_Metal{level}",
                 90,
                 True,
                 extra_guidelines=(f"V{level}.3iii",),
             )
             self.check(
                 f.via_line(level, 0.515),
-                "DMF.5",
+                f"DMF.5_Via{level}_Metal{level}",
                 extra_guidelines=(f"V{level}.3iii",),
             )
             self.check(
                 f.via_line(level, 0.520, 0.060),
-                "DMF.5",
+                f"DMF.5_Via{level}_Metal{level}",
                 extra_guidelines=(f"V{level}.3iii",),
             )
             self.check(f.via_line(level, 0.520), extra_guidelines=(f"V{level}.3iii",))

@@ -46,11 +46,11 @@ decks {
   }
   files {
     path: "sky130A/guideline_sections/precision_keepout.drc"
-    sha256: "aba3863405458695b4d5e89a85394529d514707f03d150884cdada80322bcd7d"
+    sha256: "f97715f1cc173886cf3c566906c83d46bed6d13d401311b6dc15b5cd410e760e"
   }
   files {
     path: "sky130A/guideline_sections/redundant_cuts.drc"
-    sha256: "717c1eefeb81f324965a1fd0134779719d7f0d932799e64789ba2541f005f8ad"
+    sha256: "04b6dacdaab7f189905fa745878af25e58074b755c8b4f7d7c7ba332905369c3"
   }
   files {
     path: "sky130A/guideline_sections/substrate_cut.drc"
@@ -212,11 +212,11 @@ decks {
   }
   files {
     path: "sky130A/guideline_sections/precision_keepout.drc"
-    sha256: "aba3863405458695b4d5e89a85394529d514707f03d150884cdada80322bcd7d"
+    sha256: "f97715f1cc173886cf3c566906c83d46bed6d13d401311b6dc15b5cd410e760e"
   }
   files {
     path: "sky130A/guideline_sections/redundant_cuts.drc"
-    sha256: "717c1eefeb81f324965a1fd0134779719d7f0d932799e64789ba2541f005f8ad"
+    sha256: "04b6dacdaab7f189905fa745878af25e58074b755c8b4f7d7c7ba332905369c3"
   }
   files {
     path: "sky130A/guideline_sections/substrate_cut.drc"
@@ -3257,10 +3257,34 @@ rules {
     deck: "guidelines"
     coverage: partial
     outputs {
-      name: "x.18"
+      name: "x.18_mcon"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
-      line: 24
-      end_line: 25
+      line: 27
+      end_line: 28
+    }
+    outputs {
+      name: "x.18_via"
+      file: "sky130A/guideline_sections/redundant_cuts.drc"
+      line: 27
+      end_line: 28
+    }
+    outputs {
+      name: "x.18_via2"
+      file: "sky130A/guideline_sections/redundant_cuts.drc"
+      line: 27
+      end_line: 28
+    }
+    outputs {
+      name: "x.18_via3"
+      file: "sky130A/guideline_sections/redundant_cuts.drc"
+      line: 27
+      end_line: 28
+    }
+    outputs {
+      name: "x.18_via4"
+      file: "sky130A/guideline_sections/redundant_cuts.drc"
+      line: 27
+      end_line: 28
     }
   }
   cases {
@@ -48579,10 +48603,40 @@ rules {
     deck: "guidelines"
     coverage: partial
     outputs {
-      name: "PRECISION_ROUTING"
+      name: "PRECISION_ROUTING_diff"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 5
-      end_line: 6
+      line: 7
+      end_line: 8
+    }
+    outputs {
+      name: "PRECISION_ROUTING_tap"
+      file: "sky130A/guideline_sections/precision_keepout.drc"
+      line: 7
+      end_line: 8
+    }
+    outputs {
+      name: "PRECISION_ROUTING_m2"
+      file: "sky130A/guideline_sections/precision_keepout.drc"
+      line: 7
+      end_line: 8
+    }
+    outputs {
+      name: "PRECISION_ROUTING_m3"
+      file: "sky130A/guideline_sections/precision_keepout.drc"
+      line: 7
+      end_line: 8
+    }
+    outputs {
+      name: "PRECISION_ROUTING_m4"
+      file: "sky130A/guideline_sections/precision_keepout.drc"
+      line: 7
+      end_line: 8
+    }
+    outputs {
+      name: "PRECISION_ROUTING_m5"
+      file: "sky130A/guideline_sections/precision_keepout.drc"
+      line: 7
+      end_line: 8
     }
   }
   cases {

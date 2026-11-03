@@ -13,12 +13,13 @@ def room_for_second_cut(body, cut_body, spacing)
   end
 end
 
-single_cuts = polygon_layer
-[[contact, comp, metal1, 250], [contact, poly, metal1, 250],
- [via1, metal1, metal2, 300], [via2, metal2, metal3, 300],
- [via3, metal3, metal4, 300], [via4, metal4, metal5, 300]].each do |cut, lower, upper, spacing|
-  landing = lower & upper
-  landing.data.each do |body|
+[["Contact_COMP", contact, comp, metal1, 250],
+ ["Contact_Poly2", contact, poly, metal1, 250],
+ ["Via1", via1, metal1, metal2, 300], ["Via2", via2, metal2, metal3, 300],
+ ["Via3", via3, metal3, metal4, 300], ["Via4", via4, metal4, metal5, 300]].each do |name, cut, lower, upper, spacing|
+  single_cuts = polygon_layer
+  connected_overlap = lower & upper
+  connected_overlap.data.each do |body|
     one_landing = polygon_layer
     one_landing.data.insert(body)
     attached = cut.inside(one_landing)
@@ -27,5 +28,7 @@ single_cuts = polygon_layer
       single_cuts.data.insert(pieces.first)
     end
   end
+  landing_names = name.start_with?("Contact") ? "#{name.split('_').last}/Metal1" :
+                  "Metal#{name.delete_prefix('Via')}/Metal#{name.delete_prefix('Via').to_i + 1}"
+  single_cuts.output("DMF.3_#{name}", "DMF.3, guideline: package reading of a single #{name.split('_').first} with room for a second in its connected #{landing_names} overlap")
 end
-single_cuts.output("DMF.3", "DMF.3, guideline: package reading of a single Contact/Via with room for a second in its connected conductor overlap")

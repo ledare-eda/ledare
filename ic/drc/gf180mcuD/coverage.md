@@ -37327,7 +37327,26 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: SH.1. Source: gf180mcuD/guideline_sections/acute_arcs.drc:19.
+- Output: SH.1_COMP. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
+
+- Output: SH.1_Poly2. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
+
+- Output: SH.1_Metal1. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
+
+- Output: SH.1_Metal2. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
+
+- Output: SH.1_Metal3. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
+
+- Output: SH.1_Metal4. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
+
+- Output: SH.1_Metal5. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:20.
 
 Case remaining_scope (needs_annotations): The GDS does not identify
 lettering, the full class of arc shapes, or whether a minimum metal
@@ -37371,7 +37390,26 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: SH.2. Source: gf180mcuD/guideline_sections/acute_arcs.drc:45.
+- Output: SH.2_COMP. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
+
+- Output: SH.2_Poly2. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
+
+- Output: SH.2_Metal1. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
+
+- Output: SH.2_Metal2. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
+
+- Output: SH.2_Metal3. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
+
+- Output: SH.2_Metal4. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
+
+- Output: SH.2_Metal5. Source:
+gf180mcuD/guideline_sections/acute_arcs.drc:46.
 
 Case remaining_scope (needs_annotations): The GDS does not identify
 lettering, the full class of arc shapes, or whether a minimum metal
@@ -37727,7 +37765,20 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DFM.2. Source: gf180mcuD/guideline_sections/metal_margin.drc:63.
+- Output: DFM.2_Metal1. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal2. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal3. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal4. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal5. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
 
 Reading detail: The package requires two distinct straight lines and one
 grid step of same-layer clearance on both outside edges; whether the
@@ -37771,8 +37822,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -37812,8 +37878,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -37887,7 +37968,32 @@ Deck own: none.
 Deck guidelines: partial. Its limits: The actual line width relative to
 its landing pad remains a visual guideline.
 
-- Output: DMF.5. Source: gf180mcuD/guideline_sections/dmf5.drc:68.
+- Output: DMF.5_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via1_Metal1. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via1_Metal2. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via2_Metal2. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via2_Metal3. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via3_Metal3. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via3_Metal4. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via4_Metal4. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
+
+- Output: DMF.5_Via4_Metal5. Source:
+gf180mcuD/guideline_sections/dmf5.drc:67.
 
 Case remaining_geometry (not_coded): The actual line width relative to its
 landing pad remains a visual guideline.
@@ -38180,7 +38286,20 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DFM.2. Source: gf180mcuD/guideline_sections/metal_margin.drc:63.
+- Output: DFM.2_Metal1. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal2. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal3. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal4. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+- Output: DFM.2_Metal5. Source:
+gf180mcuD/guideline_sections/metal_margin.drc:63.
 
 Reading detail: The package requires two distinct straight lines and one
 grid step of same-layer clearance on both outside edges; whether the
@@ -38401,8 +38520,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -38684,8 +38818,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -38722,8 +38871,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -42713,8 +42877,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -42789,8 +42968,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -42827,8 +43021,23 @@ Deck own: none.
 
 Deck guidelines: partial.
 
-- Output: DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+- Output: DMF.3_Contact_COMP. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Contact_Poly2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via1. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via2. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+
+- Output: DMF.3_Via4. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:33.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at

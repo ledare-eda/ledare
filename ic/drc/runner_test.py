@@ -260,7 +260,7 @@ class RunnerTest(unittest.TestCase):
         if PDK == "gf180mcuD":
             for x in (0.0, 0.460):
                 cell.add(gdstk.rectangle((x, 0), (x + 0.230, 2), layer=34, datatype=0))
-            expected = "DFM.2"
+            expected = "DFM.2_Metal1"
         else:
             for layer, datatype in ((67, 20), (68, 20)):
                 cell.add(
@@ -269,7 +269,7 @@ class RunnerTest(unittest.TestCase):
                     )
                 )
             cell.add(gdstk.rectangle((0, 0), (0.17, 0.17), layer=67, datatype=44))
-            expected = "x.18"
+            expected = "x.18_mcon"
         gds = self.directory / "guide.gds"
         library.write_gds(str(gds))
         deck = next(d for d in configuration(PDK).decks if d.id == "guidelines")

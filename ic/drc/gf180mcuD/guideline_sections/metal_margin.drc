@@ -22,9 +22,10 @@ def room_outside_pair(first, second, all_bodies, vertical, minimum)
   end
 end
 
-minimum_metal_pairs = polygon_layer
-[[metal1, 230, 230], [metal2, 280, 280], [metal3, 280, 280],
- [metal4, 280, 280], [metal5, 440, 460]].each do |metal, min_width, min_gap|
+[["Metal1", metal1, 230, 230], ["Metal2", metal2, 280, 280],
+ ["Metal3", metal3, 280, 280], ["Metal4", metal4, 280, 280],
+ ["Metal5", metal5, 440, 460]].each do |name, metal, min_width, min_gap|
+  minimum_metal_pairs = polygon_layer
   all_bodies = metal.data.each.to_a
   bodies = all_bodies.select { |body| body.area == body.bbox.area }
   [true, false].each do |vertical|
@@ -59,5 +60,5 @@ minimum_metal_pairs = polygon_layer
       end
     end
   end
+  minimum_metal_pairs.output("DFM.2_#{name}", "DFM.2, guideline: package reading of two distinct parallel #{name} lines with minimum width and gap along a 1 um run and one-grid-step room on both outside edges")
 end
-minimum_metal_pairs.output("DFM.2", "DFM.2, guideline: package reading of two distinct parallel metal lines with minimum width and gap along a 1 um run and one-grid-step room on both outside edges")

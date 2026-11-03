@@ -32,7 +32,14 @@ def main() -> None:
     parser.add_argument("baseline_package_root", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    files = sorted(args.gds_root.rglob("*_sky130A.gds"))
+    # Bazel runfiles can mirror a built GDS below the same search root.
+    files: list[Path] = []
+    for directory, subdirs, names in os.walk(args.gds_root):
+        subdirs[:] = [name for name in subdirs if not name.endswith(".runfiles")]
+        files.extend(
+            Path(directory) / name for name in names if name.endswith("_sky130A.gds")
+        )
+    files.sort()
     if not files:
         raise ValueError(f"no SKY130 block GDS below {args.gds_root}")
     config = configuration("sky130A")
@@ -83,10 +90,8 @@ def main() -> None:
     )
     lines = [
         "# SKY130 block-layout guideline findings\n\n",
-        f"The separate guideline deck ran on {len(rows)} block GDS files. ",
-        "The mandatory own-deck markers were compared with origin/main ",
-        "on each file, excluding the moved m2.3c recommendation; all matched. ",
-        "The PDK decks and their configurations were unchanged. ",
+        f"The separate guideline deck ran on {len(rows)} supplied block GDS files. ",
+        "The mandatory own and PDK decks were also run. ",
         "Guideline markers are advice; a blank cell means zero.\n\n",
         "| Guideline output | Markers across blocks |\n|---|---:|\n",
     ]
