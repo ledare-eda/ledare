@@ -1,0 +1,90 @@
+# DF.6: the PDK's edge enclosure misses an ordinary gate cut by a COMP
+# end. Measure overhang along the gate's short bounding-box direction.
+ordinary_gate = gate.not(otp_mk | ymtp_mk | gmcell | mvsd | mvpsd)
+df6_lv = polygon_layer
+df6_mv = polygon_layer
+ordinary_gate.data.each do |body|
+  b = body.bbox
+  next unless body.area == b.area
+  one_gate = polygon_layer
+  one_gate.data.insert(body)
+  side_edges = poly.edges.and(one_gate.edges)
+  vertical = 0
+  horizontal = 0
+  side_edges.data.each do |edge|
+    vertical += (edge.p2.y - edge.p1.y).abs if edge.p1.x == edge.p2.x
+    horizontal += (edge.p2.x - edge.p1.x).abs if edge.p1.y == edge.p2.y
+  end
+  margin = (RBA::Region.new(body) & dualgate.data).is_empty? ? 240 : 400
+  if vertical >= horizontal
+    sides = [RBA::Box.new(b.left - margin, b.bottom, b.left, b.top),
+             RBA::Box.new(b.right, b.bottom, b.right + margin, b.top)]
+  else
+    sides = [RBA::Box.new(b.left, b.bottom - margin, b.right, b.bottom),
+             RBA::Box.new(b.left, b.top, b.right, b.top + margin)]
+  end
+  overshoot = sides.any? do |side|
+    missing = RBA::Region.new(side) - comp.data
+    !(missing & poly.data).is_empty?
+  end
+  next unless overshoot
+  (margin == 240 ? df6_lv : df6_mv).data.insert(body)
+end
+df6_lv.output("DF.6_LV", "DF.6_LV, the package's coding: ordinary gate at COMP end lacks 0.240 um source/drain overhang")
+df6_mv.output("DF.6_MV", "DF.6_MV, the package's coding: ordinary gate at COMP end lacks 0.400 um source/drain overhang")
+
+# DF.11: the PDK checks the width of the entire butted COMP. An
+# implant jog can make the actual NCOMP/PCOMP shared edge short.
+butt_edges = ncomp.edges.interacting(pcomp.edges).with_length(nil, 0.300)
+pdk_df11 = comp.interacting(ncomp.interacting(pcomp)).width(0.300).polygons(0.001)
+butt_edges.not_interacting(pdk_df11).output(
+  "DF.11", "DF.11, the package's coding: butting NCOMP/PCOMP edge shorter than 0.300 um")
+
+# DF.13: the PDK grows an octagon in 0.5 um steps. Its halo identifies
+# potentially missed shapes; separation checks their exact Euclidean gap.
+lv_pactive = pactive.not_interacting(dualgate | v5_xtor)
+mv_pactive = pactive.interacting(dualgate)
+lv_halo = ntap.sized(20.0, octagon_limit, size_inside(nwell), steps(40))
+mv_halo = ntap.sized(15.0, octagon_limit, size_inside(nwell), steps(30))
+def exact_near_tap(taps, active, radius)
+  near = polygon_layer
+  active.data.each do |body|
+    one = polygon_layer
+    one.data.insert(body)
+    found = !(one.data & taps.data).is_empty?
+    unless found
+      taps.separation(one, radius + 0.001, euclidian).data.each do |pair|
+        found = true if pair.to_dtype(1.0).distance <= radius * 1000.0
+      end
+    end
+    near.data.insert(body) if found
+  end
+  near
+end
+
+lv_candidates = lv_pactive.interacting(lv_halo)
+mv_candidates = mv_pactive.interacting(mv_halo)
+lv_near = exact_near_tap(ntap, lv_candidates, 20.0)
+mv_near = exact_near_tap(ntap, mv_candidates, 15.0)
+lv_candidates.not_interacting(lv_near).output(
+  "DF.13_LV", "DF.13_LV, the package's coding: Nwell PCOMP beyond exact 20 um Euclidean n-tap reach")
+mv_candidates.not_interacting(mv_near).output(
+  "DF.13_MV", "DF.13_MV, the package's coding: Nwell PCOMP beyond exact 15 um Euclidean n-tap reach")
+
+# PL.6: the PDK sees a bent corner only if its 0.1 um square lies
+# wholly inside COMP. The remaining bends that touch COMP are here.
+poly_bends = (poly.corners(90) | poly.corners(-90)).not(ymtp_mk)
+pdk_bends = poly_bends.sized(0.100).inside(comp.not(ymtp_mk))
+poly_bends.interacting(comp).not_interacting(pdk_bends).output(
+  "PL.6", "PL.6, the package's coding: 90 degree Poly2 bend on COMP within 0.100 um of its edge")
+
+# PL.3b is a published low-sheet-resistance guideline between gates on
+# one COMP. PL.3a already reports a gap below 0.240 um.
+lv_gate = gate.not_interacting(dualgate | v5_xtor)
+mv_gate = gate.interacting(dualgate | v5_xtor)
+lv_covered = lv_gate.space(0.240, euclidian).polygons(0.001)
+mv_covered = mv_gate.space(0.240, euclidian).polygons(0.001)
+lv_gate.space(0.260, euclidian).not_interacting(lv_covered).polygons.inside(comp).output(
+  "PL.3b_LV", "PL.3b_LV, the package's coding, guideline: gate space on one COMP for low active sheet resistance < 0.260 um")
+mv_gate.space(0.400, euclidian).not_interacting(mv_covered).polygons.inside(comp).output(
+  "PL.3b_MV", "PL.3b_MV, the package's coding, guideline: 5/6 V gate space on one COMP for low active sheet resistance < 0.400 um")

@@ -1,0 +1,32 @@
+# CO.2b: the PDK omits a 4x4 cluster when any attached narrow run makes
+# its width check fail. CO.2a already reports spaces below 0.25 um.
+co_clusters = contact.sized(0.16, 'square_limit').merged.sized(-0.16, 'square_limit')
+co_arrays = co_clusters.with_bbox_min(1.50..nil).interacting(contact, 16..nil)
+co_narrow = co_arrays.width(1.50).polygons
+co_core = co_arrays.interacting(co_narrow).sized(-0.75, 'square_limit').sized(0.75, 'square_limit')
+co_omitted = contact.interacting(co_core)
+co_covered_small = co_omitted.space(0.25, euclidian).polygons(0.001)
+co_omitted.space(0.28, euclidian).not_interacting(co_covered_small).output(
+  "CO.2b", "CO.2b, the package's coding: 4x4 contact array with an attached narrow run, space 0.25-0.28 um")
+
+# Vn.2b: the PDK omits those same narrow-run clusters and diagonal
+# spaces in other clusters. Vn.2a already reports spaces below 0.26 um.
+def missed_via_array_space(via)
+  clusters = via.sized(0.20, square_limit).merged.sized(-0.20, square_limit)
+  arrays = clusters.with_bbox_min(1.86..nil).interacting(via, 16..nil)
+  narrow = arrays.width(1.86, projection_limits(1.86..1860)).polygons
+  selected = via.interacting(via.sized(0.20).merged.interacting(arrays))
+  pdk_selected = via.interacting(arrays.not_interacting(narrow))
+  pdk_markers = pdk_selected.space(0.36, projecting >= 0.26).polygons(0.001)
+  small_markers = selected.space(0.26, euclidian).polygons(0.001)
+  selected.space(0.36, euclidian).not_interacting(pdk_markers | small_markers).polygons(0.001).merged
+end
+
+missed_via_array_space(via1).output(
+  "V1.2b", "V1.2b, the package's coding: 4x4 via-array diagonal or attached-run space 0.26-0.36 um")
+missed_via_array_space(via2).output(
+  "V2.2b", "V2.2b, the package's coding: 4x4 via-array diagonal or attached-run space 0.26-0.36 um")
+missed_via_array_space(via3).output(
+  "V3.2b", "V3.2b, the package's coding: 4x4 via-array diagonal or attached-run space 0.26-0.36 um")
+missed_via_array_space(via4).output(
+  "V4.2b", "V4.2b, the package's coding: 4x4 via-array diagonal or attached-run space 0.26-0.36 um")

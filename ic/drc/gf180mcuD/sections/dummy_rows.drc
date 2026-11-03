@@ -1,0 +1,37 @@
+# DCF.8b and DCF.11b apply only if both marker dimensions exceed 80 um.
+# For each large marker inspect the nearest channel in each compass
+# direction. An intervening dummy COMP or contacted substrate tie is
+# the qualifying row in these manual "For DRC" rules.
+substrate_tie = pcomp.interacting(contact).not(nwell | dnwell)
+intervening_row = dummy_comp | substrate_tie
+channel = gate.not_interacting(res_mk | resistor)
+span = (comp | res_mk | ndmy).data.bbox
+search_radius = Math.hypot(span.width, span.height) / 1000.0 + 1.0
+
+def missing_dummy_rows(markers, channel, rows, search_radius)
+  findings = polygon_layer
+  markers.with_bbox_width(80.001..nil).with_bbox_height(80.001..nil).data.each do |shape|
+    one = polygon_layer
+    one.data.insert(shape)
+    nearest = {}
+    one.separation(channel, search_radius, euclidian).data.each do |pair|
+      a = pair.first.bbox.center
+      b = pair.second.bbox.center
+      dx = b.x - a.x
+      dy = b.y - a.y
+      direction = dx.abs >= dy.abs ? (dx < 0 ? :west : :east) : (dy < 0 ? :south : :north)
+      old = nearest[direction]
+      nearest[direction] = pair if old.nil? || pair.distance < old.distance
+    end
+    nearest.each_value do |pair|
+      bridge = RBA::Region.new(pair.polygon(1))
+      findings.data.insert(bridge) if (bridge & rows.data).is_empty?
+    end
+  end
+  findings
+end
+
+missing_dummy_rows(res_mk, channel, intervening_row, search_radius).output(
+  "DCF.8b", "DCF.8b, the package's coding, For DRC: large RES_MK to channel lacks intervening dummy COMP or contacted substrate tie")
+missing_dummy_rows(ndmy, channel, intervening_row, search_radius).output(
+  "DCF.11b", "DCF.11b, the package's coding, For DRC: large NDMY to channel lacks intervening dummy COMP or contacted substrate tie")

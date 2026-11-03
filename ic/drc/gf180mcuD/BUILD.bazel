@@ -1,3 +1,6 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -6,7 +9,16 @@ exports_files([
     "decks.txtpb",
     "rules.txtpb",
     "not_yet_read.txtpb",
+    "own.drc",
 ])
+
+filegroup(
+    name = "own",
+    srcs = glob([
+        "*.drc",
+        "sections/*.drc",
+    ]),
+)
 
 filegroup(
     name = "package_files",
@@ -33,5 +45,67 @@ py_test(
         "//ic/drc:upstream_bugs_py_pb2",
         "//tools/python:protobuf",
         "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures",
+    testonly = True,
+    srcs = ["fixtures.py"],
+    deps = ["@pypi//gdstk"],
+)
+
+py_test(
+    name = "own_test",
+    size = "large",
+    srcs = ["own_test.py"],
+    deps = [
+        ":fixtures",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+proto_library(
+    name = "library_findings_proto",
+    srcs = ["library_findings.proto"],
+)
+
+py_proto_library(
+    name = "library_findings_py_pb2",
+    deps = [":library_findings_proto"],
+)
+
+py_test(
+    name = "library_test",
+    size = "large",
+    srcs = ["library_test.py"],
+    args = ["$(rlocationpath library_findings.txtpb)"],
+    data = ["library_findings.txtpb"],
+    deps = [
+        ":library_findings_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "//tools/python:protobuf",
+        "@pypi//klayout",
+    ],
+)
+
+py_test(
+    name = "stdcell_test",
+    size = "large",
+    srcs = ["stdcell_test.py"],
+    args = ["$(rlocationpath stdcell_findings.txtpb)"],
+    data = ["stdcell_findings.txtpb"],
+    # The submodule revisions have GDS, but the ciel PDK archive lacks it.
+    tags = ["manual"],
+    deps = [
+        ":library_findings_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "//tools/python:protobuf",
+        "@pypi//klayout",
     ],
 )

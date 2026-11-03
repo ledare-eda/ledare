@@ -1,0 +1,102 @@
+# Manual chapter 5 shape guidelines. These outputs are qualitative; the
+# geometry described after each ID says which illustrated case is coded.
+ordinary_comp = comp.not(gmcell)
+ordinary_poly = poly.not(gmcell)
+ordinary_gate = ordinary_comp & ordinary_poly
+
+# SH.3 is the L-shaped COMP shoulder crossed by Poly2 in the figure.
+poly_turns = ordinary_poly.corners(90).sized(0.100)
+ordinary_comp.corners(90).interacting(ordinary_poly).not_interacting(poly_turns).output(
+  "SH.3", "SH.3, the package's coding, guideline: Poly2 crosses a concave COMP shoulder; basis: manual figure SH.3")
+
+# SH.4 forbids a taper in either intersecting shape. The diagonal edge
+# is inside the actual COMP/Poly2 overlap, not a harmless field jog.
+ordinary_gate.edges.without_angle(0).without_angle(90).without_angle(180).without_angle(270).output(
+  "SH.4", "SH.4, the package's coding, guideline: tapered COMP/Poly2 gate; basis: manual figure SH.4")
+
+# SH.6 has two inward-facing walls joined by a floor. A short jog is
+# not a U; KLayout's notch operator also returns such jogs. Both floor
+# corners must be concave; both walls must be at least as long as the
+# mouth is wide, as in the manual's U figure.
+sh6_u = polygon_layer
+ordinary_comp.data.each do |body|
+  points = []
+  body.each_point_hull { |point| points << point }
+  count = points.length
+  next if count < 4
+  signed_area = 0
+  count.times do |index|
+    a = points[index]
+    b = points[(index + 1) % count]
+    signed_area += a.x * b.y - a.y * b.x
+  end
+  next if signed_area.zero?
+  count.times do |index|
+    a, b, c, d = (0..3).map { |offset| points[(index + offset) % count] }
+    x1, y1 = b.x - a.x, b.y - a.y
+    x2, y2 = c.x - b.x, c.y - b.y
+    x3, y3 = d.x - c.x, d.y - c.y
+    u_x = y1.zero? && y2.nonzero? && y3.zero? && x1 * x3 < 0 && y2.abs < 1000 &&
+          x1.abs >= y2.abs && x3.abs >= y2.abs
+    u_y = x1.zero? && x2.nonzero? && x3.zero? && y1 * y3 < 0 && x2.abs < 1000 &&
+          y1.abs >= x2.abs && y3.abs >= x2.abs
+    next unless u_x || u_y
+    first_turn = x1 * y2 - y1 * x2
+    second_turn = x2 * y3 - y2 * x3
+    if first_turn * signed_area < 0 && second_turn * signed_area < 0
+      sh6_u.data.insert(body)
+      break
+    end
+  end
+end
+sh6_u.output(
+  "SH.6", "SH.6, the package's coding, guideline: COMP U notch narrower than 1.0 um; basis: manual figure SH.6")
+
+# SH.7's pictured loop has a hole and four gates. A COMP loop with at
+# least one gate is the structural case that the manual says to avoid.
+ordinary_comp.with_holes(1..nil).interacting(ordinary_gate).output(
+  "SH.7", "SH.7, the package's coding, guideline: transistor COMP loop; basis: manual figure SH.7")
+
+# SH.8 shows the cut on the spur itself, beyond two concave corners.
+# A cut on the adjoining main strip, even near a corner, is not that case.
+appendices = polygon_layer
+ordinary_comp.merged.data.each do |body|
+  points = []
+  body.each_point_hull { |point| points << point }
+  count = points.length
+  next if count < 8
+  signed_area = 0
+  count.times do |index|
+    a = points[index]
+    b = points[(index + 1) % count]
+    signed_area += a.x * b.y - a.y * b.x
+  end
+  next if signed_area.zero?
+  count.times do |index|
+    first = points[index]
+    last = points[(index + 3) % count]
+    next unless first.x == last.x || first.y == last.y
+    span = first.x == last.x ? (first.y - last.y).abs : (first.x - last.x).abs
+    next unless span >= 360 && span <= 500
+    turns = [index, (index + 3) % count].map do |corner|
+      before = points[(corner - 1) % count]
+      at = points[corner]
+      after = points[(corner + 1) % count]
+      ((at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x)) * signed_area
+    end
+    next unless turns.all? { |turn| turn < 0 }
+    path = (0..3).map { |offset| points[(index + offset) % count] }
+    xs = path.map(&:x)
+    ys = path.map(&:y)
+    appendices.data.insert(RBA::Box.new(xs.min, ys.min, xs.max, ys.max))
+  end
+end
+contact.not_outside(appendices).not_interacting(ordinary_comp.not(appendices)).output(
+  "SH.8", "SH.8, the package's coding, guideline: contact on exterior COMP appendix; figure SH.8, 0.50 um neck = 0.36 um cut landing + 2 x CO.4 enclosure")
+
+# SH.9 type-a/b shows resistor sections with a width step and contacts.
+# This selector reads a bent body more broadly, including contact-free
+# kinks, because the figure gives no geometric boundary for a section.
+resistor_body = ordinary_poly.interacting(sab).interacting(res_mk)
+resistor_body.corners(90).output(
+  "SH.9", "SH.9, the package's broader reading, guideline: concave resistor body corner, including contact-free kinks; figure SH.9 type-a/b shows resistor sections and contacts but gives no geometric section boundary")

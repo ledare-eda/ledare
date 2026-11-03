@@ -211,9 +211,7 @@ class RunnerTest(unittest.TestCase):
         )
         self.assertEqual(
             sorted(path.name for path in files.iterdir()),
-            ["klayout_drc.lyrdb", "own.lyrdb"]
-            if PDK == "sky130A"
-            else ["klayout_drc.lyrdb"],
+            ["klayout_drc.lyrdb", "own.lyrdb"],
         )
         command[-1] = "wrong"
         result = subprocess.run(command, capture_output=True, text=True, check=False)

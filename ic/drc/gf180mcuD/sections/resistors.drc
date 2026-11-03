@@ -1,0 +1,49 @@
+# Match the PDK's recognition of precision and high-resistance bodies.
+pres = (poly & pplus).interacting(sab).interacting(res_mk).not_interacting(resistor)
+hres = poly.interacting(pplus).interacting(sab).interacting(res_mk).interacting(resistor)
+hres_mark = resistor.interacting(hres)
+
+# PRES.4: the PDK already checks unrelated Poly2 with no SAB.
+pres.separation(poly.interacting(sab).not_interacting(pres), 0.600, euclidian).output(
+  "PRES.4", "PRES.4, the package's coding: precision resistor to unrelated SAB-covered Poly2 < 0.600 um")
+
+# PRES.6 and HRES.9: select a width-side underhang rather than legal
+# unsalicided heads at the two ends of a resistor strip.
+sb10_covered_res = sab.enclosed(poly.interacting(sab), 0.22, euclidian).polygons(0.001)
+def resistor_width_underhang(bodies, sab, both, excluded)
+  finding = polygon_layer
+  bodies.data.each do |body|
+    one = RBA::Region.new(body)
+    next unless (one & excluded.data).is_empty?
+    related = RBA::Region.new
+    sab.data.each do |shape|
+      related.insert(shape) unless (one & RBA::Region.new(shape)).is_empty?
+    end
+    next if related.is_empty?
+    pb = body.bbox
+    sb = related.bbox
+    sides = pb.height >= pb.width ? [sb.left >= pb.left, sb.right <= pb.right] :
+                                    [sb.bottom >= pb.bottom, sb.top <= pb.top]
+    finding.data.insert(body) if both ? sides.all? : sides.any?
+  end
+  finding
+end
+resistor_width_underhang(pres, sab, false, sb10_covered_res).output(
+  "PRES.6", "PRES.6, the package's coding: precision resistor Poly2 outside SAB in width direction")
+resistor_width_underhang(hres, sab, true, sb10_covered_res).output(
+  "HRES.9", "HRES.9, the package's coding: high-resistance Poly2 outside SAB on both sides")
+
+# HRES.5: the PDK excludes SAB-covered Poly2 and misses overlap.
+hres_mark.separation(poly.interacting(sab).not_interacting(hres), 0.300, euclidian).output(
+  "HRES.5", "HRES.5, the package's coding: high-resistance marker to unrelated SAB-covered Poly2 < 0.300 um")
+(hres_mark & poly.not_interacting(hres)).output(
+  "HRES.5", "HRES.5, the package's coding: unrelated Poly2 inside high-resistance marker")
+
+# The PDK's resistor recognition starts with RES_MK. A structural body
+# signature, including SAB and Pplus, finds the absent-mark case.
+pres_signature = (poly & pplus & sab).not_interacting(resistor)
+pres_signature.not_interacting(res_mk).output(
+  "PRES.9a", "PRES.9a, the package's coding: precision resistor body lacks RES_MK")
+hres_signature = poly & resistor & sab
+hres_signature.not_interacting(res_mk).output(
+  "HRES.12a", "HRES.12a, the package's coding: high-resistance resistor body lacks RES_MK")

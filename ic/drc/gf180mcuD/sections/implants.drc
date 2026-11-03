@@ -1,0 +1,48 @@
+# NP.3a/c and PP.3a/c: the PDK drops an entire implant when it touches
+# a butted junction. Only those dropped implants are selected here.
+ncomp_butted = ncomp.interacting(pcomp)
+pcomp_butted = pcomp.interacting(ncomp)
+np_omitted = nplus.interacting(ncomp_butted)
+pp_omitted = pplus.interacting(pcomp_butted)
+nwell_outside_dn = nwell.not(dnwell)
+nwell_halo = nwell_outside_dn.sized(0.429)
+nwell_core = nwell_outside_dn.sized(-0.429)
+
+other_pcomp = pcomp.not_interacting(ncomp_butted)
+other_ncomp = ncomp.not_interacting(pcomp_butted)
+np_3a_target = (other_pcomp & nwell) | (other_pcomp.not(lvpwell) & dnwell)
+np_omitted.separation(np_3a_target, 0.160, euclidian).output(
+  "NP.3a", "NP.3a, the package's coding: butted Nplus to other PCOMP inside Nwell or DNWELL < 0.160 um")
+np_outside_dn = np_omitted.not(dnwell)
+np_near_well_target = other_pcomp.not(dnwell | nwell) & nwell_halo
+np_far_well_target = other_pcomp.not(dnwell).not(nwell_halo)
+np_outside_dn.separation(np_near_well_target, 0.160, euclidian).output(
+  "NP.3ci", "NP.3ci, the package's coding: butted Nplus to PCOMP near Nwell < 0.160 um")
+np_outside_dn.separation(np_far_well_target, 0.080, euclidian).output(
+  "NP.3cii", "NP.3cii, the package's coding: butted Nplus to substrate PCOMP < 0.080 um")
+
+pp_3a_target = (other_ncomp & lvpwell) | other_ncomp.not(nwell | dnwell)
+pp_omitted.separation(pp_3a_target, 0.160, euclidian).output(
+  "PP.3a", "PP.3a, the package's coding: butted Pplus to other NCOMP outside Nwell < 0.160 um")
+pp_inside_well = pp_omitted & nwell_outside_dn
+pp_near_well_target = other_ncomp & nwell_outside_dn.not(nwell_core)
+pp_far_well_target = other_ncomp & nwell_core
+pp_inside_well.separation(pp_far_well_target, 0.080, euclidian).output(
+  "PP.3ci", "PP.3ci, the package's coding: butted Pplus to NCOMP deep in Nwell < 0.080 um")
+pp_inside_well.separation(pp_near_well_target, 0.160, euclidian).output(
+  "PP.3cii", "PP.3cii, the package's coding: butted Pplus to NCOMP near Nwell edge < 0.160 um")
+
+# NP.5d.I and PP.5d.II: select the 0.43 um case by the implant's edge,
+# as the manual says. The PDK selects it by the COMP edge instead.
+nwell_inner = nwell_outside_dn.sized(-0.429)
+nwell_inner_band = nwell_outside_dn.not(nwell_inner)
+np_near_edge = nplus.not(dnwell).not_outside(nwell).edges.and(nwell_inner_band)
+np_comp_deep = ncomp.outside(dnwell).edges.and(nwell_inner).not(pplus.edges)
+np_near_edge.enclosing(np_comp_deep, 0.160, projection).output(
+  "NP.5di", "NP.5di, the package's coding: Nplus edge within 0.43 um of Nwell needs 0.160 um COMP extension")
+
+nwell_outer_band = nwell_outside_dn.sized(0.429).not(nwell_outside_dn)
+pp_near_edge = pplus.not_interacting(guard_ring_mk).outside(dnwell).edges.and(nwell_outer_band)
+pp_comp_far = pcomp.outside(dnwell).edges.not(nwell_outer_band).not(nplus.edges)
+pp_near_edge.enclosing(pp_comp_far, 0.160, projection).output(
+  "PP.5dii", "PP.5dii, the package's coding: Pplus edge within 0.43 um of Nwell needs 0.160 um COMP extension")

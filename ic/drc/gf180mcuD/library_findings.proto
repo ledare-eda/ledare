@@ -1,0 +1,21 @@
+// Reviewed outputs from device and standard-cell physical tops.
+syntax = "proto3";
+
+package drc.gf180mcu;
+
+message LibraryFindings {
+  repeated LibraryCell cells = 1;
+}
+
+message LibraryCell {
+  string file = 1;
+  string gds_sha256 = 2;
+  string top_cell = 3;
+  repeated LibraryFinding findings = 4;
+}
+
+message LibraryFinding {
+  string rule = 1;
+  string explanation = 2;
+  repeated string markers = 3;
+}
