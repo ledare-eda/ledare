@@ -62,6 +62,7 @@ class ParsingTest(unittest.TestCase):
                 self.assertIsNotNone(bounds)
                 assert bounds is not None
                 self.assertEqual((bounds.x0, bounds.y0, bounds.x1, bounds.y1), expected)
+        self.assertIsNone(runner._marker_bounds("[#DIODES_AREA] float: 0"))
 
     def test_antenna_completeness_and_units(self) -> None:
         output = """Cell: child
