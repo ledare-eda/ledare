@@ -4,8 +4,8 @@
 |---|---:|
 | full | 322 |
 | partial | 125 |
-| none | 814 |
-| not_applicable | 77 |
+| none | 795 |
+| not_applicable | 76 |
 | Not yet read | 0 |
 
 Inventory: 1359 entries. 601 periphery-table records, 266 additional exact
@@ -14,7 +14,7 @@ keyword-sweep requirements, and 10 tech-file-only Magic declarations.
 Source readings are distinct from fixture proof; no unread periphery
 records remain.
 
-Of these, 1338 are rules and 21 are guidelines. Guidelines have their own
+Of these, 1318 are rules and 41 are guidelines. Guidelines have their own
 section below. Whether one gates a particular sign-off is the user's
 choice.
 
@@ -126,7 +126,7 @@ The manuals' full inventory is not checked yet.
 | not_geometric | 15 | 41 |
 | needs_annotations | 1 | 68 |
 | whole_chip | 0 | 73 |
-| flagged | 0 | 31 |
+| flagged | 0 | 12 |
 | other_check | 14 | 82 |
 | no_figure | 5 | 30 |
 | not_coded | 105 | 494 |
@@ -25440,73 +25440,6 @@ assembly layer.
 
 ### flagged
 
-#### x.7
-
-Entry: p018-x_dotdash.csv:15.
-
-> Mask layer line and space checks must be done on all layers (checked
-> with s.x rules)
-
-Source: p018-x_dotdash.csv, CSV record 15.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: NC.
-
-At least one of: cdnm (48/0), cfom (23/0), chvntm (39/0), chvtpm (97/0),
-chvtrm (98/0), cldntm (11/0), cli1m (56/0), clicm1 (43/0), clvom (46/0),
-clvtnm (25/0), cmm1 (36/0), cmm2 (41/0), cmm3 (34/0), cmm4 (51/0), cmm5
-(59/0), cncm (17/0), cnpc (49/0), cnsdm (30/0), cnsm (22/0), cntm (27/0),
-cnwm (21/0), conom (88/0), cp1m (28/0), cpdm (37/0), cpsdm (32/0), crpm
-(96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0), cviam3
-(50/0), cviam4 (58/0).
-
-#### x.8
-
-Entry: p018-x_dotdash.csv:16.
-
-> Use of areaid "core" layer ("coreid") must be approved by technology
-
-Source: p018-x_dotdash.csv, CSV record 16.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: NC.
-
-All required layers: areaid.ce (81/2).
-
-All required areas: coreid.
-
 #### x.15b
 
 Entry: p018-x_dotdash.csv:31.
@@ -25536,97 +25469,6 @@ Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: EXEMPT.
 
 All required layers: pad (76/20).
-
-#### difftap.12
-
-Entry: p026-difftap_dotdash.csv:15.
-
-> ESD_nwell_tap is considered shorted to the abutting diff
-
-Source: p026-difftap_dotdash.csv, CSV record 15.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: NC.
-
-All required layers: diff (65/20), tap (65/44), nwell (64/20).
-
-#### licon.12
-
-Entry: p034-licon_dotdash.csv:25.
-
-> Max SD width without licon
-
-Source: p034-licon_dotdash.csv, CSV record 25.
-
-Published figure: 5.700 µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: NC.
-
-All required layers: diff (65/20), licon1 (66/44), poly (66/20).
-
-#### li.2.-
-
-Entry: p035-li_dotdash_dotdash.csv:4.
-
-> Max ratio of length to width of LI without licon or mcon
-
-Source: p035-li_dotdash_dotdash.csv, CSV record 4.
-
-Published figure: 10.000 µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: NC.
-
-All required layers: li1 (67/20), licon1 (66/44), mcon (67/44).
 
 #### m1.pd.2a
 
@@ -25855,451 +25697,6 @@ Deck guidelines: none.
 Case published_guidance (flagged): no density check Published flags: A.
 
 All required layers: met4 (71/20).
-
-#### mf.17
-
-Entry: p046-mf_dotdash.csv:18.
-
-> Offset between fuse_shields center and fuse center
-
-Source: p046-mf_dotdash.csv, CSV record 18.
-
-Published figure: 0.000 .
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Offset between fuse_shields
-center and fuse center No configured check was identified.
-
-All required layers: met4.fuse (71/17), met4 (71/20).
-
-Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
-metal is met4, as defined in table-c3-device-lvs-other.csv.
-
-Interpretation: KLayout reads the identification/drawing layer but its
-FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
-do not check these dimensions or relationships.
-
-#### hvdifftap.25
-
-Entry: p048-hvdifftap_dotdash.csv:15.
-
-> Min space of N+ Hdiff inside HVI across non-abutting P+_tap
-
-Source: p048-hvdifftap_dotdash.csv, CSV record 15.
-
-Published figure: 1.070 µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Min space of N+ Hdiff inside HVI
-across non-abutting P+_tap No configured check was identified.
-
-All required layers: diff (65/20), hvi (75/20), tap (65/44).
-
-#### denmos.9a
-
-Entry: p050-denmos_dotdash.csv:10.
-
-> All bevels on nwell are 45 degree, 0.43 µm from corners
-
-Source: p050-denmos_dotdash.csv, CSV record 10.
-
-Published figure: (not given) µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: All bevels on nwell are 45
-degree, 0.43 µm from corners No configured check was identified.
-
-All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
-
-#### denmos.9b
-
-Entry: p050-denmos_dotdash.csv:11.
-
-> All bevels on de_nFet_drain are 45 degree, 0.05 µm from corners
-
-Source: p050-denmos_dotdash.csv, CSV record 11.
-
-Published figure: (not given) µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: All bevels on de_nFet_drain are
-45 degree, 0.05 µm from corners No configured check was identified.
-
-All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
-
-#### depmos.9a
-
-Entry: p051-depmos_dotdash.csv:10.
-
-> All bevels on nwell hole are 45 degree, 0.43 µm from corners
-
-Source: p051-depmos_dotdash.csv, CSV record 10.
-
-Published figure: (not given) µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: All bevels on nwell hole are 45
-degree, 0.43 µm from corners No configured check was identified.
-
-All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
-
-#### depmos.9b
-
-Entry: p051-depmos_dotdash.csv:11.
-
-> All bevels on de_pFet_drain are 45 degree, 0.05 µm from corners
-
-Source: p051-depmos_dotdash.csv, CSV record 11.
-
-Published figure: (not given) µm.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: All bevels on de_pFet_drain are
-45 degree, 0.05 µm from corners No configured check was identified.
-
-All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
-
-#### hv.X.6
-
-Entry: p054-hv_dotdash_dotdash.csv:6.
-
-> Nwell biased at voltages >= 7.2V must be tagged with text "shv_nwell"
-
-Source: p054-hv_dotdash_dotdash.csv, CSV record 6.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Nwell biased at voltages >= 7.2V
-must be tagged with text "shv_nwell" No configured check was identified.
-
-All required layers: diff (65/20), nwell (64/20), text (83/44), hvi
-(75/20).
-
-#### vhvi.vhv.1
-
-Entry: p055-vhvi_dotdash_dotdash.csv:2.
-
-> Terminals operating at nominal 12V (maximum 16V) bias must be tagged as
-> Very-High-Voltage (VHV) using vhvi:dg layer
-
-Source: p055-vhvi_dotdash_dotdash.csv, CSV record 2.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Terminals operating at nominal
-12V (maximum 16V) bias must be tagged as Very-High-Voltage (VHV) using
-vhvi:dg layer No configured check was identified.
-
-All required layers: vhvi (74/21).
-
-#### vhvi.vhv.2
-
-Entry: p055-vhvi_dotdash_dotdash.csv:3.
-
-> A source or drain of a drain-extended device can be tagged by vhvi:dg. A
-> device with either source or drain (not both) tagged with vhvi:dg serves
-> as a VHV propagation stopper
-
-Source: p055-vhvi_dotdash_dotdash.csv, CSV record 3.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: A source or drain of a
-drain-extended device can be tagged by vhvi:dg. A device with either
-source or drain (not both) tagged with vhvi:dg serves as a VHV propagation
-stopper No configured check was identified.
-
-All required layers: vhvi (74/21).
-
-#### vhvi.vhv.3
-
-Entry: p055-vhvi_dotdash_dotdash.csv:4.
-
-> Any feature connected to VHVSourceDrain becomes a very-high-voltage
-> feature
-
-Source: p055-vhvi_dotdash_dotdash.csv, CSV record 4.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Any feature connected to
-VHVSourceDrain becomes a very-high-voltage feature No configured check was
-identified.
-
-All required layers: vhvi (74/21).
-
-#### vhvi.vhv.4
-
-Entry: p055-vhvi_dotdash_dotdash.csv:5.
-
-> Any feature connected to VHVPoly becomes a very-high-voltage feature
-
-Source: p055-vhvi_dotdash_dotdash.csv, CSV record 5.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Any feature connected to VHVPoly
-becomes a very-high-voltage feature No configured check was identified.
-
-All required layers: vhvi (74/21).
-
-#### vhvi.vhv.6
-
-Entry: p055-vhvi_dotdash_dotdash.csv:7.
-
-> Poly resistor can act as a VHV propagation stopper. For this, it should
-> be tagged with text "vhv_block"
-
-Source: p055-vhvi_dotdash_dotdash.csv, CSV record 7.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Poly resistor can act as a VHV
-propagation stopper. For this, it should be tagged with text "vhv_block"
-No configured check was identified.
-
-All required layers: poly (66/20), text (83/44), vhvi (74/21).
-
-#### pwres.1.-
-
-Entry: p056-pwres_dotdash_dotdash.csv:2.
-
-> Pwell resistor has to be enclosed by the res layer
-
-Source: p056-pwres_dotdash_dotdash.csv, CSV record 2.
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (flagged): Published NC: Pwell resistor has to be
-enclosed by the res layer No configured check was identified.
-
-All required device classes: sky130_fd_pr__res_iso_pw.
-
-#### areaid.1
-
-Entry: errors.csv:areaid.1.
-
-> r1132: Unapproved cells contain areaid.ce layer
-
-Source: errors.csv, CSV records 1118 (r1132).
-
-Published flags: NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case published_guidance (flagged): The configured decks do not code this
-published flag or guideline. Published flags: NC.
-
-All required layers: areaid.ce (81/2).
-
-All required areas: coreid.
-
-Interpretation: Form of ledger entry p018-x_dotdash.csv:16 (x.8). The
-errors.csv words above retain the individual layer and case; coverage is
-conservatively bounded by that source reading. Figures in the errors.csv
-descriptions take precedence when reading this split; a table/source
-discrepancy remains explicit.
 
 #### CSV record 28
 
@@ -46327,35 +45724,6 @@ Variant: This is a copper-only rule; sky130A uses the aluminium back end.
 
 All required layers: capacitor (82/64), met2 (69/20).
 
-### m1.11
-
-Entry: p038-m1_dotdash.csv:15.
-
-> Max width of metal1after slotting
-
-Source: p038-m1_dotdash.csv, CSV record 15.
-
-Published figure: 4.000 µm.
-
-Published flags: CU, NC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
-backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: not_applicable.
-
-Deck guidelines: none.
-
-Variant: Copper-only rule; this variant has an aluminium back end.
-
-All required layers: met1 (68/20).
-
 ### m1.12
 
 Entry: p038-m1_dotdash.csv:16.
@@ -48477,7 +47845,49 @@ These findings are advice rather than failures. A guideline can serve
 several purposes and therefore appear in several groups. Each entry states
 its coverage and the deck outputs that check it.
 
-### manufacturing_yield (7)
+### manufacturing_yield (10)
+
+#### x.7
+
+Entry: p018-x_dotdash.csv:15.
+
+> Mask layer line and space checks must be done on all layers (checked
+> with s.x rules)
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose manufacturing_yield: package_reading; package reason: Applying
+line and space checks across mask layers avoids unmanufacturable features.
+
+Source: p018-x_dotdash.csv, CSV record 15.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: NC.
+
+At least one of: cdnm (48/0), cfom (23/0), chvntm (39/0), chvtpm (97/0),
+chvtrm (98/0), cldntm (11/0), cli1m (56/0), clicm1 (43/0), clvom (46/0),
+clvtnm (25/0), cmm1 (36/0), cmm2 (41/0), cmm3 (34/0), cmm4 (51/0), cmm5
+(59/0), cncm (17/0), cnpc (49/0), cnsdm (30/0), cnsm (22/0), cntm (27/0),
+cnwm (21/0), conom (88/0), cp1m (28/0), cpdm (37/0), cpsdm (32/0), crpm
+(96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0), cviam3
+(50/0), cviam4 (58/0).
 
 #### x.18
 
@@ -48578,6 +47988,41 @@ Deck guidelines: none.
 Case published_guidance (whole_chip): Oxide-pattern density is a chip or
 process-window metric; a block GDS lacks the die/window and foundry fill
 context needed for the published 0.7 figure.
+
+All required layers: met1 (68/20).
+
+#### m1.11
+
+Entry: p038-m1_dotdash.csv:15.
+
+> Max width of metal1after slotting
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose manufacturing_yield: package_reading; package reason: The copper
+metal width after slotting is a pattern manufacturability limit.
+
+Source: p038-m1_dotdash.csv, CSV record 15.
+
+Published figure: 4.000 µm.
+
+Published flags: CU, NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
+backend_flow = AL)
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: met1 (68/20).
 
@@ -48691,6 +48136,51 @@ process-window metric; a block GDS lacks the die/window and foundry fill
 context needed for the published 0.7 figure.
 
 All required layers: met4 (71/20).
+
+#### mf.17
+
+Entry: p046-mf_dotdash.csv:18.
+
+> Offset between fuse_shields center and fuse center
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose manufacturing_yield: package_reading; package reason: Centering
+fuse shields on the fuse controls alignment of the patterned fuse
+structure.
+
+Source: p046-mf_dotdash.csv, CSV record 18.
+
+Published figure: 0.000 .
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Offset between fuse_shields
+center and fuse center No configured check was identified.
+
+All required layers: met4.fuse (71/17), met4 (71/20).
+
+Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
+metal is met4, as defined in table-c3-device-lvs-other.csv.
+
+Interpretation: KLayout reads the identification/drawing layer but its
+FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
+do not check these dimensions or relationships.
 
 #### CSV record 8
 
@@ -48931,7 +48421,83 @@ local reading.
 
 All required layers: poly (66/20), rpm (86/20), urpm (79/20).
 
-### electrical_performance (6)
+### electrical_performance (9)
+
+#### licon.12
+
+Entry: p034-licon_dotdash.csv:25.
+
+> Max SD width without licon
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose electrical_performance: package_reading; package reason: The
+contact-coverage limit keeps wide source/drain regions connected through
+licon.
+
+Source: p034-licon_dotdash.csv, CSV record 25.
+
+Published figure: 5.700 µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: NC.
+
+All required layers: diff (65/20), licon1 (66/44), poly (66/20).
+
+#### li.2.-
+
+Entry: p035-li_dotdash_dotdash.csv:4.
+
+> Max ratio of length to width of LI without licon or mcon
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose electrical_performance: package_reading; package reason: Limiting
+unsupported LI length relative to width encourages contact coverage and
+limits the path resistance.
+
+Source: p035-li_dotdash_dotdash.csv, CSV record 4.
+
+Published figure: 10.000 µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: NC.
+
+All required layers: li1 (67/20), licon1 (66/44), mcon (67/44).
 
 #### m2.3c
 
@@ -48980,6 +48546,42 @@ floating net, met2GroundOrFloat is true through its
 not-connected-to-difftapn arm; met2GroundOrFloatVia is its met2 polygons
 touching more than two via2 shapes. Ratios sum area and perimeter by
 extracted net, and the 0.145 um recommendation is enforced inclusively.
+
+#### pwres.1.-
+
+Entry: p056-pwres_dotdash_dotdash.csv:2.
+
+> Pwell resistor has to be enclosed by the res layer
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose electrical_performance: package_reading; package reason: Res
+enclosure gives extraction an unambiguous pwell resistor body, so modeled
+resistance follows the intended geometry.
+
+Source: p056-pwres_dotdash_dotdash.csv, CSV record 2.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Pwell resistor has to be
+enclosed by the res layer No configured check was identified.
+
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### usage line 30
 
@@ -49188,7 +48790,7 @@ mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
 independently of these predicates; Magic imports RDL but not every
 assembly layer.
 
-### reliability (7)
+### reliability (18)
 
 #### x.4
 
@@ -49329,6 +48931,420 @@ Deck guidelines: full.
 All required layers: areaid.st (81/53), tap (65/44).
 
 All required areas: areaid.SubstrateCut.
+
+#### hvdifftap.25
+
+Entry: p048-hvdifftap_dotdash.csv:15.
+
+> Min space of N+ Hdiff inside HVI across non-abutting P+_tap
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Spacing high-voltage
+diffusion from the opposing tap protects high-voltage isolation.
+
+Source: p048-hvdifftap_dotdash.csv, CSV record 15.
+
+Published figure: 1.070 µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Min space of N+ Hdiff inside HVI
+across non-abutting P+_tap No configured check was identified.
+
+All required layers: diff (65/20), hvi (75/20), tap (65/44).
+
+#### denmos.9a
+
+Entry: p050-denmos_dotdash.csv:10.
+
+> All bevels on nwell are 45 degree, 0.43 µm from corners
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Beveling corners on
+this 16 V drain-extended device reduces electric-field crowding and the
+risk of breakdown.
+
+Source: p050-denmos_dotdash.csv, CSV record 10.
+
+Published figure: (not given) µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: All bevels on nwell are 45
+degree, 0.43 µm from corners No configured check was identified.
+
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
+
+#### denmos.9b
+
+Entry: p050-denmos_dotdash.csv:11.
+
+> All bevels on de_nFet_drain are 45 degree, 0.05 µm from corners
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Beveling corners on
+this 16 V drain-extended device reduces electric-field crowding and the
+risk of breakdown.
+
+Source: p050-denmos_dotdash.csv, CSV record 11.
+
+Published figure: (not given) µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: All bevels on de_nFet_drain are
+45 degree, 0.05 µm from corners No configured check was identified.
+
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
+
+#### depmos.9a
+
+Entry: p051-depmos_dotdash.csv:10.
+
+> All bevels on nwell hole are 45 degree, 0.43 µm from corners
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Beveling corners on
+this 16 V drain-extended device reduces electric-field crowding and the
+risk of breakdown.
+
+Source: p051-depmos_dotdash.csv, CSV record 10.
+
+Published figure: (not given) µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: All bevels on nwell hole are 45
+degree, 0.43 µm from corners No configured check was identified.
+
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
+
+#### depmos.9b
+
+Entry: p051-depmos_dotdash.csv:11.
+
+> All bevels on de_pFet_drain are 45 degree, 0.05 µm from corners
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Beveling corners on
+this 16 V drain-extended device reduces electric-field crowding and the
+risk of breakdown.
+
+Source: p051-depmos_dotdash.csv, CSV record 11.
+
+Published figure: (not given) µm.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: All bevels on de_pFet_drain are
+45 degree, 0.05 µm from corners No configured check was identified.
+
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
+
+#### hv.X.6
+
+Entry: p054-hv_dotdash_dotdash.csv:6.
+
+> Nwell biased at voltages >= 7.2V must be tagged with text "shv_nwell"
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Without the
+high-voltage tag, a highly biased nwell can miss the isolation checks
+intended to prevent breakdown.
+
+Source: p054-hv_dotdash_dotdash.csv, CSV record 6.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Nwell biased at voltages >= 7.2V
+must be tagged with text "shv_nwell" No configured check was identified.
+
+All required layers: diff (65/20), nwell (64/20), text (83/44), hvi
+(75/20).
+
+#### vhvi.vhv.1
+
+Entry: p055-vhvi_dotdash_dotdash.csv:2.
+
+> Terminals operating at nominal 12V (maximum 16V) bias must be tagged as
+> Very-High-Voltage (VHV) using vhvi:dg layer
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Without the VHV tag,
+nominal 12 V terminals and their connected features can miss high-voltage
+isolation review, increasing breakdown risk.
+
+Source: p055-vhvi_dotdash_dotdash.csv, CSV record 2.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Terminals operating at nominal
+12V (maximum 16V) bias must be tagged as Very-High-Voltage (VHV) using
+vhvi:dg layer No configured check was identified.
+
+All required layers: vhvi (74/21).
+
+#### vhvi.vhv.2
+
+Entry: p055-vhvi_dotdash_dotdash.csv:3.
+
+> A source or drain of a drain-extended device can be tagged by vhvi:dg. A
+> device with either source or drain (not both) tagged with vhvi:dg serves
+> as a VHV propagation stopper
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Tagging a single
+drain-extended terminal defines where VHV propagation must stop.
+
+Source: p055-vhvi_dotdash_dotdash.csv, CSV record 3.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: A source or drain of a
+drain-extended device can be tagged by vhvi:dg. A device with either
+source or drain (not both) tagged with vhvi:dg serves as a VHV propagation
+stopper No configured check was identified.
+
+All required layers: vhvi (74/21).
+
+#### vhvi.vhv.3
+
+Entry: p055-vhvi_dotdash_dotdash.csv:4.
+
+> Any feature connected to VHVSourceDrain becomes a very-high-voltage
+> feature
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Propagating VHV
+status along source/drain connections identifies features needing
+high-voltage treatment.
+
+Source: p055-vhvi_dotdash_dotdash.csv, CSV record 4.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Any feature connected to
+VHVSourceDrain becomes a very-high-voltage feature No configured check was
+identified.
+
+All required layers: vhvi (74/21).
+
+#### vhvi.vhv.4
+
+Entry: p055-vhvi_dotdash_dotdash.csv:5.
+
+> Any feature connected to VHVPoly becomes a very-high-voltage feature
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: Propagating VHV
+status along poly connections identifies features needing high-voltage
+treatment.
+
+Source: p055-vhvi_dotdash_dotdash.csv, CSV record 5.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Any feature connected to VHVPoly
+becomes a very-high-voltage feature No configured check was identified.
+
+All required layers: vhvi (74/21).
+
+#### vhvi.vhv.6
+
+Entry: p055-vhvi_dotdash_dotdash.csv:7.
+
+> Poly resistor can act as a VHV propagation stopper. For this, it should
+> be tagged with text "vhv_block"
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose reliability: package_reading; package reason: The resistor stopper
+tag defines where VHV propagation must stop.
+
+Source: p055-vhvi_dotdash_dotdash.csv, CSV record 7.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case requirement (flagged): Published NC: Poly resistor can act as a VHV
+propagation stopper. For this, it should be tagged with text "vhv_block"
+No configured check was identified.
+
+All required layers: poly (66/20), text (83/44), vhvi (74/21).
 
 #### operating range line 13
 
@@ -49510,7 +49526,45 @@ All required layers: areaid.cr (81/51).
 
 No entries.
 
-### other_purpose (3)
+### other_purpose (6)
+
+#### x.8
+
+Entry: p018-x_dotdash.csv:16.
+
+> Use of areaid "core" layer ("coreid") must be approved by technology
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose other_purpose: package_reading; package reason: Technology
+approval of coreid use is a design-authorization condition, not a stated
+physical purpose.
+
+Source: p018-x_dotdash.csv, CSV record 16.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: NC.
+
+All required layers: areaid.ce (81/2).
+
+All required areas: coreid.
 
 #### x.27
 
@@ -49551,6 +49605,86 @@ Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
 
 All required layers: areaid.sl (81/1).
+
+#### difftap.12
+
+Entry: p026-difftap_dotdash.csv:15.
+
+> ESD_nwell_tap is considered shorted to the abutting diff
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose other_purpose: package_reading; package reason: This row supplies
+a net-equivalence convention for connectivity review; it gives no
+device-performance target.
+
+Source: p026-difftap_dotdash.csv, CSV record 15.
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: NC.
+
+All required layers: diff (65/20), tap (65/44), nwell (64/20).
+
+#### areaid.1
+
+Entry: errors.csv:areaid.1.
+
+> r1132: Unapproved cells contain areaid.ce layer
+
+Purpose words: Manual entry does not state this purpose; see package
+reading.
+
+Purpose other_purpose: package_reading; package reason: Restricting
+areaid.ce to approved cells enforces the technology-approval condition.
+
+Source: errors.csv, CSV records 1118 (r1132).
+
+Published flags: NC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: none. Its limits: The own deck implements thirteen geometric gap
+predicates; none implements this requirement.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): The configured decks do not code this
+published flag or guideline. Published flags: NC.
+
+All required layers: areaid.ce (81/2).
+
+All required areas: coreid.
+
+Interpretation: Form of ledger entry p018-x_dotdash.csv:16 (x.8). The
+errors.csv words above retain the individual layer and case; coverage is
+conservatively bounded by that source reading. Figures in the errors.csv
+descriptions take precedence when reading this split; a table/source
+discrepancy remains explicit.
 
 #### RF library choice line 70
 
