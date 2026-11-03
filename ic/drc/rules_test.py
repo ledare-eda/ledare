@@ -350,7 +350,7 @@ class RulesTest(unittest.TestCase):
         """Both ledgers classify soft words and name guideline purposes."""
         data = coverage.ledger(PDK)
         guidelines = [rule for rule in data.rules if rule.kind == pb.guideline]
-        self.assertEqual(len(guidelines), 155 if PDK == "gf180mcuD" else 21)
+        self.assertEqual(len(guidelines), 155 if PDK == "gf180mcuD" else 41)
         self.assertTrue(
             all(
                 rule.purposes and rule.purpose_words and rule.purpose_attributions
@@ -378,6 +378,28 @@ class RulesTest(unittest.TestCase):
         flagged = pb.RuleEntry(id="G.EXAMPLE", flags=["**"])
         with self.assertRaisesRegex(ValueError, "guideline wording"):
             ledger.validate_kind(flagged)
+        nc = pb.RuleEntry(id="NC.EXAMPLE", flags=["NC"])
+        with self.assertRaisesRegex(ValueError, "guideline wording"):
+            ledger.validate_kind(nc)
+        nc.kind_override_because = (
+            "A separate manual statement expressly requires this whole entry."
+        )
+        ledger.validate_kind(nc)
+        if PDK == "sky130A":
+            nc_entries = [rule for rule in data.rules if "NC" in rule.flags]
+            self.assertEqual(len(nc_entries), 21)
+            self.assertTrue(all(rule.kind == pb.guideline for rule in nc_entries))
+            for id in ("x.7", "m1.11"):
+                with self.subTest(id=id):
+                    sample.CopyFrom(next(rule for rule in nc_entries if rule.id == id))
+                    if id == "m1.11":
+                        self.assertEqual(set(sample.flags), {"CU", "NC"})
+                    sample.kind = pb.rule
+                    sample.ClearField("purposes")
+                    sample.ClearField("purpose_words")
+                    sample.ClearField("purpose_attributions")
+                    with self.assertRaisesRegex(ValueError, "guideline wording"):
+                        ledger.validate_kind(sample)
 
     @unittest.skipUnless(PDK == "gf180mcuD", "Pinned GF manual reading")
     def test_gf_manual_table_inventory(self) -> None:

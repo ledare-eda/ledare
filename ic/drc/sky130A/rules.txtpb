@@ -2445,6 +2445,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: manufacturing_yield
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: manufacturing_yield
+    source: package_reading
+    reason: "Applying line and space checks across mask layers avoids unmanufacturable features."
+  }
 }
 rules {
   key: "p018-x_dotdash.csv:16"
@@ -2479,6 +2487,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: other_purpose
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: other_purpose
+    source: package_reading
+    reason: "Technology approval of coreid use is a design-authorization condition, not a stated physical purpose."
+  }
 }
 rules {
   key: "p018-x_dotdash.csv:17"
@@ -6993,6 +7009,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: other_purpose
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: other_purpose
+    source: package_reading
+    reason: "This row supplies a net-equivalence convention for connectivity review; it gives no device-performance target."
+  }
 }
 rules {
   key: "p026-difftap_dotdash.csv:16"
@@ -11432,6 +11456,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: electrical_performance
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "The contact-coverage limit keeps wide source/drain regions connected through licon."
+  }
 }
 rules {
   key: "p034-licon_dotdash.csv:26"
@@ -12118,6 +12150,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: electrical_performance
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "Limiting unsupported LI length relative to width encourages contact coverage and limits the path resistance."
+  }
 }
 rules {
   key: "p035-li_dotdash_dotdash.csv:5"
@@ -14146,6 +14186,14 @@ rules {
   reading { confidence: high followed_up: true }
   not_applicable_because: "Copper-only rule; this variant has an aluminium back end."
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: manufacturing_yield
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: manufacturing_yield
+    source: package_reading
+    reason: "The copper metal width after slotting is a pattern manufacturability limit."
+  }
 }
 rules {
   key: "p038-m1_dotdash.csv:16"
@@ -20062,6 +20110,14 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "KLayout reads the identification/drawing layer but its FEOL/BEOL sections contain no check of this requirement. Grid/angle checks do not check these dimensions or relationships."
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: manufacturing_yield
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: manufacturing_yield
+    source: package_reading
+    reason: "Centering fuse shields on the fuse controls alignment of the patterned fuse structure."
+  }
 }
 rules {
   key: "p046-mf_dotdash.csv:19"
@@ -21366,6 +21422,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Spacing high-voltage diffusion from the opposing tap protects high-voltage isolation."
+  }
 }
 rules {
   key: "p048-hvdifftap_dotdash.csv:16"
@@ -22292,6 +22356,14 @@ rules {
   needs { device_classes: "sky130_fd_pr__nfet_g5v0d16v0" }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
+  }
 }
 rules {
   key: "p050-denmos_dotdash.csv:11"
@@ -22328,6 +22400,14 @@ rules {
   needs { device_classes: "sky130_fd_pr__nfet_g5v0d16v0" }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
+  }
 }
 rules {
   key: "p050-denmos_dotdash.csv:12"
@@ -22883,6 +22963,14 @@ rules {
   needs { device_classes: "sky130_fd_pr__pfet_g5v0d16v0" }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
+  }
 }
 rules {
   key: "p051-depmos_dotdash.csv:11"
@@ -22919,6 +23007,14 @@ rules {
   needs { device_classes: "sky130_fd_pr__pfet_g5v0d16v0" }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
+  }
 }
 rules {
   key: "p051-depmos_dotdash.csv:12"
@@ -23559,6 +23655,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Without the high-voltage tag, a highly biased nwell can miss the isolation checks intended to prevent breakdown."
+  }
 }
 rules {
   key: "p054-hv_dotdash_dotdash.csv:7"
@@ -24655,6 +24759,14 @@ rules {
   needs { layers { name: "vhvi" layer: 74 datatype: 21 } }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Without the VHV tag, nominal 12 V terminals and their connected features can miss high-voltage isolation review, increasing breakdown risk."
+  }
 }
 rules {
   key: "p055-vhvi_dotdash_dotdash.csv:3"
@@ -24690,6 +24802,14 @@ rules {
   needs { layers { name: "vhvi" layer: 74 datatype: 21 } }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Tagging a single drain-extended terminal defines where VHV propagation must stop."
+  }
 }
 rules {
   key: "p055-vhvi_dotdash_dotdash.csv:4"
@@ -24725,6 +24845,14 @@ rules {
   needs { layers { name: "vhvi" layer: 74 datatype: 21 } }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Propagating VHV status along source/drain connections identifies features needing high-voltage treatment."
+  }
 }
 rules {
   key: "p055-vhvi_dotdash_dotdash.csv:5"
@@ -24760,6 +24888,14 @@ rules {
   needs { layers { name: "vhvi" layer: 74 datatype: 21 } }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "Propagating VHV status along poly connections identifies features needing high-voltage treatment."
+  }
 }
 rules {
   key: "p055-vhvi_dotdash_dotdash.csv:6"
@@ -24838,6 +24974,14 @@ rules {
   }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: reliability
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: reliability
+    source: package_reading
+    reason: "The resistor stopper tag defines where VHV propagation must stop."
+  }
 }
 rules {
   key: "p055-vhvi_dotdash_dotdash.csv:8"
@@ -25165,6 +25309,14 @@ rules {
   needs { device_classes: "sky130_fd_pr__res_iso_pw" }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: electrical_performance
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "Res enclosure gives extraction an unambiguous pwell resistor body, so modeled resistance follows the intended geometry."
+  }
 }
 rules {
   key: "p056-pwres_dotdash_dotdash.csv:3"
@@ -31729,6 +31881,14 @@ rules {
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p018-x_dotdash.csv:16 (x.8). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
+  kind: guideline
+  purposes: other_purpose
+  purpose_words: "Manual entry does not state this purpose; see package reading."
+  purpose_attributions {
+    purpose: other_purpose
+    source: package_reading
+    reason: "Restricting areaid.ce to approved cells enforces the technology-approval condition."
+  }
 }
 rules {
   key: "errors.csv:vhvi.1"

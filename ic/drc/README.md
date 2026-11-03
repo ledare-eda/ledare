@@ -96,6 +96,11 @@ exact manual phrase, or as a package reading with a reason; the coverage
 document shows the difference. A rule with soft wording about another
 subclause or a mixed required and recommended scope gives an explicit
 reason for its classification.
+For SKY130, the manual's RR and NC flags make entries guidelines; RC
+stays a rule because it is required at IP level. NC means the manual
+says the entry should be used as a guideline only, even when the row's
+sentence uses mandatory wording.
+
 Repeated table IDs keep separate source-place keys. A prose rule can
 use its source and place without an invented table ID.
 

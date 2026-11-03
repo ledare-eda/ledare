@@ -127,15 +127,21 @@ category, duplicating what the deck already knows and the ledger already
 maps. Keeping one combined category would leave findings ambiguous;
 making each consumer infer layers from geometry would repeat a guess.
 
-**SKY130 RR entries are guidelines; mixed RC entries stay rules because they are required at IP level.**
+**SKY130 RR and NC entries are guidelines; mixed RC entries stay rules because they are required at IP level.**
 
-The manual's periphery flag key defines RR as recommended at any IP
-level and RC as recommended for chips but required for IP. The RR
-source row is soft even when its sentence says “must.” An RC row stays
-mandatory for the scope where the manual requires it and records why
-its recommendation wording did not change its kind. Treating the flag
-letters as severity within a single rule deck would prevent a user from
-running the RR advice alone.
+The manual's `docs/rules/periphery/periphery.csv` Use/Explanation flag
+key defines RR as recommended at any IP level and NC as “Rule not checked
+by DRC. It should be used as a guideline only.” The key defines RC as
+recommended for chips but required for IP.
+RR and NC source rows are soft even when their sentences say “must”;
+the flag key sets their kind. An NC row needs a reasoned override only
+if a separate manual statement makes the whole entry mandatory. An RC
+row stays mandatory for the scope where the manual requires it and
+records why its recommendation wording did not change its kind.
+Classifying an NC row as a rule from its own “must” sentence would
+contradict the flag key's explicit guideline instruction.
+Treating the flag letters as severity within a single rule deck would
+prevent a user from running the advice alone.
 
 **The ledger states evidence and leaves completeness policy to its
 users, who answer exceptions by rule.**

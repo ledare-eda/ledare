@@ -90,6 +90,7 @@ def validate_kind(rule: pb.RuleEntry) -> None:
         _GUIDELINE_WORDS.search(rule.words)
         or any(_GUIDELINE_WORDS.search(flag) for flag in rule.flags)
         or "RR" in rule.flags
+        or "NC" in rule.flags
         or "RC" in rule.flags
         or "**" in rule.flags
         or rule.id.startswith("G.")
