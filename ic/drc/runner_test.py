@@ -12,7 +12,7 @@ from pathlib import Path
 
 import gdstk
 
-from ic.drc import decks_pb2, report_pb2, runner
+from ic.drc import decks_pb2, report_pb2, rules_pb2, runner
 from ic.drc.resources import Resources, configuration, locate
 
 PDK = sys.argv.pop(1)
@@ -82,15 +82,36 @@ class RunnerTest(unittest.TestCase):
             )
             self.assertEqual(len(report.decks), len(config.decks))
             self.assertEqual(report.violations, sum(d.violations for d in report.decks))
+            self.assertEqual(
+                report.guideline_findings,
+                sum(d.guideline_findings for d in report.decks),
+            )
             for deck, configured in zip(report.decks, config.decks, strict=True):
                 with self.subTest(fixture=label, deck=configured.id):
                     self.assertEqual(deck.configuration, configured)
                     self.assertTrue(deck.rules)
                     self.assertTrue(any(not rule.violations for rule in deck.rules))
                     self.assertEqual(
-                        deck.violations, sum(len(r.violations) for r in deck.rules)
+                        deck.violations,
+                        sum(
+                            len(r.violations)
+                            for r in deck.rules
+                            if r.kind == rules_pb2.rule
+                        ),
                     )
-                    if label == "clean" or configured.id in ("magic_antenna", "own"):
+                    self.assertEqual(
+                        deck.guideline_findings,
+                        sum(
+                            len(r.violations)
+                            for r in deck.rules
+                            if r.kind == rules_pb2.guideline
+                        ),
+                    )
+                    if (
+                        label == "clean"
+                        or configured.id in ("magic_antenna", "own")
+                        or configured.id == "guidelines"
+                    ):
                         self.assertEqual(deck.violations, 0)
                     else:
                         self.assertGreater(deck.violations, 0)
@@ -218,18 +239,78 @@ class RunnerTest(unittest.TestCase):
         ]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("rule violations,", result.stdout)
+        self.assertIn("guideline findings", result.stdout)
         self.assertGreater(
             report_pb2.Report.FromString(output.read_bytes()).violations, 0
         )
         self.assertEqual(
             sorted(path.name for path in files.iterdir()),
-            ["klayout_drc.lyrdb", "own.lyrdb"],
+            ["guidelines.lyrdb", "klayout_drc.lyrdb", "own.lyrdb"],
         )
         command[-1] = "wrong"
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 2)
         self.assertFalse(output.exists())
         self.assertEqual(list(files.iterdir()), [])
+
+    def test_guideline_totals_and_cli_are_separate(self) -> None:
+        library = gdstk.Library()
+        cell = library.new_cell("guide")
+        if PDK == "gf180mcuD":
+            for x in (0.0, 0.460):
+                cell.add(gdstk.rectangle((x, 0), (x + 0.230, 2), layer=34, datatype=0))
+            expected = "DFM.2"
+        else:
+            for layer, datatype in ((67, 20), (68, 20)):
+                cell.add(
+                    gdstk.rectangle(
+                        (-0.2, -0.2), (1.2, 0.6), layer=layer, datatype=datatype
+                    )
+                )
+            cell.add(gdstk.rectangle((0, 0), (0.17, 0.17), layer=67, datatype=44))
+            expected = "x.18"
+        gds = self.directory / "guide.gds"
+        library.write_gds(str(gds))
+        deck = next(d for d in configuration(PDK).decks if d.id == "guidelines")
+        config = decks_pb2.Decks(pdk=PDK, decks=[deck])
+        report = runner.check(
+            config, gds, "guide", self.directory / "guide", self.resources
+        )
+        self.assertEqual(report.violations, 0)
+        self.assertGreater(report.guideline_findings, 0)
+        self.assertEqual(report.decks[0].violations, 0)
+        self.assertEqual(
+            report.guideline_findings,
+            sum(len(r.violations) for r in report.decks[0].rules),
+        )
+        self.assertEqual(
+            {r.name for r in report.decks[0].rules if r.violations}, {expected}
+        )
+        output = self.directory / "guide.binpb"
+        command = [
+            str(locate(CHECK)),
+            "--pdk",
+            PDK,
+            "--gds",
+            str(gds),
+            "--top",
+            "guide",
+            "--report",
+            str(output),
+            "--decks",
+            "guidelines",
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            f"0 rule violations, {report.guideline_findings} guideline findings",
+            result.stdout,
+        )
+        self.assertEqual(
+            report_pb2.Report.FromString(output.read_bytes()).guideline_findings,
+            report.guideline_findings,
+        )
 
     @unittest.skipUnless(PDK == "sky130A", "this fixture uses SKY130 layers")
     def test_magic_message_expansions_against_the_tool(self) -> None:

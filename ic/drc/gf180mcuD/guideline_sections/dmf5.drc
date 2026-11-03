@@ -1,0 +1,69 @@
+# DMF.5: compare a landing at the cut with its attached line 0.5 um
+# beyond the cut edge. The figure has no number; the chosen pad excess
+# is the PDK's enclosure on each side of this cut (CO.3 0.07,
+# Vn.3c/4b 0.06). Compare both sides so an offset pad cannot pass.
+def span_at(region, center, station, vertical)
+  bb = region.bbox
+  slab = vertical ? RBA::Box.new(bb.left - 1, station, bb.right + 1, station + 1) :
+                    RBA::Box.new(station, bb.bottom - 1, station + 1, bb.top + 1)
+  clipped = region & RBA::Region.new(slab)
+  spans = []
+  clipped.each do |shape|
+    part = shape.bbox
+    if vertical
+      spans << [part.left, part.right] if part.left <= center && center <= part.right
+    else
+      spans << [part.bottom, part.top] if part.bottom <= center && center <= part.top
+    end
+  end
+  spans.max_by { |span| span[1] - span[0] }
+end
+
+dmf5_findings = polygon_layer
+[[contact.interacting(poly), poly, 70],
+ [via1, metal1, 60], [via1, metal2, 60],
+ [via2, metal2, 60], [via2, metal3, 60],
+ [via3, metal3, 60], [via3, metal4, 60],
+ [via4, metal4, 60], [via4, metal5, 60]].each do |cut, conductor, overlap|
+  cut.data.each do |body|
+    one_cut = polygon_layer
+    one_cut.data.insert(body)
+    cb = body.bbox
+    conductor.interacting(one_cut).data.each do |landing|
+      region = RBA::Region.new(landing)
+      [[true, cb.center.x, cb.center.y, [cb.bottom - 500, cb.top + 500]],
+       [false, cb.center.y, cb.center.x, [cb.left - 500, cb.right + 500]]].each do |vertical, center, at, stations|
+        pad = span_at(region, center, at, vertical)
+        lines = stations.map { |station| span_at(region, center, station, vertical) }.compact
+        # The illustration is an end landing. A line continuing through
+        # the cut (including a crossing) is outside the pictured case.
+        next if pad.nil? || lines.length != 1
+        # The pad itself must terminate near the cut. Sampling only 0.5 um
+        # away mistakes a nearby bend or short segment for an end landing.
+        ends_after_cut = !span_at(region, center, stations.first, vertical).nil?
+        corridor = if vertical
+                     ends_after_cut ?
+                       RBA::Box.new(cb.left - 1000, cb.top + 150, cb.right + 1000, cb.top + 500) :
+                       RBA::Box.new(cb.left - 1000, cb.bottom - 500, cb.right + 1000, cb.bottom - 150)
+                   else
+                     ends_after_cut ?
+                       RBA::Box.new(cb.right + 150, cb.bottom - 1000, cb.right + 500, cb.top + 1000) :
+                       RBA::Box.new(cb.left - 500, cb.bottom - 1000, cb.left - 150, cb.top + 1000)
+                   end
+        next unless (region & RBA::Region.new(corridor)).is_empty?
+        line = lines.min_by { |span| span[1] - span[0] }
+        line_width = line[1] - line[0]
+        cut_width = vertical ? cb.width : cb.height
+        next if line_width > 2 * cut_width
+        left_excess = line[0] - pad[0]
+        right_excess = pad[1] - line[1]
+        if left_excess < overlap || right_excess < overlap
+          dmf5_findings.data.insert(body)
+          break
+        end
+      end
+    end
+  end
+end
+dmf5_findings.output(
+  "DMF.5", "DMF.5, the package's coding, guideline: contact or via end pad terminates within 0.150 um of the cut and is less than the PDK cut enclosure wider on either side of its attached line; basis: manual figure DMF.5")

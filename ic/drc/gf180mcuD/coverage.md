@@ -2,10 +2,10 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 321 |
-| partial | 254 |
-| none | 546 |
-| not_applicable | 54 |
+| full | 320 |
+| partial | 245 |
+| none | 404 |
+| not_applicable | 51 |
 | Not yet read | 0 |
 
 Inventory: 1175 entries. Complete source reading of the 85 CSV tables and
@@ -104,6 +104,10 @@ drm_14_4.rst: 4; drm_14_4_1.rst: 1; drm_14_4_2.rst: 6; drm_14_4_3.rst: 1;
 drm_14_4_4.rst: 1; drm_14_4_5.rst: 4; drm_14_6_1.rst: 2; drm_14_6_2.rst:
 3; drm_14_6_3.rst: 1.
 
+Of these, 1020 are rules and 155 are guidelines. Guidelines have their own
+section below. Whether one gates a particular sign-off is the user's
+choice.
+
 Manual: google/gf180mcu-pdk, de3240d7 (design manual a897aa30).
 
 Table directory in the manual: docs/physical_verification/design_manual/.
@@ -135,13 +139,13 @@ The manuals' full inventory is not checked yet.
 
 | Reason | Partial | None |
 |---|---:|---:|
-| not_geometric | 0 | 33 |
-| needs_annotations | 8 | 31 |
-| whole_chip | 1 | 121 |
-| flagged | 9 | 215 |
+| not_geometric | 0 | 25 |
+| needs_annotations | 8 | 19 |
+| whole_chip | 1 | 117 |
+| flagged | 8 | 100 |
 | other_check | 70 | 36 |
 | no_figure | 0 | 5 |
-| not_coded | 167 | 106 |
+| not_coded | 159 | 103 |
 
 ## full
 
@@ -171,6 +175,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb:44.
 Reading detail: rule_decks/nwell.rb:37: NW.1a_LV
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Nwell (21/0).
 
@@ -204,6 +210,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb:96.
 Reading detail: rule_decks/nwell.rb:89: NW.2b_LV
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Nwell (21/0).
 
@@ -244,6 +252,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: DNWELL (12/0), Nwell (21/0).
 
 ### NW.4
@@ -275,6 +285,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: LVPWELL (204/0), Nwell (21/0).
 
@@ -310,6 +322,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: DNWELL (12/0), Nwell (21/0).
 
@@ -352,6 +366,8 @@ baseline case.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0).
 
 Interpretation: The DF.1a_MV source block runs with decks=all,-density
@@ -388,6 +404,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), MOS_CAP_MK (166/5).
 
 ### DF.2a
@@ -416,6 +434,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:96.
 Reading detail: rule_decks/comp.rb:79: DF.2a_LV
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -448,6 +468,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:112.
 Reading detail: rule_decks/comp.rb:112: DF.2b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0).
 
@@ -490,6 +512,8 @@ Reading detail: OTP_MK uses O.DF.3a = 0.24 um in both voltage columns;
 otp_mk.rb checks it. The 0.36 um MV baseline is replaced in that area.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0).
 
@@ -539,6 +563,8 @@ Reading detail: rule_decks/pplus.rb:105: PP.3d
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: DF.3b's own output flags only COMP that is both N and P
@@ -582,6 +608,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DRC_BJT (127/5).
 
 Interpretation: The DF.3c_MV source block runs with decks=all,-density
@@ -624,6 +652,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0).
 
@@ -663,6 +693,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
@@ -704,6 +736,8 @@ um with V5_XTOR for 5 V SRAM. Those replace the baseline 0.43/0.60 um
 figures.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
@@ -749,6 +783,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Pplus (31/0).
 
 Interpretation: The DF.4e_MV source block runs with decks=all,-density
@@ -787,6 +823,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0).
@@ -828,6 +866,8 @@ case.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0).
 
@@ -867,6 +907,8 @@ outside terms in sram_5p0.rb. This replaces the baseline 0.60 um figure.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0).
 
@@ -898,6 +940,8 @@ Reading detail: rule_decks/comp.rb:512: DF.9
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0).
 
 ### DF.10
@@ -923,6 +967,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:525.
 Reading detail: rule_decks/comp.rb:525: DF.10
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0).
 
@@ -950,6 +996,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 Reading detail: rule_decks/comp.rb:553: DF.12
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0).
 
@@ -991,6 +1039,8 @@ Deck own: partial.
 
 - Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:71.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
 (31/0).
 
@@ -1029,6 +1079,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 Reading detail: rule_decks/comp.rb:626: DF.14_LV
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
@@ -1074,6 +1126,8 @@ replacements.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
 Exemption contexts: inside DNWELL.
@@ -1113,6 +1167,8 @@ Reading detail: rule_decks/comp.rb:727: DF.17_LV
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
 Exemption contexts: inside DNWELL.
@@ -1151,6 +1207,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Pplus (31/0).
 
 ### DF.19
@@ -1185,6 +1243,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
@@ -1227,6 +1287,8 @@ YMTP category flags any interconnect outside PLFUSE. There is no missing
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0).
 
 Exemption contexts: PLFUSE interconnect has its own PL.1a rule.
@@ -1268,6 +1330,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: PLFUSE (125/5), Poly2 (30/0).
 
 Interpretation: The PL.1a_MV source block runs with decks=all,-density
@@ -1301,6 +1365,8 @@ Reading detail: rule_decks/poly2.rb:65: PL.2_LV
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: Width between the gate's edges strictly inside COMP
@@ -1333,6 +1399,8 @@ Reading detail: rule_decks/poly2.rb:87: PL.3a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: One space check over gates OR field Poly2 (Poly2 on COMP
@@ -1362,6 +1430,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:163.
 Reading detail: rule_decks/poly2.rb:151: PL.7_LV
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -1399,6 +1469,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Dualgate (55/0), Poly2 (30/0).
 
 ### PL.12
@@ -1431,6 +1503,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), Dualgate (55/0).
 
 All required device classes: 5V device.
@@ -1459,6 +1533,8 @@ Reading detail: rule_decks/nplus.rb:44: NP.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0).
 
 ### NP.2
@@ -1484,6 +1560,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:50.
 Reading detail: rule_decks/nplus.rb:50: NP.2
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Nplus (32/0).
 
@@ -1518,6 +1596,8 @@ Reading detail: rule_decks/comp.rb:553: DF.12
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: Flags COMP under both implants; a gap between Nplus and a
@@ -1549,6 +1629,8 @@ Reading detail: rule_decks/nplus.rb:113: NP.3e
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: Nplus over PCOMP; the same region as NP.3d's (COMP AND
@@ -1579,6 +1661,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:119.
 Reading detail: rule_decks/nplus.rb:119: NP.4a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0).
@@ -1613,6 +1697,8 @@ Reading detail: rule_decks/nplus.rb:127: NP.4b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0).
 
@@ -1643,6 +1729,8 @@ Reading detail: rule_decks/nplus.rb:137: NP.5a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0).
 
 ### NP.5b
@@ -1669,6 +1757,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:148.
 Reading detail: rule_decks/nplus.rb:148: NP.5b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), LVPWELL (204/0), Nplus (32/0).
 
@@ -1703,6 +1793,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:199.
 Reading detail: rule_decks/nplus.rb:199: NP.5dii
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
@@ -1741,6 +1833,8 @@ Reading detail: rule_decks/nplus.rb:210: NP.6
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: COMP enclosing the butted PCOMP, projection; .polygons()
@@ -1771,6 +1865,8 @@ Reading detail: rule_decks/nplus.rb:216: NP.7
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0), Poly2 (30/0), SAB (49/0).
 
 Interpretation: Against all Poly2 AND SAB (stricter than 'unrelated').
@@ -1799,6 +1895,8 @@ Reading detail: rule_decks/nplus.rb:222: NP.8a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0).
 
 ### NP.8b
@@ -1824,6 +1922,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:228.
 Reading detail: rule_decks/nplus.rb:228: NP.8b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Nplus (32/0).
 
@@ -1859,6 +1959,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0), Poly2 (30/0), SAB (49/0).
 
 ### NP.11
@@ -1885,6 +1987,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:255.
 Reading detail: rule_decks/nplus.rb:255: NP.11
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
@@ -1914,6 +2018,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:271.
 Reading detail: rule_decks/nplus.rb:271: NP.12
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0).
@@ -1945,6 +2051,8 @@ Reading detail: rule_decks/pplus.rb:44: PP.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Pplus (31/0).
 
 ### PP.2
@@ -1970,6 +2078,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:50.
 Reading detail: rule_decks/pplus.rb:50: PP.2
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Pplus (31/0).
 
@@ -2004,6 +2114,8 @@ Reading detail: rule_decks/comp.rb:553: DF.12
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 ### PP.3e
@@ -2031,6 +2143,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:111.
 Reading detail: rule_decks/pplus.rb:111: PP.3e
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
@@ -2061,6 +2175,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:117.
 Reading detail: rule_decks/pplus.rb:117: PP.4a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0).
@@ -2094,6 +2210,8 @@ Reading detail: rule_decks/pplus.rb:125: PP.4b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0).
 
@@ -2121,6 +2239,8 @@ Reading detail: rule_decks/pplus.rb:135: PP.5a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0).
 
 ### PP.5b
@@ -2147,6 +2267,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:146.
 Reading detail: rule_decks/pplus.rb:146: PP.5b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Pplus (31/0).
 
@@ -2180,6 +2302,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:186.
 Reading detail: rule_decks/pplus.rb:186: PP.5di
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
@@ -2218,6 +2342,8 @@ Reading detail: rule_decks/pplus.rb:208: PP.6
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: As NP.6.
@@ -2245,6 +2371,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:214.
 Reading detail: rule_decks/pplus.rb:214: PP.7
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), SAB (49/0).
 
@@ -2274,6 +2402,8 @@ Reading detail: rule_decks/pplus.rb:220: PP.8a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Pplus (31/0).
 
 ### PP.8b
@@ -2300,6 +2430,8 @@ Reading detail: rule_decks/pplus.rb:226: PP.8b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Pplus (31/0).
 
 ### PP.9
@@ -2323,6 +2455,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:234.
 Reading detail: rule_decks/pplus.rb:234: PP.9
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), SAB (49/0).
 
@@ -2354,6 +2488,8 @@ Reading detail: rule_decks/pplus.rb:253: PP.11
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 At least one of: Nwell (21/0), LVPWELL (204/0).
@@ -2382,6 +2518,8 @@ Reading detail: rule_decks/pplus.rb:268: PP.12
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0).
 
@@ -2409,6 +2547,8 @@ Reading detail: rule_decks/sab.rb:39: SB.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: SAB (49/0).
 
 ### SB.2
@@ -2434,6 +2574,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:45.
 Reading detail: rule_decks/sab.rb:45: SB.2
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: SAB (49/0).
 
@@ -2461,6 +2603,8 @@ Reading detail: rule_decks/sab.rb:52: SB.3
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), SAB (49/0).
 
 ### SB.4
@@ -2486,6 +2630,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:59.
 Reading detail: rule_decks/sab.rb:59: SB.4
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), SAB (49/0).
 
@@ -2513,6 +2659,8 @@ Reading detail: rule_decks/sab.rb:73: SB.5b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), SAB (49/0).
 
 ### SB.8
@@ -2536,6 +2684,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:91.
 Reading detail: rule_decks/sab.rb:91: SB.8
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), SAB (49/0).
 
@@ -2563,6 +2713,8 @@ Reading detail: rule_decks/sab.rb:103: SB.10
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), SAB (49/0).
 
 ### SB.12
@@ -2586,6 +2738,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:116.
 Reading detail: rule_decks/sab.rb:116: SB.12
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), SAB (49/0).
 
@@ -2618,6 +2772,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:123.
 Reading detail: rule_decks/sab.rb:123: SB.13
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: SAB (49/0).
 
@@ -2653,6 +2809,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
 
 ### SB.14b
@@ -2686,6 +2844,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0), SAB (49/0).
@@ -2729,6 +2889,8 @@ Reading detail: rule_decks/pplus.rb:214: PP.7
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), SAB (49/0).
 
 At least one of: Nplus (32/0), Pplus (31/0).
@@ -2763,6 +2925,8 @@ Reading detail: rule_decks/sab.rb:163: SB.15b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), SAB (49/0).
 
 At least one of: Nplus (32/0), Pplus (31/0).
@@ -2792,6 +2956,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:174.
 Reading detail: rule_decks/sab.rb:174: SB.16
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: SAB (49/0).
 
@@ -2831,6 +2997,8 @@ Reading detail: rule_decks/contact.rb:25: CO.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0).
 
 ### CO.2a
@@ -2856,6 +3024,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:32.
 Reading detail: rule_decks/contact.rb:32: CO.2a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0).
 
@@ -2883,6 +3053,8 @@ Reading detail: rule_decks/contact.rb:66: CO.3
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), Poly2 (30/0).
 
 ### CO.4
@@ -2908,6 +3080,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:81.
 Reading detail: rule_decks/contact.rb:81: CO.4
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0).
 
@@ -2939,6 +3113,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:96.
 Reading detail: rule_decks/contact.rb:96: CO.5a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
 (31/0).
@@ -2975,6 +3151,8 @@ Reading detail: rule_decks/contact.rb:111: CO.5b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
 (31/0).
 
@@ -3008,6 +3186,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:125.
 Reading detail: rule_decks/contact.rb:125: CO.6
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), Metal1 (34/0).
 
@@ -3043,6 +3223,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:145.
 Reading detail: rule_decks/contact.rb:145: CO.6a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), Metal1 (34/0).
 
@@ -3085,6 +3267,8 @@ Reading detail: rule_decks/contact.rb:175: CO.6b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), Metal1 (34/0).
 
 Interpretation: Output named CO.6b. Published row ID: CO.6; the entry key
@@ -3116,6 +3300,8 @@ Reading detail: rule_decks/contact.rb:196: CO.7
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CO.8
@@ -3142,6 +3328,8 @@ Reading detail: rule_decks/contact.rb:205: CO.8
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CO.9
@@ -3166,6 +3354,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:215.
 Reading detail: rule_decks/contact.rb:215: CO.9
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
 (31/0).
@@ -3195,6 +3385,8 @@ Reading detail: rule_decks/contact.rb:225: CO.10
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CO.11
@@ -3218,6 +3410,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:235.
 Reading detail: rule_decks/contact.rb:235: CO.11
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
@@ -3268,6 +3462,8 @@ Reading detail: rule_decks/metal.rb:43: M2.1, M3.1, M4.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
 
@@ -3309,6 +3505,8 @@ Reading detail: rule_decks/metal.rb:49: M1.2a .. M4.2a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
 
@@ -3349,6 +3547,8 @@ Reading detail: rule_decks/metal.rb:60: M1.2b .. M4.2b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
 
@@ -3388,6 +3588,8 @@ Reading detail: rule_decks/metal.rb:66: M1.3 .. M4.3
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
 
@@ -3423,6 +3625,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/via.rb:27.
 Reading detail: rule_decks/via.rb:27: V1.1 .. V4.1
 
 Deck own: none.
+
+Deck guidelines: none.
 
 At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
@@ -3461,6 +3665,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/via.rb:35.
 Reading detail: rule_decks/via.rb:35: V1.2a .. V4.2a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
@@ -3503,6 +3709,8 @@ Reading detail: rule_decks/via.rb:73: V1.3a
 Reading detail: rule_decks/via.rb:86: V2.3b .. V4.3b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All of these groups must hold, each with at least one option:
 
@@ -3559,6 +3767,8 @@ Reading detail: rule_decks/via.rb:104: V1.3c .. V4.3c
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All of these groups must hold, each with at least one option:
 
 Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
@@ -3614,6 +3824,8 @@ Reading detail: rule_decks/via.rb:127: V1.3d .. V4.3d
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All of these groups must hold, each with at least one option:
 
 Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
@@ -3667,6 +3879,8 @@ Reading detail: rule_decks/via.rb:148: V1.4a .. V4.4a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All of these groups must hold, each with at least one option:
 
 Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
@@ -3716,6 +3930,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/via.rb:165.
 Reading detail: rule_decks/via.rb:165: V1.4b .. V4.4b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All of these groups must hold, each with at least one option:
 
@@ -3772,6 +3988,8 @@ Reading detail: rule_decks/via.rb:186: V1.4c .. V4.4c
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All of these groups must hold, each with at least one option:
 
 Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
@@ -3809,6 +4027,8 @@ Reading detail: rule_decks/metaltop.rb:64: MT.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Metal5 (81/0).
 
 Interpretation: Metal5 (81/0) on 5LM; metal_top 11K takes the 9K/11K
@@ -3837,6 +4057,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:70.
 Reading detail: rule_decks/metaltop.rb:70: MT.2a
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Metal5 (81/0).
 
@@ -3867,6 +4089,8 @@ Reading detail: rule_decks/metaltop.rb:84: MT.4
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Metal5 (81/0).
 
 ### PRES.1
@@ -3892,6 +4116,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:35.
 Reading detail: rule_decks/pres.rb:35: PRES.1
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
 (49/0).
@@ -3925,6 +4151,8 @@ Reading detail: rule_decks/pres.rb:41: PRES.2
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
 (49/0).
 
@@ -3956,6 +4184,8 @@ Reading detail: rule_decks/pres.rb:49: PRES.3
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), SAB (49/0).
 
@@ -3984,6 +4214,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:65.
 Reading detail: rule_decks/pres.rb:65: PRES.5
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
 (49/0).
@@ -4019,6 +4251,8 @@ Reading detail: rule_decks/pres.rb:81: PRES.7
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), SAB (49/0).
 
@@ -4051,6 +4285,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:107.
 Reading detail: rule_decks/pres.rb:107: PRES.9b
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
 (49/0).
@@ -4095,6 +4331,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
 (49/0).
 
@@ -4131,6 +4369,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
 (49/0).
@@ -4169,6 +4409,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), RES_MK
 (110/5), SAB (49/0).
 
@@ -4202,6 +4444,8 @@ narrow-implant source probe reported LRES.5; no general rule fixture has
 been established.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
 (49/0).
@@ -4239,6 +4483,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), Nplus (32/0), Poly2 (30/0), RES_MK
 (110/5), SAB (49/0).
@@ -4281,6 +4527,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
 (49/0).
 
@@ -4317,6 +4565,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:38.
 Reading detail: rule_decks/hres.rb:38: HRES.1
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
@@ -4356,6 +4606,8 @@ Reading detail: rule_decks/hres.rb:44: HRES.2
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
@@ -4390,6 +4642,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:50.
 Reading detail: rule_decks/hres.rb:50: HRES.3
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
@@ -4426,6 +4680,8 @@ Reading detail: rule_decks/hres.rb:58: HRES.4
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
@@ -4460,6 +4716,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:74.
 Reading detail: rule_decks/hres.rb:74: HRES.6
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), Resistor (62/0), SAB (49/0).
@@ -4496,6 +4754,8 @@ Reading detail: rule_decks/hres.rb:86: HRES.7
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), Resistor (62/0), SAB (49/0).
 
@@ -4530,6 +4790,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:95.
 Reading detail: rule_decks/hres.rb:95: HRES.8
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), Resistor (62/0), SAB (49/0).
@@ -4569,6 +4831,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:123.
 Reading detail: rule_decks/hres.rb:123: HRES.10
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
@@ -4616,6 +4880,8 @@ Reading detail: rule_decks/hres.rb:150: HRES.12b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
@@ -4657,6 +4923,8 @@ Reading detail: rule_decks/mim_b.rb:39: MIMTM.1
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
@@ -4695,6 +4963,8 @@ Reading detail: rule_decks/mim_b.rb:51: MIMTM.2
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
 (41/0).
 
@@ -4727,6 +4997,8 @@ Reading detail: rule_decks/mim_b.rb:64: MIMTM.3
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
@@ -4754,6 +5026,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:75.
 Reading detail: rule_decks/mim_b.rb:75: MIMTM.4
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
 (41/0).
@@ -4785,6 +5059,8 @@ Reading detail: rule_decks/mim_b.rb:83: MIMTM.5
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
 (41/0).
 
@@ -4813,6 +5089,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:90.
 Reading detail: rule_decks/mim_b.rb:90: MIMTM.6
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
@@ -4843,6 +5121,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:96.
 Reading detail: rule_decks/mim_b.rb:96: MIMTM.7
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: FuseTop (75/0), Metal4 (46/0).
 
@@ -4876,6 +5156,8 @@ Reading detail: rule_decks/mim_b.rb:102: MIMTM.8a
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
@@ -4908,6 +5190,8 @@ Reading detail: rule_decks/mim_b.rb:109: MIMTM.8b
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
@@ -4935,6 +5219,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:116.
 Reading detail: rule_decks/mim_b.rb:116: MIMTM.9
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
 (41/0).
@@ -4965,6 +5251,8 @@ Reading detail: rule_decks/mim_b.rb:144: MIMTM.11
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
@@ -4993,6 +5281,8 @@ Reading detail: rule_decks/dummy_exclude.rb:35: DE.2
 
 Deck own: none.
 
+Deck guidelines: none.
+
 At least one of: NDMY (111/5), PMNDMY (152/5).
 
 ### DE.3
@@ -5019,6 +5309,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb:44.
 Reading detail: rule_decks/dummy_exclude.rb:44: DE.3
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: NDMY (111/5).
 
@@ -5057,6 +5349,8 @@ Reading detail: rule_decks/dummy_exclude.rb:44: DE.3
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: NDMY (111/5).
 
 Interpretation: Subsumed: DE.3 already flags any NDMY over 15000 um2. The
@@ -5090,6 +5384,8 @@ Reading detail: rule_decks/dummy_exclude.rb:53: DE.4
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: NDMY (111/5).
 
 ### DN.1
@@ -5111,6 +5407,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:32.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: DNWELL (12/0).
 
@@ -5136,6 +5434,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:39.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: DNWELL (12/0).
 
 All required areas: DNWELL isolation.
@@ -5159,6 +5459,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:46.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: DNWELL (12/0).
 
@@ -5187,6 +5489,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:41.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: LVPWELL (204/0).
 
 ### LPW.2a
@@ -5211,6 +5515,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:50.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:57.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: DNWELL (12/0), LVPWELL (204/0).
 
@@ -5239,6 +5545,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:70.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: LVPWELL (204/0).
 
 ### LPW.3
@@ -5264,6 +5572,8 @@ and LPW.11-12 to outside DNWELL. Resistor recognition uses RES_MK and
 excludes transistor/poly/SAB layers.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: DNWELL (12/0), LVPWELL (204/0).
 
@@ -5292,6 +5602,8 @@ and LPW.11-12 to outside DNWELL. Resistor recognition uses RES_MK and
 excludes transistor/poly/SAB layers.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0), RES_MK (110/5).
@@ -5322,6 +5634,8 @@ excludes transistor/poly/SAB layers.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: DNWELL (12/0), LVPWELL (204/0).
 
 All required areas: LVPWELL inside or outside DNWELL as specified.
@@ -5348,6 +5662,8 @@ excludes transistor/poly/SAB layers.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: LVPWELL (204/0), Nwell (21/0).
 
 ### DV.1
@@ -5373,6 +5689,8 @@ enclosure; partial overlaps have explicit outside terms. DV.9 selects both
 thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Poly2
 (30/0).
@@ -5401,6 +5719,8 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.3
@@ -5426,6 +5746,8 @@ enclosure; partial overlaps have explicit outside terms. DV.9 selects both
 thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
@@ -5453,6 +5775,8 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.6
@@ -5479,6 +5803,8 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Dualgate (55/0).
 
 Exemption contexts: substrate tap.
@@ -5504,6 +5830,8 @@ enclosure; partial overlaps have explicit outside terms. DV.9 selects both
 thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Dualgate (55/0).
 
@@ -5533,6 +5861,8 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.9
@@ -5557,6 +5887,8 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0), Dualgate
 (55/0).
 
@@ -5579,6 +5911,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:37.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: ESD (24/0).
 
@@ -5605,6 +5939,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:44.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: ESD (24/0).
 
 All required areas: 5V/6V ESD implant.
@@ -5628,6 +5964,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:51.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), ESD (24/0), Nplus (32/0).
 
@@ -5653,6 +5991,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:63.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), ESD (24/0), Nplus (32/0).
 
 All required areas: 5V/6V ESD implant.
@@ -5676,6 +6016,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:69.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), ESD (24/0).
 
@@ -5701,6 +6043,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:75.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: ESD (24/0).
 
 All required areas: 5V/6V ESD implant.
@@ -5724,6 +6068,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:81.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: ESD (24/0).
 
@@ -5749,6 +6095,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:87.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), ESD (24/0), Poly2 (30/0).
 
 All required areas: 5V/6V ESD implant.
@@ -5770,6 +6118,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:94.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), ESD (24/0), Pplus (31/0).
 
@@ -5794,6 +6144,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:107.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), ESD (24/0), Poly2 (30/0).
 
@@ -5822,6 +6174,8 @@ and hole-area figures equal the table.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: MCELL_FEOL_MK (11/17).
 
 All required areas: YMTP implant.
@@ -5848,6 +6202,8 @@ Reading detail: Mcell is read on MCELL_FEOL_MK 11/17; width, space, area
 and hole-area figures equal the table.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: MCELL_FEOL_MK (11/17).
 
@@ -5876,6 +6232,8 @@ and hole-area figures equal the table.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: MCELL_FEOL_MK (11/17).
 
 All required areas: YMTP implant.
@@ -5902,6 +6260,8 @@ Reading detail: Mcell is read on MCELL_FEOL_MK 11/17; width, space, area
 and hole-area figures equal the table.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: MCELL_FEOL_MK (11/17).
 
@@ -5933,6 +6293,8 @@ the connected gate area, ratio 200.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0).
 
 ### ANT.8
@@ -5960,6 +6322,8 @@ process-stage connections through Poly2 and contact only.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CUP.2
@@ -5985,6 +6349,8 @@ pad-interacting metal outside the guard ring. It is conservative for
 permitted bump cases.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Pad (37/0).
 
@@ -6017,6 +6383,8 @@ permitted bump cases.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Pad (37/0).
 
 All required areas: circuit under pad.
@@ -6044,6 +6412,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:44.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0).
 
 All required device classes: nfet_06v0_nvt.
@@ -6067,6 +6437,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:50.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: NAT (5/0), Nwell (21/0).
 
@@ -6093,6 +6465,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:57.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
 
 All required device classes: nfet_06v0_nvt.
@@ -6118,6 +6492,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:66.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
 
 All required device classes: nfet_06v0_nvt.
@@ -6141,6 +6517,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:85.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: NAT (5/0).
 
@@ -6166,6 +6544,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:91.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Dualgate (55/0), NAT (5/0), Poly2
 (30/0).
 
@@ -6189,6 +6569,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:109.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: NAT (5/0), Nwell (21/0).
 
 All required device classes: nfet_06v0_nvt.
@@ -6210,6 +6592,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:115.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
 
@@ -6234,6 +6618,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:122.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), NAT (5/0), Poly2 (30/0).
 
 All required device classes: nfet_06v0_nvt.
@@ -6257,6 +6643,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/drc_bjt.rb:42.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: DRC_BJT (127/5).
 
@@ -6284,6 +6672,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/drc_bjt.rb:48.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DRC_BJT (127/5).
 
@@ -6313,6 +6703,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:40.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), OTP_MK (173/5).
 
 All required device classes: OTP cell.
@@ -6336,6 +6728,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:53.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), OTP_MK (173/5).
 
@@ -6361,6 +6755,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:59.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
 All required areas: OTP cell.
@@ -6384,6 +6780,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:65.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
@@ -6409,6 +6807,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:83.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: SAB (49/0), OTP_MK (173/5).
 
 All required areas: OTP cell.
@@ -6432,6 +6832,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:89.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), SAB (49/0), OTP_MK (173/5).
 
@@ -6457,6 +6859,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:95.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), SAB (49/0), OTP_MK (173/5).
 
 All required areas: OTP cell.
@@ -6480,6 +6884,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:121.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), SAB (49/0), OTP_MK (173/5).
 
@@ -6511,6 +6917,8 @@ enabled code checks 1.488/2 um2 with V5_XTOR selecting 5 V OTP.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: SAB (49/0), OTP_MK (173/5).
 
 All required areas: OTP cell.
@@ -6536,6 +6944,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:145.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), OTP_MK
 (173/5).
@@ -6563,6 +6973,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:153.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
 All required areas: OTP cell.
@@ -6586,6 +6998,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:43.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0), Pplus (31/0).
@@ -6614,6 +7028,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:49.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -6640,6 +7056,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:56.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
@@ -6669,6 +7087,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:67.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -6693,6 +7113,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:77.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
@@ -6719,6 +7141,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:83.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -6743,6 +7167,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:89.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
@@ -6770,6 +7196,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:97.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
@@ -6801,6 +7229,8 @@ complement, so all cathode edges are tested against 2.26 um rather than
 only width-direction edges.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
@@ -6835,6 +7265,8 @@ width-direction edges.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -6864,6 +7296,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:150.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
@@ -6891,6 +7325,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:156.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
@@ -6915,6 +7351,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:169.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
@@ -6943,6 +7381,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:187.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -6968,6 +7408,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:195.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: PLFUSE (125/5).
 
@@ -6996,6 +7438,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:202.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: PLFUSE (125/5).
 
 All required areas: eFuse element.
@@ -7021,6 +7465,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:208.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: PLFUSE (125/5).
 
@@ -7049,6 +7495,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:217.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -7075,6 +7523,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:227.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
@@ -7103,6 +7553,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:234.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
@@ -7130,6 +7582,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:48.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: MVSD (210/0).
 
 All required areas: 10V LDNMOS.
@@ -7155,6 +7609,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:56.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: MVSD (210/0).
 
@@ -7182,6 +7638,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:63.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: MVSD (210/0).
 
 All required areas: 10V LDNMOS.
@@ -7207,6 +7665,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:76.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7235,6 +7695,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:84.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7261,6 +7723,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:92.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7291,6 +7755,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:104.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -7319,6 +7785,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:120.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
@@ -7349,6 +7817,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:135.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7373,6 +7843,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:158.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), LDMOS_XTOR
 (226/0), MVSD (210/0).
@@ -7401,6 +7873,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:164.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), LDMOS_XTOR
 (226/0), MVSD (210/0).
 
@@ -7425,6 +7899,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:173.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), MVSD (210/0).
@@ -7453,6 +7929,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:181.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Dualgate (55/0), Nplus (32/0), Poly2
 (30/0), MVSD (210/0).
 
@@ -7480,6 +7958,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:189.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Nwell
 (21/0), Poly2 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -7506,6 +7986,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:196.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Nwell
 (21/0), Poly2 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
@@ -7535,6 +8017,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:202.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -7561,6 +8045,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:213.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7590,6 +8076,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:221.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7618,6 +8106,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:232.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7644,6 +8134,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:247.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7672,6 +8164,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:261.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7698,6 +8192,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:269.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7727,6 +8223,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:294.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), LDMOS_XTOR (226/0), MVSD (210/0), Nplus
 (32/0), Poly2 (30/0), Dualgate (55/0).
 
@@ -7755,6 +8253,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:311.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -7782,6 +8282,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:324.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7807,6 +8309,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:335.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
@@ -7831,6 +8335,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:348.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7859,6 +8365,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:377.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), MVSD (210/0), Nplus
 (32/0), Poly2 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -7885,6 +8393,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:383.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
@@ -7913,34 +8423,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:389.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
-
-All required areas: 10V LDNMOS.
-
-All required device classes: nfet_10v0_asym.
-
-### MDN.17
-
-Entry: 43_LDNMOS_112_2.csv:39:MDN.17.
-
-> It is recommended to surround the LDNMOS transistor with non-broken Psub
-> guard ring Guideline to improve the latch up immunity.
-
-Source: 43_LDNMOS_112_2.csv, CSV record 39.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: full.
-
-- Output: MDN.17. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:404.
-
-Deck own: none.
-
-All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
-(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
 All required areas: 10V LDNMOS.
 
@@ -7965,6 +8451,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:46.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -7992,6 +8480,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:52.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -8021,6 +8511,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:72.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Nplus
 (32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -8048,6 +8540,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:85.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Nplus
 (32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
@@ -8078,6 +8572,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:101.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8105,6 +8601,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:150.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8129,6 +8627,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:170.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -8157,6 +8657,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:179.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8181,6 +8683,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:188.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), MVPSD (11/39).
@@ -8209,6 +8713,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:194.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Poly2
 (30/0), Pplus (31/0), MVPSD (11/39).
 
@@ -8235,6 +8741,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:200.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Nwell
 (21/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
@@ -8264,6 +8772,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:206.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Nplus
 (32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
 
@@ -8290,6 +8800,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:212.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
@@ -8319,6 +8831,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:221.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8346,6 +8860,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:233.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
@@ -8375,6 +8891,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:245.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -8402,6 +8920,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:261.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -8431,6 +8951,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:276.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8459,6 +8981,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:299.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), MVPSD
 (11/39), Poly2 (30/0), Pplus (31/0), Dualgate (55/0).
 
@@ -8486,6 +9010,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:310.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), MVPSD
 (11/39), Poly2 (30/0), Pplus (31/0), Dualgate (55/0).
 
@@ -8512,6 +9038,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:316.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
@@ -8541,6 +9069,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:325.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -8567,6 +9097,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:336.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -8595,6 +9127,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:348.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8620,6 +9154,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:356.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8644,6 +9180,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:368.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -8672,6 +9210,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:380.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
@@ -8699,6 +9239,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:386.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
 (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
@@ -8725,6 +9267,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:392.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0), DNWELL (12/0), Poly2
 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
@@ -8759,6 +9303,8 @@ stricter than different-potential-only selection.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Nwell (21/0), YMTP_MK (86/17).
 
 All required areas: YMTP cell.
@@ -8789,6 +9335,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:81.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), YMTP_MK
 (86/17).
 
@@ -8815,6 +9363,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:89.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: YMTP_MK (86/17).
 
@@ -8843,6 +9393,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:109.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), YMTP_MK (86/17).
 
 All required areas: YMTP cell.
@@ -8870,6 +9422,8 @@ YMTP_MK; PL.6 expressly removes that exception area.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0).
 
 All required areas: YMTP cell.
@@ -8895,6 +9449,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:45.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0), SramCore
 (108/5).
@@ -8923,6 +9479,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:61.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0), SramCore (108/5).
 
@@ -8947,6 +9505,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:69.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0), SramCore (108/5).
@@ -8973,6 +9533,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:79.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), SramCore
 (108/5).
@@ -9002,6 +9564,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:89.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Poly2 (30/0), SramCore (108/5).
 
 All required areas: SRAM cell.
@@ -9025,6 +9589,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:96.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Poly2 (30/0), SramCore (108/5).
 
@@ -9050,6 +9616,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:105.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Contact (33/0), SramCore (108/5).
 
 All required areas: SRAM cell.
@@ -9073,6 +9641,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:44.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0), SramCore
 (108/5).
@@ -9102,6 +9672,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:54.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), SramCore
 (108/5).
 
@@ -9129,6 +9701,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:65.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), Poly2 (30/0), SramCore (108/5).
 
 All required areas: SRAM cell.
@@ -9152,6 +9726,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:76.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: COMP (22/0), Contact (33/0), SramCore (108/5).
 
@@ -9182,6 +9758,8 @@ published conditional 0.02 um rule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Contact (33/0), Metal1 (34/0), SramCore (108/5).
 
 All required areas: SRAM cell.
@@ -9205,6 +9783,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:106.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: SramCore (108/5).
 
@@ -9230,6 +9810,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:43.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), GUARD_RING_MK (167/5).
 
 All required areas: scribe line seal ring.
@@ -9254,6 +9836,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:49.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: GUARD_RING_MK (167/5).
 
@@ -9282,6 +9866,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:71.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), GUARD_RING_MK (167/5), Pplus (31/0).
 
 All required areas: scribe line seal ring.
@@ -9305,6 +9891,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:82.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: GUARD_RING_MK (167/5).
 
@@ -9333,6 +9921,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:89.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP (22/0), GUARD_RING_MK (167/5), Pplus (31/0).
 
 All required areas: scribe line seal ring.
@@ -9360,6 +9950,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:62.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: COMP_Dummy (22/4).
 
 All required areas: dummy COMP fill.
@@ -9386,6 +9978,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:40.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2_Dummy (30/4).
 
@@ -9422,6 +10016,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb:33.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb:33.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required areas: dummy metal fill.
 
@@ -9460,6 +10056,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:75.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required areas: metal slotting.
 
 At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
@@ -9494,6 +10092,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required areas: metal slotting.
 
@@ -9532,6 +10132,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required areas: metal slotting.
 
 At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
@@ -9569,6 +10171,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required areas: metal slotting.
 
 At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
@@ -9603,6 +10207,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:87.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:87.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required areas: metal slotting.
 
@@ -9643,6 +10249,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:87.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required areas: metal slotting.
 
 At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
@@ -9671,6 +10279,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:91.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: LVPWELL (204/0), RES_MK (110/5).
 
@@ -9701,6 +10311,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:77.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Poly2 (30/0), COMP (22/0).
 
 ### note 1 voltage-specific channel lengths; lines 16-16
@@ -9722,6 +10334,8 @@ Deck klayout_drc: full.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:77.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 All required layers: Poly2 (30/0), COMP (22/0).
 
@@ -9765,6 +10379,8 @@ selected.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required areas: antenna area calculation.
 
 At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
@@ -9802,6 +10418,8 @@ six-metal layer skip convention is substituted.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 All required layers: Metal5 (81/0).
 
 All required areas: five-metal design stack.
@@ -9836,6 +10454,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case five_volt_identity (needs_annotations): PL.11 tests
 V5_XTOR.not_interacting(Dualgate or OTP_MK), the reverse of finding 5 V
@@ -9873,6 +10493,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:55.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The PCOMP-hole/extents test
 approximates a surrounding ring but never verifies connection to
 P-substrate potential. A hole bounding box also need not follow its
@@ -9903,6 +10525,8 @@ supplied.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:77.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): Only unlike-net natcomp_con
 edge pairs separated by less than 10 um are candidates;
@@ -9937,6 +10561,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:278.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The code checks selected
 Poly2 topology but receives no Poly2-to-substrate voltage; the >6 V
 interconnect condition cannot be evaluated.
@@ -9970,6 +10596,8 @@ no supply identity or connection to the highest potential is verified.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:61.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): Nplus-hole geometry is
 checked, but no supply identity or connection to the highest potential is
@@ -10034,6 +10662,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:444.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case reverse_bias (needs_annotations): The required diode polarity and
 substrate voltage need operating-voltage annotations; the deck receives
 none.
@@ -10073,6 +10703,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dualgate.rb:74.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The deck checks already
 intersecting oxide/COMP marks, but has no operating-voltage annotation to
 identify all 5V/6V areas missing Dualgate.
@@ -10102,6 +10734,8 @@ from permitted LV native devices without voltage intent.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:91.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): Partial NAT/Dualgate overlap
 is checked, but unmarked intended 5V/6V operation cannot be distinguished
@@ -10142,6 +10776,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:47.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): The test erodes the layout extent by
 10 um and approximates local fill with square morphological opening; it
 omits border areas and does not establish every 20 um gap, frame or
@@ -10176,6 +10812,8 @@ no-overlap check implements its zero boundary case.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:105.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The LV 0.1 um separation is checked.
 The MV column permits zero and is explicitly not coded; no no-overlap
@@ -10222,46 +10860,14 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:70.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): Several space() checks include notches,
 but there is no complete notch check of every manual layer and purpose.
 
 At least one of: COMP (22/0), Poly2 (30/0), Nwell (21/0), LVPWELL (204/0),
 DNWELL (12/0), SAB (49/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
 Metal4 (46/0), Metal5 (81/0).
-
-#### SH.5; lines 34-34
-
-Entry: drm_05_1.rst:34:prose.
-
-> **SH.5**: Poly bends in active shall be avoided if accuracy of
-> transistor width is important and also in analog blocks. (Exceptions
-> only for pre-tested SRAM and other memory cells with mark layer). This
-> case the accuracy of circuit speed /timing will degraded.
-
-Source: drm_05_1.rst, SH.5; lines 34-34.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source interpretation; the manual and derivation do not settle
-every topology without a dedicated fixture.
-
-Deck klayout_drc: partial. Its limits: PL.6 rejects 90 degree active poly
-bends but not every bend in every accuracy-sensitive/analog case.
-Matching/accuracy intent and the qualitative memory exception are not
-supplied.
-
-- Output: PL.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): PL.6 rejects 90 degree active poly
-bends but not every bend in every accuracy-sensitive/analog case.
-Matching/accuracy intent and the qualitative memory exception are not
-supplied.
-
-All required layers: COMP (22/0), Poly2 (30/0).
 
 #### 7.4 Nwell resistor isolation; lines 4-4
 
@@ -10284,6 +10890,8 @@ selector misses a shorter resistor marker on an extended well.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb:136.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The whole-Nwell-inside-RES_MK selector
 misses a shorter resistor marker on an extended well.
@@ -10320,6 +10928,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:58.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): HRES.4 checks overlap only for Poly2
 already interacting Resistor and the resistor selectors; a completely
 missing Resistor mark cannot establish the intended HRES class.
@@ -10351,6 +10961,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:49.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): GR.2 measures from GUARD_RING_MK, not
 every unrelated cross-layer distance from the actual ring metal; a
 mark/metal offset is not accounted for.
@@ -10381,6 +10993,8 @@ geometry but cannot detect a wholly unmarked intended seal ring.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:43.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): GR.1 verifies existing marking geometry
 but cannot detect a wholly unmarked intended seal ring.
@@ -10421,6 +11035,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): mslot.rb uses morphology after removing
 via/mark keepouts; it does not establish every wider-than-30 um topology.
@@ -10465,6 +11081,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:60.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): Slot markers are read and their
 rectangular form is checked, but no process-layer hole generation or
 verification of the final slotted mask is performed.
@@ -10500,6 +11118,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -10544,6 +11164,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -10585,6 +11207,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -10631,6 +11255,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -10673,6 +11299,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -10713,6 +11341,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -10758,6 +11388,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -10799,6 +11431,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -10845,6 +11479,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -10887,6 +11523,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -10928,6 +11566,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -10973,6 +11613,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11014,6 +11656,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11060,6 +11704,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11100,6 +11746,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11139,6 +11787,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11181,6 +11831,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11225,6 +11877,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11265,6 +11919,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11307,6 +11963,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11347,6 +12005,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11390,6 +12050,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11431,6 +12093,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11474,6 +12138,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11516,6 +12182,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11556,6 +12224,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11598,6 +12268,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11639,6 +12311,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11683,6 +12357,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11726,6 +12402,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11772,6 +12450,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11814,6 +12494,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11860,6 +12542,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11901,6 +12585,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -11944,6 +12630,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -11986,6 +12674,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12026,6 +12716,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12070,6 +12762,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12111,6 +12805,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12156,6 +12852,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12197,6 +12895,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12243,6 +12943,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12284,6 +12986,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12330,6 +13034,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12371,6 +13077,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12416,6 +13124,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12457,6 +13167,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12502,6 +13214,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12543,6 +13257,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12589,6 +13305,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12630,6 +13348,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12676,6 +13396,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12717,6 +13439,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12762,6 +13486,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12803,6 +13529,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12848,6 +13576,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12888,6 +13618,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -12932,6 +13664,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -12974,6 +13708,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -13015,6 +13751,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -13060,6 +13798,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -13102,6 +13842,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -13147,6 +13889,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -13189,6 +13933,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -13234,6 +13980,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -13275,6 +14023,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -13321,6 +14071,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -13363,6 +14115,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -13410,6 +14164,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
@@ -13451,6 +14207,8 @@ identification and comparison are left to LVS.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): DF.12 checks that COMP has an
 implant, but there is no complete device-specific truth-table validator of
@@ -13777,6 +14535,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:251.
 Reading detail: rule_decks/geom.rb:251: DBU (database unit must be 0.001)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_purposes (not_coded): The configured grid checks leave
 Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
@@ -14113,6 +14873,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_purposes (not_coded): The configured grid checks leave
 Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
@@ -14454,6 +15216,8 @@ Reading detail: rule_decks/geom.rb:29: <layer>_ACUTE (edges not at 0, 45,
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_purposes (not_coded): The configured angle checks leave
 Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
@@ -14523,6 +15287,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): nw_res_mk selects only RES_MK
 interacting Nwell but not inside it. A resistor mark contained in the well
 is omitted; a different resistor straddling the well can be selected
@@ -14585,6 +15351,8 @@ equal-potential replacement check exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Both LV and MV spacing results inside
 YMTP_MK are discarded. Y.NW.2b replaces only different-potential spacing;
 no YMTP equal-potential replacement check exists.
@@ -14626,6 +15394,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): NW.6 selects only whole Nwell
 polygons inside RES_MK. A resistor represented by a shorter marker on an
@@ -14682,6 +15452,8 @@ also removes this mark; MV NeoEE-marked NCOMP has no 0.16 um overlap
 check.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Y.DF.4d allows the YMTP overlap
 exception. NEO_EE_MK replaces DF.4d only in its published 3.3 V column,
@@ -14745,6 +15517,8 @@ the straight-gate selector remain untested.
 
 - Output: DF.6_MV. Source: gf180mcuD/sections/active.drc:34.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Compound or diagonal gate boundaries
 beyond the straight-gate selector remain untested.
 
@@ -14791,41 +15565,12 @@ disjoint common edges remain untested.
 
 - Output: DF.11. Source: gf180mcuD/sections/active.drc:40.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Butted implant junctions with
 multiple disjoint common edges remain untested.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-#### PL.3b
-
-Entry: 16_Poly2_42.csv:7:PL.3b.
-
-> Poly2 Space on COMP for low active sheet resistivity (guideline)
-
-Source: 16_Poly2_42.csv, CSV record 7.
-
-Published figure: 0.26 | 0.4 | 0.4 um.
-
-Published flags: *, guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (guideline)
-
-Deck own: partial. Its limits: Spaces between gates on compound COMP
-polygons remain untested.
-
-- Output: PL.3b_LV. Source: gf180mcuD/sections/active.drc:87.
-
-- Output: PL.3b_MV. Source: gf180mcuD/sections/active.drc:89.
-
-Case remaining_geometry (not_coded): Spaces between gates on compound COMP
-polygons remain untested.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-Interpretation: on GF's 'Rules not coded' list (drm_16)
 
 #### PL.4
 
@@ -14879,6 +15624,8 @@ not extending outside COMP when COMP is not enclosed by that Poly2; DF.6
 and PL.6 do not establish a complete end-cap check for every topology.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): OTP and YMTP use O.PL.4 = 0.14 um and
 Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline enclosed
@@ -14939,6 +15686,8 @@ including its ordinary-region part and spacing to external COMP.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): OTP permits zero space and YMTP/SRAM
 have their own space figures. The ordinary MV input uses outside(sramcore)
 on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
@@ -14997,6 +15746,8 @@ including its ordinary-region part and spacing to external COMP.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): OTP permits zero space and YMTP/SRAM
 have their own space figures. The ordinary MV input uses outside(sramcore)
 on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
@@ -15042,6 +15793,8 @@ remains under those device rules.
 
 - Output: PL.6. Source: gf180mcuD/sections/active.drc:78.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Bent Poly2 at special-device
 boundaries remains under those device rules.
 
@@ -15083,6 +15836,8 @@ boundary-touching implant edges remain untested.
 
 - Output: NP.3a. Source: gf180mcuD/sections/implants.drc:14.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Multiple separate butts and
 boundary-touching implant edges remain untested.
 
@@ -15118,6 +15873,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): np3_nplus discards every implant
 interacting any butted NCOMP/PCOMP, so an unrelated PCOMP near another
@@ -15161,6 +15918,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): np3_nplus discards every implant
 interacting any butted NCOMP/PCOMP, so an unrelated PCOMP near another
@@ -15212,6 +15971,8 @@ remain untested.
 
 - Output: NP.3ci. Source: gf180mcuD/sections/implants.drc:19.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
@@ -15261,6 +16022,8 @@ remain untested.
 
 - Output: NP.3cii. Source: gf180mcuD/sections/implants.drc:21.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
@@ -15308,6 +16071,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The 0.43 um case is selected by the
 NCOMP edge in lvpwell_dn_sized_out, not by the Nplus edge specified by the
@@ -15358,6 +16123,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The 0.43 um case is selected by the
 NCOMP edge in lvpwell_dn_sized_out, not by the Nplus edge specified by the
@@ -15410,6 +16177,8 @@ untested.
 
 - Output: NP.5di. Source: gf180mcuD/sections/implants.drc:41.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Nonparallel implant and COMP edges
 remain untested.
 
@@ -15460,6 +16229,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): unsalicided COMP partly outside the
 Nplus isn't flagged (no not_outside term, unlike NP.9)
 
@@ -15499,6 +16270,8 @@ boundary-touching implant edges remain untested.
 
 - Output: PP.3a. Source: gf180mcuD/sections/implants.drc:25.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Multiple separate butts and
 boundary-touching implant edges remain untested.
 
@@ -15532,6 +16305,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): pp3_pplus discards every implant
 interacting any butted PCOMP/NCOMP, so spacing from another edge of that
@@ -15575,6 +16350,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): pp3_pplus discards every implant
 interacting any butted PCOMP/NCOMP, so spacing from another edge of that
@@ -15624,6 +16401,8 @@ Deck own: partial. Its limits: Compound well-edge and butt geometries
 remain untested.
 
 - Output: PP.3ci. Source: gf180mcuD/sections/implants.drc:30.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
@@ -15676,6 +16455,8 @@ remain untested.
 
 - Output: PP.3cii. Source: gf180mcuD/sections/implants.drc:32.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
@@ -15722,6 +16503,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The 0.43 um case is selected by the
 PCOMP edge relative to lvpwell_dn_sized_in, rather than by the Pplus edge
@@ -15770,6 +16553,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The 0.43 um case is selected by the
 PCOMP edge relative to lvpwell_dn_sized_in, rather than by the Pplus edge
@@ -15821,6 +16606,8 @@ untested.
 
 - Output: PP.5dii. Source: gf180mcuD/sections/implants.drc:47.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Nonparallel implant and COMP edges
 remain untested.
 
@@ -15869,6 +16656,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): unsalicided COMP partly outside the
 Pplus isn't flagged
 
@@ -15906,6 +16695,8 @@ Deck own: partial. Its limits: Field Poly2 touching more than one SAB
 remains untested.
 
 - Output: SB.5a. Source: gf180mcuD/sections/salicide.drc:5.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Field Poly2 touching more than one
 SAB remains untested.
@@ -15950,6 +16741,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): enclosed alone checks internal edge
 separations but has no outside term. SAB narrower than and inside a COMP
 can leave the COMP uncovered without reaching this enclosure output.
@@ -15990,6 +16783,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): .polygons() without enlargement drops
 zero-distance errors
@@ -16043,6 +16838,8 @@ their device rules.
 
 - Output: SB.9. Source: gf180mcuD/sections/salicide.drc:30.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Special-device SAB end cases remain
 under their device rules.
 
@@ -16080,6 +16877,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): .polygons() drops zero-distance
 errors
@@ -16122,6 +16921,8 @@ Deck own: partial. Its limits: Irregular arrays without a full 1.5 um
 square core remain untested.
 
 - Output: CO.2b. Source: gf180mcuD/sections/cuts.drc:9.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Irregular arrays without a full 1.5
 um square core remain untested.
@@ -16179,6 +16980,8 @@ candidate selector remain untested.
 
 - Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:31.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Irregular arrays outside the PDK's
 4-by-4 candidate selector remain untested.
 
@@ -16218,6 +17021,8 @@ boundary remains untested.
 - Output: MT.2b. Source: gf180mcuD/sections/metal.drc:6.
 
 - Output: MT.2b. Source: gf180mcuD/sections/metal.drc:8.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Wide MetalTop with an oblique or
 compound boundary remains untested.
@@ -16263,6 +17068,8 @@ outside this spacing selector.
 
 - Output: PRES.4. Source: gf180mcuD/sections/resistors.drc:7.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Unmarked precision-resistor bodies
 remain outside this spacing selector.
 
@@ -16304,6 +17111,8 @@ Deck own: partial. Its limits: Compound and slanted resistor bodies remain
 untested.
 
 - Output: PRES.6. Source: gf180mcuD/sections/resistors.drc:31.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Compound and slanted resistor bodies
 remain untested.
@@ -16349,6 +17158,8 @@ signature remain untested.
 
 - Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:45.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Poly2 shapes with an ambiguous
 resistor signature remain untested.
 
@@ -16392,6 +17203,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The unrelated Poly2 input excludes
 all Poly2 interacting any SAB. An LRES near a PRES, HRES or other
 SAB-covered unrelated poly is omitted.
@@ -16432,6 +17245,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): enclosed alone misses a SAB strip
 narrower than and wholly inside resistor Poly2; no outside term checks the
@@ -16477,6 +17292,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The resistor selector itself requires
 RES_MK interaction. A resistor missing that mark entirely never reaches
@@ -16530,6 +17347,8 @@ outside this spacing selector.
 
 - Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:39.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Unmarked high-resistance bodies
 remain outside this spacing selector.
 
@@ -16576,6 +17395,8 @@ Deck own: partial. Its limits: Compound and slanted resistor bodies remain
 untested.
 
 - Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:33.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Compound and slanted resistor bodies
 remain untested.
@@ -16627,6 +17448,8 @@ Deck own: partial. Its limits: Poly2 shapes with an ambiguous resistor
 signature remain untested.
 
 - Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:48.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Poly2 shapes with an ambiguous
 resistor signature remain untested.
@@ -16681,6 +17504,8 @@ FuseTop plate remain untested.
 
 - Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:14.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Disconnected Metal4 islands sharing a
 FuseTop plate remain untested.
 
@@ -16728,6 +17553,8 @@ FuseTop plate remain untested.
 
 - Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:14.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Disconnected Metal4 islands sharing a
 FuseTop plate remain untested.
 
@@ -16766,6 +17593,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:57.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The source rejects ESD overlapping
 PCOMP but does not verify that a specified butted PCOMP has exactly zero
 separation.
@@ -16799,6 +17628,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:100.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation result is converted
 with polygons() without enlargement; zero-distance/overlapping implant
 cases are not established by this term.
@@ -16826,6 +17657,8 @@ with Dualgate, even when part of the ESD implant lies outside it.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:116.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): not_overlapping accepts any overlap
 with Dualgate, even when part of the ESD implant lies outside it.
@@ -16858,6 +17691,8 @@ missing LVS_IO mark.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:123.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): not_outside(LVS_IO).not(LVS_IO)
 catches protrusions of intersecting I/O marks but excludes a wholly
@@ -16900,6 +17735,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:123.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
@@ -16940,6 +17777,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:186.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:190.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
@@ -16982,6 +17821,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:280.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
@@ -17022,6 +17863,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:382.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:386.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
@@ -17064,6 +17907,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:496.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
@@ -17101,6 +17946,8 @@ Reading detail: The ANT.7-named block is six-metal-only. Its meaning on
 variant D is implemented by ANT.6-named outputs.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Metal5 is this variant's MetalTop and
 receives the 1.19 um-thickness ratio check, but diode correction adds
@@ -17140,6 +17987,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:152.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:156.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
@@ -17181,6 +18030,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:230.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
@@ -17220,6 +18071,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:327.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:331.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
@@ -17261,6 +18114,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:439.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The ratio helper adds area(nwell) to
 diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
@@ -17300,6 +18155,8 @@ option/stack-correct.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:501.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The helper adds connected Nwell area
 to the diode correction. In addition, the Via3 and Metal4 stages connect
@@ -17343,6 +18200,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:444.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The helper adds connected Nwell area
 to the diode correction. In addition, the Via3 and Metal4 stages connect
 FuseTop at Via3 for option B even though variant D uses Via4/Metal5;
@@ -17378,6 +18237,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:38.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The internal enclosed test has no
 outside term for COMP protruding beyond NAT.
 
@@ -17411,6 +18272,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:100.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The internal-field Poly2 selector
 requires interaction with two gates; the code does not establish every
 forbidden interconnect topology under NAT.
@@ -17440,6 +18303,8 @@ insufficient marks that exclude one of these terminals can escape.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/drc_bjt.rb:36.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The DRC_BJT selector first requires
 emitter, base and collector already inside the mark; missing or
@@ -17474,6 +18339,8 @@ reported; this deck does not perform LVS device recognition.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvs_bjt.rb:33.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only emitter COMP already interacting
 LVS_BJT is selected. A wholly missing emitter mark is not reported; this
@@ -17512,6 +18379,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:47.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The internal enclosure operation has
 no outside/missing-overhang term; a required enclosing layer lying wholly
 inside the enclosed polygon can escape.
@@ -17544,6 +18413,8 @@ wholly inside the enclosed polygon can escape.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:71.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The internal enclosure operation has
 no outside/missing-overhang term; a required enclosing layer lying wholly
@@ -17578,6 +18449,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:115.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The internal enclosure operation has
 no outside/missing-overhang term; a required enclosing layer lying wholly
 inside the enclosed polygon can escape.
@@ -17606,6 +18479,8 @@ gaps only; it never compares cathode with unrelated non-cathode Poly2.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:137.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): space() measures cathode-to-cathode
 gaps only; it never compares cathode with unrelated non-cathode Poly2.
@@ -17640,6 +18515,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:143.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): space() measures anode-to-anode gaps
 only; it never compares anode with unrelated non-anode Poly2.
 
@@ -17673,6 +18550,8 @@ past it are reported.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:163.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): LVS_Source.not_outside(EFUSE_MK)
 excludes a wholly missing EFUSE_MK; only intersecting marks protruding
@@ -17709,6 +18588,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:175.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The test counts four contacts in the
 whole cathode, without requiring their placement at each specified end.
 
@@ -17741,6 +18622,8 @@ the whole anode, without requiring their placement at each specified end.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:181.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The test counts four contacts in the
 whole anode, without requiring their placement at each specified end.
@@ -17779,6 +18662,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:69.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The enclosing operation on MVSD and
 poly_mdn has no outside term and does not establish a minimum channel on
 absent/partial gate coverage.
@@ -17812,6 +18697,8 @@ established by this distance check.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:148.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The 15 um test filters error edges
 through pcomp.holes, so a device lacking a surrounding PCOMP hole is not
@@ -17851,6 +18738,8 @@ exception.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:363.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The hole/instance-count and
 morphological-extents derivation is not a complete demonstration that
@@ -17900,6 +18789,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:64.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Generic implant/contact/metal/via
 checks run, but this is a cross-reference to all MV rules, whose
 individual entries retain gaps.
@@ -17935,6 +18826,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:40.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The internal enclosure operation on
 MVPSD and poly_mdp has no outside term; absent or incomplete poly coverage
 is not established.
@@ -17968,6 +18861,8 @@ a nearby DNWELL tap.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:115.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The 15 um test asks whether NCOMP has
 four interacting PCOMP separation markers, not whether every PCOMP has a
@@ -18006,6 +18901,8 @@ metal are not checked.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:125.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only Metal1 gaps on selected NCOMP
 edges are measured. Contact maximization and gaps in other guard-ring
@@ -18051,6 +18948,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:140.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The source checks selected
 PCOMP/Metal1 edge geometry, not all nonbroken DNWELL-surrounding rings or
 the recommended contact maximization.
@@ -18088,6 +18987,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:160.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Error edges are filtered through
 pcomp.holes, so a wholly missing surrounding PCOMP ring does not establish
 a 15 um distance failure.
@@ -18124,6 +19025,8 @@ unrelated Poly2 inside the LDPMOS region is not checked.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:288.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only the subset of Poly2 outside
 Pplus interacting two Pplus-containing portions is selected; other
@@ -18172,6 +19075,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:64.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): This cross-reference relies on
 generic MV checks; the referenced rules have the gaps recorded
 individually.
@@ -18213,6 +19118,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:413.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only the 40 um intervening-ring case
 and presence of NCOMP in holed DNWELL are tested by MDP.17a/c. No
 highest-potential assignment or required ring-length test (d) is
@@ -18253,6 +19160,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:64.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
 boundary-crossing cases.
@@ -18285,6 +19194,8 @@ boundary-crossing cases.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:115.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
@@ -18323,6 +19234,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:131.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
 boundary-crossing cases.
@@ -18358,6 +19271,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:138.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:146.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
@@ -18396,6 +19311,8 @@ complete NCOMP in every crossing/inside topology.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:681.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The generic DF.16_LV 0.43 um check
 runs on NCOMP after subtraction of Nwell. It checks outside gaps at a
@@ -18436,6 +19353,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:210.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
@@ -18469,6 +19388,8 @@ case or its omitted/zero-distance topologies.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:208.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
@@ -18504,6 +19425,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:216.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
@@ -18536,6 +19459,8 @@ case or its omitted/zero-distance topologies.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:214.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
@@ -18570,6 +19495,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:103.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
@@ -18603,6 +19530,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:109.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
@@ -18635,6 +19564,8 @@ case or its omitted/zero-distance topologies.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:116.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
@@ -18670,6 +19601,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:54.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The internal enclosure has no
 outside/missing source-drain overhang term.
 
@@ -18699,6 +19632,8 @@ coverage along the ring.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:109.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The source always requires a Pad
 interaction; it never selects the solder-bump case where Pad over
@@ -18739,6 +19674,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:68.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
@@ -18777,6 +19714,8 @@ the boundary.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:74.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
@@ -18817,6 +19756,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:80.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
@@ -18855,6 +19796,8 @@ the boundary.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:86.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
@@ -18895,6 +19838,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:92.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
@@ -18933,6 +19878,8 @@ the boundary.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:98.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
@@ -18975,6 +19922,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:104.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
@@ -19012,6 +19961,8 @@ Deck own: partial. Its limits: Channels beyond the nearest one on each
 side and row continuity remain untested.
 
 - Output: DCF.8b. Source: gf180mcuD/sections/dummy_rows.drc:34.
+
+Deck guidelines: none.
 
 Case remaining_geometry (not_coded): Channels beyond the nearest one on
 each side and row continuity remain untested.
@@ -19053,6 +20004,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:110.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
@@ -19091,6 +20044,8 @@ side and row continuity remain untested.
 
 - Output: DCF.11b. Source: gf180mcuD/sections/dummy_rows.drc:36.
 
+Deck guidelines: none.
+
 Case remaining_geometry (not_coded): Channels beyond the nearest one on
 each side and row continuity remain untested.
 
@@ -19128,6 +20083,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:116.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
@@ -19162,6 +20119,8 @@ oversize, 5.6x5.6 um size, and prime-die-only placement are not enforced.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:34.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only
 poly2_dummy.not_covering(comp_dummy) is checked. The 0.3 um per-side
@@ -19200,6 +20159,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:46.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19236,6 +20197,8 @@ boundary); no explicit forbidden-intersection term is present.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:52.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
@@ -19274,6 +20237,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:58.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19310,6 +20275,8 @@ boundary); no explicit forbidden-intersection term is present.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:64.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
@@ -19348,6 +20315,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:70.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19384,6 +20353,8 @@ boundary); no explicit forbidden-intersection term is present.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:76.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
@@ -19423,6 +20394,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:82.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19460,6 +20433,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:88.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19496,6 +20471,8 @@ boundary); no explicit forbidden-intersection term is present.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:94.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
@@ -19536,6 +20513,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:119.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19573,6 +20552,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:125.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
@@ -19609,6 +20590,8 @@ boundary); no explicit forbidden-intersection term is present.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:131.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
@@ -19658,6 +20641,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb:39.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb:39.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Only separation is tested; dummy
 metal wholly overlapping/inside the circuit metal or forbidden marking
@@ -19719,6 +20704,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb:66.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only separation is tested; dummy
 metal wholly overlapping/inside the circuit metal or forbidden marking
 area has no explicit overlap check.
@@ -19766,6 +20753,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -19803,6 +20792,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:578.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -19842,6 +20833,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -19879,6 +20872,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:578.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -19920,6 +20915,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -19957,6 +20954,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:626.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -19996,6 +20995,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -20033,6 +21034,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:626.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20076,6 +21079,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -20117,6 +21122,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:626.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20161,6 +21168,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -20202,6 +21211,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:626.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:646.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20247,6 +21258,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -20289,6 +21302,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -20329,6 +21344,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
@@ -20368,6 +21385,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:578.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:606.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20415,6 +21434,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The width morphology removes via
 keepouts and broad exemption areas before testing; it does not establish
 all metal shapes wider than 30 um.
@@ -20459,6 +21480,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:93.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:93.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): enclosed-only tests no slot polygon
 wholly outside its metal.
@@ -20508,6 +21531,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:99.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:99.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The separation-only operation has no
 explicit slot/via overlap term.
@@ -20561,6 +21586,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:105.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The separation-only operation has no
 explicit slot/contact/via overlap term.
 
@@ -20612,6 +21639,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The exemption geometry is already
 enlarged by 5 um, is reused across all metal levels, and omits the
@@ -20665,6 +21694,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The exemption geometry is already
 enlarged by 5 um, is reused across all metal levels, and omits the
@@ -20724,6 +21755,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The exemption geometry is already
 enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
@@ -20778,6 +21811,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The exemption geometry is already
 enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
@@ -20830,6 +21865,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The exemption geometry is already
 enlarged by 5 um, is reused across all metal levels, and omits the
@@ -20890,6 +21927,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:111.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The exemption geometry is already
 enlarged by 5 um, is reused across all metal levels, and omits the
@@ -20963,6 +22002,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb:444.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The MF=2/15 correction is
 implemented, but area(nwell) is added to COMP diode area; a large
 connected well creates unallowed credit. No reverse-bias/voltage check
@@ -20978,37 +22019,6 @@ Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
 Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-mimb-stack.
-
-#### PL.3b
-
-Entry: 70_not_coded_rules_187.csv:8:PL.3b.
-
-> - Poly 2 space on active for low active sheet resistivity (guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 8, PL.3b.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (guideline)
-
-Deck own: partial. Its limits: Spaces between gates on compound COMP
-polygons remain untested.
-
-- Output: PL.3b_LV. Source: gf180mcuD/sections/active.drc:87.
-
-- Output: PL.3b_MV. Source: gf180mcuD/sections/active.drc:89.
-
-Case remaining_geometry (not_coded): Spaces between gates on compound COMP
-polygons remain untested.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-Interpretation: Appendix statement compared with the table reading at
-16_Poly2_42.csv:7:PL.3b. The appendix describes an older release and is
-not proof that a current enabled check is absent.
 
 #### 3.4 grid; lines 10-10
 
@@ -21307,6 +22317,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_purposes (not_coded): The configured grid checks leave
 Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
@@ -21619,6 +22631,8 @@ Reading detail: rule_decks/geom.rb:29: <layer>_ACUTE (edges not at 0, 45,
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_purposes (not_coded): The configured angle checks leave
 Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
@@ -21629,186 +22643,6 @@ At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
 
 Interpretation: Same manufacturing grid/directions as ACUTE; its named
 purpose omissions remain.
-
-#### SH.3; lines 20-20
-
-Entry: drm_05_1.rst:20:prose.
-
-> **SH.3**: Avoid COMP and poly intercepting with one side COMP wider and
-> other side (as shown below)
-
-Source: drm_05_1.rst, SH.3; lines 20-20.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: partial. Its limits: Other asymmetric COMP/Poly2 crossings
-outside a concave shoulder remain a visual guideline.
-
-- Output: SH.3. Source: gf180mcuD/sections/shapes.drc:9.
-
-Case remaining_geometry (not_coded): Other asymmetric COMP/Poly2 crossings
-outside a concave shoulder remain a visual guideline.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### SH.4; lines 27-27
-
-Entry: drm_05_1.rst:27:prose.
-
-> **SH.4**: Neither COMP nor poly can be tapered within in the intersect
-> area. (Exceptions only for pre-tested SRAM and other memory cells with
-> mark layer).
-
-Source: drm_05_1.rst, SH.4; lines 27-27.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: partial. Its limits: A taper whose intersection is orthogonal
-after clipping remains a visual guideline.
-
-- Output: SH.4. Source: gf180mcuD/sections/shapes.drc:14.
-
-Case remaining_geometry (not_coded): A taper whose intersection is
-orthogonal after clipping remains a visual guideline.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### SH.6; lines 41-41
-
-Entry: drm_05_1.rst:41:prose.
-
-> **SH.6**: Following “U” shape shall be avoided for COMP layer:
-> Especially when X <1.0um and/or Y<0.5um. Exceptions are only for proven
-> memory cells with SRAM bit cell marking layer (Gmcell).
-
-Source: drm_05_1.rst, SH.6; lines 41-41.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: partial. Its limits: U shapes with shorter arms, a mouth at
-least 1 um wide, or shallow Y remain visual guidelines.
-
-- Output: SH.6. Source: gf180mcuD/sections/shapes.drc:52.
-
-Case remaining_geometry (not_coded): U shapes with shorter arms, a mouth
-at least 1 um wide, or shallow Y remain visual guidelines.
-
-All required layers: COMP (22/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### SH.7; lines 48-48
-
-Entry: drm_05_1.rst:48:prose.
-
-> **SH.7**: Following shape of COMP forming transistors shall be avoided
-> in general and more importantly when X and /or Y dimensions are less
-> than 5um. (Exceptions are only for proven memory cells with SRAM bit
-> cell marking layer (Gmcell).
-
-Source: drm_05_1.rst, SH.7; lines 48-48.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: partial. Its limits: Open COMP loops forming transistors remain
-a visual guideline.
-
-- Output: SH.7. Source: gf180mcuD/sections/shapes.drc:57.
-
-Case remaining_geometry (not_coded): Open COMP loops forming transistors
-remain a visual guideline.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### SH.8; lines 55-55
-
-Entry: drm_05_1.rst:55:prose.
-
-> **SH.8**: Contact on COMP in following manner with minimum rules shall
-> be avoided. (Exceptions are only for proven memory cells with SRAM bit
-> cell marking layer (Gmcell).
-
-Source: drm_05_1.rst, SH.8; lines 55-55.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: partial. Its limits: Diagonal and wider contact appendices
-remain a visual guideline.
-
-- Output: SH.8. Source: gf180mcuD/sections/shapes.drc:94.
-
-Case remaining_geometry (not_coded): Diagonal and wider contact appendices
-remain a visual guideline.
-
-All required layers: COMP (22/0), Contact (33/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### SH.9; lines 62-62
-
-Entry: drm_05_1.rst:62:prose.
-
-> **SH.9**: Following type-a, type-b and type-c kind of resistor layout
-> shall be avoided: (for matched pair resistors, please refer to matched
-> pair design guidelines in the design rule document).
-
-Source: drm_05_1.rst, SH.9; lines 62-62.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: partial. Its limits: The coded concave-corner proxy is broader
-than the illustrated contacted sections; straight resistor sections with
-misplaced contacts remain a visual guideline.
-
-- Output: SH.9. Source: gf180mcuD/sections/shapes.drc:101.
-
-Case remaining_geometry (not_coded): The coded concave-corner proxy is
-broader than the illustrated contacted sections; straight resistor
-sections with misplaced contacts remain a visual guideline.
-
-All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
-
-All required areas: DFM shape/pattern guideline.
-
-Interpretation: The own check reads SH.9 more broadly than the figure: a
-concave resistor-body corner is a proxy for a stepped section even without
-contacts. The figure gives no measurable section boundary.
 
 ## none
 
@@ -21832,6 +22666,8 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded (electrical)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
@@ -21857,6 +22693,8 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded (electrical)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
@@ -21894,6 +22732,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case operating_data (not_geometric): not coded
 
 All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
@@ -21923,6 +22763,8 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded (electrical)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
@@ -21960,6 +22802,8 @@ reliability calculation is performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
@@ -21989,6 +22833,8 @@ current, junction temperature and target lifetime. No current-density or
 reliability calculation is performed.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
@@ -22020,6 +22866,8 @@ reliability calculation is performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
@@ -22048,6 +22896,8 @@ current, junction temperature and target lifetime. No current-density or
 reliability calculation is performed.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
@@ -22078,6 +22928,8 @@ reliability calculation is performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
@@ -22106,6 +22958,8 @@ current, junction temperature and target lifetime. No current-density or
 reliability calculation is performed.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
@@ -22136,6 +22990,8 @@ reliability calculation is performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
@@ -22164,6 +23020,8 @@ current, junction temperature and target lifetime. No current-density or
 reliability calculation is performed.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
@@ -22194,6 +23052,8 @@ reliability calculation is performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
@@ -22223,6 +23083,8 @@ reliability calculation is performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
@@ -22248,6 +23110,8 @@ Deck klayout_drc: none. Its limits: not coded (electrical)
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case operating_data (not_geometric): not coded (current density)
 
 All required layers: Poly2 (30/0).
@@ -22272,6 +23136,8 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded (electrical)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
@@ -22300,6 +23166,8 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded (electrical)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
@@ -22343,6 +23211,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case operating_data (not_geometric): not coded
 
 All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
@@ -22375,77 +23245,14 @@ deck.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): Foundry approval of deviations is
 administrative evidence outside GDS and is not determined by a geometric
 deck.
 
 No feature prerequisite: The rule expresses a general layout preference;
 its source and words specify the intended pattern.
-
-#### 9.3 bonding optimization and mechanical tests; lines 8-10
-
-Entry: drm_09_3.rst:8:prose.
-
-> It is strongly recommended to optimize the bonding parameters (bond
-> force, time and power) when using CUP for the first time in the design.
-> Bonding parameters used for pads with no circuits underneath the pad may
-> not necessarily be optimized for CUP application. After performing a
-> design of experiments with bonding parameters, wire-pull and ball-shear
-> tests should be performed to ensure mechanical stability of CUP bond
-> pads (no lift-off or cratering of balls for optimized bonding
-> parameters). Cross section of pad area should be taken to make sure that
-> there is no crack underneath the bond pad. By following the design rules
-> described in this section, robust CUP designs can be achieved but
-> because bonding parameters may differ from one assembly house to the
-> other, some optimization may be necessary for CUP bond pads when used
-> for the first time.
-
-Source: drm_09_3.rst, 9.3 bonding optimization and mechanical tests; lines
-8-10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Bond force, time, power, pull/shear
-and cross-section tests are physical assembly evidence outside a GDS.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): Bond force, time, power,
-pull/shear and cross-section tests are physical assembly evidence outside
-a GDS.
-
-All required areas: CUP assembly.
-
-#### 14.1.1 temperature and sub-zero HCI; lines 7-7
-
-Entry: drm_14_1.rst:7:prose.
-
-> Circuit designers typically design their circuit for operation between
-> -40 deg C to 125 deg C . For operation below 0 deg C, customer is
-> requested to take note of HCI degradation effects by referring to the
-> Reference Document R-QR-MI-008 APPLICATION NOTE: Guidelines for Circuit
-> Design in GlobalFoundries 0.22/0.18 :math:`{\mu m}` Baseline Process
-> Technology to Guard Against Hot-Carrier-Induced Degradation.
-
-Source: drm_14_1.rst, 14.1.1 temperature and sub-zero HCI; lines 7-7.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): The configured decks do not
-evaluate operating voltage, waveform/duty cycle, loading, temperature,
-target stability or lifetime. This requirement needs the
-electrical/reliability data specified in its words.
-
-All required areas: MOSFET electrical reliability.
 
 #### 14.1.3 burn-in temperature/voltage; lines 21-21
 
@@ -22466,6 +23273,8 @@ stability or lifetime. This requirement needs the electrical/reliability
 data specified in its words.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
@@ -22495,121 +23304,7 @@ data specified in its words.
 
 Deck own: none.
 
-Case unchecked_geometry (not_geometric): The configured decks do not
-evaluate operating voltage, waveform/duty cycle, loading, temperature,
-target stability or lifetime. This requirement needs the
-electrical/reliability data specified in its words.
-
-All required areas: MOSFET electrical reliability.
-
-#### 14.1.4.1(b) stability-sensitive channel length; lines 39-39
-
-Entry: drm_14_1.rst:39:prose.
-
-> b. For applications where stability of linear region drive current or
-> Tran conductance of an NMOSFET is critical and the very same NMOSFET is
-> subjected to high drain-to-source voltage during circuit operation,
-> longer than minimum channel FETs must be used.
-
-Source: drm_14_1.rst, 14.1.4.1(b) stability-sensitive channel length;
-lines 39-39.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): The configured decks do not
-evaluate operating voltage, waveform/duty cycle, loading, temperature,
-target stability or lifetime. This requirement needs the
-electrical/reliability data specified in its words.
-
-All required areas: MOSFET electrical reliability.
-
-#### 14.1.4.1(c) high-load/fanout circuits; lines 41-41
-
-Entry: drm_14_1.rst:41:prose.
-
-> c. Review circuits with high capacitive load (e.g. pads driving off-chip
-> load), fan out (e.g. clock tree), slow input ramp, high duty cycles for
-> voltages over Vddmax because such circuits may have NMOSFETs that are
-> spending a significant fraction of time in the worst-case stress bias
-> condition. In the event of high fanout (>10), speed-critical circuits
-> should preferably be partitioned so that each driver has smaller number
-> of fanouts.
-
-Source: drm_14_1.rst, 14.1.4.1(c) high-load/fanout circuits; lines 41-41.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): The configured decks do not
-evaluate operating voltage, waveform/duty cycle, loading, temperature,
-target stability or lifetime. This requirement needs the
-electrical/reliability data specified in its words.
-
-All required areas: MOSFET electrical reliability.
-
-#### 14.1.4.1(d) switching stress; lines 43-43
-
-Entry: drm_14_1.rst:43:prose.
-
-> d. Minimize switching time and current in the circuits. Digital circuits
-> degrade primarily during switching. Turn off switching in parts of the
-> circuit whenever possible.
-
-Source: drm_14_1.rst, 14.1.4.1(d) switching stress; lines 43-43.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): The configured decks do not
-evaluate operating voltage, waveform/duty cycle, loading, temperature,
-target stability or lifetime. This requirement needs the
-electrical/reliability data specified in its words.
-
-All required areas: MOSFET electrical reliability.
-
-#### 14.1.4.1(e) bidirectional NMOS channel length; lines 45-45
-
-Entry: drm_14_1.rst:45:prose.
-
-> e. Longer than minimum channel length should be used in circuits where
-> NMOSFETs are used in bi-directional mode. Because degradation is
-> confined near the drain end of the MOSFETs, reverse drain current shows
-> more degradation than forward drain current.
-
-Source: drm_14_1.rst, 14.1.4.1(e) bidirectional NMOS channel length; lines
-45-45.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
@@ -22640,6 +23335,8 @@ data specified in its words.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
@@ -22665,6 +23362,8 @@ Deck klayout_drc: none. Its limits: No lifetime/current/temperature model
 is evaluated by geometric DRC.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_geometric): No lifetime/current/temperature
 model is evaluated by geometric DRC.
@@ -22693,63 +23392,13 @@ temperature and lifetime are not inputs.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): The temperature-dependent
 current-density formula is not evaluated. Current waveform, junction
 temperature and lifetime are not inputs.
 
 All required areas: electromigration.
-
-#### 14.4 evaluate all ESD current paths; lines 4-5
-
-Entry: drm_14_4.rst:4:prose.
-
-> The design and layout guidelines provided in this section are intended
-> as a baseline guide for whole-chip ESD design and implementation. In
-> order to achieve robust whole-chip ESD protection, all possible current
-> paths, both intentional and parasitic paths, that is likely to conduct
-> the ESD current during an ESD event must be evaluated at design phase.
-
-Source: drm_14_4.rst, 14.4 evaluate all ESD current paths; lines 4-5.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: ESD current paths, transients and
-parasitic conduction require electrical analysis; the deck performs no ESD
-simulation or qualification.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): ESD current paths, transients and
-parasitic conduction require electrical analysis; the deck performs no ESD
-simulation or qualification.
-
-All required areas: whole-chip ESD protection.
-
-#### 14.4 lowest-resistance path, rings and core separation; lines 7-7
-
-Entry: drm_14_4.rst:7:prose.
-
-> It is important that the ESD current path provided by the ESD protection
-> device is the lowest resistance path, away from the node being
-> protected. Guard rings must be used around ESD device, and ESD devices
-> should be placed as far as possible from the core.
-
-Source: drm_14_4.rst, 14.4 lowest-resistance path, rings and core
-separation; lines 7-7.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No ESD-path resistance/current
-analysis or complete device/ring/core identification is performed.
-
-Deck own: none.
-
-Case unchecked_geometry (not_geometric): No ESD-path resistance/current
-analysis or complete device/ring/core identification is performed.
-
-All required areas: ESD protection.
 
 #### 14.4 Vt2 below protected-node limit; lines 32-32
 
@@ -22780,6 +23429,8 @@ geometry.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_geometric): The breakdown voltage and
 protected-node maximum require electrical characterization, not GDS
 geometry.
@@ -22808,95 +23459,13 @@ DV.4.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): Operating voltage and
 oxide-process assignment require electrical/process intent; the deck
 explicitly omits DV.4.
 
 All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
-
-#### MP.12
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:14:MP.12.
-
-> Matched pair devices shall see identical DC bias at all identical device
-> Nodes.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 14.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Matching-pair identities,
-corresponding device-node names and DC node voltages for the intended
-operating state are absent. With those annotations, identical-node bias
-could be compared.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): Matching-pair identities,
-corresponding device-node names and DC node voltages for the intended
-operating state are absent. With those annotations, identical-node bias
-could be compared.
-
-All required areas: matched devices.
-
-#### LU.9
-
-Entry: 55_Latch-up_152.csv:24:LU.9.
-
-> All Nwell taps shall be connected to respective most highest Potential
-
-Source: 55_Latch-up_152.csv, CSV record 24.
-
-Published figure: -- | -- .
-
-Published flags: *, Guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): GF publishes this as a
-latch-up guideline and lists it as not coded. Contact-area maximization,
-preferred butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
-
-All required areas: core latch-up.
-
-#### LU.10
-
-Entry: 55_Latch-up_152.csv:25:LU.10.
-
-> All Psub shall be connected to their respective lowest potential
-
-Source: 55_Latch-up_152.csv, CSV record 25.
-
-Published figure: -- | -- .
-
-Published flags: *, Guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): GF publishes this as a
-latch-up guideline and lists it as not coded. Contact-area maximization,
-preferred butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Pplus (31/0).
-
-All required areas: core latch-up.
 
 #### DV.4
 
@@ -22918,6 +23487,8 @@ DV.4.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): Operating voltage and
 oxide-process assignment require electrical/process intent; the deck
 explicitly omits DV.4.
@@ -22928,68 +23499,6 @@ All required layers: Dualgate (55/0), COMP (22/0), Poly2 (30/0), DNWELL
 Interpretation: Appendix statement compared with the table reading at
 15_Dualgate40_1.csv:6:DV.4. The appendix describes an older release and is
 not proof that a current enabled check is absent.
-
-#### LU.9
-
-Entry: 70_not_coded_rules_187.csv:33:LU.9.
-
-> - Guideline and not codeable
-
-Source: 70_not_coded_rules_187.csv, CSV record 33, LU.9.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): GF publishes this as a
-latch-up guideline and lists it as not coded. Contact-area maximization,
-preferred butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
-
-All required areas: core latch-up.
-
-Interpretation: Appendix statement compared with the table reading at
-55_Latch-up_152.csv:24:LU.9. The appendix describes an older release and
-is not proof that a current enabled check is absent.
-
-#### LU.10
-
-Entry: 70_not_coded_rules_187.csv:34:LU.10.
-
-> - Guideline and not codeable
-
-Source: 70_not_coded_rules_187.csv, CSV record 34, LU.10.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): GF publishes this as a
-latch-up guideline and lists it as not coded. Contact-area maximization,
-preferred butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Pplus (31/0).
-
-All required areas: core latch-up.
-
-Interpretation: Appendix statement compared with the table reading at
-55_Latch-up_152.csv:25:LU.10. The appendix describes an older release and
-is not proof that a current enabled check is absent.
 
 #### note 13 vendor-only YMTP layers; lines 36-36
 
@@ -23010,37 +23519,14 @@ despite the manual saying they are not supported in this PDK update.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The GDS cannot establish
 IP-vendor provenance. The deck reads these marks and checks some
 associated geometry despite the manual saying they are not supported in
 this PDK update.
 
 All required areas: scope of the specified drawn/marking layers.
-
-#### 5.4 item 3; lines 8-8
-
-Entry: drm_05_4.rst:8:prose.
-
-> 3. Do not allow any unrelated metal/poly2/salicided diffusion routing
-> above or below the precision matching components (resistors, capacitors
-> and transistors).
-
-Source: drm_05_4.rst, 5.4 item 3; lines 8-8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check enforces this analog-design
-preference. Resistor type, precision/matching intent, signal polarity and
-accuracy targets are not supplied by the GDS alone.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): No check enforces this
-analog-design preference. Resistor type, precision/matching intent, signal
-polarity and accuracy targets are not supplied by the GDS alone.
-
-All required areas: analog devices and precision matching.
 
 #### 9.0 pad stack and assembly constraints; lines 4-4
 
@@ -23064,6 +23550,8 @@ perimeter-via geometry visible in GDS. Assembly-house pad size and pitch
 limits also require parameters absent from the configured check.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case assembly_limits (needs_annotations): Assembly-house-specific bond-pad
 size and pitch parameters are not supplied to the configured check.
@@ -23089,6 +23577,8 @@ can be supplied to the configuration, and the default PAD checks
 themselves are absent.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): No assembly-house-specific
 pad figures can be supplied to the configuration, and the default PAD
@@ -23116,6 +23606,8 @@ and has no wedge-bond prohibition of circuit-under-pad geometry.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The deck receives no
 wire-bond type and has no wedge-bond prohibition of circuit-under-pad
 geometry.
@@ -23137,6 +23629,8 @@ Deck klayout_drc: none. Its limits: Wafer-sort-house-specific
 opening/pitch constraints are not supplied or checked.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): Wafer-sort-house-specific
 opening/pitch constraints are not supplied or checked.
@@ -23160,6 +23654,8 @@ intended 5 V OTP cells lacking V5_XTOR or OTP_MK cannot be recognized from
 those selectors.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): OTP checks select existing
 marks; intended 5 V OTP cells lacking V5_XTOR or OTP_MK cannot be
@@ -23189,6 +23685,8 @@ changes selected geometry checks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): No intended-cell/type
 annotation establishes that YMTP_MK is restricted to YMTP cells; the
 marker simply changes selected geometry checks.
@@ -23214,6 +23712,8 @@ the required marks are absent.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The deck selects rules from
 existing markers but cannot identify an intended SRAM cell or intended
 voltage when the required marks are absent.
@@ -23238,6 +23738,8 @@ markers but cannot identify an intended SRAM cell or intended voltage when
 the required marks are absent.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): The deck selects rules from
 existing markers but cannot identify an intended SRAM cell or intended
@@ -23269,6 +23771,8 @@ temperature, absent from GDS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): Vss identity and direct
 connectivity are not checked. Bus current density also requires current
 and temperature, absent from GDS.
@@ -23295,6 +23799,8 @@ stability or lifetime. This requirement needs the electrical/reliability
 data specified in its words.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
@@ -23326,6 +23832,8 @@ data specified in its words.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
@@ -23352,32 +23860,7 @@ data specified in its words.
 
 Deck own: none.
 
-Case unchecked_geometry (needs_annotations): The configured decks do not
-evaluate operating voltage, waveform/duty cycle, loading, temperature,
-target stability or lifetime. This requirement needs the
-electrical/reliability data specified in its words.
-
-All required areas: MOSFET electrical reliability.
-
-#### 14.1.4.1 supply control; lines 33-33
-
-Entry: drm_14_1.rst:33:prose.
-
-> The following guidelines will help to improve hot carrier reliability in
-> circuit design. Power supply voltage must be controlled to within 10%
-> over Vdd (Vddmax).
-
-Source: drm_14_1.rst, 14.1.4.1 supply control; lines 33-33.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
@@ -23407,6 +23890,8 @@ stability or lifetime. This requirement needs the electrical/reliability
 data specified in its words.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): The configured decks do not
 evaluate operating voltage, waveform/duty cycle, loading, temperature,
@@ -23438,6 +23923,8 @@ required marker/guard-ring construction is checked.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): DC forward bias and
 significant supply excursions require operating states. Neither that
 classification nor its required marker/guard-ring construction is checked.
@@ -23464,132 +23951,13 @@ parallel slot-orientation check is implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (needs_annotations): No current-direction
 annotation or parallel slot-orientation check is implemented.
 
 At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
 (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
-
-#### 10.6.1(a) same-type matched NMOS; lines 8-8
-
-Entry: drm_10_6_1.rst:8:prose.
-
-> (a) NMOS Matched pair: Two NMOS of same type (same operating voltage and
-> process layers) required to be matched in electrical characteristics.
-> (S: Source, D: Drain, G: Gate)
-
-Source: drm_10_6_1.rst, 10.6.1(a) same-type matched NMOS; lines 8-8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matching-pair identities, required
-device types or operating-voltage equivalence are annotated or checked.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): No matching-pair identities,
-required device types or operating-voltage equivalence are annotated or
-checked.
-
-All required areas: matched device identities.
-
-#### 10.6.1(b) same-type matched PMOS; lines 15-15
-
-Entry: drm_10_6_1.rst:15:prose.
-
-> (b) PMOS Matched pair: Two PMOS of same type (same operating voltage and
-> process layers) required to be matched in electrical characteristics.
-> (S: Source, D: Drain, G: Gate)
-
-Source: drm_10_6_1.rst, 10.6.1(b) same-type matched PMOS; lines 15-15.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matching-pair identities, required
-device types or operating-voltage equivalence are annotated or checked.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): No matching-pair identities,
-required device types or operating-voltage equivalence are annotated or
-checked.
-
-All required areas: matched device identities.
-
-#### 10.6.1(2) same-type matched BJT; lines 24-24
-
-Entry: drm_10_6_1.rst:24:prose.
-
-> Two BJT transistors (NPNs or PNPs) of same type (same operating voltage
-> and process layers) required to be matched in electrical
-> characteristics: (E: Emitter, B: Base, C: Collector).
-
-Source: drm_10_6_1.rst, 10.6.1(2) same-type matched BJT; lines 24-24.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matching-pair identities, required
-device types or operating-voltage equivalence are annotated or checked.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): No matching-pair identities,
-required device types or operating-voltage equivalence are annotated or
-checked.
-
-All required areas: matched device identities.
-
-#### 10.6.1(3) identical matched capacitor; lines 33-33
-
-Entry: drm_10_6_1.rst:33:prose.
-
-> Two identical (same operating voltage and process layers) capacitor (e.g
-> MIM Caps) required to be matched in electrical characteristics. (T1:
-> Capacitor top plate terminal, T2: capacitor's bottom plate terminal).
-
-Source: drm_10_6_1.rst, 10.6.1(3) identical matched capacitor; lines
-33-33.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matching-pair identities, required
-device types or operating-voltage equivalence are annotated or checked.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): No matching-pair identities,
-required device types or operating-voltage equivalence are annotated or
-checked.
-
-All required areas: matched device identities.
-
-#### 10.6.1(4) identical matched resistor; lines 42-42
-
-Entry: drm_10_6_1.rst:42:prose.
-
-> Two identical (same operating voltage and process layers) resistors (e.g
-> Poly resistors) required to be matched in electrical characteristics.
-> (T1: resistors one terminal, T2: Resistor's other terminal).
-
-Source: drm_10_6_1.rst, 10.6.1(4) identical matched resistor; lines 42-42.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matching-pair identities, required
-device types or operating-voltage equivalence are annotated or checked.
-
-Deck own: none.
-
-Case unchecked_geometry (needs_annotations): No matching-pair identities,
-required device types or operating-voltage equivalence are annotated or
-checked.
-
-All required areas: matched device identities.
 
 #### 14.3 forward-biased junction I/O-rule trigger; lines 6-6
 
@@ -23614,6 +23982,8 @@ circuit states; no classification, zero-overlap Latchup_MK completeness or
 I/O latch-up rule implementation exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (needs_annotations): Operating forward bias
 requires circuit states; no classification, zero-overlap Latchup_MK
@@ -23650,6 +24020,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
 
@@ -23682,6 +24054,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
@@ -23717,6 +24091,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
 
@@ -23742,6 +24118,8 @@ Deck klayout_drc: none. Its limits: The density.rb deck is disabled by
 decks=all,-density; the COMP+dummy global-density requirement is not run.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): The density.rb deck is disabled by
 decks=all,-density; the COMP+dummy global-density requirement is not run.
@@ -23769,6 +24147,8 @@ Deck klayout_drc: none. Its limits: The density.rb deck is disabled by
 decks=all,-density; the COMP+dummy global-density requirement is not run.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): The density.rb deck is disabled by
 decks=all,-density; the COMP+dummy global-density requirement is not run.
@@ -23798,6 +24178,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -23831,6 +24213,8 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
@@ -23860,6 +24244,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -23894,6 +24280,8 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
@@ -23921,6 +24309,8 @@ Deck klayout_drc: none. Its limits: GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
@@ -23951,6 +24341,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -23986,6 +24378,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24017,6 +24411,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24054,6 +24450,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24086,6 +24484,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24120,6 +24520,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24152,6 +24554,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24186,6 +24590,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24218,6 +24624,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24252,6 +24660,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24284,6 +24694,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24318,6 +24730,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24350,6 +24764,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24384,6 +24800,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24416,6 +24834,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24450,6 +24870,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24482,6 +24904,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24516,6 +24940,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24548,6 +24974,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24582,6 +25010,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24614,6 +25044,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24648,6 +25080,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24680,6 +25114,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24714,6 +25150,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24746,6 +25184,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24780,6 +25220,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24812,6 +25254,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24846,6 +25290,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24878,6 +25324,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24912,6 +25360,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -24944,6 +25394,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -24978,6 +25430,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25010,6 +25464,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25044,6 +25500,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25076,6 +25534,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25110,6 +25570,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25142,6 +25604,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25176,6 +25640,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25208,6 +25674,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25242,6 +25710,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25274,6 +25744,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25308,6 +25780,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25340,6 +25814,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25375,6 +25851,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25406,6 +25884,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25443,6 +25923,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25475,6 +25957,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25509,6 +25993,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25541,6 +26027,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25575,6 +26063,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25607,6 +26097,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25641,6 +26133,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25673,6 +26167,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25707,6 +26203,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25739,6 +26237,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25773,6 +26273,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25805,6 +26307,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25839,6 +26343,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25871,6 +26377,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25905,6 +26413,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -25937,6 +26447,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -25971,6 +26483,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26003,6 +26517,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26037,6 +26553,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26069,6 +26587,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26103,6 +26623,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26135,6 +26657,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26169,6 +26693,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26201,6 +26727,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26235,6 +26763,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26267,6 +26797,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26301,6 +26833,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26333,6 +26867,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26367,6 +26903,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26399,6 +26937,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26433,6 +26973,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26465,6 +27007,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26499,6 +27043,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26531,6 +27077,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26565,6 +27113,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26597,6 +27147,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26631,6 +27183,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26663,6 +27217,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26697,6 +27253,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26729,6 +27287,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26763,6 +27323,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26795,6 +27357,8 @@ full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
@@ -26829,6 +27393,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26861,6 +27427,8 @@ specified here.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This six-metal structure table
 specifies exact ring coordinates. The configured deck has only selected GR
 minimum-dimension checks and no template-coordinate, staggered-row or
@@ -26890,6 +27458,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -26926,6 +27496,8 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
@@ -26956,6 +27528,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -26991,6 +27565,8 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
@@ -27020,6 +27596,8 @@ Deck klayout_drc: none. Its limits: GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
@@ -27053,36 +27631,13 @@ circuit/dummy purpose separation are not enforced; density.rb is disabled.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): Poly2 density-triggered generation
 and circuit/dummy purpose separation are not enforced; density.rb is
 disabled.
 
 All required areas: scope of the specified drawn/marking layers.
-
-#### 5.3 item 9; lines 22-22
-
-Entry: drm_05_3.rst:22:prose.
-
-> (9) Implementing poly2 and metal dummy pattern fill by designer is
-> highly recommended when GDS densities are below the minimum rules
-> specified. Control of dummy fill and minimized impact to critical path
-> circuitry are then assured in layout. Our DRC runsets implement GDS
-> pattern density checks.
-
-Source: drm_05_3.rst, 5.3 item 9; lines 22-22.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. The global density deck is disabled.
-
-Deck own: none.
-
-Case unchecked_geometry (whole_chip): No check implements this DFM
-preference or workflow. The global density deck is disabled.
-
-All required areas: DFM layout.
 
 #### 12.1 continuous full-chip scribe and ring; lines 4-5
 
@@ -27105,6 +27660,8 @@ Deck klayout_drc: none. Its limits: No full-die boundary,
 continuous-scribe or complete enclosing seal-ring requirement is checked.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): No full-die boundary,
 continuous-scribe or complete enclosing seal-ring requirement is checked.
@@ -27139,6 +27696,8 @@ this construction.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): No seal-ring contact/via row or
 staggering check is implemented; minimum cut size alone does not establish
 this construction.
@@ -27171,6 +27730,8 @@ shortest guard-ring-section width check exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): No down-bond-chip identification or
 shortest guard-ring-section width check exists.
 
@@ -27199,6 +27760,8 @@ not checked by the configured decks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): DCF.1a approximates selected empty
 areas only; global density and complete frame/die fill requirements are
 not checked by the configured decks.
@@ -27223,40 +27786,14 @@ NDMY completeness check is implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): No non-ET/frame area classification
 or NDMY completeness check is implemented.
 
 All required layers: NDMY (111/5).
 
 All required areas: frame non-ET patterns.
-
-#### 13.2 density trigger and empty-area preference; lines 6-6
-
-Entry: drm_13_2.rst:6:prose.
-
-> This dummy poly2 generation shall be applied, if poly2 total pattern
-> density is less than 14%. It shall be preferably placed at most empty
-> space.
-
-Source: drm_13_2.rst, 13.2 density trigger and empty-area preference;
-lines 6-6.
-
-Published figure: 14% %.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The global Poly2 density check is
-disabled; neither density-triggered generation nor preferred placement is
-verified.
-
-Deck own: none.
-
-Case unchecked_geometry (whole_chip): The global Poly2 density check is
-disabled; neither density-triggered generation nor preferred placement is
-verified.
-
-All required layers: Poly2 (30/0), Poly2_Dummy (30/4).
 
 #### 13.2 note 1 prime die only; lines 15-15
 
@@ -27273,6 +27810,8 @@ Deck klayout_drc: none. Its limits: No prime-die-only placement
 classification/check is implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): No prime-die-only placement
 classification/check is implemented.
@@ -27299,6 +27838,8 @@ performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): The density deck is disabled and no
 dummy-metal generation algorithm or square-size/placement check is
 performed.
@@ -27322,6 +27863,8 @@ dummy-metal generation algorithm or square-size/placement check is
 performed.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): The density deck is disabled and no
 dummy-metal generation algorithm or square-size/placement check is
@@ -27347,6 +27890,8 @@ exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
@@ -27368,6 +27913,8 @@ Deck klayout_drc: none. Its limits: No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
@@ -27393,6 +27940,8 @@ Deck klayout_drc: none. Its limits: No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (whole_chip): No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
@@ -27421,6 +27970,8 @@ algorithm.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (whole_chip): The deck checks selected geometry
 but does not verify that all these areas use the same dummy-generation
 algorithm.
@@ -27429,234 +27980,7 @@ All required layers: COMP_Dummy (22/4).
 
 All required areas: prime die, frame and SLM patterns.
 
-#### 13.2 minimum-density fill recommendation; lines 4-4
-
-Entry: drm_13_2.rst:4:prose.
-
-> Dummy Poly2 Generation is recommended to customer prime die, which does
-> not meet GlobalFoundries Specification for minimum poly2 GDS density
-> (stated under Poly2 rules). Minimum poly2 density is required to ensure
-> good process control of device channel length across chip. No dummy
-> poly2 generation is required for prime die that meets poly2 density
-> specification. Non-functional dummy poly2 features are added over dummy
-> COMP feature with constrains described by the rules below.
-
-Source: drm_13_2.rst, 13.2 minimum-density fill recommendation; lines 4-4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Density-triggered generation and exact
-dummy-poly-on-COMP construction are not established; density is disabled
-and DPF.1 tests only coverage.
-
-Deck own: none.
-
-Case unchecked_geometry (whole_chip): Density-triggered generation and
-exact dummy-poly-on-COMP construction are not established; density is
-disabled and DPF.1 tests only coverage.
-
-All required layers: Poly2 (30/0), Poly2_Dummy (30/4), COMP_Dummy (22/4).
-
-#### 13.3 fill below minimum density; lines 4-4
-
-Entry: drm_13_3.rst:4:prose.
-
-> For good metal etch process margin, a minimum metal density is
-> recommended for Metaln and MetalTop. Device (circuit) layouts that does
-> not meet minimum pattern density rule (stated in the metal design rules)
-> shall be added in the dummy metal patterns. Dummy metals are added to
-> improve the overall metal density so as to reduce the potential dishing
-> issue due to CMP also.
-
-Source: drm_13_3.rst, 13.3 fill below minimum density; lines 4-4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Density is disabled; the package
-neither generates dummy metal nor checks whether the complete die meets
-its density-triggered fill requirement.
-
-Deck own: none.
-
-Case unchecked_geometry (whole_chip): Density is disabled; the package
-neither generates dummy metal nor checks whether the complete die meets
-its density-triggered fill requirement.
-
-At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
-
 ### flagged
-
-#### DF.1b
-
-Entry: 14_COMP33_1.csv:4:DF.1b.
-
-> Min. COMP Width as a resistor with low sheet resistivity
-
-Source: 14_COMP33_1.csv, CSV record 4.
-
-Published figure: 0.3 | 0.3 um.
-
-Published flags: *.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF marks this 0.3 um
-low-sheet-resistance COMP width as a starred guideline and lists it among
-rules not coded; the enabled deck does not enforce the recommendation.
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Deck own: none.
-
-Case remaining_geometry (flagged): GF marks this 0.3 um
-low-sheet-resistance COMP width as a starred guideline and lists it among
-rules not coded; the enabled deck does not enforce the recommendation.
-
-All required layers: COMP (22/0).
-
-All required device classes: COMP resistor.
-
-Interpretation: on GF's 'Rules not coded' list (drm_16)
-
-#### CO.6
-
-Entry: 21_Contact_56.csv:10:CO.6.III.
-
-> Metal1 overlap of contact I\) Metal1 (< 0.34μm) end-of-line overlap (1)
-> II\) If Metal1 overlaps contact by < 0.04μm on one side, adjacent metal1
-> edges overlap III\) Minimum Metal1 overlap of contact on all sides for
-> minimum contact resistance variation* (guideline)
-
-Source: 21_Contact_56.csv, CSV record 10, CO.6.III.
-
-Published figure: 0.005 0.06 0.06 0.12 um.
-
-Published flags: guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (guideline; contact.rb:188
-says so)
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded (guideline) Published flags:
-guideline.
-
-All required layers: Contact (33/0), Metal1 (34/0).
-
-Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
-CO.6; the entry key retains the earlier split-case label CO.6.III.
-Coverage in this entry is limited to that named split part; the other
-entries at the same CSV record answer the remaining parts.
-
-#### Vn.3
-
-Entry: 23_Vian_59.csv:6:Vn.3.iii.
-
-> Metaln (where n=1 to 5) overlap of Vian i. Metaln (< 0.34μm) end-of-line
-> overlap (1) ii. If Metaln overlap Vian by < 0.04μm on one side, adjacent
-> Metaln edges overlap iii. Minimum Metaln overlap of Vian on all sides
-> for minimum Vian resistance variation (guideline)*
-
-Source: 23_Vian_59.csv, CSV record 6, Vn.3.iii.
-
-Published figure: 0.00 (n = 1) 0.01 (2 <= n <= 5) 0.06 0.06 0.12 um.
-
-Published flags: guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (guideline)
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded (guideline) Published flags:
-guideline.
-
-All of these groups must hold, each with at least one option:
-
-Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
-(41/0).
-
-Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
-Metal4 (46/0).
-
-Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
-Vn.3; the entry key retains the earlier split-case label Vn.3.iii.
-Coverage in this entry is limited to that named split part; the other
-entries at the same CSV record answer the remaining parts.
-
-#### Vn.4
-
-Entry: 23_Vian_59.csv:7:Vn.4.iii.
-
-> Metal [n+1] overlap of Vian i. Metal [n+1] (< 0.34μm) end-of-line
-> overlap1 ii. If Metal [n+1] overlap Vian by < 0.04μm on one side,
-> adjacent Metal [n+1] edges overlap iii. Minimum Metal[n+1] overlap of
-> Vian on all sides for minimum Vian resistance variation (guideline)*
-
-Source: 23_Vian_59.csv, CSV record 7, Vn.4.iii.
-
-Published figure: 0.01 0.06 0.06 0.12 um.
-
-Published flags: guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (guideline)
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded (guideline) Published flags:
-guideline.
-
-All of these groups must hold, each with at least one option:
-
-Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
-(41/0).
-
-Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
-Metal5 (81/0).
-
-Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
-Vn.4; the entry key retains the earlier split-case label Vn.4.iii.
-Coverage in this entry is limited to that named split part; the other
-entries at the same CSV record answer the remaining parts.
-
-#### Guideline
-
-Entry: 35_MIM2_88.csv:15:G.MIMTM.
-
-> There cannot be any sensitive matching analog circuitry underneath MIM.
-
-Source: 35_MIM2_88.csv, CSV record 15, Guideline.
-
-Published flags: guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (guideline)
-
-Deck own: none.
-
-Case published_guidance (flagged): not coded (guideline: no sensitive
-matched circuitry under a MIM) Published flags: guideline.
-
-All required layers: CAP_MK (117/5), FuseTop (75/0).
-
-Interpretation: on GF's 'Rules not coded' list (drm_16) The source table
-labels this row Guideline; the reading calls it G.MIMTM.
 
 #### DE.1
 
@@ -27679,66 +28003,14 @@ Deck klayout_drc: none. Its limits: not coded (guideline)
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case published_guidance (flagged): not coded (guideline) Published flags:
 *.
 
 At least one of: NDMY (111/5), PMNDMY (152/5).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
-
-#### Note.1
-
-Entry: 11_DNWELL28.csv:7:Note.1.
-
-> Both 3.3V and 5V/6V transistors are not allowed in the same DNWELL. It
-> is a layout Guide for Customer.
-
-Source: 11_DNWELL28.csv, CSV record 7.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF calls the mixed 3.3V/5V/6V DNWELL
-prohibition a layout guide; no mixed-device-class DNWELL check exists.
-DV.9 checks only PMOS in a common Nwell.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): GF calls the mixed 3.3V/5V/6V DNWELL
-prohibition a layout guide; no mixed-device-class DNWELL check exists.
-DV.9 checks only PMOS in a common Nwell.
-
-All required layers: DNWELL (12/0).
-
-All required areas: DNWELL isolation.
-
-#### Note.1
-
-Entry: 12_LVPWELL29_1.csv:9:Note.1.
-
-> Recommended Min. width to achieve stable LVPWELL resistor.
-
-Source: 12_LVPWELL29_1.csv, CSV record 9.
-
-Published figure: 2 | 2 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Recommended 2 um resistor width is a
-layout guide marked **; no 2 um LVPWELL resistor width test exists.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): Recommended 2 um resistor width is a
-layout guide marked **; no 2 um LVPWELL resistor width test exists.
-
-All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
-(31/0), RES_MK (110/5).
-
-All required areas: LVPWELL inside or outside DNWELL as specified.
 
 #### PAD.1
 
@@ -27759,6 +28031,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -27789,6 +28063,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -27817,6 +28093,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -27847,6 +28125,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -27875,6 +28155,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -27905,6 +28187,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -27933,6 +28217,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -27963,6 +28249,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -27991,6 +28279,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -28021,6 +28311,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -28050,6 +28342,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -28078,6 +28372,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -28109,6 +28405,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -28139,6 +28437,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -28167,6 +28467,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -28197,6 +28499,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -28225,6 +28529,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -28258,6 +28564,8 @@ guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
@@ -28286,6 +28594,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -28316,6 +28626,8 @@ circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -28350,34 +28662,7 @@ keepout or sensitive-device requirement.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-All required layers: Pad (37/0).
-
-All required areas: circuit under pad.
-
-#### CUP.7
-
-Entry: 30_CUP_73.csv:9:CUP.7.
-
-> a\) Guideline: Metals underneath pad shall be in the form of stripes
-> which Should be aligned parallel to the expected current flow during
-> normal operation and ESD condition. Refer Fig.CUP7(a)
-
-Source: 30_CUP_73.csv, CSV record 9.
-
-Published figure: | .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
@@ -28386,76 +28671,6 @@ keepout or sensitive-device requirement.
 All required layers: Pad (37/0).
 
 All required areas: circuit under pad.
-
-At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
-
-#### CUP.7
-
-Entry: 30_CUP_73.csv:10:CUP.7.
-
-> b\) Guideline*: If orthogonal current flow is required crosshatched
-> Metal grids with similar line and space may be used. Refer Fig.CUP7(b)
-
-Source: 30_CUP_73.csv, CSV record 10.
-
-Published figure: | .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-All required layers: Pad (37/0).
-
-All required areas: circuit under pad.
-
-At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
-
-#### CUP.7
-
-Entry: 30_CUP_73.csv:14:CUP.7.
-
-> f\) Guideline: Individual top vias (Space = 1.3um) may be used under pad
-> open area. Refer Fig.CUP7(f)
-
-Source: 30_CUP_73.csv, CSV record 14.
-
-Published figure: | .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-All required layers: Pad (37/0).
-
-All required areas: circuit under pad.
-
-All of these groups must hold, each with at least one option:
-
-Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
-Metal4 (46/0), Metal5 (81/0).
-
-Group 2, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
-(41/0).
 
 #### TM.1
 
@@ -28475,6 +28690,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28502,6 +28719,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28534,6 +28753,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28563,6 +28784,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28595,6 +28818,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28621,6 +28846,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28653,6 +28880,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28683,6 +28912,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28709,6 +28940,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28737,6 +28970,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28770,6 +29005,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28800,6 +29037,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28832,6 +29071,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28860,6 +29101,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28890,6 +29133,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28918,6 +29163,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -28948,6 +29195,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -28976,6 +29225,8 @@ layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
@@ -29006,6 +29257,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
@@ -29017,334 +29270,6 @@ All required areas: probe pad.
 At least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri (183/0).
 
 Upstream findings: gf180-no-pad-bump-checks.
-
-#### MP.1
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:2:MP.1.
-
-> Matched pair device layout shall be exactly identical to each other (as
-> shown in above diagrams)
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 2.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.2a
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:3:MP.2a.
-
-> Matched pair devices shall be of the same dimension. If the matching is
-> required to be 1:n ratio, then a unit cell of the same size shall be
-> used.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 3.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.2b
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:4:MP.2b.
-
-> For matching requirement of 1:n ratio for transistors, following layout
-> shall be avoided: Expecting 1 finger device to have “n X” ratio matching
-> with “n” fingers (n>=2) devices. Expecting one of the fingers of n
-> finger transistor to be have (1: “n-1”) ratio matched with its rest of
-> (n-1) finger. (n >= 3)
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.3
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:5:MP.3.
-
-> Matched pair devices shall be placed as close as possible to each other
-> (of course abiding by layout rules)
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 5.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.4
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:6:MP.4.
-
-> Matched pair devices shall preferably be surrounded by one row of
-> identical dummy devices.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 6.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.5
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:7:MP.5.
-
-> Matched pair devices shall see identical surrounding around it. For
-> example if two NMOS in P-substrate are expected to be matched and one of
-> them have Nwell adjacent to it and other have P-substrate tap their
-> matching will not be good.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 7.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required layers: Nwell (21/0).
-
-All required areas: matched devices.
-
-#### MP.6
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:8:MP.6.
-
-> Metal connection width and lengths to each identical node of the matched
-> pair shall be similar
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
-
-#### MP.7
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:9:MP.7.
-
-> Matched pair devices shall run in parallel and not in perpendicular or
-> anti Parallel.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 9.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.8
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:10:MP.8.
-
-> Use cross-coupled or interleave kind of layout to create as much
-> symmetry in the devices as possible (see examples of matched pair
-> layouts)
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.9
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:11:MP.9.
-
-> Do not use smallest design rule lines and widths. Minimum device
-> dimensions (L and W) used for matched pair shall be 2 or 3X to the
-> minimum design rules in that technology for those devices.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 11.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.10
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:12:MP.10.
-
-> There shall not be any unrelated (not as a direct part of the device or
-> its direct connection) conductors (metal, poly or salicided diffusion),
-> over or under the matched pair devices.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 12.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.11
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:13:MP.11.
-
-> Matched pair devices shall not be separated by unrelated devices in
-> Between.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 13.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required areas: matched devices.
-
-#### MP.13
-
-Entry: 37_Matched_pair_layout_guidelines_97.csv:15:MP.13.
-
-> Matched pair devices shall have same well (either both Nwell or both
-> Pwell) underneath.
-
-Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 15.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matched-pair identities, ratios,
-bias annotations or symmetry/matching checks are supplied. GF publishes
-this row as a matched-pair layout guideline.
-
-All required layers: Nwell (21/0).
-
-All required areas: matched devices.
 
 #### O.PL.5a
 
@@ -29367,6 +29292,8 @@ zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
@@ -29397,6 +29324,8 @@ overlap/coincidence constraint is implemented for this row.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
@@ -29425,6 +29354,8 @@ zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
@@ -29455,6 +29386,8 @@ overlap/coincidence constraint is implemented for this row.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
@@ -29484,6 +29417,8 @@ zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
@@ -29517,6 +29452,8 @@ staggered rows or contact rows.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
@@ -29545,6 +29482,8 @@ outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
@@ -29575,6 +29514,8 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
@@ -29604,40 +29545,13 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 All required layers: COMP_Dummy (22/4).
-
-All required areas: dummy COMP fill.
-
-#### DCF.9
-
-Entry: 51_Dummy_COMP_136.csv:23:DCF.9.
-
-> Space from dummy COMP to Pad (Just a guideline for RF circuits)
-
-Source: 51_Dummy_COMP_136.csv, CSV record 23.
-
-Published figure: 7 um.
-
-Published flags: *, Guideline only,no DRC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: This drawing/frame/pattern rule is
-listed by GF as not coded; the enabled dummy_comp deck does not implement
-it.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
-listed by GF as not coded; the enabled dummy_comp deck does not implement
-it.
-
-All required layers: COMP_Dummy (22/4), Pad (37/0).
 
 All required areas: dummy COMP fill.
 
@@ -29661,6 +29575,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -29690,6 +29606,8 @@ rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
@@ -29717,6 +29635,8 @@ rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
@@ -29741,6 +29661,8 @@ Deck klayout_drc: none. Its limits: GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
@@ -29769,6 +29691,8 @@ placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
@@ -29803,6 +29727,8 @@ DUMMY_SUB_PREV.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
@@ -29833,6 +29759,8 @@ DUMMY_SUB_PREV.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
@@ -29841,159 +29769,6 @@ All required areas: dummy metal fill.
 
 At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
 (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
-
-#### LU.7
-
-Entry: 55_Latch-up_152.csv:21:LU.7.
-
-> Maximize the number of contacts in the substrate and well taps.
-
-Source: 55_Latch-up_152.csv, CSV record 21.
-
-Published figure: -- | -- .
-
-Published flags: *, Guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0).
-
-All required areas: core latch-up.
-
-#### LU.7
-
-Entry: 55_Latch-up_152.csv:22:LU.7.
-
-> Total equivalent contact area to the channel area generating substrate
-> current (Poly2 intersecting COMP) should be more than 3%. This is a
-> guideline only.
-
-Source: 55_Latch-up_152.csv, CSV record 22.
-
-Published figure: | .
-
-Published flags: .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Poly2 (30/0), Contact (33/0).
-
-All required areas: core latch-up.
-
-#### LU.8
-
-Entry: 55_Latch-up_152.csv:23:LU.8.
-
-> Butted substrate contact to source is always the best for latch-up
-> immunity wherever possible
-
-Source: 55_Latch-up_152.csv, CSV record 23.
-
-Published figure: -- | -- .
-
-Published flags: *, Guideline.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Contact (33/0).
-
-All required areas: core latch-up.
-
-#### IO.0
-
-Entry: 56_IO_Latch-up1_156.csv:2:IO.0.
-
-> To flag I/O latch-up related violation: i. Non well tap COMP directly
-> connected to PAD is recommended to be marked by “Latchup_MK” layer.
-
-Source: 56_IO_Latch-up1_156.csv, CSV record 2.
-
-Published figure: - | - .
-
-Published flags: Guidelines.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-All required layers: COMP (22/0), Pad (37/0).
-
-All required areas: I/O latch-up.
-
-Upstream findings: gf180-no-io-latchup-checks.
-
-#### IO.0
-
-Entry: 56_IO_Latch-up1_156.csv:3:IO.0.
-
-> (b) Min/max Latchup_MK layer overlap of COMP (directly connected to Pad)
-
-Source: 56_IO_Latch-up1_156.csv, CSV record 3.
-
-Published figure: 0 | 0 um.
-
-Published flags: Guidelines.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-All required layers: COMP (22/0), Pad (37/0), Latchup_MK (137/5).
-
-All required areas: I/O latch-up.
-
-Upstream findings: gf180-no-io-latchup-checks.
 
 #### LVESD.2
 
@@ -30016,36 +29791,7 @@ implementation of this row was found.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### LVESD.3(a)
-
-Entry: 57_LV_SAB_MOSFET_163.csv:4:LVESD.3(a).
-
-> Min. channel length for each finger (Recommended)
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 4.
-
-Published figure: 0.3 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -30053,241 +29799,6 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### G.LVESD.4(a)
-
-Entry: 57_LV_SAB_MOSFET_163.csv:6:G.LVESD.4(a).
-
-> Recommended finger width for each finger
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 6.
-
-Published figure: 25 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### G.LVESD.5(a)
-
-Entry: 57_LV_SAB_MOSFET_163.csv:9:G.LVESD.5(a).
-
-> Recommended number of fingers share one pick-up ring in multi-finger
-> transistors.
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 9.
-
-Published figure: 8 count.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### G.LVESD.6(a)
-
-Entry: 57_LV_SAB_MOSFET_163.csv:11:G.LVESD.6(a).
-
-> Recommended total finger width
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 11.
-
-Published figure: 200 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### G.LVESD.8(a)
-
-Entry: 57_LV_SAB_MOSFET_163.csv:16:G.LVESD.8(a).
-
-> Recommeded at least one or nearest drain contact to gate edge space
-> (DCGS)
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 16.
-
-Published figure: 2 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
-(24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### G_LVESD.10
-
-Entry: 57_LV_SAB_MOSFET_163.csv:19:G_LVESD.10.
-
-> Recommended well tap COMP to active COMP space in channel length
-> direction.
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 19.
-
-Published figure: 2 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### G.LVESD.13
-
-Entry: 57_LV_SAB_MOSFET_163.csv:22:G.LVESD.13.
-
-> Recommended at least one or nearest source contact to gate edge space
-> (SCGS) when SAB cover drain-source over poly gate
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 22.
-
-Published figure: 0.7 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), SAB
-(49/0), ESD_MK (24/5).
-
-All required areas: 3.3V SAB ESD MOSFET.
-
-At least one of: Nplus (32/0), Pplus (31/0).
-
-#### COLVESD.7
-
-Entry: 57_LV_SAB_MOSFET_163.csv:25:COLVESD.7.
-
-> Recommended/max. salicided block edge to at least one or nearest contact
-> (CA)
-
-Source: 57_LV_SAB_MOSFET_163.csv, CSV record 25.
-
-Published figure: 0.22 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
-(24/5).
 
 All required areas: 3.3V SAB ESD MOSFET.
 
@@ -30314,35 +29825,7 @@ implementation of this row was found.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G_HVNESD.3
-
-Entry: 58_HV_SAB_MOSFET_168.csv:4:G_HVNESD.3.
-
-> Min. channel length for each finger (Recommended)
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 4.
-
-Published figure: 0.8 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -30351,231 +29834,6 @@ implementation of this row was found.
 
 All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
 (55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G.HVNESD.4(a)
-
-Entry: 58_HV_SAB_MOSFET_168.csv:5:G.HVNESD.4(a).
-
-> Recommended finger width for each finger
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 5.
-
-Published figure: 25 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G.HVNESD.5(a)
-
-Entry: 58_HV_SAB_MOSFET_168.csv:8:G.HVNESD.5(a).
-
-> Recommended number of fingers share one pick-up ring in multi-finger
-> transistors.
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 8.
-
-Published figure: 12 count.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G.HVNESD.6(a)
-
-Entry: 58_HV_SAB_MOSFET_168.csv:10:G.HVNESD.6(a).
-
-> Recommended total finger width
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 10.
-
-Published figure: 300 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G.HVNESD.8(a)
-
-Entry: 58_HV_SAB_MOSFET_168.csv:15:G.HVNESD.8(a).
-
-> Recommended at least one or nearest drain contact to gate edge space
-> (DCGS)
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 15.
-
-Published figure: 4 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
-(30/0), Dualgate (55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G_HVNESD.10
-
-Entry: 58_HV_SAB_MOSFET_168.csv:18:G_HVNESD.10.
-
-> Recommended well tap COMP to active COMP space in channel length
-> direction.
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 18.
-
-Published figure: 1.5 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### G.HVNESD.13
-
-Entry: 58_HV_SAB_MOSFET_168.csv:21:G.HVNESD.13.
-
-> Recommended at least one or nearest source contact to gate edge space
-> (SCGS) when SAB cover drain-source over poly gate
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 21.
-
-Published figure: 0.5 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
-(30/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD NMOS.
-
-#### COHVNESD.7
-
-Entry: 58_HV_SAB_MOSFET_168.csv:24:COHVNESD.7.
-
-> Recommended/max. salicided block edge to at least one or nearest contact
-> (CA)
-
-Source: 58_HV_SAB_MOSFET_168.csv, CSV record 24.
-
-Published figure: 0.22 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
-(30/0), Dualgate (55/0), ESD_MK (24/5).
 
 All required areas: 5V/6V SAB ESD NMOS.
 
@@ -30600,35 +29858,7 @@ implementation of this row was found.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G_HVPESD.3
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:4:G_HVPESD.3.
-
-> Min. channel length for each finger (Recommended)
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 4.
-
-Published figure: 0.7 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -30637,231 +29867,6 @@ implementation of this row was found.
 
 All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
 (55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G.HVPESD.4(a)
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:5:G.HVPESD.4(a).
-
-> Recommended finger width for each finger
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 5.
-
-Published figure: 25 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G.HVPESD.5(a)
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:8:G.HVPESD.5(a).
-
-> Recommended number of fingers share one pick-up ring in multi-finger
-> transistors.
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 8.
-
-Published figure: 18 count.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G.HVPESD.6(a)
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:10:G.HVPESD.6(a).
-
-> Recommended total finger width
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 10.
-
-Published figure: 450 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G.HVPESD.8(a)
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:15:G.HVPESD.8(a).
-
-> Recommeded at least one or nearest drain contact to gate edge space
-> (DCGS)
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 15.
-
-Published figure: 3 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
-(31/0), Dualgate (55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G_HVPESD.10
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:18:G_HVPESD.10.
-
-> Recommended NField well tap COMP to active COMP space in channel length
-> direction.
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 18.
-
-Published figure: 2 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
-(55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### G.HVPESD.13
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:21:G.HVPESD.13.
-
-> Recommended at least one or nearest source contact to gate edge space
-> (SCGS) when SAB cover drain-source over poly gate
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 21.
-
-Published figure: 0.5 um.
-
-Published flags: **.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
-(31/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
-
-All required areas: 5V/6V SAB ESD PMOS.
-
-#### COHVPESD.7
-
-Entry: 59_HV2_SAB_MOSFET_170.csv:24:COHVPESD.7.
-
-> Recommended/max. salicided block edge to at least one or nearest contact
-> (CA)
-
-Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 24.
-
-Published figure: 0.22 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
-geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
-placement, contact placement or ESD_MK/LVS_Source device recognition. No
-implementation of this row was found.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
-(31/0), Dualgate (55/0), ESD_MK (24/5).
 
 All required areas: 5V/6V SAB ESD PMOS.
 
@@ -30882,6 +29887,8 @@ slot-on-metal-hole check.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): mslot.rb has no slot staggering or
 slot-on-metal-hole check.
 
@@ -30889,248 +29896,6 @@ All required areas: metal slotting.
 
 At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
 (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
-
-#### DN.Note1
-
-Entry: 70_not_coded_rules_187.csv:1:DN.Note1.
-
-> - Both 3.3 and 6V transistors are not allowed in the same DNWELL
-
-Source: 70_not_coded_rules_187.csv, CSV record 1, DN.Note1.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix explicitly identifies
-this guideline/part as not coded, and no enabled check implements that
-part.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix explicitly identifies this
-guideline/part as not coded, and no enabled check implements that part.
-
-All required layers: DNWELL (12/0).
-
-All required areas: scope of the cited rule or guideline.
-
-#### DF.1b
-
-Entry: 70_not_coded_rules_187.csv:4:DF.1b.
-
-> - Width with low sheet resistivity (guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 4, DF.1b.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF identifies this starred width
-recommendation as a guideline not coded by the deck.
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Deck own: none.
-
-Case remaining_geometry (flagged): GF identifies this starred width
-recommendation as a guideline not coded by the deck.
-
-All required layers: COMP (22/0).
-
-All required device classes: COMP resistor.
-
-Interpretation: Appendix statement compared with the table reading at
-14_COMP33_1.csv:4:DF.1b. The appendix describes an older release and is
-not proof that a current enabled check is absent.
-
-#### CO.6iii
-
-Entry: 70_not_coded_rules_187.csv:10:CO.6iii.
-
-> - Minimum metal 1 overlap of contact on all sides of min. contact
-> resistance variation (guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 10, CO.6iii.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix explicitly identifies
-this guideline/part as not coded, and no enabled check implements that
-part.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix explicitly identifies this
-guideline/part as not coded, and no enabled check implements that part.
-
-All required layers: Contact (33/0).
-
-All required areas: scope of the cited rule or guideline.
-
-#### Vn.3iii
-
-Entry: 70_not_coded_rules_187.csv:11:Vn.3iii.
-
-> - Minimum metal-n overlap of via-n on all sides for min. via-n
-> resistance variation (guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 11, Vn.3iii.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix explicitly identifies
-this guideline/part as not coded, and no enabled check implements that
-part.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix explicitly identifies this
-guideline/part as not coded, and no enabled check implements that part.
-
-All required areas: scope of the cited rule or guideline.
-
-#### Vn.4iii
-
-Entry: 70_not_coded_rules_187.csv:12:Vn.4iii.
-
-> - Minimum metal-(n+1) overlap of via-n on all sides for min. via-n
-> resistance variation (guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 12, Vn.4iii.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix explicitly identifies
-this guideline/part as not coded, and no enabled check implements that
-part.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix explicitly identifies this
-guideline/part as not coded, and no enabled check implements that part.
-
-All required areas: scope of the cited rule or guideline.
-
-#### CUP.4
-
-Entry: 70_not_coded_rules_187.csv:14:CUP.4.
-
-> - Omitted (Guidelines)
-
-Source: 70_not_coded_rules_187.csv, CSV record 14, CUP.4.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-All required layers: Pad (37/0).
-
-All required areas: circuit under pad.
-
-Interpretation: Appendix statement compared with the table reading at
-30_CUP_73.csv:6:CUP.4. The appendix describes an older release and is not
-proof that a current enabled check is absent.
-
-#### CUP.7a-b
-
-Entry: 70_not_coded_rules_187.csv:15:CUP.7a-b.
-
-> - Omitted (Guidelines)
-
-Source: 70_not_coded_rules_187.csv, CSV record 15, CUP.7a-b.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix explicitly identifies
-this guideline/part as not coded, and no enabled check implements that
-part.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix explicitly identifies this
-guideline/part as not coded, and no enabled check implements that part.
-
-All required areas: scope of the cited rule or guideline.
-
-#### G.MIMTM
-
-Entry: 70_not_coded_rules_187.csv:22:G.MIMTM.
-
-> - There cannot be any sensitive matching analog circuitry underneath MIM
-> (Guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 22, G.MIMTM.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix names an uncoded
-guideline group or historical section reference. No enabled implementation
-of that stated guideline group was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix names an uncoded guideline
-group or historical section reference. No enabled implementation of that
-stated guideline group was found.
-
-All required areas: scope of the cited rule or guideline.
-
-#### 10.6.2
-
-Entry: 70_not_coded_rules_187.csv:23:10.6.2.
-
-> - Matched pair layout guidelines
-
-Source: 70_not_coded_rules_187.csv, CSV record 23, 10.6.2.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix names an uncoded
-guideline group or historical section reference. No enabled implementation
-of that stated guideline group was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix names an uncoded guideline
-group or historical section reference. No enabled implementation of that
-stated guideline group was found.
-
-All required areas: scope of the cited rule or guideline.
 
 #### O.SB.13
 
@@ -31154,6 +29919,8 @@ Reading detail: The appendix ID/words disagree with the authoritative OTP
 table; no numeric area check is claimed as evidence of an overlap check.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The appendix describes zero SAB overlap
 with Poly2, which is O.SB.12 in the OTP table. O.SB.13 in that table is
@@ -31185,6 +29952,8 @@ of that stated guideline group was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
@@ -31213,6 +29982,8 @@ overlap/coincidence constraint is implemented for this row.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
@@ -31226,32 +29997,6 @@ At least one of: Nplus (32/0), Pplus (31/0).
 Interpretation: Appendix statement compared with the table reading at
 41_OTP_MK_Mark_106.csv:20:O.SB.15b. The appendix describes an older
 release and is not proof that a current enabled check is absent.
-
-#### 11.0
-
-Entry: 70_not_coded_rules_187.csv:27:11.0.
-
-> - SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule
-> check)
-
-Source: 70_not_coded_rules_187.csv, CSV record 27, 11.0.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix names an uncoded
-guideline group or historical section reference. No enabled implementation
-of that stated guideline group was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix names an uncoded guideline
-group or historical section reference. No enabled implementation of that
-stated guideline group was found.
-
-All required areas: scope of the cited rule or guideline.
 
 #### GR.9
 
@@ -31271,6 +30016,8 @@ guideline group or historical section reference. No enabled implementation
 of that stated guideline group was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
@@ -31297,6 +30044,8 @@ of that stated guideline group was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
@@ -31304,93 +30053,6 @@ stated guideline group was found.
 All required layers: Contact (33/0).
 
 All required areas: scope of the cited rule or guideline.
-
-#### 13.0
-
-Entry: 70_not_coded_rules_187.csv:30:13.0.
-
-> - RELIABILITY GUIDELINES (Except Latchup rules)
-
-Source: 70_not_coded_rules_187.csv, CSV record 30, 13.0.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The appendix names an uncoded
-guideline group or historical section reference. No enabled implementation
-of that stated guideline group was found.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The appendix names an uncoded guideline
-group or historical section reference. No enabled implementation of that
-stated guideline group was found.
-
-All required areas: scope of the cited rule or guideline.
-
-#### LU.7
-
-Entry: 70_not_coded_rules_187.csv:31:LU.7.
-
-> - Guideline and not codeable
-
-Source: 70_not_coded_rules_187.csv, CSV record 31, LU.7.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0).
-
-All required areas: core latch-up.
-
-Interpretation: Appendix statement compared with the table reading at
-55_Latch-up_152.csv:21:LU.7. The appendix describes an older release and
-is not proof that a current enabled check is absent.
-
-#### LU.8
-
-Entry: 70_not_coded_rules_187.csv:32:LU.8.
-
-> - Guideline and not codeable
-
-Source: 70_not_coded_rules_187.csv, CSV record 32, LU.8.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): GF publishes this as a latch-up
-guideline and lists it as not coded. Contact-area maximization, preferred
-butting and supply-potential assignment are not verified.
-
-All required layers: COMP (22/0), Contact (33/0).
-
-All required areas: core latch-up.
-
-Interpretation: Appendix statement compared with the table reading at
-55_Latch-up_152.csv:23:LU.8. The appendix describes an older release and
-is not proof that a current enabled check is absent.
 
 #### LVESD.2
 
@@ -31412,6 +30074,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -31449,6 +30113,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -31484,6 +30150,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -31518,6 +30186,8 @@ of that stated guideline group was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
@@ -31543,6 +30213,8 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded (guideline)
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case published_guidance (flagged): not coded (guideline) Published flags:
 *.
@@ -31571,6 +30243,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -31603,6 +30277,8 @@ it.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
@@ -31613,37 +30289,6 @@ All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:10:DCF.3. The appendix describes an older release
-and is not proof that a current enabled check is absent.
-
-#### DCF.9
-
-Entry: 70_not_coded_rules_187.csv:46:DCF.9.
-
-> - Space from dummp COMP to Pad (guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 46, DCF.9.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: This drawing/frame/pattern rule is
-listed by GF as not coded; the enabled dummy_comp deck does not implement
-it.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
-listed by GF as not coded; the enabled dummy_comp deck does not implement
-it.
-
-All required layers: COMP_Dummy (22/4), Pad (37/0).
-
-All required areas: dummy COMP fill.
-
-Interpretation: Appendix statement compared with the table reading at
-51_Dummy_COMP_136.csv:23:DCF.9. The appendix describes an older release
 and is not proof that a current enabled check is absent.
 
 #### DCF.10
@@ -31664,6 +30309,8 @@ listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
@@ -31695,6 +30342,8 @@ rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
@@ -31723,6 +30372,8 @@ Deck klayout_drc: none. Its limits: GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
@@ -31753,6 +30404,8 @@ rule as not coded; the configured deck has no implementation.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
@@ -31782,6 +30435,8 @@ placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
@@ -31817,6 +30472,8 @@ DUMMY_SUB_PREV.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
@@ -31849,6 +30506,8 @@ DUMMY_SUB_PREV.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
@@ -31861,716 +30520,6 @@ At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
 Interpretation: Appendix statement compared with the table reading at
 53_Dummy_Metal_145.csv:15:DM.10. The appendix describes an older release
 and is not proof that a current enabled check is absent.
-
-#### SH.1; lines 6-6
-
-Entry: drm_05_1.rst:6:prose.
-
-> **SH.1**: Avoid any COMP, POLY and metal circular or arch shapes with
-> exception only for pre-tested metal inductors with IND_MK mark layer.
-
-Source: drm_05_1.rst, SH.1; lines 6-6.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
-
-Exemption contexts: IND_MK marked pre-tested metal inductor.
-
-#### SH.2; lines 13-13
-
-Entry: drm_05_1.rst:13:prose.
-
-> **SH.2**: Avoid any COMP, poly and metal shapes with acute angles
-> (angles <90 deg). Exceptions are only for pre-tested metal inductors
-> with IND_MK mark layers and lettering (non circuit elements).
-
-Source: drm_05_1.rst, SH.2; lines 13-13.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
-
-Exemption contexts: IND_MK marked pre-tested metal inductor.
-
-#### DMF.1; lines 4-4
-
-Entry: drm_05_2.rst:4:prose.
-
-> **DMF.1**: For metal Bus routing: layout-b is better than layout-a
-
-Source: drm_05_2.rst, DMF.1; lines 4-4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
-
-#### DFM.2; lines 11-11
-
-Entry: drm_05_2.rst:11:prose.
-
-> **DFM.2**: For multiple metal line routing: layout-b is better than
-> layout-a; Avoid minimum line width and space if there is a space.
-
-Source: drm_05_2.rst, DFM.2; lines 11-11.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
-
-#### DMF.3a; lines 18-18
-
-Entry: drm_05_2.rst:18:prose.
-
-> **DMF.3a**: Multiple contacts and via better than the single one
-> (Layout-b better than layout-a)
-
-Source: drm_05_2.rst, DMF.3a; lines 18-18.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
-
-#### DMF.3b; lines 25-25
-
-Entry: drm_05_2.rst:25:prose.
-
-> **DMF.3b**: Multiple contacts and via better than the single one
-> (Layout-b better than layout-a)
-
-Source: drm_05_2.rst, DMF.3b; lines 25-25.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
-
-#### DMF.4; lines 32-32
-
-Entry: drm_05_2.rst:32:prose.
-
-> **DMF.4**: In the following active (COMP) contacts Layout-b is better
-> than that of layout-a and layout-C is the best.
-
-Source: drm_05_2.rst, DMF.4; lines 32-32.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required layers: COMP (22/0), Contact (33/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### DMF.5; lines 39-39
-
-Entry: drm_05_2.rst:39:prose.
-
-> **DMF.5**: In the following poly contacts and metal vias Layout-b is
-> better than that of layout-a.
-
-Source: drm_05_2.rst, DMF.5; lines 39-39.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
-
-#### DMF.6; lines 46-46
-
-Entry: drm_05_2.rst:46:prose.
-
-> **DMF.6**: In the following transistor layouts, Layout-b (Y2 >Y1) is
-> better than that of layout-a.
-
-Source: drm_05_2.rst, DMF.6; lines 46-46.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### DFM.7; lines 53-53
-
-Entry: drm_05_2.rst:53:prose.
-
-> **DFM.7**: Two transistors with common poly gate: Avoid “x” as minimum
-> DR, better to keep it slightly bigger than minimum design rule:
-
-Source: drm_05_2.rst, DFM.7; lines 53-53.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required layers: COMP (22/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### DFM.8; lines 60-60
-
-Entry: drm_05_2.rst:60:prose.
-
-> **DFM.8**: Avoid poly on filed at minimum distance (x) when there is
-> active contact nearby:
-
-Source: drm_05_2.rst, DFM.8; lines 60-60.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required layers: Contact (33/0), COMP (22/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### DFM.9; lines 67-67
-
-Entry: drm_05_2.rst:67:prose.
-
-> **DFM.9**: For substrate tap effectiveness: Layout-b is better than
-> layout-a, layout-c is more effective than layout-b and layout-d is the
-> best. Layout-a shall be avoided.
-
-Source: drm_05_2.rst, DFM.9; lines 67-67.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required layers: COMP (22/0), Contact (33/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### DFM.10; lines 74-74
-
-Entry: drm_05_2.rst:74:prose.
-
-> **DFM.10**: In the following layout if T1 , T2 and T3 are indential
-> devices (expected same WXL) then T2 to T3 matching is better than that
-> to T1, T1 will have higher drain resistance due to contact at the active
-> corner.
-
-Source: drm_05_2.rst, DFM.10; lines 74-74.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
-
-All required areas: DFM shape/pattern guideline.
-
-#### DFM.11; lines 81-81
-
-Entry: drm_05_2.rst:81:prose.
-
-> **DFM.11**: If it is desired to have dense logic layout as shown in
-> layout-a, then it is better to keep bigger width (W2) transitor's poly
-> apacing apart and smaller with closer as shown in layout-C. In other
-> word layout C is better than that of layout-b.
-
-Source: drm_05_2.rst, DFM.11; lines 81-81.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
-
-All required areas: DFM shape/pattern guideline.
-
-#### 5.3 item 1; lines 6-6
-
-Entry: drm_05_3.rst:6:prose.
-
-> (1) Relaxed design rules with dimensions increased from baseline
-> ground-rule minimums will generally improve process and reliability
-> yields. Minimum design dimensions should only be used to decrease chip
-> size or improve device performance.
-
-Source: drm_05_3.rst, 5.3 item 1; lines 6-6.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 2; lines 8-8
-
-Entry: drm_05_3.rst:8:prose.
-
-> (2) Minimum lines and spaces increase circuit density. When circuit
-> density is not limited by these rules, increase the minimum line and
-> space values by 10% to 20% as applicable during design layout. This
-> practice improves the product manufacturability; yields and performance
-> by reducing interconnect resistance and capacitance.
-
-Source: drm_05_3.rst, 5.3 item 2; lines 8-8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 3; lines 10-10
-
-Entry: drm_05_3.rst:10:prose.
-
-> (3) The minimum Metal overlap-of-contact and via rules are given to
-> increase interconnect density. Where interconnect is not limited by
-> these rules, relax the Metal overlap-of-contact and via by 10%-20% as
-> applicable during design layout. This will improve both manufacturing
-> margins and reliability.
-
-Source: drm_05_3.rst, 5.3 item 3; lines 10-10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 4; lines 12-12
-
-Entry: drm_05_3.rst:12:prose.
-
-> (4) Narrow polysilicon and diffusion lines are particularly susceptible
-> to localized increases in sheet resistance in a salicide process. In
-> applications where DC voltage drops are critical, avoid using narrow
-> poly2 or diffusion lines.
-
-Source: drm_05_3.rst, 5.3 item 4; lines 12-12.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 5; lines 14-14
-
-Entry: drm_05_3.rst:14:prose.
-
-> (5) Since thin-gate-oxide integrity is driven by random process defects,
-> avoid using large gate oxide areas as decoupling capacitors. Follow the
-> antenna ratio rules to ensure reliable gate oxides.
-
-Source: drm_05_3.rst, 5.3 item 5; lines 14-14.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 6; lines 16-16
-
-Entry: drm_05_3.rst:16:prose.
-
-> (6) Avoid long parallel routing of intra-layer metal lines. This
-> practice reduces coupling capacitance, improves circuit performance and
-> suppresses cross-talk.
-
-Source: drm_05_3.rst, 5.3 item 6; lines 16-16.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 7; lines 18-18
-
-Entry: drm_05_3.rst:18:prose.
-
-> (7) Use top-metal as power supply, ground, and bus signal and global
-> interconnect since it has the lowest resistivity.
-
-Source: drm_05_3.rst, 5.3 item 7; lines 18-18.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 8; lines 20-20
-
-Entry: drm_05_3.rst:20:prose.
-
-> (8) Use as many redundant contacts and vias as possible to provide
-> design robustness against interconnect opens. In addition, refer to
-> electro migration section in the design rule for electro migration
-> susceptibility.
-
-Source: drm_05_3.rst, 5.3 item 8; lines 20-20.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.3 item 10; lines 24-24
-
-Entry: drm_05_3.rst:24:prose.
-
-> (10) As product labels are placed in the chip area and not in the scribe
-> line, labels and logos must obey the design rules in this manual so as
-> to prevent impact to circuit functionality. GlobalFoundries does not
-> provide logo block marking layer to suppress DRC on logos.
-
-Source: drm_05_3.rst, 5.3 item 10; lines 24-24.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements this DFM
-preference or workflow. Minimum geometry checks do not enforce the
-recommended additional margins, routing choice or redundancy.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements this DFM preference
-or workflow. Minimum geometry checks do not enforce the recommended
-additional margins, routing choice or redundancy.
-
-All required areas: DFM layout.
-
-#### 5.4 item 1; lines 4-4
-
-Entry: drm_05_4.rst:4:prose.
-
-> 1. For all type of analog resistors follow relevant resistor rules
-> rather than standard layer/routing rules.
-
-Source: drm_05_4.rst, 5.4 item 1; lines 4-4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check enforces this analog-design
-preference. Resistor type, precision/matching intent, signal polarity and
-accuracy targets are not supplied by the GDS alone.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check enforces this analog-design
-preference. Resistor type, precision/matching intent, signal polarity and
-accuracy targets are not supplied by the GDS alone.
-
-All required areas: analog devices and precision matching.
-
-#### 5.4 item 2; lines 6-6
-
-Entry: drm_05_4.rst:6:prose.
-
-> 2. Wherever possible use small Nplus/Psub diode in LV/HV area to the top
-> metal lines connected to MIM/Gate Oxide capacitors, for the protection
-> of PID. While connecting the diode polarity of the signal coming have to
-> be taken care so that diode does not get forward biased in normal
-> operation. The details are available in PID rules.
-
-Source: drm_05_4.rst, 5.4 item 2; lines 6-6.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The manual recommends a protective
-diode wherever possible. It is optional design guidance; the deck does not
-prescribe this repair or verify its operating-bias choice.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The manual recommends a protective
-diode wherever possible. It is optional design guidance; the deck does not
-prescribe this repair or verify its operating-bias choice.
-
-All required areas: analog devices and precision matching.
-
-#### 5.4 item 4; lines 10-10
-
-Entry: drm_05_4.rst:10:prose.
-
-> 4. For better resistor accuracy, it is better to use wider and longer
-> resistors rather than narrow and short.
-
-Source: drm_05_4.rst, 5.4 item 4; lines 10-10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check enforces this analog-design
-preference. Resistor type, precision/matching intent, signal polarity and
-accuracy targets are not supplied by the GDS alone.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check enforces this analog-design
-preference. Resistor type, precision/matching intent, signal polarity and
-accuracy targets are not supplied by the GDS alone.
-
-All required areas: analog devices and precision matching.
-
-#### 5.4 item 5; lines 12-12
-
-Entry: drm_05_4.rst:12:prose.
-
-> 5. For better resistor/capacitor/transistor matching, refer to the
-> device mismatch guidelines in the design rule document and the device
-> characterization report for mismatch data.
-
-Source: drm_05_4.rst, 5.4 item 5; lines 12-12.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: This refers designers to mismatch
-guidance and characterization data; it states no separate limit for the
-deck to check.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): This refers designers to mismatch
-guidance and characterization data; it states no separate limit for the
-deck to check.
-
-All required areas: analog devices and precision matching.
 
 #### note 2 parasitic sensitivity and dummy separation; lines 18-18
 
@@ -32597,6 +30546,8 @@ checks the chosen exclusions or circuit-metal separation.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The customer may choose dummy Poly2
 generation and mark capacitance-sensitive exclusions. This is optional
 procedural guidance; the enabled deck neither generates dummy fill nor
@@ -32605,56 +30556,6 @@ checks the chosen exclusions or circuit-metal separation.
 All required layers: Poly2_Dummy (30/4).
 
 At least one of: Metal1 (34/0), Metal2 (36/0).
-
-#### note redundant contacts/vias; lines 15-15
-
-Entry: drm_07_13.rst:15:prose.
-
-> 2. For better yield and reliability try to avoid single contacts on any
-> layer.
-
-Source: drm_07_13.rst, note redundant contacts/vias; lines 15-15.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements the general
-recommendation to avoid single contacts/vias. Specific 30K-top-via
-redundancy belongs to another, inapplicable metal option.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements the general
-recommendation to avoid single contacts/vias. Specific 30K-top-via
-redundancy belongs to another, inapplicable metal option.
-
-At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
-
-#### note redundant contacts/vias; lines 17-17
-
-Entry: drm_07_15.rst:17:prose.
-
-> 3. For better yield and reliability try to avoid single vias on any
-> layer (put multiple).
-
-Source: drm_07_15.rst, note redundant contacts/vias; lines 17-17.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check implements the general
-recommendation to avoid single contacts/vias. Specific 30K-top-via
-redundancy belongs to another, inapplicable metal option.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check implements the general
-recommendation to avoid single contacts/vias. Specific 30K-top-via
-redundancy belongs to another, inapplicable metal option.
-
-At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
 
 #### note 1(a) antenna diode repair; lines 15-15
 
@@ -32674,6 +30575,8 @@ ratios but does not recommend or flag this optional NMOS/PMOS diode
 construction; the device layers and connection can be read from GDS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): This is one possible repair for an
 antenna violation, not a required diode choice. The deck checks antenna
@@ -32701,6 +30604,8 @@ a separate implemented layout construction check.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): This is a permitted repair method, not
 a separate implemented layout construction check.
 
@@ -32708,58 +30613,6 @@ All required layers: Poly2 (30/0).
 
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0), Metal5 (81/0).
-
-#### 9.0 increase pitch/size; lines 6-6
-
-Entry: drm_09.rst:6:prose.
-
-> The bond pad pitch and size should be increased whenever possible, to
-> facilitate bonding and wafer sorting. Wafer sort and assembly
-> capabilities may impose additional constraints. It is the customer's
-> responsibility to take these additional constraints into consideration
-> during layout.
-
-Source: drm_09.rst, 9.0 increase pitch/size; lines 6-6.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The preference to increase pad
-pitch/size and meet assembly-house constraints is not evaluated.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The preference to increase pad
-pitch/size and meet assembly-house constraints is not evaluated.
-
-All required areas: bond pad assembly.
-
-#### 9.4.2 UBM overlap; lines 18-18
-
-Entry: drm_09_4_2.rst:18:prose.
-
-> It is recommended a minimum overlap of UBM to passivation of 10um to
-> provide a robust and reliable bump structure during package or board
-> reliability.
-
-Source: drm_09_4_2.rst, 9.4.2 UBM overlap; lines 18-18.
-
-Published figure: 10 um um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No UBM-to-passivation overlap check is
-implemented.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No UBM-to-passivation overlap check is
-implemented.
-
-All required layers: Pad (37/0).
-
-At least one of: UBMPPeri (183/0), UBMPArray (184/0), UBMEPlate (185/0).
 
 #### 9.4.3 UBM/bump DRC tolerance; lines 15-15
 
@@ -32779,86 +30632,14 @@ absent, so their specified 0.2 um tolerance is not implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The TM overlap and size checks are
 absent, so their specified 0.2 um tolerance is not implemented.
 
 All required layers: Pad (37/0), Metal5 (81/0).
 
 At least one of: UBMPPeri (183/0), UBMPArray (184/0), UBMEPlate (185/0).
-
-#### 10.6 minimize systematic mismatch; lines 26-28
-
-Entry: drm_10_6.rst:26:prose.
-
-> *This systematic mismatch is very much layout dependent. It is this
-> systematic mismatch, which shall be minimized during the layout and
-> these guidelines for the layout helps to minimize this systematic
-> mismatch.*
-
-Source: drm_10_6.rst, 10.6 minimize systematic mismatch; lines 26-28.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No matching identities or
-systematic-mismatch checks are supplied.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No matching identities or
-systematic-mismatch checks are supplied.
-
-All required areas: precision matched devices.
-
-#### 10.6 use larger matching devices; lines 63-63
-
-Entry: drm_10_6.rst:63:prose.
-
-> The above equation (ii) also suggests that for random device mismatch it
-> is better to have big length “L” and width “W” for the device to
-> minimize mismatch standard deviation for a given process.
-
-Source: drm_10_6.rst, 10.6 use larger matching devices; lines 63-63.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No target mismatch, matching intent or
-recommended W/L enlargement is checked.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No target mismatch, matching intent or
-recommended W/L enlargement is checked.
-
-All required areas: matched transistors.
-
-#### 10.6 identify critical matching pairs; lines 67-69
-
-Entry: drm_10_6.rst:67:prose.
-
-> - Layout engineers shall consult the circuit design engineer to identify
-> which device pairs are critical for matching. - The layout engineers
-> then shall follow these guidelines to draw matched pair to minimize
-> systematic mismatch. - These are just guidelines for better matching of
-> devices
-
-Source: drm_10_6.rst, 10.6 identify critical matching pairs; lines 67-69.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Consulting the circuit designer to
-choose critical matching pairs and then applying matching guidance is a
-design procedure, not a GDS rule with a required figure.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): Consulting the circuit designer to
-choose critical matching pairs and then applying matching guidance is a
-design procedure, not a GDS rule with a required figure.
-
-All required areas: matched devices.
 
 #### 10.8 minimal NDMY usage; lines 4-4
 
@@ -32880,34 +30661,12 @@ enforce that exclude layers are used only where necessary.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): DE.2-4 bound some geometry but do not
 enforce that exclude layers are used only where necessary.
 
 All required layers: NDMY (111/5), PMNDMY (152/5), COMP (22/0).
-
-#### 10.14 multifinger Schottky; lines 7-7
-
-Entry: drm_10_14.rst:7:prose_1.
-
-> Multi finger devices should be used for lower forward series resistance
-
-Source: drm_10_14.rst, 10.14 multifinger Schottky; lines 7-7.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No SK implementation or Schottky
-finger/contact/metal optimization check exists.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No SK implementation or Schottky
-finger/contact/metal optimization check exists.
-
-All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
-Metal1 (34/0).
-
-All required areas: sc_diode.
 
 #### 10.14 maximize Schottky contacts; lines 7-7
 
@@ -32926,29 +30685,7 @@ finger/contact/metal optimization check exists.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): No SK implementation or Schottky
-finger/contact/metal optimization check exists.
-
-All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
-Metal1 (34/0).
-
-All required areas: sc_diode.
-
-#### 10.14 maximize Schottky metal; lines 7-7
-
-Entry: drm_10_14.rst:7:prose_3.
-
-> Metal width for anode and cathode connections should be maximized.
-
-Source: drm_10_14.rst, 10.14 maximize Schottky metal; lines 7-7.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No SK implementation or Schottky
-finger/contact/metal optimization check exists.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No SK implementation or Schottky
 finger/contact/metal optimization check exists.
@@ -32975,6 +30712,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The manual explicitly says this
 ring-row construction is not checked by DRC; no active implementation
 exists.
@@ -33000,6 +30739,8 @@ exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The manual explicitly says this
 ring-row construction is not checked by DRC; no active implementation
 exists.
@@ -33023,6 +30764,8 @@ where the customer chooses to omit dummy Poly2 generation; the deck does
 not judge where an exclusion should be requested.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): PMNDMY is an optional exclusion mark
 where the customer chooses to omit dummy Poly2 generation; the deck does
@@ -33049,6 +30792,8 @@ not judge where an exclusion should be requested.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): NDMY is an optional exclusion mark
 where the customer chooses to omit dummy COMP generation; the deck does
 not judge where an exclusion should be requested.
@@ -33072,179 +30817,14 @@ performed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): The density deck is disabled and no
 dummy-metal generation algorithm or square-size/placement check is
 performed.
 
 At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
 (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
-
-#### 14.1.4.1(a) minimum channel use; lines 37-37
-
-Entry: drm_14_1.rst:37:prose.
-
-> a. Use minimum-channel FETs only when necessary. Hot carrier effect is
-> more pronounced for FETs with shorter channel lengths. Linear region FET
-> parameters (such as linear drive current, maximum Tran conductance) are
-> more severely affected by hot carriers than saturation region FET
-> parameters (such as saturation drive current) in forward mode of
-> operation.
-
-Source: drm_14_1.rst, 14.1.4.1(a) minimum channel use; lines 37-37.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): The configured decks do not evaluate
-operating voltage, waveform/duty cycle, loading, temperature, target
-stability or lifetime. This requirement needs the electrical/reliability
-data specified in its words.
-
-All required areas: MOSFET electrical reliability.
-
-#### 14.3.4 item 1; lines 6-6
-
-Entry: drm_14_3_4.rst:6:prose.
-
-> 1. Place HVNMOS and HVPMOS as far apart as possible with double guard
-> ring.
-
-Source: drm_14_3_4.rst, 14.3.4 item 1; lines 6-6.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
-
-All required areas: HV/LV latch-up prevention.
-
-#### 14.3.4 item 2; lines 8-8
-
-Entry: drm_14_3_4.rst:8:prose.
-
-> 2. Place double guard ring (substrate tap connected to VSS and Nwell
-> connected to VDD) between High Voltage and low voltage (or medium
-> voltage) devices.
-
-Source: drm_14_3_4.rst, 14.3.4 item 2; lines 8-8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
-
-All required areas: HV/LV latch-up prevention.
-
-#### 14.3.4 item 3; lines 10-10
-
-Entry: drm_14_3_4.rst:10:prose.
-
-> 3. Use butted source and substrate contacts as much as possible. If
-> because of required body bias reason they cannot be butted then keep
-> minimum distance between source active region and the substrate-tap
-> active regions.
-
-Source: drm_14_3_4.rst, 14.3.4 item 3; lines 10-10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
-
-All required areas: HV/LV latch-up prevention.
-
-#### 14.3.4 item 4; lines 12-12
-
-Entry: drm_14_3_4.rst:12:prose.
-
-> 4. Maximize the number of contacts and metal width in all guard rings.
-
-Source: drm_14_3_4.rst, 14.3.4 item 4; lines 12-12.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
-
-All required areas: HV/LV latch-up prevention.
-
-#### 14.3.4 item 5; lines 14-14
-
-Entry: drm_14_3_4.rst:14:prose.
-
-> 5. Widen the widths of guard rings if found emptier space after the
-> complete block layout.
-
-Source: drm_14_3_4.rst, 14.3.4 item 5; lines 14-14.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No implementation checks this
-relative-placement, guard-ring, contact-maximization or width preference;
-supplies and body-bias intent are not provided.
-
-All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
-
-All required areas: HV/LV latch-up prevention.
 
 #### 14.4 drain salicide blocking; lines 34-34
 
@@ -33266,6 +30846,8 @@ salicide-blocked drain when its SAB marker is absent; ordinary SAB checks
 only inspect existing SAB.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No ESD-device recognition requires a
 salicide-blocked drain when its SAB marker is absent; ordinary SAB checks
@@ -33294,6 +30876,8 @@ LVS_IO/OTP_MK alternatives and is not this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No complete intended ESD-device
 identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
 LVS_IO/OTP_MK alternatives and is not this requirement.
@@ -33319,6 +30903,8 @@ identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
 LVS_IO/OTP_MK alternatives and is not this requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No complete intended ESD-device
 identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
@@ -33346,6 +30932,8 @@ LVS_IO/OTP_MK alternatives and is not this requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (flagged): No complete intended ESD-device
 identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
 LVS_IO/OTP_MK alternatives and is not this requirement.
@@ -33371,29 +30959,7 @@ width or recommended two-row contact placement check exists.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
-(21/0), LVPWELL (204/0), Contact (33/0).
-
-All required areas: ESD diode.
-
-#### 14.4.2.2; lines 8-8
-
-Entry: drm_14_4_2.rst:8:prose.
-
-> 14.4.2.2 Recommended maximum cathode finger width (DW) is 40um.
-
-Source: drm_14_4_2.rst, 14.4.2.2; lines 8-8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
@@ -33420,29 +30986,7 @@ width or recommended two-row contact placement check exists.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
-(21/0), LVPWELL (204/0), Contact (33/0).
-
-All required areas: ESD diode.
-
-#### 14.4.2.4; lines 19-19
-
-Entry: drm_14_4_2.rst:19:prose.
-
-> 14.4.2.4 Recommended maximum anode finger width (DW) is 40um.
-
-Source: drm_14_4_2.rst, 14.4.2.4; lines 19-19.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
@@ -33468,29 +31012,7 @@ width or recommended two-row contact placement check exists.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
-(21/0), LVPWELL (204/0), Contact (33/0).
-
-All required areas: ESD diode.
-
-#### 14.4.2.6; lines 30-30
-
-Entry: drm_14_4_2.rst:30:prose.
-
-> 14.4.2.6 Recommended maximum anode finger width (DW) is 40um.
-
-Source: drm_14_4_2.rst, 14.4.2.6; lines 30-30.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
@@ -33516,29 +31038,7 @@ width or recommended two-row contact placement check exists.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
-(21/0), LVPWELL (204/0), Contact (33/0).
-
-All required areas: ESD diode.
-
-#### 14.4.5.2; lines 8-8
-
-Entry: drm_14_4_5.rst:8:prose.
-
-> 14.4.5.2 Recommended maximum cathode finger width (DW) is 25um.
-
-Source: drm_14_4_5.rst, 14.4.5.2; lines 8-8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
@@ -33564,29 +31064,7 @@ width or recommended two-row contact placement check exists.
 
 Deck own: none.
 
-Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
-(21/0), LVPWELL (204/0), Contact (33/0).
-
-All required areas: ESD diode.
-
-#### 14.4.5.4; lines 19-19
-
-Entry: drm_14_4_5.rst:19:prose.
-
-> 14.4.5.4 Recommended maximum anode finger width (DW) is 25um.
-
-Source: drm_14_4_5.rst, 14.4.5.4; lines 19-19.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
-width or recommended two-row contact placement check exists.
-
-Deck own: none.
+Deck guidelines: none.
 
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
@@ -33595,34 +31073,6 @@ All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
 (21/0), LVPWELL (204/0), Contact (33/0).
 
 All required areas: ESD diode.
-
-#### 14.3.4 maximize HV spacing and rings; lines 4-4
-
-Entry: drm_14_3_4.rst:4:prose.
-
-> High voltage circuits are highly sensitive for latch-up and hence
-> attention shall be paid for how various high voltage devices are placed
-> adjacent to each other. As much spacing and guard rings shall be put as
-> possible depending upon space availability within that part of the
-> circuit layout. Some of the guidelines to increase latch-up immunity are
-> as below.
-
-Source: drm_14_3_4.rst, 14.3.4 maximize HV spacing and rings; lines 4-4.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No check enforces maximizing available
-spacing and guard-ring insertion based on space available after placement.
-
-Deck own: none.
-
-Case unchecked_geometry (flagged): No check enforces maximizing available
-spacing and guard-ring insertion based on space available after placement.
-
-All required layers: COMP (22/0), Nwell (21/0), Dualgate (55/0).
-
-All required areas: adjacent HV devices.
 
 ### other_check
 
@@ -33653,6 +31103,8 @@ layers and helper operations; special-voltage outputs are evaluated only
 for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case connectivity (other_check): not coded (LVS marking)
 
@@ -33689,6 +31141,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
@@ -33721,6 +31175,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
@@ -33750,6 +31206,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case connectivity (other_check): MIM_L_MK length identification is left to
 LVS; mim_b.rb declares no active check of this marking requirement.
@@ -33785,6 +31243,8 @@ omits LPW.4.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): LVPWELL resistor recognition and
 RES_MK endpoint/width agreement are left to LVS; lvpwell.rb explicitly
 omits LPW.4.
@@ -33815,6 +31275,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -33854,6 +31316,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -33891,6 +31355,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -33930,6 +31396,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -33967,6 +31435,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -34003,6 +31473,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -34042,6 +31514,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -34079,6 +31553,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -34118,6 +31594,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -34155,6 +31633,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -34194,6 +31674,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -34227,6 +31709,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -34264,6 +31748,8 @@ structure and checking the complete layer combination requires device
 recognition/LVS.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
@@ -34303,6 +31789,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -34340,6 +31828,8 @@ recognition/LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No complete device-specific
 layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
@@ -34374,6 +31864,8 @@ RES_MK endpoint/width agreement are left to LVS; lvpwell.rb explicitly
 omits LPW.4.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): LVPWELL resistor recognition and
 RES_MK endpoint/width agreement are left to LVS; lvpwell.rb explicitly
@@ -34413,6 +31905,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case connectivity (other_check): not coded (LVS marking)
 
 All required layers: COMP (22/0), Nwell (21/0), RES_MK (110/5).
@@ -34449,6 +31943,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
@@ -34482,6 +31978,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
@@ -34514,6 +32012,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case connectivity (other_check): MIM_L_MK length identification is left to
 LVS; mim_b.rb declares no active check of this marking requirement.
 
@@ -34545,6 +32045,8 @@ device/pin interpretation belongs to LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): Label polygons are read for
 grid/angle but no active-circuit or wrong-label-placement validator
 exists; device/pin interpretation belongs to LVS.
@@ -34567,6 +32069,8 @@ Metal5_Res on metal resistors; the markings are for LVS.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): No check requires Metal1_Res
 through Metal5_Res on metal resistors; the markings are for LVS.
 
@@ -34588,6 +32092,8 @@ Deck klayout_drc: none. Its limits: OTP-specific checks select existing
 OTP_MK. No check identifies an intended OTP cell lacking its mark.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): OTP-specific checks select existing
 OTP_MK. No check identifies an intended OTP cell lacking its mark.
@@ -34614,6 +32120,8 @@ The configured deck does not generate or validate the complete mask
 process.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): This is an
 implant-generation/topology requirement, with the generation algorithm in
@@ -34643,6 +32151,8 @@ signoff/waiver has been completed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): The deck cannot establish tapeout
 submission completeness, hierarchy policy or that every required
 signoff/waiver has been completed.
@@ -34668,6 +32178,8 @@ signoff/waiver has been completed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): The deck cannot establish tapeout
 submission completeness, hierarchy policy or that every required
 signoff/waiver has been completed.
@@ -34692,6 +32204,8 @@ signoff/waiver has been completed.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): The deck cannot establish tapeout
 submission completeness, hierarchy policy or that every required
 signoff/waiver has been completed.
@@ -34714,6 +32228,8 @@ LVS/model selection rather than geometric DRC; neither is performed by
 this package.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): SPICE-model identity is checked by
 LVS/model selection rather than geometric DRC; neither is performed by
@@ -34743,6 +32259,8 @@ separation alone does not require missing marks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): Marker completeness on intended
 resistors/inductors is not established by device recognition; DCF
 separation alone does not require missing marks.
@@ -34768,6 +32286,8 @@ Deck klayout_drc: none. Its limits: Submitting a hierarchical database for
 foundry generation is a workflow requirement, not a geometric check.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (other_check): Submitting a hierarchical database
 for foundry generation is a workflow requirement, not a geometric check.
@@ -34796,6 +32316,8 @@ acceptance, completeness of all signoff tests, or foundry waiver approval.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (other_check): The deck does not establish tapeout
 acceptance, completeness of all signoff tests, or foundry waiver approval.
 
@@ -34819,6 +32341,8 @@ lettered subrules and publishes no separate figure or independent check.
 The following entries answer each subrule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
@@ -34849,6 +32373,8 @@ The following entries answer each subrule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
 check. The following entries answer each subrule.
@@ -34877,6 +32403,8 @@ The following entries answer each subrule.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
 check. The following entries answer each subrule.
@@ -34904,6 +32432,8 @@ lettered subrules and publishes no separate figure or independent check.
 The following entries answer each subrule.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
@@ -34935,6 +32465,8 @@ configured deck.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (no_figure): Exact alignment-mark size/location is
 deferred to the assembly house; no parameter or check exists in the
 configured deck.
@@ -34963,6 +32495,8 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
@@ -34993,6 +32527,8 @@ keepout or sensitive-device requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
@@ -35020,39 +32556,13 @@ keepout or sensitive-device requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
 All required layers: Pad (37/0), Via4 (41/0).
-
-All required areas: circuit under pad.
-
-#### CUP.6
-
-Entry: 30_CUP_73.csv:8:CUP.6.
-
-> However it is good to have a ring of top vias connected around the pad
-> opening to MetalTop-1 with min top via space to pad opening:
-
-Source: 30_CUP_73.csv, CSV record 8.
-
-Published figure: 0.5 | NA um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-Deck own: none.
-
-Case unchecked_geometry (not_coded): cup.rb contains only metal width and
-notch checks CUP.2/3. It has no implementation of this packaging, array,
-keepout or sensitive-device requirement.
-
-All required layers: Metal5 (81/0), Pad (37/0), Via4 (41/0).
 
 All required areas: circuit under pad.
 
@@ -35075,6 +32585,8 @@ notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
@@ -35111,6 +32623,8 @@ keepout or sensitive-device requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
@@ -35145,6 +32659,8 @@ notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
@@ -35181,6 +32697,8 @@ keepout or sensitive-device requirement.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
@@ -35208,6 +32726,8 @@ notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
@@ -35238,6 +32758,8 @@ length can be reported.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:115.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): cathode_width contains all cathode
 edges. cathode_edges.not(cathode_width) is empty, so no 1.84 um cathode
@@ -35273,6 +32795,8 @@ report anything.
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:130.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): anode_edges.not(anode_width) is empty
 because anode_width contains every edge. The 2.43 um length check cannot
@@ -35310,6 +32834,8 @@ whether a diffusion is near any substrate tap.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): No Y.LU.3 or 50 um/YMTP-dependent
 every-boundary-point tap-distance check is implemented; DF.14 checks only
 whether a diffusion is near any substrate tap.
@@ -35336,6 +32862,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35367,6 +32895,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35400,6 +32930,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35431,6 +32963,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35457,6 +32991,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35489,6 +33025,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35520,6 +33058,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35549,6 +33089,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35583,6 +33125,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35614,6 +33158,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35647,6 +33193,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35676,6 +33224,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35710,6 +33260,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35741,6 +33293,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35775,6 +33329,8 @@ or terminal-arrangement rules are implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
@@ -35804,6 +33360,8 @@ and DF.12 excludes it, but no Schottky SK geometry, topology, dimensions
 or terminal-arrangement rules are implemented.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
@@ -35838,6 +33396,8 @@ NEO_EE_MK. No NeoEE zero-enclosure/outside check requires NCOMP to stay
 within Nwell; zero allows coincidence, not negative enclosure.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The generic DF.4d selector excludes
 NEO_EE_MK. No NeoEE zero-enclosure/outside check requires NCOMP to stay
@@ -35874,6 +33434,8 @@ different and cannot establish equality.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): No NeoEE-specific zero/coincident
 implant-to-gate boundary check exists; the generic implant-overlap rule is
 different and cannot establish equality.
@@ -35901,6 +33463,8 @@ implant-to-gate boundary check exists; the generic implant-overlap rule is
 different and cannot establish equality.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): No NeoEE-specific zero/coincident
 implant-to-gate boundary check exists; the generic implant-overlap rule is
@@ -35930,6 +33494,8 @@ outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
@@ -35961,6 +33527,8 @@ staggered rows or contact rows.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
@@ -35987,6 +33555,8 @@ outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
@@ -36019,6 +33589,8 @@ Deck klayout_drc: none. Its limits: No check enforces the 5x5 um square or
 staggered array arrangement, including frame/test-pattern generation.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): No check enforces the 5x5 um square
 or staggered array arrangement, including frame/test-pattern generation.
@@ -36054,6 +33626,8 @@ manual; no output implements them.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): No intervening row of dummy COMP or
 substrate ties between the large exclusion/inductor/resistor marker and
 active channel is checked. DCF.8b and DCF.11b are marked For DRC in the
@@ -36085,6 +33659,8 @@ under the disabled DUMMY_SUB_PREV block; no active output remains.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The source check is commented out
 under the disabled DUMMY_SUB_PREV block; no active output remains.
 
@@ -36113,6 +33689,8 @@ Deck klayout_drc: none. Its limits: The source check is commented out
 under the disabled DUMMY_SUB_PREV block; no active output remains.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The source check is commented out
 under the disabled DUMMY_SUB_PREV block; no active output remains.
@@ -36144,6 +33722,8 @@ inside the forbidden marking layer.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): No overlap prohibition is
 implemented. The related DPF.14/16/19 separation test does not report a
 dummy wholly inside the forbidden marking layer.
@@ -36172,6 +33752,8 @@ The related DPF.14/16/19 separation test does not report a dummy wholly
 inside the forbidden marking layer.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): No overlap prohibition is
 implemented. The related DPF.14/16/19 separation test does not report a
@@ -36202,6 +33784,8 @@ inside the forbidden marking layer.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): No overlap prohibition is
 implemented. The related DPF.14/16/19 separation test does not report a
 dummy wholly inside the forbidden marking layer.
@@ -36230,6 +33814,8 @@ placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
@@ -36260,6 +33846,8 @@ placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
@@ -36297,6 +33885,8 @@ DUMMY_SUB_PREV.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
@@ -36330,6 +33920,8 @@ DUMMY_SUB_PREV.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
@@ -36362,6 +33954,8 @@ placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
@@ -36401,6 +33995,8 @@ direct PCOMP ring or intervening-feature prohibition is implemented.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): No NAT-near-Nwell 50 um trigger with
 a direct PCOMP ring or intervening-feature prohibition is implemented.
 
@@ -36430,6 +34026,8 @@ I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
@@ -36467,6 +34065,8 @@ rings, local tap limits or contact-area-ratio checks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
@@ -36500,45 +34100,14 @@ rings, local tap limits or contact-area-ratio checks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
 (31/0), Pad (37/0).
-
-All required areas: I/O latch-up.
-
-Upstream findings: gf180-no-io-latchup-checks.
-
-#### IO.2
-
-Entry: 56_IO_Latch-up1_156.csv:9:IO.2.
-
-> Minimum recommended Nwell guard ring width: (Maximize contact to guard
-> uniformly. As a guideline, ratio of total contact area to the active
-> area of the guard ring should be more than 5%).
-
-Source: 56_IO_Latch-up1_156.csv, CSV record 9.
-
-Published figure: 2 | 2 %.
-
-Published flags: Rule.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-Deck own: none.
-
-Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pad (37/0).
 
 All required areas: I/O latch-up.
 
@@ -36566,6 +34135,8 @@ I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
@@ -36603,6 +34174,8 @@ rings, local tap limits or contact-area-ratio checks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
@@ -36636,44 +34209,13 @@ rings, local tap limits or contact-area-ratio checks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
 All required layers: COMP (22/0), Pplus (31/0), Nplus (32/0), Pad (37/0).
-
-All required areas: I/O latch-up.
-
-Upstream findings: gf180-no-io-latchup-checks.
-
-#### IO.4
-
-Entry: 56_IO_Latch-up2_158.csv:6:IO.4.
-
-> Minimum recommended PCOMP guard ring width: (Maximize contact to guard
-> uniformly. As a guideline, ratio of total contact area to the active
-> area of the guard ring should be more than 5%).
-
-Source: 56_IO_Latch-up2_158.csv, CSV record 6.
-
-Published figure: 2 | 2 %.
-
-Published flags: Rule.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-Deck own: none.
-
-Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
-I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
-rings, local tap limits or contact-area-ratio checks.
-
-All required layers: COMP (22/0), Pplus (31/0), Pad (37/0).
 
 All required areas: I/O latch-up.
 
@@ -36699,6 +34241,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -36733,6 +34277,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -36764,6 +34310,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -36794,6 +34342,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -36827,6 +34377,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -36857,6 +34409,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -36889,6 +34443,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -36918,6 +34474,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -36950,6 +34508,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -36980,6 +34540,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37013,6 +34575,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37045,6 +34609,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37076,6 +34642,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37110,6 +34678,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37143,6 +34713,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37174,6 +34746,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37208,6 +34782,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37240,6 +34816,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37269,6 +34847,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37301,6 +34881,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37330,6 +34912,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37361,6 +34945,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37389,6 +34975,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37420,6 +35008,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37449,6 +35039,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37480,6 +35072,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37510,6 +35104,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37539,6 +35135,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37571,6 +35169,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37602,6 +35202,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37631,6 +35233,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37662,6 +35266,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37695,6 +35301,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37724,6 +35332,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37756,6 +35366,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37785,6 +35397,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37816,6 +35430,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37844,6 +35460,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37875,6 +35493,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37904,6 +35524,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -37935,6 +35557,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37965,6 +35589,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -37994,6 +35620,8 @@ placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
@@ -38026,6 +35654,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -38057,6 +35687,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -38087,6 +35719,8 @@ implementation of this row was found.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): The esd.rb deck checks ESD implant
 geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
@@ -38115,6 +35749,8 @@ tested. No maximum 30 um slot spacing check exists.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Only minimum slot space (10 um) is
 tested. No maximum 30 um slot spacing check exists.
 
@@ -38141,6 +35777,8 @@ Deck klayout_drc: none. Its limits: mslot.rb has no slot staggering or
 slot-on-metal-hole check.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): mslot.rb has no slot staggering or
 slot-on-metal-hole check.
@@ -38175,6 +35813,8 @@ Dualgate/V5_XTOR mark from diverting a BJT to MV checks.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case unchecked_geometry (not_coded): Generic LV geometry checks operate on
 inferred voltage classes, but no rule prevents an unintended
 Dualgate/V5_XTOR mark from diverting a BJT to MV checks.
@@ -38204,6 +35844,8 @@ limits also require parameters absent from the configured check.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Case pad_stack_geometry (not_coded): Pad metal, vias and pad opening are
 visible in GDS, but the enabled deck has no pad-stack or perimeter-via
 check.
@@ -38232,6 +35874,8 @@ enforces the marker. Other designer-selected diffusions require external
 intent.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): Pad-connected diffusion and a
 coincident Latchup_MK can be identified from GDS layers and connectivity,
@@ -38264,6 +35908,8 @@ special-device tables at the pinned manual revision.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This row permits via stacks over contacts and specifies no
 prohibited geometry; a permission cannot be violated by a GDS.
 
@@ -38291,6 +35937,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
@@ -38313,6 +35961,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
@@ -38334,6 +35984,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
@@ -38358,6 +36010,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
@@ -38380,6 +36034,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
@@ -38404,6 +36060,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
@@ -38425,6 +36083,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
@@ -38450,6 +36110,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
@@ -38478,6 +36140,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
@@ -38499,6 +36163,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: Via5 belongs to a six-metal process. Variant D ends at Via4 and
 Metal5.
@@ -38523,6 +36189,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This row allows FEOL under a pad except the separately stated
 CUP.4 cases; it adds no independent prohibition.
 
@@ -38546,6 +36214,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The prohibition is specifically for 1LM, 2LM and 3LM CUP; variant
 D has five metals.
@@ -38572,6 +36242,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38597,6 +36269,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38620,6 +36294,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38642,6 +36318,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
@@ -38667,6 +36345,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38689,6 +36369,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
@@ -38713,6 +36395,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38735,6 +36419,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
@@ -38760,6 +36446,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38783,6 +36471,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
@@ -38804,6 +36494,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
@@ -38827,6 +36519,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
@@ -38852,26 +36546,7 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
-Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
-option B (Metal4/Metal5); the option-A device cannot be fabricated in this
-variant.
-
-All required layers: FuseTop (75/0).
-
-### Guideline
-
-Entry: 34_MIM1_86.csv:15:Guideline.
-
-> There cannot be any sensitive matching analog circuitry underneath MIM.
-
-Source: 34_MIM1_86.csv, CSV record 15.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: not_applicable.
-
-Deck own: none.
+Deck guidelines: none.
 
 Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
@@ -38895,6 +36570,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This row permits the Nwell/NCOMP overlap exception inside YMTP
 and imposes no positive enclosure or forbidden geometry.
@@ -38923,6 +36600,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -38946,6 +36625,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -38971,6 +36652,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -38994,6 +36677,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -39019,6 +36704,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -39046,6 +36733,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -39071,6 +36760,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -39094,6 +36785,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -39119,6 +36812,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -39143,6 +36838,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -39171,6 +36868,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -39202,6 +36901,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -39227,6 +36928,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
@@ -39255,6 +36958,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
@@ -39281,6 +36986,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This row is only for 3.0 um/30K top metal; variant D uses 11K
 Metal5.
@@ -39309,6 +37016,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
@@ -39334,6 +37043,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
@@ -39361,6 +37072,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
@@ -39386,6 +37099,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
@@ -39413,6 +37128,8 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
@@ -39438,6 +37155,8 @@ confirm this verdict.
 Deck klayout_drc: not_applicable.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
@@ -39466,6 +37185,8 @@ numerical operations and exclusions with this table row and the
 special-device tables at the pinned manual revision.
 
 Deck own: none.
+
+Deck guidelines: none.
 
 Variant: This row permits via stacks over contacts and specifies no
 prohibited geometry; a permission cannot be violated by a GDS.
@@ -39496,56 +37217,12 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
-Variant: This appendix reference concerns MIM option A; variant D uses
-option B.
-
-All required areas: scope of the cited rule or guideline.
-
-### G.MIM
-
-Entry: 70_not_coded_rules_187.csv:20:G.MIM.
-
-> - There cannot be any sensitive matching analog circuitry underneath MIM
-> (Guideline)
-
-Source: 70_not_coded_rules_187.csv, CSV record 20, G.MIM.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: not_applicable.
-
-Deck own: none.
+Deck guidelines: none.
 
 Variant: This appendix reference concerns MIM option A; variant D uses
 option B.
 
 All required areas: scope of the cited rule or guideline.
-
-### 9.2 note 7 6K top metal and copper bond; lines 23-23
-
-Entry: drm_09_2.rst:23:prose.
-
-> 7. Not recommended to use 6k top metal for cu wire bonding.
-
-Source: drm_09_2.rst, 9.2 note 7 6K top metal and copper bond; lines
-23-23.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: not_applicable.
-
-Deck own: none.
-
-Variant: The recommendation concerns 6K top metal; variant D uses 11K
-Metal5.
-
-All required layers: Metal5 (81/0).
-
-All required areas: copper wire bonding.
 
 ### 10.4.2 option B metal stack and exclusive option; lines 8-9
 
@@ -39566,10 +37243,6765 @@ Deck klayout_drc: not_applicable.
 
 Deck own: none.
 
+Deck guidelines: none.
+
 Variant: Variant D already selects five-metal option B. The prohibited
 three-metal option-B/mixed-process selection is outside this variant.
 
 All required layers: Metal4 (46/0), FuseTop (75/0).
+
+## Guidelines
+
+These findings are advice rather than failures. A guideline can serve
+several purposes and therefore appear in several groups. Each entry states
+its coverage and the deck outputs that check it.
+
+### manufacturing_yield (43)
+
+#### 11.0
+
+Entry: 70_not_coded_rules_187.csv:27:11.0.
+
+> - SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule
+> check)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the 70_not_coded_rules_187.csv source
+context; this entry does not state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 27, 11.0.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix names an uncoded
+guideline group or historical section reference. No enabled implementation
+of that stated guideline group was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix names an uncoded guideline
+group or historical section reference. No enabled implementation of that
+stated guideline group was found.
+
+All required areas: scope of the cited rule or guideline.
+
+#### SH.1; lines 6-6
+
+Entry: drm_05_1.rst:6:prose.
+
+> **SH.1**: Avoid any COMP, POLY and metal circular or arch shapes with
+> exception only for pre-tested metal inductors with IND_MK mark layer.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.1; lines 6-6.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_acute_and_curved_shapes.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: SH.1. Source: gf180mcuD/guideline_sections/acute_arcs.drc:19.
+
+Case remaining_scope (needs_annotations): The GDS does not identify
+lettering, the full class of arc shapes, or whether a minimum metal
+dimension could be relaxed in this design.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
+Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+
+Exemption contexts: IND_MK marked pre-tested metal inductor.
+
+#### SH.2; lines 13-13
+
+Entry: drm_05_1.rst:13:prose.
+
+> **SH.2**: Avoid any COMP, poly and metal shapes with acute angles
+> (angles <90 deg). Exceptions are only for pre-tested metal inductors
+> with IND_MK mark layers and lettering (non circuit elements).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.2; lines 13-13.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_acute_and_curved_shapes.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: SH.2. Source: gf180mcuD/guideline_sections/acute_arcs.drc:45.
+
+Case remaining_scope (needs_annotations): The GDS does not identify
+lettering, the full class of arc shapes, or whether a minimum metal
+dimension could be relaxed in this design.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
+Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+
+Exemption contexts: IND_MK marked pre-tested metal inductor.
+
+#### SH.3; lines 20-20
+
+Entry: drm_05_1.rst:20:prose.
+
+> **SH.3**: Avoid COMP and poly intercepting with one side COMP wider and
+> other side (as shown below)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.3; lines 20-20.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: Other asymmetric COMP/Poly2
+crossings outside a concave shoulder remain a visual guideline.
+
+- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:9.
+
+Case remaining_geometry (not_coded): Other asymmetric COMP/Poly2 crossings
+outside a concave shoulder remain a visual guideline.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### SH.4; lines 27-27
+
+Entry: drm_05_1.rst:27:prose.
+
+> **SH.4**: Neither COMP nor poly can be tapered within in the intersect
+> area. (Exceptions only for pre-tested SRAM and other memory cells with
+> mark layer).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.4; lines 27-27.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: A taper whose intersection is
+orthogonal after clipping remains a visual guideline.
+
+- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:14.
+
+Case remaining_geometry (not_coded): A taper whose intersection is
+orthogonal after clipping remains a visual guideline.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### SH.5; lines 34-34
+
+Entry: drm_05_1.rst:34:prose.
+
+> **SH.5**: Poly bends in active shall be avoided if accuracy of
+> transistor width is important and also in analog blocks. (Exceptions
+> only for pre-tested SRAM and other memory cells with mark layer). This
+> case the accuracy of circuit speed /timing will degraded.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.5; lines 34-34.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: Source interpretation; the manual and derivation do not settle
+every topology without a dedicated fixture.
+
+Deck klayout_drc: partial. Its limits: PL.6 rejects 90 degree active poly
+bends but not every bend in every accuracy-sensitive/analog case.
+Matching/accuracy intent and the qualitative memory exception are not
+supplied.
+
+- Output: PL.6. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): PL.6 rejects 90 degree active poly
+bends but not every bend in every accuracy-sensitive/analog case.
+Matching/accuracy intent and the qualitative memory exception are not
+supplied.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+#### SH.6; lines 41-41
+
+Entry: drm_05_1.rst:41:prose.
+
+> **SH.6**: Following “U” shape shall be avoided for COMP layer:
+> Especially when X <1.0um and/or Y<0.5um. Exceptions are only for proven
+> memory cells with SRAM bit cell marking layer (Gmcell).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.6; lines 41-41.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: U shapes with shorter arms, a mouth
+at least 1 um wide, or shallow Y remain visual guidelines.
+
+- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:52.
+
+Case remaining_geometry (not_coded): U shapes with shorter arms, a mouth
+at least 1 um wide, or shallow Y remain visual guidelines.
+
+All required layers: COMP (22/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### SH.7; lines 48-48
+
+Entry: drm_05_1.rst:48:prose.
+
+> **SH.7**: Following shape of COMP forming transistors shall be avoided
+> in general and more importantly when X and /or Y dimensions are less
+> than 5um. (Exceptions are only for proven memory cells with SRAM bit
+> cell marking layer (Gmcell).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.7; lines 48-48.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: Open COMP loops forming transistors
+remain a visual guideline.
+
+- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:57.
+
+Case remaining_geometry (not_coded): Open COMP loops forming transistors
+remain a visual guideline.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### SH.8; lines 55-55
+
+Entry: drm_05_1.rst:55:prose.
+
+> **SH.8**: Contact on COMP in following manner with minimum rules shall
+> be avoided. (Exceptions are only for proven memory cells with SRAM bit
+> cell marking layer (Gmcell).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_1.rst, SH.8; lines 55-55.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: Diagonal and wider contact
+appendices remain a visual guideline.
+
+- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:94.
+
+Case remaining_geometry (not_coded): Diagonal and wider contact appendices
+remain a visual guideline.
+
+All required layers: COMP (22/0), Contact (33/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### SH.9; lines 62-62
+
+Entry: drm_05_1.rst:62:prose.
+
+> **SH.9**: Following type-a, type-b and type-c kind of resistor layout
+> shall be avoided: (for matched pair resistors, please refer to matched
+> pair design guidelines in the design rule document).
+
+Purpose words: "matched pair"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matched pair
+
+Source: drm_05_1.rst, SH.9; lines 62-62.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: The coded concave-corner proxy is
+broader than the illustrated contacted sections; straight resistor
+sections with misplaced contacts remain a visual guideline.
+
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:101.
+
+Case remaining_geometry (not_coded): The coded concave-corner proxy is
+broader than the illustrated contacted sections; straight resistor
+sections with misplaced contacts remain a visual guideline.
+
+All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
+
+All required areas: DFM shape/pattern guideline.
+
+Interpretation: The own check reads SH.9 more broadly than the figure: a
+concave resistor-body corner is a proxy for a stepped section even without
+contacts. The figure gives no measurable section boundary.
+
+#### DMF.1; lines 4-4
+
+Entry: drm_05_2.rst:4:prose.
+
+> **DMF.1**: For metal Bus routing: layout-b is better than layout-a
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DMF.1; lines 4-4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
+
+#### DFM.2; lines 11-11
+
+Entry: drm_05_2.rst:11:prose.
+
+> **DFM.2**: For multiple metal line routing: layout-b is better than
+> layout-a; Avoid minimum line width and space if there is a space.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DFM.2; lines 11-11.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_metal_minimum_margin.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DFM.2. Source: gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+Reading detail: The package requires two distinct straight lines and one
+grid step of same-layer clearance on both outside edges; whether the
+design can relax pitch is not encoded in GDS.
+
+Case remaining_scope (needs_annotations): The GDS does not identify
+lettering, the full class of arc shapes, or whether a minimum metal
+dimension could be relaxed in this design.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
+
+#### DMF.3a; lines 18-18
+
+Entry: drm_05_2.rst:18:prose.
+
+> **DMF.3a**: Multiple contacts and via better than the single one
+> (Layout-b better than layout-a)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DMF.3a; lines 18-18.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+#### DMF.3b; lines 25-25
+
+Entry: drm_05_2.rst:25:prose.
+
+> **DMF.3b**: Multiple contacts and via better than the single one
+> (Layout-b better than layout-a)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DMF.3b; lines 25-25.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+#### DMF.4; lines 32-32
+
+Entry: drm_05_2.rst:32:prose.
+
+> **DMF.4**: In the following active (COMP) contacts Layout-b is better
+> than that of layout-a and layout-C is the best.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DMF.4; lines 32-32.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: COMP (22/0), Contact (33/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### DMF.5; lines 39-39
+
+Entry: drm_05_2.rst:39:prose.
+
+> **DMF.5**: In the following poly contacts and metal vias Layout-b is
+> better than that of layout-a.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DMF.5; lines 39-39.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: The actual line width relative to
+its landing pad remains a visual guideline.
+
+- Output: DMF.5. Source: gf180mcuD/guideline_sections/dmf5.drc:68.
+
+Case remaining_geometry (not_coded): The actual line width relative to its
+landing pad remains a visual guideline.
+
+All required areas: DFM shape/pattern guideline.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+Interpretation: The manual figure gives no numerical end reach. The
+package requires the connected conductor to terminate within 0.150 um
+beyond the cut across a 1.000 um lateral corridor; other terminal forms
+remain a visual reading.
+
+#### DMF.6; lines 46-46
+
+Entry: drm_05_2.rst:46:prose.
+
+> **DMF.6**: In the following transistor layouts, Layout-b (Y2 >Y1) is
+> better than that of layout-a.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DMF.6; lines 46-46.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### DFM.7; lines 53-53
+
+Entry: drm_05_2.rst:53:prose.
+
+> **DFM.7**: Two transistors with common poly gate: Avoid “x” as minimum
+> DR, better to keep it slightly bigger than minimum design rule:
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DFM.7; lines 53-53.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### DFM.8; lines 60-60
+
+Entry: drm_05_2.rst:60:prose.
+
+> **DFM.8**: Avoid poly on filed at minimum distance (x) when there is
+> active contact nearby:
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DFM.8; lines 60-60.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: Contact (33/0), COMP (22/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### DFM.9; lines 67-67
+
+Entry: drm_05_2.rst:67:prose.
+
+> **DFM.9**: For substrate tap effectiveness: Layout-b is better than
+> layout-a, layout-c is more effective than layout-b and layout-d is the
+> best. Layout-a shall be avoided.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DFM.9; lines 67-67.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: COMP (22/0), Contact (33/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### DFM.10; lines 74-74
+
+Entry: drm_05_2.rst:74:prose.
+
+> **DFM.10**: In the following layout if T1 , T2 and T3 are indential
+> devices (expected same WXL) then T2 to T3 matching is better than that
+> to T1, T1 will have higher drain resistance due to contact at the active
+> corner.
+
+Purpose words: "matching"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_05_2.rst, DFM.10; lines 74-74.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### DFM.11; lines 81-81
+
+Entry: drm_05_2.rst:81:prose.
+
+> **DFM.11**: If it is desired to have dense logic layout as shown in
+> layout-a, then it is better to keep bigger width (W2) transitor's poly
+> apacing apart and smaller with closer as shown in layout-C. In other
+> word layout C is better than that of layout-b.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_2.rst, DFM.11; lines 81-81.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required areas: DFM shape/pattern guideline.
+
+#### 5.3 item 1; lines 6-6
+
+Entry: drm_05_3.rst:6:prose.
+
+> (1) Relaxed design rules with dimensions increased from baseline
+> ground-rule minimums will generally improve process and reliability
+> yields. Minimum design dimensions should only be used to decrease chip
+> size or improve device performance.
+
+Purpose words: "reliability yields"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: reliability yields
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_05_3.rst, 5.3 item 1; lines 6-6.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 2; lines 8-8
+
+Entry: drm_05_3.rst:8:prose.
+
+> (2) Minimum lines and spaces increase circuit density. When circuit
+> density is not limited by these rules, increase the minimum line and
+> space values by 10% to 20% as applicable during design layout. This
+> practice improves the product manufacturability; yields and performance
+> by reducing interconnect resistance and capacitance.
+
+Purpose words: "manufacturability"
+
+Purpose manufacturing_yield: stated; manual phrase: manufacturability
+
+Source: drm_05_3.rst, 5.3 item 2; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_metal_minimum_margin.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DFM.2. Source: gf180mcuD/guideline_sections/metal_margin.drc:63.
+
+Reading detail: The package requires two distinct straight lines and one
+grid step of same-layer clearance on both outside edges; whether the
+design can relax pitch is not encoded in GDS.
+
+Case remaining_scope (needs_annotations): The GDS does not identify
+lettering, the full class of arc shapes, or whether a minimum metal
+dimension could be relaxed in this design.
+
+All required areas: DFM layout.
+
+#### 5.3 item 3; lines 10-10
+
+Entry: drm_05_3.rst:10:prose.
+
+> (3) The minimum Metal overlap-of-contact and via rules are given to
+> increase interconnect density. Where interconnect is not limited by
+> these rules, relax the Metal overlap-of-contact and via by 10%-20% as
+> applicable during design layout. This will improve both manufacturing
+> margins and reliability.
+
+Purpose words: "manufacturing"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: manufacturing
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_05_3.rst, 5.3 item 3; lines 10-10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 4; lines 12-12
+
+Entry: drm_05_3.rst:12:prose.
+
+> (4) Narrow polysilicon and diffusion lines are particularly susceptible
+> to localized increases in sheet resistance in a salicide process. In
+> applications where DC voltage drops are critical, avoid using narrow
+> poly2 or diffusion lines.
+
+Purpose words: "sheet resistance"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: sheet resistance
+
+Source: drm_05_3.rst, 5.3 item 4; lines 12-12.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 5; lines 14-14
+
+Entry: drm_05_3.rst:14:prose.
+
+> (5) Since thin-gate-oxide integrity is driven by random process defects,
+> avoid using large gate oxide areas as decoupling capacitors. Follow the
+> antenna ratio rules to ensure reliable gate oxides.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the DFM guideline context; this entry does not state that
+purpose.
+
+Source: drm_05_3.rst, 5.3 item 5; lines 14-14.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 6; lines 16-16
+
+Entry: drm_05_3.rst:16:prose.
+
+> (6) Avoid long parallel routing of intra-layer metal lines. This
+> practice reduces coupling capacitance, improves circuit performance and
+> suppresses cross-talk.
+
+Purpose words: "circuit performance"; "cross-talk"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: circuit performance
+
+Purpose rf_noise: stated; manual phrase: cross-talk
+
+Source: drm_05_3.rst, 5.3 item 6; lines 16-16.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 7; lines 18-18
+
+Entry: drm_05_3.rst:18:prose.
+
+> (7) Use top-metal as power supply, ground, and bus signal and global
+> interconnect since it has the lowest resistivity.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_3.rst, 5.3 item 7; lines 18-18.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 8; lines 20-20
+
+Entry: drm_05_3.rst:20:prose.
+
+> (8) Use as many redundant contacts and vias as possible to provide
+> design robustness against interconnect opens. In addition, refer to
+> electro migration section in the design rule for electro migration
+> susceptibility.
+
+Purpose words: "design robustness"; "electro migration"
+
+Purpose manufacturing_yield: stated; manual phrase: design robustness
+
+Purpose reliability: stated; manual phrase: electro migration
+
+Source: drm_05_3.rst, 5.3 item 8; lines 20-20.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+All required areas: DFM layout.
+
+#### 5.3 item 9; lines 22-22
+
+Entry: drm_05_3.rst:22:prose.
+
+> (9) Implementing poly2 and metal dummy pattern fill by designer is
+> highly recommended when GDS densities are below the minimum rules
+> specified. Control of dummy fill and minimized impact to critical path
+> circuitry are then assured in layout. Our DRC runsets implement GDS
+> pattern density checks.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_3.rst, 5.3 item 9; lines 22-22.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. The global density deck is disabled.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (whole_chip): No check implements this DFM
+preference or workflow. The global density deck is disabled.
+
+All required areas: DFM layout.
+
+#### 5.3 item 10; lines 24-24
+
+Entry: drm_05_3.rst:24:prose.
+
+> (10) As product labels are placed in the chip area and not in the scribe
+> line, labels and logos must obey the design rules in this manual so as
+> to prevent impact to circuit functionality. GlobalFoundries does not
+> provide logo block marking layer to suppress DRC on logos.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the DFM guideline context; this entry does not state that
+purpose.
+
+Source: drm_05_3.rst, 5.3 item 10; lines 24-24.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.4 item 1; lines 4-4
+
+Entry: drm_05_4.rst:4:prose.
+
+> 1. For all type of analog resistors follow relevant resistor rules
+> rather than standard layer/routing rules.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_4.rst, 5.4 item 1; lines 4-4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+All required areas: analog devices and precision matching.
+
+#### 5.4 item 2; lines 6-6
+
+Entry: drm_05_4.rst:6:prose.
+
+> 2. Wherever possible use small Nplus/Psub diode in LV/HV area to the top
+> metal lines connected to MIM/Gate Oxide capacitors, for the protection
+> of PID. While connecting the diode polarity of the signal coming have to
+> be taken care so that diode does not get forward biased in normal
+> operation. The details are available in PID rules.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Source: drm_05_4.rst, 5.4 item 2; lines 6-6.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The manual recommends a protective
+diode wherever possible. It is optional design guidance; the deck does not
+prescribe this repair or verify its operating-bias choice.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The manual recommends a protective
+diode wherever possible. It is optional design guidance; the deck does not
+prescribe this repair or verify its operating-bias choice.
+
+All required areas: analog devices and precision matching.
+
+#### 5.4 item 3; lines 8-8
+
+Entry: drm_05_4.rst:8:prose.
+
+> 3. Do not allow any unrelated metal/poly2/salicided diffusion routing
+> above or below the precision matching components (resistors, capacitors
+> and transistors).
+
+Purpose words: "matching"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_05_4.rst, 5.4 item 3; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No check enforces this
+analog-design preference. Resistor type, precision/matching intent, signal
+polarity and accuracy targets are not supplied by the GDS alone.
+
+All required areas: analog devices and precision matching.
+
+#### 5.4 item 4; lines 10-10
+
+Entry: drm_05_4.rst:10:prose.
+
+> 4. For better resistor accuracy, it is better to use wider and longer
+> resistors rather than narrow and short.
+
+Purpose words: "resistor accuracy"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: resistor accuracy
+
+Source: drm_05_4.rst, 5.4 item 4; lines 10-10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+All required areas: analog devices and precision matching.
+
+#### 5.4 item 5; lines 12-12
+
+Entry: drm_05_4.rst:12:prose.
+
+> 5. For better resistor/capacitor/transistor matching, refer to the
+> device mismatch guidelines in the design rule document and the device
+> characterization report for mismatch data.
+
+Purpose words: "matching"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_05_4.rst, 5.4 item 5; lines 12-12.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: This refers designers to mismatch
+guidance and characterization data; it states no separate limit for the
+deck to check.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): This refers designers to mismatch
+guidance and characterization data; it states no separate limit for the
+deck to check.
+
+All required areas: analog devices and precision matching.
+
+#### note redundant contacts/vias; lines 15-15
+
+Entry: drm_07_13.rst:15:prose.
+
+> 2. For better yield and reliability try to avoid single contacts on any
+> layer.
+
+Purpose words: "yield"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: yield
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_07_13.rst, note redundant contacts/vias; lines 15-15.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No check implements the general
+recommendation to avoid single contacts/vias. Specific 30K-top-via
+redundancy belongs to another, inapplicable metal option.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+#### note redundant contacts/vias; lines 17-17
+
+Entry: drm_07_15.rst:17:prose.
+
+> 3. For better yield and reliability try to avoid single vias on any
+> layer (put multiple).
+
+Purpose words: "yield"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: yield
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_07_15.rst, note redundant contacts/vias; lines 17-17.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No check implements the general
+recommendation to avoid single contacts/vias. Specific 30K-top-via
+redundancy belongs to another, inapplicable metal option.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+#### 9.0 increase pitch/size; lines 6-6
+
+Entry: drm_09.rst:6:prose.
+
+> The bond pad pitch and size should be increased whenever possible, to
+> facilitate bonding and wafer sorting. Wafer sort and assembly
+> capabilities may impose additional constraints. It is the customer's
+> responsibility to take these additional constraints into consideration
+> during layout.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the drm_09.rst source context; this entry
+does not state that purpose.
+
+Source: drm_09.rst, 9.0 increase pitch/size; lines 6-6.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The preference to increase pad
+pitch/size and meet assembly-house constraints is not evaluated.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The preference to increase pad
+pitch/size and meet assembly-house constraints is not evaluated.
+
+All required areas: bond pad assembly.
+
+#### 13.2 density trigger and empty-area preference; lines 6-6
+
+Entry: drm_13_2.rst:6:prose.
+
+> This dummy poly2 generation shall be applied, if poly2 total pattern
+> density is less than 14%. It shall be preferably placed at most empty
+> space.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the drm_13_2.rst source context; this
+entry does not state that purpose.
+
+Source: drm_13_2.rst, 13.2 density trigger and empty-area preference;
+lines 6-6.
+
+Published figure: 14% %.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The global Poly2 density check is
+disabled; neither density-triggered generation nor preferred placement is
+verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (whole_chip): The global Poly2 density check is
+disabled; neither density-triggered generation nor preferred placement is
+verified.
+
+All required layers: Poly2 (30/0), Poly2_Dummy (30/4).
+
+#### 13.2 minimum-density fill recommendation; lines 4-4
+
+Entry: drm_13_2.rst:4:prose.
+
+> Dummy Poly2 Generation is recommended to customer prime die, which does
+> not meet GlobalFoundries Specification for minimum poly2 GDS density
+> (stated under Poly2 rules). Minimum poly2 density is required to ensure
+> good process control of device channel length across chip. No dummy
+> poly2 generation is required for prime die that meets poly2 density
+> specification. Non-functional dummy poly2 features are added over dummy
+> COMP feature with constrains described by the rules below.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the drm_13_2.rst source context; this
+entry does not state that purpose.
+
+Source: drm_13_2.rst, 13.2 minimum-density fill recommendation; lines 4-4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: Density-triggered generation and exact
+dummy-poly-on-COMP construction are not established; density is disabled
+and DPF.1 tests only coverage.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (whole_chip): Density-triggered generation and
+exact dummy-poly-on-COMP construction are not established; density is
+disabled and DPF.1 tests only coverage.
+
+All required layers: Poly2 (30/0), Poly2_Dummy (30/4), COMP_Dummy (22/4).
+
+#### 13.3 fill below minimum density; lines 4-4
+
+Entry: drm_13_3.rst:4:prose.
+
+> For good metal etch process margin, a minimum metal density is
+> recommended for Metaln and MetalTop. Device (circuit) layouts that does
+> not meet minimum pattern density rule (stated in the metal design rules)
+> shall be added in the dummy metal patterns. Dummy metals are added to
+> improve the overall metal density so as to reduce the potential dishing
+> issue due to CMP also.
+
+Purpose words: "process margin"
+
+Purpose manufacturing_yield: stated; manual phrase: process margin
+
+Source: drm_13_3.rst, 13.3 fill below minimum density; lines 4-4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: Density is disabled; the package
+neither generates dummy metal nor checks whether the complete die meets
+its density-triggered fill requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (whole_chip): Density is disabled; the package
+neither generates dummy metal nor checks whether the complete die meets
+its density-triggered fill requirement.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
+
+### matching_variation (37)
+
+#### CO.6
+
+Entry: 21_Contact_56.csv:10:CO.6.III.
+
+> Metal1 overlap of contact I\) Metal1 (< 0.34μm) end-of-line overlap (1)
+> II\) If Metal1 overlaps contact by < 0.04μm on one side, adjacent metal1
+> edges overlap III\) Minimum Metal1 overlap of contact on all sides for
+> minimum contact resistance variation* (guideline)
+
+Purpose words: "contact resistance variation"
+
+Purpose matching_variation: stated; manual phrase: contact resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: contact resistance
+variation
+
+Source: 21_Contact_56.csv, CSV record 10, CO.6.III.
+
+Published figure: 0.005 0.06 0.06 0.12 um.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline; contact.rb:188
+says so)
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: CO.6iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+
+All required layers: Contact (33/0), Metal1 (34/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
+CO.6; the entry key retains the earlier split-case label CO.6.III.
+Coverage in this entry is limited to that named split part; the other
+entries at the same CSV record answer the remaining parts.
+
+#### Vn.3
+
+Entry: 23_Vian_59.csv:6:Vn.3.iii.
+
+> Metaln (where n=1 to 5) overlap of Vian i. Metaln (< 0.34μm) end-of-line
+> overlap (1) ii. If Metaln overlap Vian by < 0.04μm on one side, adjacent
+> Metaln edges overlap iii. Minimum Metaln overlap of Vian on all sides
+> for minimum Vian resistance variation (guideline)*
+
+Purpose words: "resistance variation"
+
+Purpose matching_variation: stated; manual phrase: resistance variation
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the Vn source context; this
+entry does not state that purpose.
+
+Source: 23_Vian_59.csv, CSV record 6, Vn.3.iii.
+
+Published figure: 0.00 (n = 1) 0.01 (2 <= n <= 5) 0.06 0.06 0.12 um.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V2.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V3.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V4.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
+Vn.3; the entry key retains the earlier split-case label Vn.3.iii.
+Coverage in this entry is limited to that named split part; the other
+entries at the same CSV record answer the remaining parts.
+
+#### Vn.4
+
+Entry: 23_Vian_59.csv:7:Vn.4.iii.
+
+> Metal [n+1] overlap of Vian i. Metal [n+1] (< 0.34μm) end-of-line
+> overlap1 ii. If Metal [n+1] overlap Vian by < 0.04μm on one side,
+> adjacent Metal [n+1] edges overlap iii. Minimum Metal[n+1] overlap of
+> Vian on all sides for minimum Vian resistance variation (guideline)*
+
+Purpose words: "resistance variation"
+
+Purpose matching_variation: stated; manual phrase: resistance variation
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the Vn source context; this
+entry does not state that purpose.
+
+Source: 23_Vian_59.csv, CSV record 7, Vn.4.iii.
+
+Published figure: 0.01 0.06 0.06 0.12 um.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V2.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V3.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V4.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
+Metal5 (81/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
+Vn.4; the entry key retains the earlier split-case label Vn.4.iii.
+Coverage in this entry is limited to that named split part; the other
+entries at the same CSV record answer the remaining parts.
+
+#### Guideline
+
+Entry: 35_MIM2_88.csv:15:G.MIMTM.
+
+> There cannot be any sensitive matching analog circuitry underneath MIM.
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 35_MIM2_88.csv, CSV record 15, Guideline.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case published_guidance (flagged): not coded (guideline: no sensitive
+matched circuitry under a MIM) Published flags: guideline.
+
+All required layers: CAP_MK (117/5), FuseTop (75/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) The source table
+labels this row Guideline; the reading calls it G.MIMTM.
+
+#### Guideline
+
+Entry: 34_MIM1_86.csv:15:Guideline.
+
+> There cannot be any sensitive matching analog circuitry underneath MIM.
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 34_MIM1_86.csv, CSV record 15.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
+option B (Metal4/Metal5); the option-A device cannot be fabricated in this
+variant.
+
+All required layers: FuseTop (75/0).
+
+#### MP.1
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:2:MP.1.
+
+> Matched pair device layout shall be exactly identical to each other (as
+> shown in above diagrams)
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 2.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.2a
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:3:MP.2a.
+
+> Matched pair devices shall be of the same dimension. If the matching is
+> required to be 1:n ratio, then a unit cell of the same size shall be
+> used.
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 3.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.2b
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:4:MP.2b.
+
+> For matching requirement of 1:n ratio for transistors, following layout
+> shall be avoided: Expecting 1 finger device to have “n X” ratio matching
+> with “n” fingers (n>=2) devices. Expecting one of the fingers of n
+> finger transistor to be have (1: “n-1”) ratio matched with its rest of
+> (n-1) finger. (n >= 3)
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.3
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:5:MP.3.
+
+> Matched pair devices shall be placed as close as possible to each other
+> (of course abiding by layout rules)
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 5.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.4
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:6:MP.4.
+
+> Matched pair devices shall preferably be surrounded by one row of
+> identical dummy devices.
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 6.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.5
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:7:MP.5.
+
+> Matched pair devices shall see identical surrounding around it. For
+> example if two NMOS in P-substrate are expected to be matched and one of
+> them have Nwell adjacent to it and other have P-substrate tap their
+> matching will not be good.
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 7.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required layers: Nwell (21/0).
+
+All required areas: matched devices.
+
+#### MP.6
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:8:MP.6.
+
+> Metal connection width and lengths to each identical node of the matched
+> pair shall be similar
+
+Purpose words: "matched pair"
+
+Purpose matching_variation: stated; manual phrase: matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
+
+#### MP.7
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:9:MP.7.
+
+> Matched pair devices shall run in parallel and not in perpendicular or
+> anti Parallel.
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 9.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.8
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:10:MP.8.
+
+> Use cross-coupled or interleave kind of layout to create as much
+> symmetry in the devices as possible (see examples of matched pair
+> layouts)
+
+Purpose words: "matched pair"
+
+Purpose matching_variation: stated; manual phrase: matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.9
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:11:MP.9.
+
+> Do not use smallest design rule lines and widths. Minimum device
+> dimensions (L and W) used for matched pair shall be 2 or 3X to the
+> minimum design rules in that technology for those devices.
+
+Purpose words: "matched pair"
+
+Purpose matching_variation: stated; manual phrase: matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 11.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.10
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:12:MP.10.
+
+> There shall not be any unrelated (not as a direct part of the device or
+> its direct connection) conductors (metal, poly or salicided diffusion),
+> over or under the matched pair devices.
+
+Purpose words: "matched pair"
+
+Purpose matching_variation: stated; manual phrase: matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 12.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.11
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:13:MP.11.
+
+> Matched pair devices shall not be separated by unrelated devices in
+> Between.
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 13.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required areas: matched devices.
+
+#### MP.12
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:14:MP.12.
+
+> Matched pair devices shall see identical DC bias at all identical device
+> Nodes.
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 14.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: Matching-pair identities,
+corresponding device-node names and DC node voltages for the intended
+operating state are absent. With those annotations, identical-node bias
+could be compared.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): Matching-pair identities,
+corresponding device-node names and DC node voltages for the intended
+operating state are absent. With those annotations, identical-node bias
+could be compared.
+
+All required areas: matched devices.
+
+#### MP.13
+
+Entry: 37_Matched_pair_layout_guidelines_97.csv:15:MP.13.
+
+> Matched pair devices shall have same well (either both Nwell or both
+> Pwell) underneath.
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 37_Matched_pair_layout_guidelines_97.csv, CSV record 15.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matched-pair identities, ratios,
+bias annotations or symmetry/matching checks are supplied. GF publishes
+this row as a matched-pair layout guideline.
+
+All required layers: Nwell (21/0).
+
+All required areas: matched devices.
+
+#### CO.6iii
+
+Entry: 70_not_coded_rules_187.csv:10:CO.6iii.
+
+> - Minimum metal 1 overlap of contact on all sides of min. contact
+> resistance variation (guideline)
+
+Purpose words: "min. contact resistance variation"; "contact resistance
+variation"
+
+Purpose matching_variation: stated; manual phrase: min. contact resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: contact resistance
+variation
+
+Source: 70_not_coded_rules_187.csv, CSV record 10, CO.6iii.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: CO.6iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+
+All required layers: Contact (33/0).
+
+All required areas: scope of the cited rule or guideline.
+
+#### Vn.3iii
+
+Entry: 70_not_coded_rules_187.csv:11:Vn.3iii.
+
+> - Minimum metal-n overlap of via-n on all sides for min. via-n
+> resistance variation (guideline)
+
+Purpose words: "min. via-n resistance variation"; "via-n resistance
+variation"
+
+Purpose matching_variation: stated; manual phrase: min. via-n resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: via-n resistance
+variation
+
+Source: 70_not_coded_rules_187.csv, CSV record 11, Vn.3iii.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V2.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V3.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V4.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+All required areas: scope of the cited rule or guideline.
+
+#### Vn.4iii
+
+Entry: 70_not_coded_rules_187.csv:12:Vn.4iii.
+
+> - Minimum metal-(n+1) overlap of via-n on all sides for min. via-n
+> resistance variation (guideline)
+
+Purpose words: "min. via-n resistance variation"; "via-n resistance
+variation"
+
+Purpose matching_variation: stated; manual phrase: min. via-n resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: via-n resistance
+variation
+
+Source: 70_not_coded_rules_187.csv, CSV record 12, Vn.4iii.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V2.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V3.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V4.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+All required areas: scope of the cited rule or guideline.
+
+#### G.MIM
+
+Entry: 70_not_coded_rules_187.csv:20:G.MIM.
+
+> - There cannot be any sensitive matching analog circuitry underneath MIM
+> (Guideline)
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 70_not_coded_rules_187.csv, CSV record 20, G.MIM.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Variant: This appendix reference concerns MIM option A; variant D uses
+option B.
+
+All required areas: scope of the cited rule or guideline.
+
+#### G.MIMTM
+
+Entry: 70_not_coded_rules_187.csv:22:G.MIMTM.
+
+> - There cannot be any sensitive matching analog circuitry underneath MIM
+> (Guideline)
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: 70_not_coded_rules_187.csv, CSV record 22, G.MIMTM.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix names an uncoded
+guideline group or historical section reference. No enabled implementation
+of that stated guideline group was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix names an uncoded guideline
+group or historical section reference. No enabled implementation of that
+stated guideline group was found.
+
+All required areas: scope of the cited rule or guideline.
+
+#### 10.6.2
+
+Entry: 70_not_coded_rules_187.csv:23:10.6.2.
+
+> - Matched pair layout guidelines
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: 70_not_coded_rules_187.csv, CSV record 23, 10.6.2.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix names an uncoded
+guideline group or historical section reference. No enabled implementation
+of that stated guideline group was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix names an uncoded guideline
+group or historical section reference. No enabled implementation of that
+stated guideline group was found.
+
+All required areas: scope of the cited rule or guideline.
+
+#### SH.9; lines 62-62
+
+Entry: drm_05_1.rst:62:prose.
+
+> **SH.9**: Following type-a, type-b and type-c kind of resistor layout
+> shall be avoided: (for matched pair resistors, please refer to matched
+> pair design guidelines in the design rule document).
+
+Purpose words: "matched pair"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matched pair
+
+Source: drm_05_1.rst, SH.9; lines 62-62.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: The coded concave-corner proxy is
+broader than the illustrated contacted sections; straight resistor
+sections with misplaced contacts remain a visual guideline.
+
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:101.
+
+Case remaining_geometry (not_coded): The coded concave-corner proxy is
+broader than the illustrated contacted sections; straight resistor
+sections with misplaced contacts remain a visual guideline.
+
+All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
+
+All required areas: DFM shape/pattern guideline.
+
+Interpretation: The own check reads SH.9 more broadly than the figure: a
+concave resistor-body corner is a proxy for a stepped section even without
+contacts. The figure gives no measurable section boundary.
+
+#### DFM.10; lines 74-74
+
+Entry: drm_05_2.rst:74:prose.
+
+> **DFM.10**: In the following layout if T1 , T2 and T3 are indential
+> devices (expected same WXL) then T2 to T3 matching is better than that
+> to T1, T1 will have higher drain resistance due to contact at the active
+> corner.
+
+Purpose words: "matching"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_05_2.rst, DFM.10; lines 74-74.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured deck does not implement
+this qualitative shape/pattern preference. The cited illustration remains
+part of the manual; no unstated numerical threshold is inferred.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
+
+All required areas: DFM shape/pattern guideline.
+
+#### 5.4 item 3; lines 8-8
+
+Entry: drm_05_4.rst:8:prose.
+
+> 3. Do not allow any unrelated metal/poly2/salicided diffusion routing
+> above or below the precision matching components (resistors, capacitors
+> and transistors).
+
+Purpose words: "matching"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_05_4.rst, 5.4 item 3; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No check enforces this
+analog-design preference. Resistor type, precision/matching intent, signal
+polarity and accuracy targets are not supplied by the GDS alone.
+
+All required areas: analog devices and precision matching.
+
+#### 5.4 item 5; lines 12-12
+
+Entry: drm_05_4.rst:12:prose.
+
+> 5. For better resistor/capacitor/transistor matching, refer to the
+> device mismatch guidelines in the design rule document and the device
+> characterization report for mismatch data.
+
+Purpose words: "matching"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_05_4.rst, 5.4 item 5; lines 12-12.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: This refers designers to mismatch
+guidance and characterization data; it states no separate limit for the
+deck to check.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): This refers designers to mismatch
+guidance and characterization data; it states no separate limit for the
+deck to check.
+
+All required areas: analog devices and precision matching.
+
+#### 10.6 minimize systematic mismatch; lines 26-28
+
+Entry: drm_10_6.rst:26:prose.
+
+> *This systematic mismatch is very much layout dependent. It is this
+> systematic mismatch, which shall be minimized during the layout and
+> these guidelines for the layout helps to minimize this systematic
+> mismatch.*
+
+Purpose words: "mismatch"
+
+Purpose matching_variation: stated; manual phrase: mismatch
+
+Source: drm_10_6.rst, 10.6 minimize systematic mismatch; lines 26-28.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matching identities or
+systematic-mismatch checks are supplied.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No matching identities or
+systematic-mismatch checks are supplied.
+
+All required areas: precision matched devices.
+
+#### 10.6 use larger matching devices; lines 63-63
+
+Entry: drm_10_6.rst:63:prose.
+
+> The above equation (ii) also suggests that for random device mismatch it
+> is better to have big length “L” and width “W” for the device to
+> minimize mismatch standard deviation for a given process.
+
+Purpose words: "mismatch"
+
+Purpose matching_variation: stated; manual phrase: mismatch
+
+Source: drm_10_6.rst, 10.6 use larger matching devices; lines 63-63.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No target mismatch, matching intent or
+recommended W/L enlargement is checked.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No target mismatch, matching intent or
+recommended W/L enlargement is checked.
+
+All required areas: matched transistors.
+
+#### 10.6 identify critical matching pairs; lines 67-69
+
+Entry: drm_10_6.rst:67:prose.
+
+> - Layout engineers shall consult the circuit design engineer to identify
+> which device pairs are critical for matching. - The layout engineers
+> then shall follow these guidelines to draw matched pair to minimize
+> systematic mismatch. - These are just guidelines for better matching of
+> devices
+
+Purpose words: "matching"
+
+Purpose matching_variation: stated; manual phrase: matching
+
+Source: drm_10_6.rst, 10.6 identify critical matching pairs; lines 67-69.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: Consulting the circuit designer to
+choose critical matching pairs and then applying matching guidance is a
+design procedure, not a GDS rule with a required figure.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): Consulting the circuit designer to
+choose critical matching pairs and then applying matching guidance is a
+design procedure, not a GDS rule with a required figure.
+
+All required areas: matched devices.
+
+#### 10.6.1(a) same-type matched NMOS; lines 8-8
+
+Entry: drm_10_6_1.rst:8:prose.
+
+> (a) NMOS Matched pair: Two NMOS of same type (same operating voltage and
+> process layers) required to be matched in electrical characteristics.
+> (S: Source, D: Drain, G: Gate)
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: drm_10_6_1.rst, 10.6.1(a) same-type matched NMOS; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matching-pair identities, required
+device types or operating-voltage equivalence are annotated or checked.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No matching-pair identities,
+required device types or operating-voltage equivalence are annotated or
+checked.
+
+All required areas: matched device identities.
+
+#### 10.6.1(b) same-type matched PMOS; lines 15-15
+
+Entry: drm_10_6_1.rst:15:prose.
+
+> (b) PMOS Matched pair: Two PMOS of same type (same operating voltage and
+> process layers) required to be matched in electrical characteristics.
+> (S: Source, D: Drain, G: Gate)
+
+Purpose words: "Matched pair"
+
+Purpose matching_variation: stated; manual phrase: Matched pair
+
+Source: drm_10_6_1.rst, 10.6.1(b) same-type matched PMOS; lines 15-15.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matching-pair identities, required
+device types or operating-voltage equivalence are annotated or checked.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No matching-pair identities,
+required device types or operating-voltage equivalence are annotated or
+checked.
+
+All required areas: matched device identities.
+
+#### 10.6.1(2) same-type matched BJT; lines 24-24
+
+Entry: drm_10_6_1.rst:24:prose.
+
+> Two BJT transistors (NPNs or PNPs) of same type (same operating voltage
+> and process layers) required to be matched in electrical
+> characteristics: (E: Emitter, B: Base, C: Collector).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose matching_variation: package_reading; package reason: The package
+assigns matching variation from the matched-pair section context; this
+entry does not state that purpose.
+
+Source: drm_10_6_1.rst, 10.6.1(2) same-type matched BJT; lines 24-24.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matching-pair identities, required
+device types or operating-voltage equivalence are annotated or checked.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No matching-pair identities,
+required device types or operating-voltage equivalence are annotated or
+checked.
+
+All required areas: matched device identities.
+
+#### 10.6.1(3) identical matched capacitor; lines 33-33
+
+Entry: drm_10_6_1.rst:33:prose.
+
+> Two identical (same operating voltage and process layers) capacitor (e.g
+> MIM Caps) required to be matched in electrical characteristics. (T1:
+> Capacitor top plate terminal, T2: capacitor's bottom plate terminal).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose matching_variation: package_reading; package reason: The package
+assigns matching variation from the matched-pair section context; this
+entry does not state that purpose.
+
+Source: drm_10_6_1.rst, 10.6.1(3) identical matched capacitor; lines
+33-33.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matching-pair identities, required
+device types or operating-voltage equivalence are annotated or checked.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No matching-pair identities,
+required device types or operating-voltage equivalence are annotated or
+checked.
+
+All required areas: matched device identities.
+
+#### 10.6.1(4) identical matched resistor; lines 42-42
+
+Entry: drm_10_6_1.rst:42:prose.
+
+> Two identical (same operating voltage and process layers) resistors (e.g
+> Poly resistors) required to be matched in electrical characteristics.
+> (T1: resistors one terminal, T2: Resistor's other terminal).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose matching_variation: package_reading; package reason: The package
+assigns matching variation from the matched-pair section context; this
+entry does not state that purpose.
+
+Source: drm_10_6_1.rst, 10.6.1(4) identical matched resistor; lines 42-42.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No matching-pair identities, required
+device types or operating-voltage equivalence are annotated or checked.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): No matching-pair identities,
+required device types or operating-voltage equivalence are annotated or
+checked.
+
+All required areas: matched device identities.
+
+### electrical_performance (16)
+
+#### DF.1b
+
+Entry: 14_COMP33_1.csv:4:DF.1b.
+
+> Min. COMP Width as a resistor with low sheet resistivity
+
+Purpose words: "low sheet resistivity"
+
+Purpose electrical_performance: stated; manual phrase: low sheet
+resistivity
+
+Source: 14_COMP33_1.csv, CSV record 4.
+
+Published figure: 0.3 | 0.3 um.
+
+Published flags: *.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF marks this 0.3 um
+low-sheet-resistance COMP width as a starred guideline and lists it among
+rules not coded; the enabled deck does not enforce the recommendation.
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: This package reading covers the
+marked geometry; other physical or circuit contexts remain outside its
+selector.
+
+- Output: DF.1b. Source:
+gf180mcuD/guideline_sections/resistor_width.drc:3.
+
+Case remaining_geometry (not_coded): This package reading covers the
+marked geometry; other physical or circuit contexts remain outside its
+selector.
+
+All required layers: COMP (22/0).
+
+All required device classes: COMP resistor.
+
+Interpretation: on GF's 'Rules not coded' list (drm_16)
+
+#### PL.3b
+
+Entry: 16_Poly2_42.csv:7:PL.3b.
+
+> Poly2 Space on COMP for low active sheet resistivity (guideline)
+
+Purpose words: "low active sheet resistivity"
+
+Purpose electrical_performance: stated; manual phrase: low active sheet
+resistivity
+
+Source: 16_Poly2_42.csv, CSV record 7.
+
+Published figure: 0.26 | 0.4 | 0.4 um.
+
+Published flags: *, guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: Spaces between gates on compound
+COMP polygons remain untested.
+
+- Output: PL.3b_LV. Source: gf180mcuD/guideline_sections/pl3b.drc:7.
+
+- Output: PL.3b_MV. Source: gf180mcuD/guideline_sections/pl3b.drc:9.
+
+Case remaining_geometry (not_coded): Spaces between gates on compound COMP
+polygons remain untested.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16)
+
+#### CO.6
+
+Entry: 21_Contact_56.csv:10:CO.6.III.
+
+> Metal1 overlap of contact I\) Metal1 (< 0.34μm) end-of-line overlap (1)
+> II\) If Metal1 overlaps contact by < 0.04μm on one side, adjacent metal1
+> edges overlap III\) Minimum Metal1 overlap of contact on all sides for
+> minimum contact resistance variation* (guideline)
+
+Purpose words: "contact resistance variation"
+
+Purpose matching_variation: stated; manual phrase: contact resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: contact resistance
+variation
+
+Source: 21_Contact_56.csv, CSV record 10, CO.6.III.
+
+Published figure: 0.005 0.06 0.06 0.12 um.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline; contact.rb:188
+says so)
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: CO.6iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+
+All required layers: Contact (33/0), Metal1 (34/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
+CO.6; the entry key retains the earlier split-case label CO.6.III.
+Coverage in this entry is limited to that named split part; the other
+entries at the same CSV record answer the remaining parts.
+
+#### Vn.3
+
+Entry: 23_Vian_59.csv:6:Vn.3.iii.
+
+> Metaln (where n=1 to 5) overlap of Vian i. Metaln (< 0.34μm) end-of-line
+> overlap (1) ii. If Metaln overlap Vian by < 0.04μm on one side, adjacent
+> Metaln edges overlap iii. Minimum Metaln overlap of Vian on all sides
+> for minimum Vian resistance variation (guideline)*
+
+Purpose words: "resistance variation"
+
+Purpose matching_variation: stated; manual phrase: resistance variation
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the Vn source context; this
+entry does not state that purpose.
+
+Source: 23_Vian_59.csv, CSV record 6, Vn.3.iii.
+
+Published figure: 0.00 (n = 1) 0.01 (2 <= n <= 5) 0.06 0.06 0.12 um.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V2.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V3.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V4.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
+Vn.3; the entry key retains the earlier split-case label Vn.3.iii.
+Coverage in this entry is limited to that named split part; the other
+entries at the same CSV record answer the remaining parts.
+
+#### Vn.4
+
+Entry: 23_Vian_59.csv:7:Vn.4.iii.
+
+> Metal [n+1] overlap of Vian i. Metal [n+1] (< 0.34μm) end-of-line
+> overlap1 ii. If Metal [n+1] overlap Vian by < 0.04μm on one side,
+> adjacent Metal [n+1] edges overlap iii. Minimum Metal[n+1] overlap of
+> Vian on all sides for minimum Vian resistance variation (guideline)*
+
+Purpose words: "resistance variation"
+
+Purpose matching_variation: stated; manual phrase: resistance variation
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the Vn source context; this
+entry does not state that purpose.
+
+Source: 23_Vian_59.csv, CSV record 7, Vn.4.iii.
+
+Published figure: 0.01 0.06 0.06 0.12 um.
+
+Published flags: guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V2.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V3.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V4.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
+Metal5 (81/0).
+
+Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
+Vn.4; the entry key retains the earlier split-case label Vn.4.iii.
+Coverage in this entry is limited to that named split part; the other
+entries at the same CSV record answer the remaining parts.
+
+#### Note.1
+
+Entry: 12_LVPWELL29_1.csv:9:Note.1.
+
+> Recommended Min. width to achieve stable LVPWELL resistor.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the 12_LVPWELL29_1.csv source
+context; this entry does not state that purpose.
+
+Source: 12_LVPWELL29_1.csv, CSV record 9.
+
+Published figure: 2 | 2 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: Recommended 2 um resistor width is a
+layout guide marked **; no 2 um LVPWELL resistor width test exists.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: This package reading covers the
+marked geometry; other physical or circuit contexts remain outside its
+selector.
+
+- Output: LPW.Note1. Source:
+gf180mcuD/guideline_sections/resistor_width.drc:5.
+
+Case remaining_geometry (not_coded): This package reading covers the
+marked geometry; other physical or circuit contexts remain outside its
+selector.
+
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+(31/0), RES_MK (110/5).
+
+All required areas: LVPWELL inside or outside DNWELL as specified.
+
+#### DF.1b
+
+Entry: 70_not_coded_rules_187.csv:4:DF.1b.
+
+> - Width with low sheet resistivity (guideline)
+
+Purpose words: "low sheet resistivity"
+
+Purpose electrical_performance: stated; manual phrase: low sheet
+resistivity
+
+Source: 70_not_coded_rules_187.csv, CSV record 4, DF.1b.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF identifies this starred width
+recommendation as a guideline not coded by the deck.
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: This package reading covers the
+marked geometry; other physical or circuit contexts remain outside its
+selector.
+
+- Output: DF.1b. Source:
+gf180mcuD/guideline_sections/resistor_width.drc:3.
+
+Case remaining_geometry (not_coded): This package reading covers the
+marked geometry; other physical or circuit contexts remain outside its
+selector.
+
+All required layers: COMP (22/0).
+
+All required device classes: COMP resistor.
+
+Interpretation: Appendix statement compared with the table reading at
+14_COMP33_1.csv:4:DF.1b. The appendix describes an older release and is
+not proof that a current enabled check is absent.
+
+#### PL.3b
+
+Entry: 70_not_coded_rules_187.csv:8:PL.3b.
+
+> - Poly 2 space on active for low active sheet resistivity (guideline)
+
+Purpose words: "low active sheet resistivity"
+
+Purpose electrical_performance: stated; manual phrase: low active sheet
+resistivity
+
+Source: 70_not_coded_rules_187.csv, CSV record 8, PL.3b.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: not coded (guideline)
+
+Deck own: none.
+
+Deck guidelines: partial. Its limits: Spaces between gates on compound
+COMP polygons remain untested.
+
+- Output: PL.3b_LV. Source: gf180mcuD/guideline_sections/pl3b.drc:7.
+
+- Output: PL.3b_MV. Source: gf180mcuD/guideline_sections/pl3b.drc:9.
+
+Case remaining_geometry (not_coded): Spaces between gates on compound COMP
+polygons remain untested.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+Interpretation: Appendix statement compared with the table reading at
+16_Poly2_42.csv:7:PL.3b. The appendix describes an older release and is
+not proof that a current enabled check is absent.
+
+#### CO.6iii
+
+Entry: 70_not_coded_rules_187.csv:10:CO.6iii.
+
+> - Minimum metal 1 overlap of contact on all sides of min. contact
+> resistance variation (guideline)
+
+Purpose words: "min. contact resistance variation"; "contact resistance
+variation"
+
+Purpose matching_variation: stated; manual phrase: min. contact resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: contact resistance
+variation
+
+Source: 70_not_coded_rules_187.csv, CSV record 10, CO.6iii.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: CO.6iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+
+All required layers: Contact (33/0).
+
+All required areas: scope of the cited rule or guideline.
+
+#### Vn.3iii
+
+Entry: 70_not_coded_rules_187.csv:11:Vn.3iii.
+
+> - Minimum metal-n overlap of via-n on all sides for min. via-n
+> resistance variation (guideline)
+
+Purpose words: "min. via-n resistance variation"; "via-n resistance
+variation"
+
+Purpose matching_variation: stated; manual phrase: min. via-n resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: via-n resistance
+variation
+
+Source: 70_not_coded_rules_187.csv, CSV record 11, Vn.3iii.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V2.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V3.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+- Output: V4.3iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+
+All required areas: scope of the cited rule or guideline.
+
+#### Vn.4iii
+
+Entry: 70_not_coded_rules_187.csv:12:Vn.4iii.
+
+> - Minimum metal-(n+1) overlap of via-n on all sides for min. via-n
+> resistance variation (guideline)
+
+Purpose words: "min. via-n resistance variation"; "via-n resistance
+variation"
+
+Purpose matching_variation: stated; manual phrase: min. via-n resistance
+variation
+
+Purpose electrical_performance: stated; manual phrase: via-n resistance
+variation
+
+Source: 70_not_coded_rules_187.csv, CSV record 12, Vn.4iii.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: V1.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V2.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V3.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+- Output: V4.4iii. Source:
+gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+
+All required areas: scope of the cited rule or guideline.
+
+#### 5.3 item 4; lines 12-12
+
+Entry: drm_05_3.rst:12:prose.
+
+> (4) Narrow polysilicon and diffusion lines are particularly susceptible
+> to localized increases in sheet resistance in a salicide process. In
+> applications where DC voltage drops are critical, avoid using narrow
+> poly2 or diffusion lines.
+
+Purpose words: "sheet resistance"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: sheet resistance
+
+Source: drm_05_3.rst, 5.3 item 4; lines 12-12.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 6; lines 16-16
+
+Entry: drm_05_3.rst:16:prose.
+
+> (6) Avoid long parallel routing of intra-layer metal lines. This
+> practice reduces coupling capacitance, improves circuit performance and
+> suppresses cross-talk.
+
+Purpose words: "circuit performance"; "cross-talk"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: circuit performance
+
+Purpose rf_noise: stated; manual phrase: cross-talk
+
+Source: drm_05_3.rst, 5.3 item 6; lines 16-16.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.4 item 4; lines 10-10
+
+Entry: drm_05_4.rst:10:prose.
+
+> 4. For better resistor accuracy, it is better to use wider and longer
+> resistors rather than narrow and short.
+
+Purpose words: "resistor accuracy"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: resistor accuracy
+
+Source: drm_05_4.rst, 5.4 item 4; lines 10-10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check enforces this analog-design
+preference. Resistor type, precision/matching intent, signal polarity and
+accuracy targets are not supplied by the GDS alone.
+
+All required areas: analog devices and precision matching.
+
+#### 10.14 multifinger Schottky; lines 7-7
+
+Entry: drm_10_14.rst:7:prose_1.
+
+> Multi finger devices should be used for lower forward series resistance
+
+Purpose words: "forward series resistance"
+
+Purpose electrical_performance: stated; manual phrase: forward series
+resistance
+
+Source: drm_10_14.rst, 10.14 multifinger Schottky; lines 7-7.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No SK implementation or Schottky
+finger/contact/metal optimization check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No SK implementation or Schottky
+finger/contact/metal optimization check exists.
+
+All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
+Metal1 (34/0).
+
+All required areas: sc_diode.
+
+#### 10.14 maximize Schottky metal; lines 7-7
+
+Entry: drm_10_14.rst:7:prose_3.
+
+> Metal width for anode and cathode connections should be maximized.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose electrical_performance: package_reading; package reason: The
+package assigns electrical performance from the drm_10_14.rst source
+context; this entry does not state that purpose.
+
+Source: drm_10_14.rst, 10.14 maximize Schottky metal; lines 7-7.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No SK implementation or Schottky
+finger/contact/metal optimization check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No SK implementation or Schottky
+finger/contact/metal optimization check exists.
+
+All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
+Metal1 (34/0).
+
+All required areas: sc_diode.
+
+### reliability (72)
+
+#### Note.1
+
+Entry: 11_DNWELL28.csv:7:Note.1.
+
+> Both 3.3V and 5V/6V transistors are not allowed in the same DNWELL. It
+> is a layout Guide for Customer.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 11_DNWELL28.csv source context; this entry does not
+state that purpose.
+
+Source: 11_DNWELL28.csv, CSV record 7.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF calls the mixed 3.3V/5V/6V DNWELL
+prohibition a layout guide; no mixed-device-class DNWELL check exists.
+DV.9 checks only PMOS in a common Nwell.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): GF calls the mixed 3.3V/5V/6V DNWELL
+prohibition a layout guide; no mixed-device-class DNWELL check exists.
+DV.9 checks only PMOS in a common Nwell.
+
+All required layers: DNWELL (12/0).
+
+All required areas: DNWELL isolation.
+
+#### MDN.17
+
+Entry: 43_LDNMOS_112_2.csv:39:MDN.17.
+
+> It is recommended to surround the LDNMOS transistor with non-broken Psub
+> guard ring Guideline to improve the latch up immunity.
+
+Purpose words: "latch up immunity"
+
+Purpose reliability: stated; manual phrase: latch up immunity
+
+Source: 43_LDNMOS_112_2.csv, CSV record 39.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: full.
+
+- Output: MDN.17. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:404.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
+
+All required areas: 10V LDNMOS.
+
+All required device classes: nfet_10v0_asym.
+
+#### LU.7
+
+Entry: 55_Latch-up_152.csv:21:LU.7.
+
+> Maximize the number of contacts in the substrate and well taps.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 55_Latch-up_152.csv source context; this entry does
+not state that purpose.
+
+Source: 55_Latch-up_152.csv, CSV record 21.
+
+Published figure: -- | -- .
+
+Published flags: *, Guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0).
+
+All required areas: core latch-up.
+
+#### LU.7
+
+Entry: 55_Latch-up_152.csv:22:LU.7.
+
+> Total equivalent contact area to the channel area generating substrate
+> current (Poly2 intersecting COMP) should be more than 3%. This is a
+> guideline only.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 55_Latch-up_152.csv source context; this entry does
+not state that purpose.
+
+Source: 55_Latch-up_152.csv, CSV record 22.
+
+Published figure: | .
+
+Published flags: .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Poly2 (30/0), Contact (33/0).
+
+All required areas: core latch-up.
+
+#### LU.8
+
+Entry: 55_Latch-up_152.csv:23:LU.8.
+
+> Butted substrate contact to source is always the best for latch-up
+> immunity wherever possible
+
+Purpose words: "latch-up immunity"
+
+Purpose reliability: stated; manual phrase: latch-up immunity
+
+Source: 55_Latch-up_152.csv, CSV record 23.
+
+Published figure: -- | -- .
+
+Published flags: *, Guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Contact (33/0).
+
+All required areas: core latch-up.
+
+#### LU.9
+
+Entry: 55_Latch-up_152.csv:24:LU.9.
+
+> All Nwell taps shall be connected to respective most highest Potential
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 55_Latch-up_152.csv source context; this entry does
+not state that purpose.
+
+Source: 55_Latch-up_152.csv, CSV record 24.
+
+Published figure: -- | -- .
+
+Published flags: *, Guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): GF publishes this as a
+latch-up guideline and lists it as not coded. Contact-area maximization,
+preferred butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
+
+All required areas: core latch-up.
+
+#### LU.10
+
+Entry: 55_Latch-up_152.csv:25:LU.10.
+
+> All Psub shall be connected to their respective lowest potential
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 55_Latch-up_152.csv source context; this entry does
+not state that purpose.
+
+Source: 55_Latch-up_152.csv, CSV record 25.
+
+Published figure: -- | -- .
+
+Published flags: *, Guideline.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): GF publishes this as a
+latch-up guideline and lists it as not coded. Contact-area maximization,
+preferred butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Pplus (31/0).
+
+All required areas: core latch-up.
+
+#### IO.0
+
+Entry: 56_IO_Latch-up1_156.csv:2:IO.0.
+
+> To flag I/O latch-up related violation: i. Non well tap COMP directly
+> connected to PAD is recommended to be marked by “Latchup_MK” layer.
+
+Purpose words: "latch-up"
+
+Purpose reliability: stated; manual phrase: latch-up
+
+Source: 56_IO_Latch-up1_156.csv, CSV record 2.
+
+Published figure: - | - .
+
+Published flags: Guidelines.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+All required layers: COMP (22/0), Pad (37/0).
+
+All required areas: I/O latch-up.
+
+Upstream findings: gf180-no-io-latchup-checks.
+
+#### IO.0
+
+Entry: 56_IO_Latch-up1_156.csv:3:IO.0.
+
+> (b) Min/max Latchup_MK layer overlap of COMP (directly connected to Pad)
+
+Purpose words: "Latchup"
+
+Purpose reliability: stated; manual phrase: Latchup
+
+Source: 56_IO_Latch-up1_156.csv, CSV record 3.
+
+Published figure: 0 | 0 um.
+
+Published flags: Guidelines.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+All required layers: COMP (22/0), Pad (37/0), Latchup_MK (137/5).
+
+All required areas: I/O latch-up.
+
+Upstream findings: gf180-no-io-latchup-checks.
+
+#### IO.2
+
+Entry: 56_IO_Latch-up1_156.csv:9:IO.2.
+
+> Minimum recommended Nwell guard ring width: (Maximize contact to guard
+> uniformly. As a guideline, ratio of total contact area to the active
+> area of the guard ring should be more than 5%).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 56_IO_Latch-up1_156.csv source context; this entry
+does not state that purpose.
+
+Source: 56_IO_Latch-up1_156.csv, CSV record 9.
+
+Published figure: 2 | 2 %.
+
+Published flags: Rule.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pad (37/0).
+
+All required areas: I/O latch-up.
+
+Upstream findings: gf180-no-io-latchup-checks.
+
+#### IO.4
+
+Entry: 56_IO_Latch-up2_158.csv:6:IO.4.
+
+> Minimum recommended PCOMP guard ring width: (Maximize contact to guard
+> uniformly. As a guideline, ratio of total contact area to the active
+> area of the guard ring should be more than 5%).
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 56_IO_Latch-up2_158.csv source context; this entry
+does not state that purpose.
+
+Source: 56_IO_Latch-up2_158.csv, CSV record 6.
+
+Published figure: 2 | 2 %.
+
+Published flags: Rule.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
+I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
+rings, local tap limits or contact-area-ratio checks.
+
+All required layers: COMP (22/0), Pplus (31/0), Pad (37/0).
+
+All required areas: I/O latch-up.
+
+Upstream findings: gf180-no-io-latchup-checks.
+
+#### LVESD.3(a)
+
+Entry: 57_LV_SAB_MOSFET_163.csv:4:LVESD.3(a).
+
+> Min. channel length for each finger (Recommended)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 4.
+
+Published figure: 0.3 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_esd_gate_dimensions.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: LVESD.3(a). Source:
+gf180mcuD/guideline_sections/esd_fingers.drc:21.
+
+Case nonrectangular_gates (needs_annotations): The rectangular-gate
+reading does not resolve a finger length or width for a nonrectangular
+ESD_MK gate.
+
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+#### G.LVESD.4(a)
+
+Entry: 57_LV_SAB_MOSFET_163.csv:6:G.LVESD.4(a).
+
+> Recommended finger width for each finger
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 6.
+
+Published figure: 25 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case nonrectangular_gates (needs_annotations): The rectangular-gate
+reading does not resolve a finger length or width for a nonrectangular
+ESD_MK gate.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.LVESD.5(a)
+
+Entry: 57_LV_SAB_MOSFET_163.csv:9:G.LVESD.5(a).
+
+> Recommended number of fingers share one pick-up ring in multi-finger
+> transistors.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 9.
+
+Published figure: 8 count.
+
+Published flags: **.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: ESD_MK grouping is a package reading of one pick-up ring.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none. Its limits: ESD_MK islands proxy for pick-up rings;
+this cannot establish actual ring membership or intended ESD grouping.
+
+Case unchecked_geometry (needs_annotations): ESD_MK island groups are a
+proxy for one pick-up ring. Multiple rings in one island, nonrectangular
+fingers and unmarked ESD devices need device annotations.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.LVESD.6(a)
+
+Entry: 57_LV_SAB_MOSFET_163.csv:11:G.LVESD.6(a).
+
+> Recommended total finger width
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 11.
+
+Published figure: 200 um.
+
+Published flags: **.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: ESD_MK grouping is a package reading of one pick-up ring.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none. Its limits: ESD_MK islands proxy for pick-up rings;
+this cannot establish actual ring membership or intended ESD grouping.
+
+Case unchecked_geometry (needs_annotations): ESD_MK island groups are a
+proxy for one pick-up ring. Multiple rings in one island, nonrectangular
+fingers and unmarked ESD devices need device annotations.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.LVESD.8(a)
+
+Entry: 57_LV_SAB_MOSFET_163.csv:16:G.LVESD.8(a).
+
+> Recommeded at least one or nearest drain contact to gate edge space
+> (DCGS)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 16.
+
+Published figure: 2 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+#### G_LVESD.10
+
+Entry: 57_LV_SAB_MOSFET_163.csv:19:G_LVESD.10.
+
+> Recommended well tap COMP to active COMP space in channel length
+> direction.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 19.
+
+Published figure: 2 um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+#### G.LVESD.13
+
+Entry: 57_LV_SAB_MOSFET_163.csv:22:G.LVESD.13.
+
+> Recommended at least one or nearest source contact to gate edge space
+> (SCGS) when SAB cover drain-source over poly gate
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 22.
+
+Published figure: 0.7 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), SAB
+(49/0), ESD_MK (24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+#### COLVESD.7
+
+Entry: 57_LV_SAB_MOSFET_163.csv:25:COLVESD.7.
+
+> Recommended/max. salicided block edge to at least one or nearest contact
+> (CA)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 57_LV_SAB_MOSFET_163.csv source context; this entry
+does not state that purpose.
+
+Source: 57_LV_SAB_MOSFET_163.csv, CSV record 25.
+
+Published figure: 0.22 um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
+
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
+
+#### G_HVNESD.3
+
+Entry: 58_HV_SAB_MOSFET_168.csv:4:G_HVNESD.3.
+
+> Min. channel length for each finger (Recommended)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 4.
+
+Published figure: 0.8 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_esd_gate_dimensions.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: G_HVNESD.3. Source:
+gf180mcuD/guideline_sections/esd_fingers.drc:24.
+
+Case nonrectangular_gates (needs_annotations): The rectangular-gate
+reading does not resolve a finger length or width for a nonrectangular
+ESD_MK gate.
+
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+#### G.HVNESD.4(a)
+
+Entry: 58_HV_SAB_MOSFET_168.csv:5:G.HVNESD.4(a).
+
+> Recommended finger width for each finger
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 5.
+
+Published figure: 25 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case nonrectangular_gates (needs_annotations): The rectangular-gate
+reading does not resolve a finger length or width for a nonrectangular
+ESD_MK gate.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.HVNESD.5(a)
+
+Entry: 58_HV_SAB_MOSFET_168.csv:8:G.HVNESD.5(a).
+
+> Recommended number of fingers share one pick-up ring in multi-finger
+> transistors.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 8.
+
+Published figure: 12 count.
+
+Published flags: **.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: ESD_MK grouping is a package reading of one pick-up ring.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none. Its limits: ESD_MK islands proxy for pick-up rings;
+this cannot establish actual ring membership or intended ESD grouping.
+
+Case unchecked_geometry (needs_annotations): ESD_MK island groups are a
+proxy for one pick-up ring. Multiple rings in one island, nonrectangular
+fingers and unmarked ESD devices need device annotations.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.HVNESD.6(a)
+
+Entry: 58_HV_SAB_MOSFET_168.csv:10:G.HVNESD.6(a).
+
+> Recommended total finger width
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 10.
+
+Published figure: 300 um.
+
+Published flags: **.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: ESD_MK grouping is a package reading of one pick-up ring.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none. Its limits: ESD_MK islands proxy for pick-up rings;
+this cannot establish actual ring membership or intended ESD grouping.
+
+Case unchecked_geometry (needs_annotations): ESD_MK island groups are a
+proxy for one pick-up ring. Multiple rings in one island, nonrectangular
+fingers and unmarked ESD devices need device annotations.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.HVNESD.8(a)
+
+Entry: 58_HV_SAB_MOSFET_168.csv:15:G.HVNESD.8(a).
+
+> Recommended at least one or nearest drain contact to gate edge space
+> (DCGS)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 15.
+
+Published figure: 4 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+#### G_HVNESD.10
+
+Entry: 58_HV_SAB_MOSFET_168.csv:18:G_HVNESD.10.
+
+> Recommended well tap COMP to active COMP space in channel length
+> direction.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 18.
+
+Published figure: 1.5 um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+#### G.HVNESD.13
+
+Entry: 58_HV_SAB_MOSFET_168.csv:21:G.HVNESD.13.
+
+> Recommended at least one or nearest source contact to gate edge space
+> (SCGS) when SAB cover drain-source over poly gate
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 21.
+
+Published figure: 0.5 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+#### COHVNESD.7
+
+Entry: 58_HV_SAB_MOSFET_168.csv:24:COHVNESD.7.
+
+> Recommended/max. salicided block edge to at least one or nearest contact
+> (CA)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 58_HV_SAB_MOSFET_168.csv source context; this entry
+does not state that purpose.
+
+Source: 58_HV_SAB_MOSFET_168.csv, CSV record 24.
+
+Published figure: 0.22 um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD NMOS.
+
+#### G_HVPESD.3
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:4:G_HVPESD.3.
+
+> Min. channel length for each finger (Recommended)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 4.
+
+Published figure: 0.7 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_esd_gate_dimensions.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: G_HVPESD.3. Source:
+gf180mcuD/guideline_sections/esd_fingers.drc:27.
+
+Case nonrectangular_gates (needs_annotations): The rectangular-gate
+reading does not resolve a finger length or width for a nonrectangular
+ESD_MK gate.
+
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+#### G.HVPESD.4(a)
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:5:G.HVPESD.4(a).
+
+> Recommended finger width for each finger
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 5.
+
+Published figure: 25 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case nonrectangular_gates (needs_annotations): The rectangular-gate
+reading does not resolve a finger length or width for a nonrectangular
+ESD_MK gate.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.HVPESD.5(a)
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:8:G.HVPESD.5(a).
+
+> Recommended number of fingers share one pick-up ring in multi-finger
+> transistors.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 8.
+
+Published figure: 18 count.
+
+Published flags: **.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: ESD_MK grouping is a package reading of one pick-up ring.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none. Its limits: ESD_MK islands proxy for pick-up rings;
+this cannot establish actual ring membership or intended ESD grouping.
+
+Case unchecked_geometry (needs_annotations): ESD_MK island groups are a
+proxy for one pick-up ring. Multiple rings in one island, nonrectangular
+fingers and unmarked ESD devices need device annotations.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.HVPESD.6(a)
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:10:G.HVPESD.6(a).
+
+> Recommended total finger width
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 10.
+
+Published figure: 450 um.
+
+Published flags: **.
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: ESD_MK grouping is a package reading of one pick-up ring.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none. Its limits: ESD_MK islands proxy for pick-up rings;
+this cannot establish actual ring membership or intended ESD grouping.
+
+Case unchecked_geometry (needs_annotations): ESD_MK island groups are a
+proxy for one pick-up ring. Multiple rings in one island, nonrectangular
+fingers and unmarked ESD devices need device annotations.
+
+Case scope_or_direction (not_coded): The manual gives a recommended value
+without a lower or upper bound; the package does not invent a direction.
+
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+Interpretation: The manual gives a recommended value without a lower or
+upper bound; the package does not invent a direction.
+
+#### G.HVPESD.8(a)
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:15:G.HVPESD.8(a).
+
+> Recommeded at least one or nearest drain contact to gate edge space
+> (DCGS)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 15.
+
+Published figure: 3 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+#### G_HVPESD.10
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:18:G_HVPESD.10.
+
+> Recommended NField well tap COMP to active COMP space in channel length
+> direction.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 18.
+
+Published figure: 2 um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+#### G.HVPESD.13
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:21:G.HVPESD.13.
+
+> Recommended at least one or nearest source contact to gate edge space
+> (SCGS) when SAB cover drain-source over poly gate
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 21.
+
+Published figure: 0.5 um.
+
+Published flags: **.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+#### COHVPESD.7
+
+Entry: 59_HV2_SAB_MOSFET_170.csv:24:COHVPESD.7.
+
+> Recommended/max. salicided block edge to at least one or nearest contact
+> (CA)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 59_HV2_SAB_MOSFET_170.csv source context; this entry
+does not state that purpose.
+
+Source: 59_HV2_SAB_MOSFET_170.csv, CSV record 24.
+
+Published figure: 0.22 um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The esd.rb deck checks ESD implant
+geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
+placement, contact placement or ESD_MK/LVS_Source device recognition. No
+implementation of this row was found.
+
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
+
+All required areas: 5V/6V SAB ESD PMOS.
+
+#### DN.Note1
+
+Entry: 70_not_coded_rules_187.csv:1:DN.Note1.
+
+> - Both 3.3 and 6V transistors are not allowed in the same DNWELL
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 1, DN.Note1.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix explicitly identifies this
+guideline/part as not coded, and no enabled check implements that part.
+
+All required layers: DNWELL (12/0).
+
+All required areas: scope of the cited rule or guideline.
+
+#### 11.0
+
+Entry: 70_not_coded_rules_187.csv:27:11.0.
+
+> - SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule
+> check)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the 70_not_coded_rules_187.csv source
+context; this entry does not state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 27, 11.0.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix names an uncoded
+guideline group or historical section reference. No enabled implementation
+of that stated guideline group was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix names an uncoded guideline
+group or historical section reference. No enabled implementation of that
+stated guideline group was found.
+
+All required areas: scope of the cited rule or guideline.
+
+#### 13.0
+
+Entry: 70_not_coded_rules_187.csv:30:13.0.
+
+> - RELIABILITY GUIDELINES (Except Latchup rules)
+
+Purpose words: "RELIABILITY"
+
+Purpose reliability: stated; manual phrase: RELIABILITY
+
+Source: 70_not_coded_rules_187.csv, CSV record 30, 13.0.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix names an uncoded
+guideline group or historical section reference. No enabled implementation
+of that stated guideline group was found.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix names an uncoded guideline
+group or historical section reference. No enabled implementation of that
+stated guideline group was found.
+
+All required areas: scope of the cited rule or guideline.
+
+#### LU.7
+
+Entry: 70_not_coded_rules_187.csv:31:LU.7.
+
+> - Guideline and not codeable
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 31, LU.7.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0).
+
+All required areas: core latch-up.
+
+Interpretation: Appendix statement compared with the table reading at
+55_Latch-up_152.csv:21:LU.7. The appendix describes an older release and
+is not proof that a current enabled check is absent.
+
+#### LU.8
+
+Entry: 70_not_coded_rules_187.csv:32:LU.8.
+
+> - Guideline and not codeable
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 32, LU.8.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Contact (33/0).
+
+All required areas: core latch-up.
+
+Interpretation: Appendix statement compared with the table reading at
+55_Latch-up_152.csv:23:LU.8. The appendix describes an older release and
+is not proof that a current enabled check is absent.
+
+#### LU.9
+
+Entry: 70_not_coded_rules_187.csv:33:LU.9.
+
+> - Guideline and not codeable
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 33, LU.9.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): GF publishes this as a
+latch-up guideline and lists it as not coded. Contact-area maximization,
+preferred butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
+
+All required areas: core latch-up.
+
+Interpretation: Appendix statement compared with the table reading at
+55_Latch-up_152.csv:24:LU.9. The appendix describes an older release and
+is not proof that a current enabled check is absent.
+
+#### LU.10
+
+Entry: 70_not_coded_rules_187.csv:34:LU.10.
+
+> - Guideline and not codeable
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the 70_not_coded_rules_187.csv source context; this entry
+does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 34, LU.10.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: GF publishes this as a latch-up
+guideline and lists it as not coded. Contact-area maximization, preferred
+butting and supply-potential assignment are not verified.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): GF publishes this as a
+latch-up guideline and lists it as not coded. Contact-area maximization,
+preferred butting and supply-potential assignment are not verified.
+
+All required layers: COMP (22/0), Pplus (31/0).
+
+All required areas: core latch-up.
+
+Interpretation: Appendix statement compared with the table reading at
+55_Latch-up_152.csv:25:LU.10. The appendix describes an older release and
+is not proof that a current enabled check is absent.
+
+#### 5.3 item 1; lines 6-6
+
+Entry: drm_05_3.rst:6:prose.
+
+> (1) Relaxed design rules with dimensions increased from baseline
+> ground-rule minimums will generally improve process and reliability
+> yields. Minimum design dimensions should only be used to decrease chip
+> size or improve device performance.
+
+Purpose words: "reliability yields"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: reliability yields
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_05_3.rst, 5.3 item 1; lines 6-6.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 3; lines 10-10
+
+Entry: drm_05_3.rst:10:prose.
+
+> (3) The minimum Metal overlap-of-contact and via rules are given to
+> increase interconnect density. Where interconnect is not limited by
+> these rules, relax the Metal overlap-of-contact and via by 10%-20% as
+> applicable during design layout. This will improve both manufacturing
+> margins and reliability.
+
+Purpose words: "manufacturing"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: manufacturing
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_05_3.rst, 5.3 item 3; lines 10-10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 5; lines 14-14
+
+Entry: drm_05_3.rst:14:prose.
+
+> (5) Since thin-gate-oxide integrity is driven by random process defects,
+> avoid using large gate oxide areas as decoupling capacitors. Follow the
+> antenna ratio rules to ensure reliable gate oxides.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the DFM guideline context; this entry does not state that
+purpose.
+
+Source: drm_05_3.rst, 5.3 item 5; lines 14-14.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### 5.3 item 8; lines 20-20
+
+Entry: drm_05_3.rst:20:prose.
+
+> (8) Use as many redundant contacts and vias as possible to provide
+> design robustness against interconnect opens. In addition, refer to
+> electro migration section in the design rule for electro migration
+> susceptibility.
+
+Purpose words: "design robustness"; "electro migration"
+
+Purpose manufacturing_yield: stated; manual phrase: design robustness
+
+Purpose reliability: stated; manual phrase: electro migration
+
+Source: drm_05_3.rst, 5.3 item 8; lines 20-20.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+All required areas: DFM layout.
+
+#### 5.3 item 10; lines 24-24
+
+Entry: drm_05_3.rst:24:prose.
+
+> (10) As product labels are placed in the chip area and not in the scribe
+> line, labels and logos must obey the design rules in this manual so as
+> to prevent impact to circuit functionality. GlobalFoundries does not
+> provide logo block marking layer to suppress DRC on logos.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the DFM guideline context; this entry does not state that
+purpose.
+
+Source: drm_05_3.rst, 5.3 item 10; lines 24-24.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+#### note redundant contacts/vias; lines 15-15
+
+Entry: drm_07_13.rst:15:prose.
+
+> 2. For better yield and reliability try to avoid single contacts on any
+> layer.
+
+Purpose words: "yield"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: yield
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_07_13.rst, note redundant contacts/vias; lines 15-15.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No check implements the general
+recommendation to avoid single contacts/vias. Specific 30K-top-via
+redundancy belongs to another, inapplicable metal option.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+#### note redundant contacts/vias; lines 17-17
+
+Entry: drm_07_15.rst:17:prose.
+
+> 3. For better yield and reliability try to avoid single vias on any
+> layer (put multiple).
+
+Purpose words: "yield"; "reliability"
+
+Purpose manufacturing_yield: stated; manual phrase: yield
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_07_15.rst, note redundant contacts/vias; lines 17-17.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_redundant_cuts.
+
+Deck klayout_drc: none. Its limits: No check implements the general
+recommendation to avoid single contacts/vias. Specific 30K-top-via
+redundancy belongs to another, inapplicable metal option.
+
+Deck own: none.
+
+Deck guidelines: partial.
+
+- Output: DMF.3. Source:
+gf180mcuD/guideline_sections/redundant_cuts.drc:31.
+
+Case connection_intent (needs_annotations): The GDS overlap does not
+establish current path, required redundancy, or whether extra cuts fit at
+another connection.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
+
+#### 9.2 note 7 6K top metal and copper bond; lines 23-23
+
+Entry: drm_09_2.rst:23:prose.
+
+> 7. Not recommended to use 6k top metal for cu wire bonding.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the drm_09_2.rst source context; this entry does not
+state that purpose.
+
+Source: drm_09_2.rst, 9.2 note 7 6K top metal and copper bond; lines
+23-23.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Variant: The recommendation concerns 6K top metal; variant D uses 11K
+Metal5.
+
+All required layers: Metal5 (81/0).
+
+All required areas: copper wire bonding.
+
+#### 9.3 bonding optimization and mechanical tests; lines 8-10
+
+Entry: drm_09_3.rst:8:prose.
+
+> It is strongly recommended to optimize the bonding parameters (bond
+> force, time and power) when using CUP for the first time in the design.
+> Bonding parameters used for pads with no circuits underneath the pad may
+> not necessarily be optimized for CUP application. After performing a
+> design of experiments with bonding parameters, wire-pull and ball-shear
+> tests should be performed to ensure mechanical stability of CUP bond
+> pads (no lift-off or cratering of balls for optimized bonding
+> parameters). Cross section of pad area should be taken to make sure that
+> there is no crack underneath the bond pad. By following the design rules
+> described in this section, robust CUP designs can be achieved but
+> because bonding parameters may differ from one assembly house to the
+> other, some optimization may be necessary for CUP bond pads when used
+> for the first time.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the drm_09_3.rst source context; this entry does not
+state that purpose.
+
+Source: drm_09_3.rst, 9.3 bonding optimization and mechanical tests; lines
+8-10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: Bond force, time, power, pull/shear
+and cross-section tests are physical assembly evidence outside a GDS.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): Bond force, time, power,
+pull/shear and cross-section tests are physical assembly evidence outside
+a GDS.
+
+All required areas: CUP assembly.
+
+#### 9.4.2 UBM overlap; lines 18-18
+
+Entry: drm_09_4_2.rst:18:prose.
+
+> It is recommended a minimum overlap of UBM to passivation of 10um to
+> provide a robust and reliable bump structure during package or board
+> reliability.
+
+Purpose words: "reliability"
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_09_4_2.rst, 9.4.2 UBM overlap; lines 18-18.
+
+Published figure: 10 um um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No UBM-to-passivation overlap check is
+implemented.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No UBM-to-passivation overlap check is
+implemented.
+
+All required layers: Pad (37/0).
+
+At least one of: UBMPPeri (183/0), UBMPArray (184/0), UBMEPlate (185/0).
+
+#### 14.1.1 temperature and sub-zero HCI; lines 7-7
+
+Entry: drm_14_1.rst:7:prose.
+
+> Circuit designers typically design their circuit for operation between
+> -40 deg C to 125 deg C . For operation below 0 deg C, customer is
+> requested to take note of HCI degradation effects by referring to the
+> Reference Document R-QR-MI-008 APPLICATION NOTE: Guidelines for Circuit
+> Design in GlobalFoundries 0.22/0.18 :math:`{\mu m}` Baseline Process
+> Technology to Guard Against Hot-Carrier-Induced Degradation.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_1.rst, 14.1.1 temperature and sub-zero HCI; lines 7-7.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): The configured decks do not
+evaluate operating voltage, waveform/duty cycle, loading, temperature,
+target stability or lifetime. This requirement needs the
+electrical/reliability data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.1.4.1 supply control; lines 33-33
+
+Entry: drm_14_1.rst:33:prose.
+
+> The following guidelines will help to improve hot carrier reliability in
+> circuit design. Power supply voltage must be controlled to within 10%
+> over Vdd (Vddmax).
+
+Purpose words: "reliability"
+
+Purpose reliability: stated; manual phrase: reliability
+
+Source: drm_14_1.rst, 14.1.4.1 supply control; lines 33-33.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (needs_annotations): The configured decks do not
+evaluate operating voltage, waveform/duty cycle, loading, temperature,
+target stability or lifetime. This requirement needs the
+electrical/reliability data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.1.4.1(a) minimum channel use; lines 37-37
+
+Entry: drm_14_1.rst:37:prose.
+
+> a. Use minimum-channel FETs only when necessary. Hot carrier effect is
+> more pronounced for FETs with shorter channel lengths. Linear region FET
+> parameters (such as linear drive current, maximum Tran conductance) are
+> more severely affected by hot carriers than saturation region FET
+> parameters (such as saturation drive current) in forward mode of
+> operation.
+
+Purpose words: "Hot carrier"
+
+Purpose reliability: stated; manual phrase: Hot carrier
+
+Source: drm_14_1.rst, 14.1.4.1(a) minimum channel use; lines 37-37.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.1.4.1(b) stability-sensitive channel length; lines 39-39
+
+Entry: drm_14_1.rst:39:prose.
+
+> b. For applications where stability of linear region drive current or
+> Tran conductance of an NMOSFET is critical and the very same NMOSFET is
+> subjected to high drain-to-source voltage during circuit operation,
+> longer than minimum channel FETs must be used.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_1.rst, 14.1.4.1(b) stability-sensitive channel length;
+lines 39-39.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): The configured decks do not
+evaluate operating voltage, waveform/duty cycle, loading, temperature,
+target stability or lifetime. This requirement needs the
+electrical/reliability data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.1.4.1(c) high-load/fanout circuits; lines 41-41
+
+Entry: drm_14_1.rst:41:prose.
+
+> c. Review circuits with high capacitive load (e.g. pads driving off-chip
+> load), fan out (e.g. clock tree), slow input ramp, high duty cycles for
+> voltages over Vddmax because such circuits may have NMOSFETs that are
+> spending a significant fraction of time in the worst-case stress bias
+> condition. In the event of high fanout (>10), speed-critical circuits
+> should preferably be partitioned so that each driver has smaller number
+> of fanouts.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_1.rst, 14.1.4.1(c) high-load/fanout circuits; lines 41-41.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): The configured decks do not
+evaluate operating voltage, waveform/duty cycle, loading, temperature,
+target stability or lifetime. This requirement needs the
+electrical/reliability data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.1.4.1(d) switching stress; lines 43-43
+
+Entry: drm_14_1.rst:43:prose.
+
+> d. Minimize switching time and current in the circuits. Digital circuits
+> degrade primarily during switching. Turn off switching in parts of the
+> circuit whenever possible.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_1.rst, 14.1.4.1(d) switching stress; lines 43-43.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): The configured decks do not
+evaluate operating voltage, waveform/duty cycle, loading, temperature,
+target stability or lifetime. This requirement needs the
+electrical/reliability data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.1.4.1(e) bidirectional NMOS channel length; lines 45-45
+
+Entry: drm_14_1.rst:45:prose.
+
+> e. Longer than minimum channel length should be used in circuits where
+> NMOSFETs are used in bi-directional mode. Because degradation is
+> confined near the drain end of the MOSFETs, reverse drain current shows
+> more degradation than forward drain current.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_1.rst, 14.1.4.1(e) bidirectional NMOS channel length; lines
+45-45.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The configured decks do not evaluate
+operating voltage, waveform/duty cycle, loading, temperature, target
+stability or lifetime. This requirement needs the electrical/reliability
+data specified in its words.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): The configured decks do not
+evaluate operating voltage, waveform/duty cycle, loading, temperature,
+target stability or lifetime. This requirement needs the
+electrical/reliability data specified in its words.
+
+All required areas: MOSFET electrical reliability.
+
+#### 14.3.4 item 1; lines 6-6
+
+Entry: drm_14_3_4.rst:6:prose.
+
+> 1. Place HVNMOS and HVPMOS as far apart as possible with double guard
+> ring.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_3_4.rst, 14.3.4 item 1; lines 6-6.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
+
+All required areas: HV/LV latch-up prevention.
+
+#### 14.3.4 item 2; lines 8-8
+
+Entry: drm_14_3_4.rst:8:prose.
+
+> 2. Place double guard ring (substrate tap connected to VSS and Nwell
+> connected to VDD) between High Voltage and low voltage (or medium
+> voltage) devices.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_3_4.rst, 14.3.4 item 2; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
+
+All required areas: HV/LV latch-up prevention.
+
+#### 14.3.4 item 3; lines 10-10
+
+Entry: drm_14_3_4.rst:10:prose.
+
+> 3. Use butted source and substrate contacts as much as possible. If
+> because of required body bias reason they cannot be butted then keep
+> minimum distance between source active region and the substrate-tap
+> active regions.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_3_4.rst, 14.3.4 item 3; lines 10-10.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
+
+All required areas: HV/LV latch-up prevention.
+
+#### 14.3.4 item 4; lines 12-12
+
+Entry: drm_14_3_4.rst:12:prose.
+
+> 4. Maximize the number of contacts and metal width in all guard rings.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_3_4.rst, 14.3.4 item 4; lines 12-12.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
+
+All required areas: HV/LV latch-up prevention.
+
+#### 14.3.4 item 5; lines 14-14
+
+Entry: drm_14_3_4.rst:14:prose.
+
+> 5. Widen the widths of guard rings if found emptier space after the
+> complete block layout.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_3_4.rst, 14.3.4 item 5; lines 14-14.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No implementation checks this
+relative-placement, guard-ring, contact-maximization or width preference;
+supplies and body-bias intent are not provided.
+
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
+
+All required areas: HV/LV latch-up prevention.
+
+#### 14.4 evaluate all ESD current paths; lines 4-5
+
+Entry: drm_14_4.rst:4:prose.
+
+> The design and layout guidelines provided in this section are intended
+> as a baseline guide for whole-chip ESD design and implementation. In
+> order to achieve robust whole-chip ESD protection, all possible current
+> paths, both intentional and parasitic paths, that is likely to conduct
+> the ESD current during an ESD event must be evaluated at design phase.
+
+Purpose words: "ESD protection"
+
+Purpose reliability: stated; manual phrase: ESD protection
+
+Source: drm_14_4.rst, 14.4 evaluate all ESD current paths; lines 4-5.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: ESD current paths, transients and
+parasitic conduction require electrical analysis; the deck performs no ESD
+simulation or qualification.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): ESD current paths, transients and
+parasitic conduction require electrical analysis; the deck performs no ESD
+simulation or qualification.
+
+All required areas: whole-chip ESD protection.
+
+#### 14.4 lowest-resistance path, rings and core separation; lines 7-7
+
+Entry: drm_14_4.rst:7:prose.
+
+> It is important that the ESD current path provided by the ESD protection
+> device is the lowest resistance path, away from the node being
+> protected. Guard rings must be used around ESD device, and ESD devices
+> should be placed as far as possible from the core.
+
+Purpose words: "ESD protection"
+
+Purpose reliability: stated; manual phrase: ESD protection
+
+Source: drm_14_4.rst, 14.4 lowest-resistance path, rings and core
+separation; lines 7-7.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No ESD-path resistance/current
+analysis or complete device/ring/core identification is performed.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_geometric): No ESD-path resistance/current
+analysis or complete device/ring/core identification is performed.
+
+All required areas: ESD protection.
+
+#### 14.4.2.2; lines 8-8
+
+Entry: drm_14_4_2.rst:8:prose.
+
+> 14.4.2.2 Recommended maximum cathode finger width (DW) is 40um.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_4_2.rst, 14.4.2.2; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
+
+All required areas: ESD diode.
+
+#### 14.4.2.4; lines 19-19
+
+Entry: drm_14_4_2.rst:19:prose.
+
+> 14.4.2.4 Recommended maximum anode finger width (DW) is 40um.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_4_2.rst, 14.4.2.4; lines 19-19.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
+
+All required areas: ESD diode.
+
+#### 14.4.2.6; lines 30-30
+
+Entry: drm_14_4_2.rst:30:prose.
+
+> 14.4.2.6 Recommended maximum anode finger width (DW) is 40um.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_4_2.rst, 14.4.2.6; lines 30-30.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
+
+All required areas: ESD diode.
+
+#### 14.4.5.2; lines 8-8
+
+Entry: drm_14_4_5.rst:8:prose.
+
+> 14.4.5.2 Recommended maximum cathode finger width (DW) is 25um.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_4_5.rst, 14.4.5.2; lines 8-8.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
+
+All required areas: ESD diode.
+
+#### 14.4.5.4; lines 19-19
+
+Entry: drm_14_4_5.rst:19:prose.
+
+> 14.4.5.4 Recommended maximum anode finger width (DW) is 25um.
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose reliability: package_reading; package reason: The package assigns
+reliability from the ESD and reliability section context; this entry does
+not state that purpose.
+
+Source: drm_14_4_5.rst, 14.4.5.4; lines 19-19.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
+width or recommended two-row contact placement check exists.
+
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
+
+All required areas: ESD diode.
+
+#### 14.3.4 maximize HV spacing and rings; lines 4-4
+
+Entry: drm_14_3_4.rst:4:prose.
+
+> High voltage circuits are highly sensitive for latch-up and hence
+> attention shall be paid for how various high voltage devices are placed
+> adjacent to each other. As much spacing and guard rings shall be put as
+> possible depending upon space availability within that part of the
+> circuit layout. Some of the guidelines to increase latch-up immunity are
+> as below.
+
+Purpose words: "latch-up immunity"
+
+Purpose reliability: stated; manual phrase: latch-up immunity
+
+Source: drm_14_3_4.rst, 14.3.4 maximize HV spacing and rings; lines 4-4.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check enforces maximizing available
+spacing and guard-ring insertion based on space available after placement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check enforces maximizing available
+spacing and guard-ring insertion based on space available after placement.
+
+All required layers: COMP (22/0), Nwell (21/0), Dualgate (55/0).
+
+All required areas: adjacent HV devices.
+
+### rf_noise (3)
+
+#### DCF.9
+
+Entry: 51_Dummy_COMP_136.csv:23:DCF.9.
+
+> Space from dummy COMP to Pad (Just a guideline for RF circuits)
+
+Purpose words: "RF circuits"
+
+Purpose rf_noise: stated; manual phrase: RF circuits
+
+Source: 51_Dummy_COMP_136.csv, CSV record 23.
+
+Published figure: 7 um.
+
+Published flags: *, Guideline only,no DRC.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: This drawing/frame/pattern rule is
+listed by GF as not coded; the enabled dummy_comp deck does not implement
+it.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case scope_or_direction (needs_annotations): The manual confines DCF.9 to
+RF circuits; GDS does not identify RF circuit intent.
+
+All required layers: COMP_Dummy (22/4), Pad (37/0).
+
+All required areas: dummy COMP fill.
+
+Interpretation: The manual confines DCF.9 to RF circuits; GDS does not
+identify RF circuit intent.
+
+#### DCF.9
+
+Entry: 70_not_coded_rules_187.csv:46:DCF.9.
+
+> - Space from dummp COMP to Pad (guideline)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose rf_noise: package_reading; package reason: The package assigns rf
+noise from the 70_not_coded_rules_187.csv source context; this entry does
+not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 46, DCF.9.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: This drawing/frame/pattern rule is
+listed by GF as not coded; the enabled dummy_comp deck does not implement
+it.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case scope_or_direction (needs_annotations): The manual confines DCF.9 to
+RF circuits; GDS does not identify RF circuit intent.
+
+All required layers: COMP_Dummy (22/4), Pad (37/0).
+
+All required areas: dummy COMP fill.
+
+Interpretation: The manual confines DCF.9 to RF circuits; GDS does not
+identify RF circuit intent.
+
+#### 5.3 item 6; lines 16-16
+
+Entry: drm_05_3.rst:16:prose.
+
+> (6) Avoid long parallel routing of intra-layer metal lines. This
+> practice reduces coupling capacitance, improves circuit performance and
+> suppresses cross-talk.
+
+Purpose words: "circuit performance"; "cross-talk"
+
+Purpose manufacturing_yield: package_reading; package reason: The package
+assigns manufacturing yield from the DFM guideline context; this entry
+does not state that purpose.
+
+Purpose electrical_performance: stated; manual phrase: circuit performance
+
+Purpose rf_noise: stated; manual phrase: cross-talk
+
+Source: drm_05_3.rst, 5.3 item 6; lines 16-16.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No check implements this DFM
+preference or workflow. Minimum geometry checks do not enforce the
+recommended additional margins, routing choice or redundancy.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): No check implements this DFM preference
+or workflow. Minimum geometry checks do not enforce the recommended
+additional margins, routing choice or redundancy.
+
+All required areas: DFM layout.
+
+### other_purpose (6)
+
+#### CUP.6
+
+Entry: 30_CUP_73.csv:8:CUP.6.
+
+> However it is good to have a ring of top vias connected around the pad
+> opening to MetalTop-1 with min top via space to pad opening:
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the 30_CUP_73.csv source context; this entry
+does not state that purpose.
+
+Source: 30_CUP_73.csv, CSV record 8.
+
+Published figure: 0.5 | NA um.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (not_coded): cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+All required layers: Metal5 (81/0), Pad (37/0), Via4 (41/0).
+
+All required areas: circuit under pad.
+
+#### CUP.7
+
+Entry: 30_CUP_73.csv:9:CUP.7.
+
+> a\) Guideline: Metals underneath pad shall be in the form of stripes
+> which Should be aligned parallel to the expected current flow during
+> normal operation and ESD condition. Refer Fig.CUP7(a)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the 30_CUP_73.csv source context; this entry
+does not state that purpose.
+
+Source: 30_CUP_73.csv, CSV record 9.
+
+Published figure: | .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+All required layers: Pad (37/0).
+
+All required areas: circuit under pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
+
+#### CUP.7
+
+Entry: 30_CUP_73.csv:10:CUP.7.
+
+> b\) Guideline*: If orthogonal current flow is required crosshatched
+> Metal grids with similar line and space may be used. Refer Fig.CUP7(b)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the 30_CUP_73.csv source context; this entry
+does not state that purpose.
+
+Source: 30_CUP_73.csv, CSV record 10.
+
+Published figure: | .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+All required layers: Pad (37/0).
+
+All required areas: circuit under pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
+
+#### CUP.7
+
+Entry: 30_CUP_73.csv:14:CUP.7.
+
+> f\) Guideline: Individual top vias (Space = 1.3um) may be used under pad
+> open area. Refer Fig.CUP7(f)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the 30_CUP_73.csv source context; this entry
+does not state that purpose.
+
+Source: 30_CUP_73.csv, CSV record 14.
+
+Published figure: | .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+All required layers: Pad (37/0).
+
+All required areas: circuit under pad.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+#### CUP.4
+
+Entry: 70_not_coded_rules_187.csv:14:CUP.4.
+
+> - Omitted (Guidelines)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the 70_not_coded_rules_187.csv source context;
+this entry does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 14, CUP.4.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): cup.rb contains only metal width and
+notch checks CUP.2/3. It has no implementation of this packaging, array,
+keepout or sensitive-device requirement.
+
+All required layers: Pad (37/0).
+
+All required areas: circuit under pad.
+
+Interpretation: Appendix statement compared with the table reading at
+30_CUP_73.csv:6:CUP.4. The appendix describes an older release and is not
+proof that a current enabled check is absent.
+
+#### CUP.7a-b
+
+Entry: 70_not_coded_rules_187.csv:15:CUP.7a-b.
+
+> - Omitted (Guidelines)
+
+Purpose words: Manual entry does not state these purposes; see package
+readings.
+
+Purpose other_purpose: package_reading; package reason: The package
+assigns other purpose from the 70_not_coded_rules_187.csv source context;
+this entry does not state that purpose.
+
+Source: 70_not_coded_rules_187.csv, CSV record 15, CUP.7a-b.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The appendix explicitly identifies
+this guideline/part as not coded, and no enabled check implements that
+part.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+Case unchecked_geometry (flagged): The appendix explicitly identifies this
+guideline/part as not coded, and no enabled check implements that part.
+
+All required areas: scope of the cited rule or guideline.
 
 ## Not yet read
 

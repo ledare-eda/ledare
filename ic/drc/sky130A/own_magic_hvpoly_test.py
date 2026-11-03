@@ -13,7 +13,7 @@ from pathlib import Path
 import klayout.db as kdb
 
 from ic.drc import runner
-from ic.drc.resources import Resources, configuration
+from ic.drc.resources import Resources, rule_configuration
 from ic.drc.sky130A import fixtures as f
 from ic.drc.sky130A import fixtures_magic_hvpoly as fixture
 
@@ -57,7 +57,7 @@ class MagicHvpolyTest(unittest.TestCase):
             gds, fixture.gate(length, irregular=irregular, straddle=straddle), 90, True
         )
         report = runner.check(
-            configuration("sky130A"),
+            rule_configuration("sky130A"),
             gds,
             "fixture",
             self.work / f"run{index}",
@@ -94,7 +94,7 @@ class MagicHvpolyTest(unittest.TestCase):
         self.assertEqual(len(tops), 266)
         own = next(
             deck.klayout_drc
-            for deck in configuration("sky130A").decks
+            for deck in rule_configuration("sky130A").decks
             if deck.id == "own"
         )
         found: dict[str, list[str]] = {}

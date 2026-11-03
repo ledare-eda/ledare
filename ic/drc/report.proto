@@ -4,22 +4,27 @@ syntax = "proto3";
 package drc;
 
 import "ic/drc/decks.proto";
+import "ic/drc/rules.proto";
 
 message Report {
   string cell = 1;
   string pdk = 2;
   string gds_sha256 = 3;
+  // Mandatory-rule markers only.
   uint64 violations = 4;
   repeated DeckReport decks = 5;
+  uint64 guideline_findings = 6;
 }
 
 message DeckReport {
   // Includes the PDK file paths, styles and switches actually used.
   Deck configuration = 1;
+  // Mandatory-rule markers only.
   uint64 violations = 2;
   // Includes rules with no violations. This is an inventory of the active
   // deck's declarations, not a claim that each declaration works correctly.
   repeated Rule rules = 3;
+  uint64 guideline_findings = 4;
 }
 
 message Rule {
@@ -27,6 +32,8 @@ message Rule {
   string name = 1;
   string description = 2;
   repeated Violation violations = 3;
+  RuleKind kind = 4;
+  repeated GuidelinePurpose purposes = 5;
 }
 
 message Violation {

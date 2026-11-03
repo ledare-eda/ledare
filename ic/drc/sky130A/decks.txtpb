@@ -24,3 +24,7 @@ decks {
   id: "own"
   klayout_drc { package_deck: "sky130A/own.drc" }
 }
+decks {
+  id: "guidelines"
+  klayout_drc { package_deck: "sky130A/guidelines.drc" }
+}

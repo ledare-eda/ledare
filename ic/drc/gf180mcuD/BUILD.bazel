@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -16,6 +17,7 @@ filegroup(
     name = "own",
     srcs = glob([
         "*.drc",
+        "guideline_sections/*.drc",
         "sections/*.drc",
     ]),
 )
@@ -34,6 +36,7 @@ py_test(
     data = [
         "coverage.md",
         "deck_test.py",
+        "guideline_test.py",
         "//ic/drc:upstream_bugs.txtpb",
     ],
     main = "//ic/drc:rules_test.py",
@@ -64,6 +67,20 @@ py_test(
         ":fixtures",
         "//ic/drc:report_py_pb2",
         "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "guideline_test",
+    size = "medium",
+    srcs = ["guideline_test.py"],
+    deps = [
+        ":fixtures",
+        "//ic/drc:decks_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:rules_py_pb2",
         "//ic/drc:runner",
         "@pypi//gdstk",
     ],
@@ -108,6 +125,30 @@ py_test(
         "//ic/drc:runner",
         "//tools/python:protobuf",
         "@pypi//klayout",
+    ],
+)
+
+py_binary(
+    name = "stdcell_refresh",
+    srcs = ["stdcell_refresh.py"],
+    data = ["stdcell_findings.txtpb"],
+    tags = ["manual"],
+    deps = [
+        ":library_findings_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "block_refresh",
+    srcs = ["block_refresh.py"],
+    tags = ["manual"],
+    deps = [
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
     ],
 )
 

@@ -80,6 +80,79 @@ def _normal_words(words: str) -> str:
     return re.sub(r":drc_tag:`([^`]+)`", r"\1", words).casefold()
 
 
+_GUIDELINE_WORDS = re.compile(r"guideline|recomm?e?n?d|is better than|prefer", re.I)
+
+
+def validate_kind(rule: pb.RuleEntry) -> None:
+    """Check manual recommendations against the entry's classification."""
+    label = rule.key
+    signalled = bool(
+        _GUIDELINE_WORDS.search(rule.words)
+        or any(_GUIDELINE_WORDS.search(flag) for flag in rule.flags)
+        or "RR" in rule.flags
+        or "RC" in rule.flags
+        or "**" in rule.flags
+        or rule.id.startswith("G.")
+    )
+    if rule.kind == pb.guideline:
+        _require(rule.purposes, f"{label}: guideline needs a purpose")
+        _require(
+            len(set(rule.purposes)) == len(rule.purposes)
+            and all(
+                purpose in range(pb.manufacturing_yield, pb.other_purpose + 1)
+                for purpose in rule.purposes
+            ),
+            f"{label}: invalid or duplicate purpose",
+        )
+        _require(rule.purpose_words, f"{label}: guideline needs purpose words")
+        _require(
+            len(rule.purpose_attributions) == len(rule.purposes)
+            and {item.purpose for item in rule.purpose_attributions}
+            == set(rule.purposes),
+            f"{label}: guideline needs one attribution per purpose",
+        )
+        for item in rule.purpose_attributions:
+            _require(
+                item.source in (pb.stated, pb.package_reading),
+                f"{label}: purpose needs a source",
+            )
+            _require(
+                (item.source == pb.package_reading) == bool(item.reason),
+                f"{label}: package purpose needs a reason; stated purpose has no package reason",
+            )
+            _require(
+                (item.source == pb.stated) == bool(item.manual_words)
+                and (
+                    not item.manual_words
+                    or (
+                        item.manual_words in rule.words
+                        and item.manual_words in rule.purpose_words
+                    )
+                ),
+                f"{label}: stated purpose needs an exact manual phrase",
+            )
+        _require(
+            not rule.kind_override_because,
+            f"{label}: guideline has a rule-kind override",
+        )
+    else:
+        _require(rule.kind == pb.rule, f"{label}: invalid kind")
+        _require(
+            not rule.purposes
+            and not rule.purpose_words
+            and not rule.purpose_attributions,
+            f"{label}: rule has guideline purpose",
+        )
+        _require(
+            not signalled or len(rule.kind_override_because.split()) >= 6,
+            f"{label}: guideline wording needs guideline kind or a reasoned override",
+        )
+        _require(
+            signalled or not rule.kind_override_because,
+            f"{label}: unneeded kind override",
+        )
+
+
 def needs_issues(rule: pb.RuleEntry) -> list[tuple[str, str]]:
     """Return conservative contradictions between a rule's needs and words."""
     issues: list[tuple[str, str]] = []
@@ -217,6 +290,7 @@ def validate_entries(
     pending: set[str] = set()
     for rule in data.rules:
         label = rule.key
+        validate_kind(rule)
         _require(label and label not in keys, f"duplicate or empty entry key: {label}")
         keys.add(label)
         _require(

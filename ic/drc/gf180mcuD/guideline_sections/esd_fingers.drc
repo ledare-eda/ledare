@@ -1,0 +1,27 @@
+# ESD_MK makes the intended ESD use visible. The recommendations give
+# one channel length and one finger width for each SAB MOSFET class.
+# A rectangular gate bbox has channel length on its short axis and
+# finger width on its long axis. Nonrectangular gates need annotations.
+esd_gate = gate.interacting(esd_mk)
+lv_esd = esd_gate.not_interacting(dualgate)
+hv_esd = esd_gate.interacting(dualgate)
+
+def esd_gate_limits(gates, length_nm)
+  short_channel = polygon_layer
+  gates.data.each do |body|
+    box = body.bbox
+    next unless body.area == box.area
+    short = [box.width, box.height].min
+    short_channel.data.insert(body) if short < length_nm
+  end
+  short_channel
+end
+
+lv_short = esd_gate_limits(lv_esd, 300)
+lv_short.output("LVESD.3(a)", "LVESD.3(a), guideline: recommended ESD gate channel length at least 0.300 um; rectangular ESD_MK gate reading")
+
+hvn_short = esd_gate_limits(hv_esd.interacting(nplus), 800)
+hvn_short.output("G_HVNESD.3", "G_HVNESD.3, guideline: recommended ESD gate channel length at least 0.800 um; rectangular ESD_MK gate reading")
+
+hvp_short = esd_gate_limits(hv_esd.interacting(pplus), 700)
+hvp_short.output("G_HVPESD.3", "G_HVPESD.3, guideline: recommended ESD gate channel length at least 0.700 um; rectangular ESD_MK gate reading")

@@ -1,0 +1,32 @@
+# Optional SKY130 guideline readings, separate from mandatory rule decks.
+source($input, $topcell)
+dbu(0.001)
+report("sky130A: the package's guideline readings", $report)
+threads(1)
+
+nwell = input(64, 20)
+dnwell = input(64, 18)
+diff = input(65, 20)
+tap = input(65, 44)
+poly = input(66, 20)
+poly_rs = input(66, 13)
+licon = input(66, 44)
+li = input(67, 20)
+m1 = input(68, 20)
+m2 = input(69, 20)
+m4 = input(71, 20)
+rpm = input(86, 20)
+urpm = input(79, 20)
+psdm = input(94, 20)
+areaid_st = input(81, 53)
+areaid_core = input(81, 2)
+areaid_sc = input(81, 4)
+active = diff | tap
+
+deck_binding = binding
+path = File.join(File.dirname(__FILE__), "sections", "connectivity.drc")
+eval(File.read(path), deck_binding, path)
+%w[floating_m2 redundant_cuts substrate_cut precision_keepout].each do |section|
+  path = File.join(File.dirname(__FILE__), "guideline_sections", section + ".drc")
+  eval(File.read(path), deck_binding, path)
+end

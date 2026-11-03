@@ -346,6 +346,39 @@ class RulesTest(unittest.TestCase):
                         f"{fixture} has no asserted output in {rule.key}: {sorted(outputs)}",
                     )
 
+    def test_guideline_kind_validation(self) -> None:
+        """Both ledgers classify soft words and name guideline purposes."""
+        data = coverage.ledger(PDK)
+        guidelines = [rule for rule in data.rules if rule.kind == pb.guideline]
+        self.assertEqual(len(guidelines), 155 if PDK == "gf180mcuD" else 21)
+        self.assertTrue(
+            all(
+                rule.purposes and rule.purpose_words and rule.purpose_attributions
+                for rule in guidelines
+            )
+        )
+        sample = pb.RuleEntry()
+        sample.CopyFrom(guidelines[0])
+        sample.ClearField("purposes")
+        with self.assertRaisesRegex(ValueError, "guideline needs a purpose"):
+            ledger.validate_kind(sample)
+        sample.CopyFrom(guidelines[0])
+        sample.kind = pb.rule
+        with self.assertRaisesRegex(ValueError, "rule has guideline purpose"):
+            ledger.validate_kind(sample)
+        sample.CopyFrom(
+            next(rule for rule in guidelines if "guideline" in rule.words.lower())
+        )
+        sample.kind = pb.rule
+        sample.ClearField("purposes")
+        sample.ClearField("purpose_words")
+        sample.ClearField("purpose_attributions")
+        with self.assertRaisesRegex(ValueError, "guideline wording"):
+            ledger.validate_kind(sample)
+        flagged = pb.RuleEntry(id="G.EXAMPLE", flags=["**"])
+        with self.assertRaisesRegex(ValueError, "guideline wording"):
+            ledger.validate_kind(flagged)
+
     @unittest.skipUnless(PDK == "gf180mcuD", "Pinned GF manual reading")
     def test_gf_manual_table_inventory(self) -> None:
         # Inventory read from google/gf180mcu-pdk de3240d7, manual a897aa30.
@@ -492,8 +525,8 @@ class RulesTest(unittest.TestCase):
         for key, reason in {
             "37_Matched_pair_layout_guidelines_97.csv:14:MP.12": pb.UncheckedCase.needs_annotations,
             "drm_08.rst:15:prose": pb.UncheckedCase.flagged,
-            "14_COMP33_1.csv:4:DF.1b": pb.UncheckedCase.flagged,
-            "70_not_coded_rules_187.csv:4:DF.1b": pb.UncheckedCase.flagged,
+            "14_COMP33_1.csv:4:DF.1b": pb.UncheckedCase.not_coded,
+            "70_not_coded_rules_187.csv:4:DF.1b": pb.UncheckedCase.not_coded,
             "drm_14_3_2.rst:6:prose": pb.UncheckedCase.not_coded,
         }.items():
             self.assertEqual(by_key[key].cases[0].reason, reason)
@@ -505,7 +538,7 @@ class RulesTest(unittest.TestCase):
                 )
                 for rule in data.rules
             ),
-            39,
+            62,
         )
 
     @unittest.skipUnless(PDK == "sky130A", "SKY source inventory")

@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -17,6 +18,7 @@ filegroup(
     name = "own",
     srcs = glob([
         "*.drc",
+        "guideline_sections/*.drc",
         "sections/*.drc",
     ]),
 )
@@ -50,6 +52,7 @@ py_test(
         "coverage.md",
         "deck_beol_test.py",
         "deck_feol_test.py",
+        "guideline_test.py",
         "own_magic_assumptions_test.py",
         "own_magic_cap2m_test.py",
         "own_magic_capm_test.py",
@@ -99,6 +102,20 @@ py_library(
     testonly = True,
     srcs = ["fixtures.py"],
     deps = ["@pypi//gdstk"],
+)
+
+py_test(
+    name = "guideline_test",
+    size = "medium",
+    srcs = ["guideline_test.py"],
+    deps = [
+        ":fixtures",
+        "//ic/drc:decks_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:rules_py_pb2",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
 )
 
 py_library(
@@ -828,6 +845,35 @@ proto_library(
 py_proto_library(
     name = "library_findings_py_pb2",
     deps = [":library_findings_proto"],
+)
+
+py_binary(
+    name = "library_refresh",
+    srcs = ["library_refresh.py"],
+    data = [
+        "sky130_fd_pr_findings.txtpb",
+        "sky130_fd_sc_hd_findings.txtpb",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":library_findings_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "//tools/python:protobuf",
+        "@pypi//klayout",
+    ],
+)
+
+py_binary(
+    name = "block_refresh",
+    srcs = ["block_refresh.py"],
+    tags = ["manual"],
+    deps = [
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:runner",
+        "@pypi//gdstk",
+    ],
 )
 
 [

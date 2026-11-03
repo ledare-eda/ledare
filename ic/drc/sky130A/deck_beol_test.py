@@ -11,7 +11,7 @@ from pathlib import Path
 import gdstk
 
 from ic.drc import runner
-from ic.drc.resources import Resources, configuration
+from ic.drc.resources import Resources, rule_configuration
 from ic.drc.sky130A import fixtures as base
 from ic.drc.sky130A import fixtures_deck_beol as f
 
@@ -29,7 +29,7 @@ class DeckBeolTest(unittest.TestCase):
         base.write(gds, cell, 90, True)
         try:
             report = runner.check(
-                configuration("sky130A"),
+                rule_configuration("sky130A"),
                 gds,
                 "fixture",
                 self.directory / f"run_{self.serial}",
@@ -79,7 +79,7 @@ class DeckBeolTest(unittest.TestCase):
                 )
         library.write_gds(str(gds), timestamp=datetime.datetime(2000, 1, 1))
         report = runner.check(
-            configuration("sky130A"),
+            rule_configuration("sky130A"),
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",

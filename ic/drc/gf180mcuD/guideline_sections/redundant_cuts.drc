@@ -1,0 +1,31 @@
+# DMF.3a/b and chapter 7 prefer several contacts or vias at an
+# interlayer connection. A single cut in one connected lower/upper
+# overlap with room for another cut is the package's GDS reading.
+# It cannot see current paths. Check actual overlap geometry, not its bbox.
+def room_for_second_cut(body, cut_body, spacing)
+  overlap = RBA::Region.new(body)
+  cut = RBA::Region.new(cut_body)
+  box = cut_body.bbox
+  [[box.width + spacing, 0], [-box.width - spacing, 0],
+   [0, box.height + spacing], [0, -box.height - spacing]].any? do |dx, dy|
+    moved = cut.moved(dx, dy)
+    (moved - overlap).is_empty? && (moved & cut).is_empty?
+  end
+end
+
+single_cuts = polygon_layer
+[[contact, comp, metal1, 250], [contact, poly, metal1, 250],
+ [via1, metal1, metal2, 300], [via2, metal2, metal3, 300],
+ [via3, metal3, metal4, 300], [via4, metal4, metal5, 300]].each do |cut, lower, upper, spacing|
+  landing = lower & upper
+  landing.data.each do |body|
+    one_landing = polygon_layer
+    one_landing.data.insert(body)
+    attached = cut.inside(one_landing)
+    pieces = attached.data.each.to_a
+    if pieces.length == 1 && room_for_second_cut(body, pieces.first, spacing)
+      single_cuts.data.insert(pieces.first)
+    end
+  end
+end
+single_cuts.output("DMF.3", "DMF.3, guideline: package reading of a single Contact/Via with room for a second in its connected conductor overlap")

@@ -83,13 +83,45 @@ expansions. A separate hand-maintained list could drift from the deck;
 listing only violations would leave passing rules unknown. A declaration
 is no proof that its implementation works; each rule needs its fixtures.
 
-**The rule ledger is no input of the check.**
+**The ledger classifies each reported output as a rule or guideline.**
 
-The report names rules as their decks output them. A reader looks up
-those names in the ledger. Editing the ledger therefore reruns
-its readers and tests, not a layout's check. Putting ledger IDs into
-the runner's output would make every ledger edit invalidate otherwise
-unchanged checks. Deck configuration and deck code remain check inputs.
+The runner joins each output name and deck ID to the ledger's output
+mapping and copies its kind and purposes into the report. A rule that is
+not mapped remains a rule. If one output serves both a mandatory rule
+and a guideline, the mandatory kind takes precedence; the shared
+`PL.6` output is such a case. This makes a report sufficient to present
+guideline findings separately. It also makes the ledger an input of a
+check and reruns that check when the ledger changes. Keeping the ledger
+out of the runner would force every report consumer to do a second join
+and could silently mix soft findings into mandatory rule findings.
+The report and CLI count mandatory rule violations and guideline findings
+separately, so a guideline marker cannot inflate a rule total.
+
+**Published guidelines have their own kind, one or more purposes, and a separate deck.**
+
+The source words, flags and section context decide the kind entry by
+entry. A rule whose source includes guideline wording for a distinct
+subclause records a reasoned override. A guideline records the manual's
+purpose words or says that the entry states none, and attributes each
+purpose to a stated manual phrase or a reasoned package reading. Several
+purposes can apply to one guideline, such as contact resistance and its variation;
+forcing one purpose would hide that reason to use it. The package's
+KLayout guideline deck can run alone or alongside the unchanged rule
+decks. Its output descriptions identify any numerical reading chosen
+where the manual gives no figure. Mixing guideline checks into rule
+decks with a severity flag would make it harder to run and present them
+separately; omitting their checks would discard useful geometric advice.
+Whether a guideline gates sign-off is each user's choice.
+
+**SKY130 RR entries are guidelines; mixed RC entries stay rules because they are required at IP level.**
+
+The manual's periphery flag key defines RR as recommended at any IP
+level and RC as recommended for chips but required for IP. The RR
+source row is soft even when its sentence says “must.” An RC row stays
+mandatory for the scope where the manual requires it and records why
+its recommendation wording did not change its kind. Treating the flag
+letters as severity within a single rule deck would prevent a user from
+running the RR advice alone.
 
 **The ledger states evidence and leaves completeness policy to its
 users, who answer exceptions by rule.**

@@ -57,6 +57,46 @@ message RuleEntry {
   // Explain a true exception to the mechanical needs/words checks. The
   // source words remain authoritative; this is not an exemption context.
   string needs_validation_override = 19;
+  // Zero keeps inventories that have not classified guidelines as rules.
+  RuleKind kind = 20;
+  repeated GuidelinePurpose purposes = 21;
+  // Manual words stating the purpose, or an explicit statement that it does not.
+  string purpose_words = 22;
+  // Why guideline or recommendation words do not classify this whole entry.
+  string kind_override_because = 23;
+  // One attribution per purpose. A package reading needs its rationale;
+  // a stated purpose uses the short manual phrase in purpose_words.
+  repeated PurposeAttribution purpose_attributions = 24;
+}
+
+enum RuleKind {
+  rule = 0;
+  guideline = 1;
+}
+
+enum GuidelinePurpose {
+  purpose_unspecified = 0;
+  manufacturing_yield = 1;
+  matching_variation = 2;
+  electrical_performance = 3;
+  reliability = 4;
+  rf_noise = 5;
+  other_purpose = 6;
+}
+
+enum PurposeSource {
+  purpose_source_unspecified = 0;
+  stated = 1;
+  package_reading = 2;
+}
+
+message PurposeAttribution {
+  GuidelinePurpose purpose = 1;
+  PurposeSource source = 2;
+  // Why the package assigns a purpose that this entry does not state.
+  string reason = 3;
+  // The shortest phrase in this entry that states the purpose.
+  string manual_words = 4;
 }
 
 enum Coverage {

@@ -9,7 +9,7 @@ from pathlib import Path
 import klayout.db as kdb
 
 from ic.drc import runner
-from ic.drc.resources import Resources, configuration
+from ic.drc.resources import Resources, rule_configuration
 from ic.drc.sky130A import fixtures as base
 from ic.drc.sky130A import fixtures_magic_cap2m as fixture
 
@@ -22,7 +22,7 @@ class MagicCap2mTest(unittest.TestCase):
         self.resources = Resources.for_pdk("sky130A")
         self.own = next(
             deck.klayout_drc
-            for deck in configuration("sky130A").decks
+            for deck in rule_configuration("sky130A").decks
             if deck.id == "own"
         )
 

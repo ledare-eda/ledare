@@ -13,10 +13,11 @@ class ConfigurationTest(unittest.TestCase):
         config = configuration("sky130A")
         self.assertEqual(
             [d.id for d in config.decks],
-            ["klayout_drc", "magic_antenna", "own"],
+            ["klayout_drc", "magic_antenna", "own", "guidelines"],
         )
-        klayout, antenna, own = config.decks
+        klayout, antenna, own, guidelines = config.decks
         self.assertEqual(own.klayout_drc.package_deck, "sky130A/own.drc")
+        self.assertEqual(guidelines.klayout_drc.package_deck, "sky130A/guidelines.drc")
         self.assertEqual(
             antenna.magic_antenna.setup.magicrc,
             "sky130A/libs.tech/magic/sky130A.magicrc",
@@ -38,9 +39,14 @@ class ConfigurationTest(unittest.TestCase):
 
     def test_gf180(self) -> None:
         config = configuration("gf180mcuD")
-        self.assertEqual([d.id for d in config.decks], ["klayout_drc", "own"])
-        deck, own = config.decks
+        self.assertEqual(
+            [d.id for d in config.decks], ["klayout_drc", "own", "guidelines"]
+        )
+        deck, own, guidelines = config.decks
         self.assertEqual(own.klayout_drc.package_deck, "gf180mcuD/own.drc")
+        self.assertEqual(
+            guidelines.klayout_drc.package_deck, "gf180mcuD/guidelines.drc"
+        )
         self.assertEqual(
             deck.klayout_drc.deck, "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
         )

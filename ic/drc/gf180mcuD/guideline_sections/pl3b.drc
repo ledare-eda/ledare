@@ -1,0 +1,10 @@
+# PL.3b is a published low-sheet-resistance guideline between gates on
+# one COMP. PL.3a already reports a gap below 0.240 um.
+lv_gate = gate.not_interacting(dualgate | v5_xtor)
+mv_gate = gate.interacting(dualgate | v5_xtor)
+lv_covered = lv_gate.space(0.240, euclidian).polygons(0.001)
+mv_covered = mv_gate.space(0.240, euclidian).polygons(0.001)
+lv_gate.space(0.260, euclidian).not_interacting(lv_covered).polygons.inside(comp).output(
+  "PL.3b_LV", "PL.3b_LV, the package's coding, guideline: gate space on one COMP for low active sheet resistance < 0.260 um")
+mv_gate.space(0.400, euclidian).not_interacting(mv_covered).polygons.inside(comp).output(
+  "PL.3b_MV", "PL.3b_MV, the package's coding, guideline: 5/6 V gate space on one COMP for low active sheet resistance < 0.400 um")

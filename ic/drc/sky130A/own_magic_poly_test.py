@@ -13,7 +13,7 @@ import gdstk
 import klayout.db as kdb
 
 from ic.drc import runner
-from ic.drc.resources import Resources, configuration
+from ic.drc.resources import Resources, rule_configuration
 from ic.drc.sky130A import fixtures as base
 from ic.drc.sky130A import fixtures_magic_poly as f
 
@@ -45,7 +45,7 @@ class MagicPolyTest(unittest.TestCase):
         gds = self.directory / f"{self.serial}.gds"
         base.write(gds, cell, rotation, True)
         report = runner.check(
-            configuration("sky130A"),
+            rule_configuration("sky130A"),
             gds,
             "fixture",
             self.directory / f"run_{self.serial}",
@@ -184,7 +184,7 @@ class MagicPolyTest(unittest.TestCase):
         layout = kdb.Layout()
         layout.read(str(gds))
         deck = next(
-            d.klayout_drc for d in configuration("sky130A").decks if d.id == "own"
+            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
         )
         found: dict[str, list[str]] = {}
         for cell in sorted(c.name for c in layout.top_cells()):
@@ -238,7 +238,7 @@ def measure_blocks(root: Path) -> int:
             )
         )
         deck = next(
-            d.klayout_drc for d in configuration("sky130A").decks if d.id == "own"
+            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
         )
         names = {
             "capm.3",

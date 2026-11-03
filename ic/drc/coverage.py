@@ -49,6 +49,25 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
     out = _paragraph(f"### {title}")
     out += _paragraph(f"Entry: {rule.key}.")
     out += _paragraph(rule.words, "> ")
+    if rule.kind == pb.guideline:
+        out += _paragraph("Purpose words: " + rule.purpose_words)
+        for attribution in rule.purpose_attributions:
+            out += _paragraph(
+                "Purpose "
+                + pb.GuidelinePurpose.Name(attribution.purpose)
+                + ": "
+                + pb.PurposeSource.Name(attribution.source)
+                + (
+                    "; manual phrase: " + attribution.manual_words
+                    if attribution.manual_words
+                    else ""
+                )
+                + (
+                    "; package reason: " + attribution.reason
+                    if attribution.reason
+                    else ""
+                )
+            )
     # The manual's common table directory is given once in the introduction.
     out += _paragraph(f"Source: {Path(rule.source.file).name}, {rule.source.place}.")
     if rule.figure or rule.unit:
@@ -144,13 +163,21 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
 
 def render(data: pb.RuleLedger) -> str:
     """Render only ledger data; decide nothing about a caller's coverage."""
-    counts = Counter(rule.coverage for rule in data.rules)
+    guidelines = [rule for rule in data.rules if rule.kind == pb.guideline]
+    rules = [rule for rule in data.rules if rule.kind != pb.guideline]
+    counts = Counter(rule.coverage for rule in rules)
     out = f"# {data.pdk} rule coverage\n\n"
     out += "| Coverage | Entries |\n|---|---:|\n"
     for coverage in COVERAGES:
         out += f"| {pb.Coverage.Name(coverage)} | {counts[coverage]} |\n"
     out += f"| Not yet read | {counts[pb.coverage_unspecified]} |\n\n"
     out += _paragraph(f"Inventory: {len(data.rules)} entries. {data.scope}")
+    if guidelines:
+        out += _paragraph(
+            f"Of these, {len(rules)} are rules and {len(guidelines)} are guidelines. "
+            "Guidelines have their own section below. Whether one gates a "
+            "particular sign-off is the user's choice."
+        )
     out += _paragraph(f"Manual: {data.manual}, {data.revision}.")
     directories = sorted({str(Path(rule.source.file).parent) for rule in data.rules})
     for directory in directories:
@@ -186,7 +213,7 @@ def render(data: pb.RuleLedger) -> str:
             sum(
                 rule.coverage == coverage
                 and any(case.reason == reason for case in rule.cases)
-                for rule in data.rules
+                for rule in rules
             )
             for coverage in (pb.partial, pb.none)
         ]
@@ -196,7 +223,7 @@ def render(data: pb.RuleLedger) -> str:
     out += "\n"
     for coverage in COVERAGES:
         out += f"## {pb.Coverage.Name(coverage)}\n\n"
-        selected = [rule for rule in data.rules if rule.coverage == coverage]
+        selected = [rule for rule in rules if rule.coverage == coverage]
         if not selected:
             out += "No entries.\n\n"
         if coverage in (pb.partial, pb.none):
@@ -211,6 +238,20 @@ def render(data: pb.RuleLedger) -> str:
         else:
             for rule in selected:
                 out += _entry(rule)
+    if guidelines:
+        out += "## Guidelines\n\n"
+        out += _paragraph(
+            "These findings are advice rather than failures. A guideline can "
+            "serve several purposes and therefore appear in several groups. "
+            "Each entry states its coverage and the deck outputs that check it."
+        )
+        for purpose in range(pb.manufacturing_yield, pb.other_purpose + 1):
+            group = [r for r in guidelines if purpose in r.purposes]
+            out += f"### {pb.GuidelinePurpose.Name(purpose)} ({len(group)})\n\n"
+            if not group:
+                out += "No entries.\n\n"
+            for rule in group:
+                out += _entry(rule).replace("### ", "#### ", 1)
     out += "## Not yet read\n\n"
     selected = [rule for rule in data.rules if not rule.coverage]
     if not selected:

@@ -1,0 +1,4 @@
+# x.23f is marked RR. A P+ tap crosses the substrate-cut boundary if
+# it intersects the mark but is not wholly contained by it.
+(tap & psdm).interacting(areaid_st).not_inside(areaid_st).output(
+  "x.23f", "x.23f, guideline: P+ tap straddles the areaid.st substrate-cut boundary")

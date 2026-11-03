@@ -18,4 +18,6 @@ message LibraryFinding {
   string rule = 1;
   string explanation = 2;
   repeated string markers = 3;
+  // Empty is the historical rule-gap deck; guidelines use "guidelines".
+  string deck = 4;
 }
